@@ -669,7 +669,7 @@ fun KhafashiGameplayScreen(
                                             )
                                             if (!latest.mission?.instructionFa.isNullOrBlank()) {
                                                 Text(
-                                                    text = latest.mission?.instructionFa.orEmpty(),
+                                                    text = latest.mission.instructionFa,
                                                     style = MaterialTheme.typography.bodySmall,
                                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                                 )

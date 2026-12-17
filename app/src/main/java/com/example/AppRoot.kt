@@ -247,7 +247,15 @@ fun AppRoot(
                     onReportKhafashiMistake = resolvedSessionViewModel::reportKhafashiMistake,
                     onConfirmKhafashiMistake = resolvedSessionViewModel::confirmKhafashiMistake,
                     onDismissKhafashiMistake = resolvedSessionViewModel::dismissKhafashiMistake,
-                    onAcknowledgeKhafashiNewRule = resolvedSessionViewModel::acknowledgeKhafashiNewRule
+                    onAcknowledgeKhafashiNewRule = resolvedSessionViewModel::acknowledgeKhafashiNewRule,
+                    onSaveYogiConfig = resolvedSessionViewModel::saveYogiConfig,
+                    onDrawYogiCard = resolvedSessionViewModel::drawYogiCard,
+                    onConfirmYogiPoseAdopted = resolvedSessionViewModel::confirmYogiPoseAdopted,
+                    onForfeitYogiPose = resolvedSessionViewModel::forfeitYogiPose,
+                    onReportYogiViolation = resolvedSessionViewModel::reportYogiViolation,
+                    onConfirmYogiViolation = resolvedSessionViewModel::confirmYogiViolation,
+                    onDismissYogiViolation = resolvedSessionViewModel::dismissYogiViolation,
+                    onDeclareYogiSharedVictory = resolvedSessionViewModel::declareYogiSharedVictory
                 )
             }
         }

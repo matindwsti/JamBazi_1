@@ -15,6 +15,7 @@ import com.example.game.spy.SpyMatchState
 import com.example.game.spy.SpyPrivateRoleCard
 import com.example.game.uno.UnoLocalCardEntry
 import com.example.game.uno.UnoMatchState
+import com.example.game.yogi.YogiMatchState
 import com.example.governance.PlayerId
 import com.example.governance.RoomId
 import com.example.governance.RoomState
@@ -130,6 +131,7 @@ data class LiveSessionUiSnapshot(
     val activeChaharBargState: ChaharBargMatchState? = null,
     val localChaharBargHand: List<ChaharBargLocalCardEntry> = emptyList(),
     val activeKhafashiState: KhafashiMatchState? = null,
+    val activeYogiState: YogiMatchState? = null,
     val verifiedHpkeKeyCount: Int = 0,
     val localDraftSnapshot: LocalPrivateDraftSnapshot? = null,
     val technicalRaftLeaderId: RaftNodeId? = null,

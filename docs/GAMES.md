@@ -287,12 +287,31 @@
   - ۷ فرمان باینری Big-Endian (`StartCountingRound`، `CompleteCountStep`، `ReportMistake`، `ExpireStepTimer`، `ConfirmMistake`، `DismissMistake`، `AcknowledgeNewRule`).
   - اتصال به `LiveSessionRuntimeController` (`autoExpireKhafashiTimerIfNeeded`) به‌همراه `KhafashiSettingsSheet`، `KhafashiGameplayScreen` (نوار وضعیت + شمارش معکوس منطقی، کارت حافظه/جابه‌جایی با شمارنده قوانین مخفی و دکمه بزرگ شمارش نوبت + دکمه گزارش اشتباه) و `KhafashiResultsAndDialogs` (جدول رتبه‌بندی کم‌خطاها و صفحه داوری خطا).
 
+### ۶.۷ بازی نهم و پایانی: «یوگی» (`yogi` — فاز ۱۵)
+- **ثبت پلاگین نهم (`YogiGamePlugin` و `YogiStateMachine`):**
+  - ثبت‌شده در `DefaultGameRegistry.create()` با وضعیت `PRODUCTION_READY`، دسته‌بندی `GameCategory.PARTY_ACTION`، تصویر محلی (`R.drawable.img_yogi_game_1797515805672_1797530231913`)، `requiresPrivateSealing = false` (`OpenInformationNoOpSealerHook`) و قابلیت `PluginCapability.TIMED_PHASES`.
+  - طراحی‌شده برای `۲..۱۲` بازیکن و جاگیری متوازن در شبکه ۳ ستونی لابی `RoomLobbyScreen` (`3+3+3` = تکمیل کامل ۳ ردیف بدون افزایش ارتفاع).
+- **۵۴ کارت حرکتی مصور فارسی و برچسب اختیاری کارت واقعی (`YogiCardCatalog`):**
+  - **۲۸ کارت سبز («وضعیت ثابت» — `GREEN_CARDS`):** بدون نیاز به وسیله اضافی (مانند دست روی سر، انگشت روی بینی، چانه روی مشت، گوش چپ با دست راست).
+  - **۱۵ کارت نارنجی تماس بدنی با گوشی (`ORANGE_BODY_CARDS` — `requiresPhysicalCard = false`):** بدون نیاز به کارت کاغذی (مانند کف دو دست به هم چسبیده، تماس آرنج‌ها، دو انگشت اشاره به هم چسبیده).
+  - **۱۱ کارت نارنجی تعادلی با برچسب `نیاز به کارت واقعی 🃏` (`ORANGE_PHYSICAL_CARDS` — `requiresPhysicalCard = true`):** در حالت پیش‌فرض (`includePhysicalCardChallenges = false`) به‌طور خودکار توسط `YogiCardCatalog.resolveDeck` از دسته‌کارت حذف می‌شوند تا بازی ۱۰۰٪ فقط با گوشی قابل اجرا باشد؛ و تا `۱۵` کارت حرکتی سفارشی نیز قابل افزودن است.
+- **سه حالت رسمی، انباشت محدودیت‌ها و چرخه داوری (`YogiMode` و `YogiStateMachine`):**
+  - **`CLASSIC_ELIMINATION` (کلاسیک حذفی):** ۱ کارت در هر نوبت، ۱ جان و حذف فوری با اولین خطای تاییدشده؛ آخرین بازیکن پایدار برنده است.
+  - **`GURU_DOUBLE` (حرفه‌ای / گورو):** کشیدن هم‌زمان `۲` کارت در هر نوبت (`cardsPerTurn = 2`) برای انباشت سریع‌تر محدودیت‌ها.
+  - **`PARTY_LIVES` (دورهمی چندجانه):** هر بازیکن `۲` یا `۳` جان دارد و در هر خطای تاییدشده به جای حذف فوری، یک جان کم شده و تنها جدیدترین کارت او کنار گذاشته می‌شود.
+  - چرخه فازها: `TURN_DRAW -> POSE_ADOPT -> VIOLATION_REVIEW / SUDDEN_DEATH_HOLD -> MATCH_FINISHED`.
+  - تایمر منطقی اجرای حرکت (`۰ / ۱۰ / ۱۵ / ۲۰` ثانیه، پیش‌فرض `۱۵` ثانیه) در انقضای خودکار توسط رهبر Raft (`ExpirePoseTimer`)، نوبت را با علت `TIMER_EXPIRED` به صفحه داوری (`VIOLATION_REVIEW`) می‌برد؛ با تمام‌شدن دسته‌کارت نیز بازماندگان وارد `SUDDEN_DEATH_HOLD` می‌شوند و امکان اعلام پیروزی مشترک (`DeclareSharedTieVictory`) یا ادامه داوری تا آخرین بازمانده وجود دارد.
+  - رتبه‌بندی بر پایه ترتیب حذف و در تساوی بر مبنای بیشترین تعداد محدودیت هم‌زمان (`maxConstraintsHeld`) و نوبت‌های دوام (`turnsSurvived`).
+- **کدگذار باینری `JBYG` (`0x4A425947`, نسخه ۱ درون `JGM1`) و رابط کاربری فارسی RTL (`com.example.ui.yogi.*`):**
+  - ۸ فرمان باینری Big-Endian (`DrawConstraintCard`، `ConfirmPoseAdopted`، `ForfeitPose`، `ExpirePoseTimer`، `ReportViolation`، `ConfirmViolation`، `DismissViolation`، `DeclareSharedTieVictory`).
+  - اتصال به `LiveSessionRuntimeController` (`autoExpireYogiTimerIfNeeded` و ۷ اکشن بازیکن) به‌همراه `YogiCardVisuals` (تصویرسازی بومی `Canvas` برای هر `YogiPoseGraphic` و نشان `yogi_physical_badge_<id>`)، `YogiSettingsSheet`، `YogiGameplayScreen` (نوار وضعیت با کلیک روی بازیکن برای مشاهده تمام کارت‌های فعال او، دکمه کشیدن/انجام‌دادن/انصراف و بخش کارت‌های فعال خود بازیکن) و `YogiResultsAndDialogs`.
+
 ---
 
-## ۷. راهنمای افزودن بازی‌های آینده (فاز ۱۵+)
+## ۷. راهنمای توسعه و افزودن بازی‌های بیشتر (کاتالوگ ۹ بازی جمع‌بازی کامل شد)
 
-برای افزودن بازی نهم (**یوگی**) و بازی‌های بعدی در فازهای آینده:
+با ثبت پلاگین نهم («یوگی»)، هر ۹ بازی برنامه‌ریزی‌شده «جمع‌بازی» تکمیل و با وضعیت `PRODUCTION_READY` فعال شده‌اند. برای افزودن بازی‌های تازه در نسخه‌های آتی:
 1. یک پکیج مستقل `com.example.game.<gameId>` ایجاد کنید و در بازی‌های کارتی مستقیماً از `com.example.game.carddeck.*` (`StandardPlayingCard`، `CardDeckHpkeEngine` و `JBCD`) و قطعات بصری `com.example.ui.carddeck.PlayingCardVisuals` بازاستفاده کنید.
 2. کدگذار باینری Big-Endian (`GameCommandCodec`) با جادوی ۴ بایتی یکتا و ماشین وضعیت خالص (`GameSessionStateMachine`) را بدون وابستگی به ساعت سیستم یا Android بنویسید.
-3. برای بازی‌های دارای وضعیت مخفی، قابلیت `PluginCapability.HIDDEN_INFORMATION` را فعال و `hiddenStateSealerHook = HpkeHiddenStateSealerHook()` همراه با ابزارهای `HiddenStateDistribution.kt` (`JBH1`) یا `CardDeckHpkeEngine` (`JBCD`) را متصل کنید؛ و برای بازی‌های اطلاعات‌باز (مانند «نقطه و خط» و «خفاشی») از `OpenInformationNoOpSealerHook` بهره ببرید.
+3. برای بازی‌های دارای وضعیت مخفی، قابلیت `PluginCapability.HIDDEN_INFORMATION` را فعال و `hiddenStateSealerHook = HpkeHiddenStateSealerHook()` همراه با ابزارهای `HiddenStateDistribution.kt` (`JBH1`) یا `CardDeckHpkeEngine` (`JBCD`) را متصل کنید؛ و برای بازی‌های اطلاعات‌باز (مانند «نقطه و خط»، «خفاشی» و «یوگی») از `OpenInformationNoOpSealerHook` بهره ببرید.
 4. پلاگین `EngineBackedGamePlugin` را در `DefaultGameRegistry.create()` ثبت و با `PluginVerifier`، آزمون‌های بازپخش SQLite، خوشه TCP واقعی و UI Compose راستی‌آزمایی کنید.

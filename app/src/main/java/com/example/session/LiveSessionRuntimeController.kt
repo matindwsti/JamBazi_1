@@ -57,6 +57,10 @@ import com.example.game.uno.UnoDealGenerator
 import com.example.game.uno.UnoLocalCardEntry
 import com.example.game.uno.UnoMatchState
 import com.example.game.uno.UnoPhase
+import com.example.game.yogi.YogiBinaryCodec
+import com.example.game.yogi.YogiCommand
+import com.example.game.yogi.YogiMatchState
+import com.example.game.yogi.YogiPhase
 import com.example.governance.LobbySettings
 import com.example.governance.PlayerId
 import com.example.governance.RoomGovernanceCodec
@@ -1230,6 +1234,128 @@ class LiveSessionRuntimeController(
         )
         val actionId = ActionId("kh-start-${kh.matchId}")
         enqueueCommandOnActor(actionId, KhafashiBinaryCodec.encodeToEnvelope(cmd))
+        publishSnapshot()
+        Result.success(actionId)
+    }
+
+    suspend fun drawYogiCard(): Result<ActionId> = onActor {
+        val yg = stateMachine?.activeGameStateAs(YogiMatchState::class.java)
+            ?: return@onActor Result.failure(IllegalStateException("مسابقه فعال «یوگی» وجود ندارد."))
+        if (yg.phase != YogiPhase.TURN_DRAW) {
+            return@onActor Result.failure(IllegalStateException("در این مرحله امکان کشیدن کارت وجود ندارد."))
+        }
+        val cmd = YogiCommand.DrawConstraintCard(
+            playerId = localPlayerId,
+            expectedTurnSeq = yg.turnSequenceNumber,
+            nowLogicalMs = maxOf(yg.lastEventLogicalMs + 1L, clock.nowMs())
+        )
+        val actionId = ActionId("yg-draw-${yg.matchId}-t${yg.turnSequenceNumber}")
+        enqueueCommandOnActor(actionId, YogiBinaryCodec.encodeToEnvelope(cmd))
+        publishSnapshot()
+        Result.success(actionId)
+    }
+
+    suspend fun confirmYogiPoseAdopted(): Result<ActionId> = onActor {
+        val yg = stateMachine?.activeGameStateAs(YogiMatchState::class.java)
+            ?: return@onActor Result.failure(IllegalStateException("مسابقه فعال «یوگی» وجود ندارد."))
+        if (yg.phase != YogiPhase.POSE_ADOPT) {
+            return@onActor Result.failure(IllegalStateException("کارت حرکتی فعالی برای ثبت وجود ندارد."))
+        }
+        val cmd = YogiCommand.ConfirmPoseAdopted(
+            playerId = localPlayerId,
+            expectedTurnSeq = yg.turnSequenceNumber,
+            nowLogicalMs = maxOf(yg.lastEventLogicalMs + 1L, clock.nowMs())
+        )
+        val actionId = ActionId("yg-adopt-${yg.matchId}-t${yg.turnSequenceNumber}")
+        enqueueCommandOnActor(actionId, YogiBinaryCodec.encodeToEnvelope(cmd))
+        publishSnapshot()
+        Result.success(actionId)
+    }
+
+    suspend fun forfeitYogiPose(): Result<ActionId> = onActor {
+        val yg = stateMachine?.activeGameStateAs(YogiMatchState::class.java)
+            ?: return@onActor Result.failure(IllegalStateException("مسابقه فعال «یوگی» وجود ندارد."))
+        if (yg.phase != YogiPhase.POSE_ADOPT) {
+            return@onActor Result.failure(IllegalStateException("کارت حرکتی فعالی برای انصراف وجود ندارد."))
+        }
+        val cmd = YogiCommand.ForfeitPose(
+            playerId = localPlayerId,
+            expectedTurnSeq = yg.turnSequenceNumber,
+            nowLogicalMs = maxOf(yg.lastEventLogicalMs + 1L, clock.nowMs())
+        )
+        val actionId = ActionId("yg-forfeit-${yg.matchId}-t${yg.turnSequenceNumber}")
+        enqueueCommandOnActor(actionId, YogiBinaryCodec.encodeToEnvelope(cmd))
+        publishSnapshot()
+        Result.success(actionId)
+    }
+
+    suspend fun reportYogiViolation(targetPlayerId: PlayerId): Result<ActionId> = onActor {
+        val yg = stateMachine?.activeGameStateAs(YogiMatchState::class.java)
+            ?: return@onActor Result.failure(IllegalStateException("مسابقه فعال «یوگی» وجود ندارد."))
+        if (yg.phase != YogiPhase.TURN_DRAW &&
+            yg.phase != YogiPhase.POSE_ADOPT &&
+            yg.phase != YogiPhase.SUDDEN_DEATH_HOLD
+        ) {
+            return@onActor Result.failure(IllegalStateException("در این مرحله امکان گزارش خطا وجود ندارد."))
+        }
+        val cmd = YogiCommand.ReportViolation(
+            reporterPlayerId = localPlayerId,
+            targetPlayerId = targetPlayerId,
+            nowLogicalMs = maxOf(yg.lastEventLogicalMs + 1L, clock.nowMs())
+        )
+        val actionId = ActionId("yg-report-${yg.matchId}-t${yg.turnSequenceNumber}-${targetPlayerId.value.take(12)}")
+        enqueueCommandOnActor(actionId, YogiBinaryCodec.encodeToEnvelope(cmd))
+        publishSnapshot()
+        Result.success(actionId)
+    }
+
+    suspend fun confirmYogiViolation(): Result<ActionId> = onActor {
+        val yg = stateMachine?.activeGameStateAs(YogiMatchState::class.java)
+            ?: return@onActor Result.failure(IllegalStateException("مسابقه فعال «یوگی» وجود ندارد."))
+        if (yg.phase != YogiPhase.VIOLATION_REVIEW) {
+            return@onActor Result.failure(IllegalStateException("داوری خطای فعالی وجود ندارد."))
+        }
+        val cmd = YogiCommand.ConfirmViolation(
+            actorPlayerId = localPlayerId,
+            expectedTurnSeq = yg.turnSequenceNumber,
+            nowLogicalMs = maxOf(yg.lastEventLogicalMs + 1L, clock.nowMs())
+        )
+        val actionId = ActionId("yg-confirm-${yg.matchId}-t${yg.turnSequenceNumber}")
+        enqueueCommandOnActor(actionId, YogiBinaryCodec.encodeToEnvelope(cmd))
+        publishSnapshot()
+        Result.success(actionId)
+    }
+
+    suspend fun dismissYogiViolation(): Result<ActionId> = onActor {
+        val yg = stateMachine?.activeGameStateAs(YogiMatchState::class.java)
+            ?: return@onActor Result.failure(IllegalStateException("مسابقه فعال «یوگی» وجود ندارد."))
+        if (yg.phase != YogiPhase.VIOLATION_REVIEW) {
+            return@onActor Result.failure(IllegalStateException("داوری خطای فعالی وجود ندارد."))
+        }
+        val cmd = YogiCommand.DismissViolation(
+            actorPlayerId = localPlayerId,
+            expectedTurnSeq = yg.turnSequenceNumber,
+            nowLogicalMs = maxOf(yg.lastEventLogicalMs + 1L, clock.nowMs())
+        )
+        val actionId = ActionId("yg-dismiss-${yg.matchId}-t${yg.turnSequenceNumber}")
+        enqueueCommandOnActor(actionId, YogiBinaryCodec.encodeToEnvelope(cmd))
+        publishSnapshot()
+        Result.success(actionId)
+    }
+
+    suspend fun declareYogiSharedVictory(): Result<ActionId> = onActor {
+        val yg = stateMachine?.activeGameStateAs(YogiMatchState::class.java)
+            ?: return@onActor Result.failure(IllegalStateException("مسابقه فعال «یوگی» وجود ندارد."))
+        if (yg.phase != YogiPhase.SUDDEN_DEATH_HOLD) {
+            return@onActor Result.failure(IllegalStateException("بازی در مرحله پایداری نهایی نیست."))
+        }
+        val cmd = YogiCommand.DeclareSharedTieVictory(
+            actorPlayerId = localPlayerId,
+            expectedTurnSeq = yg.turnSequenceNumber,
+            nowLogicalMs = maxOf(yg.lastEventLogicalMs + 1L, clock.nowMs())
+        )
+        val actionId = ActionId("yg-shared-win-${yg.matchId}-t${yg.turnSequenceNumber}")
+        enqueueCommandOnActor(actionId, YogiBinaryCodec.encodeToEnvelope(cmd))
         publishSnapshot()
         Result.success(actionId)
     }
@@ -2555,6 +2681,25 @@ class LiveSessionRuntimeController(
                 )
             }
         }
+
+        val yg = stateMachine?.activeGameStateAs(YogiMatchState::class.java)
+        if (yg != null &&
+            yg.phase == YogiPhase.POSE_ADOPT &&
+            yg.remainingPoseAdoptTimeMs(nowMs) == 0L
+        ) {
+            val actionId = ActionId("yg-timeout-${yg.matchId}-t${yg.turnSequenceNumber}")
+            if (!node.stateMachine.isActionApplied(actionId)) {
+                node.proposeCommand(
+                    actionId = actionId,
+                    envelope = YogiBinaryCodec.encodeToEnvelope(
+                        YogiCommand.ExpirePoseTimer(
+                            expectedTurnSeq = yg.turnSequenceNumber,
+                            nowLogicalMs = nowMs
+                        )
+                    )
+                )
+            }
+        }
     }
 
     private fun driveSpyLifecycleOnActor(node: RaftNode) {
@@ -3802,6 +3947,15 @@ class LiveSessionRuntimeController(
         }
     }
 
+    private fun currentYogiState(): YogiMatchState? {
+        val sm = stateMachine ?: return null
+        return if (sm.activeGameId != null) {
+            sm.activeGameStateAs(YogiMatchState::class.java)
+        } else {
+            sm.lastCompletedGameStateAs(YogiMatchState::class.java)
+        }
+    }
+
     private fun nextActionId(prefix: String): ActionId =
         ActionId("$prefix-${localPeerId.value.take(20)}-${actionSeq.incrementAndGet()}")
 
@@ -3853,6 +4007,7 @@ class LiveSessionRuntimeController(
             activeChaharBargState = currentChaharBargState(),
             localChaharBargHand = cachedLocalChaharBargHand,
             activeKhafashiState = currentKhafashiState(),
+            activeYogiState = currentYogiState(),
             verifiedHpkeKeyCount = verifiedHpkePublicKeys.size,
             localDraftSnapshot = localDraftController.snapshot(),
             technicalRaftLeaderId = raftNode?.leaderId,

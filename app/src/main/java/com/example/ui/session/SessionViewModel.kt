@@ -27,6 +27,8 @@ import com.example.game.spy.SpyConstants
 import com.example.game.uno.UnoCardColor
 import com.example.game.uno.UnoConfig
 import com.example.game.uno.UnoConstants
+import com.example.game.yogi.YogiConfig
+import com.example.game.yogi.YogiConstants
 import com.example.governance.LobbySettings
 import com.example.governance.PlayerId
 import com.example.governance.RoomGovernanceConstants
@@ -79,6 +81,7 @@ data class SessionScreenUiState(
     val showHaftKhabisSettingsSheet: Boolean = false,
     val showChaharBargSettingsSheet: Boolean = false,
     val showKhafashiSettingsSheet: Boolean = false,
+    val showYogiSettingsSheet: Boolean = false,
     val liveSnapshot: LiveSessionUiSnapshot? = null
 ) {
     val isInActiveSession: Boolean
@@ -368,6 +371,7 @@ class SessionViewModel(
                         showHaftKhabisSettingsSheet = false,
                         showChaharBargSettingsSheet = false,
                         showKhafashiSettingsSheet = false,
+                        showYogiSettingsSheet = false,
                         localErrorFa = null,
                         statusMessageFa = "بازی اتاق به «$gameTitle» تغییر کرد."
                     )
@@ -394,7 +398,8 @@ class SessionViewModel(
                 showUnoSettingsSheet = selectedGameId == UnoConstants.GAME_ID,
                 showHaftKhabisSettingsSheet = selectedGameId == HaftKhabisConstants.GAME_ID,
                 showChaharBargSettingsSheet = selectedGameId == ChaharBargConstants.GAME_ID,
-                showKhafashiSettingsSheet = selectedGameId == KhafashiConstants.GAME_ID
+                showKhafashiSettingsSheet = selectedGameId == KhafashiConstants.GAME_ID,
+                showYogiSettingsSheet = selectedGameId == YogiConstants.GAME_ID
             )
         }
     }
@@ -409,7 +414,8 @@ class SessionViewModel(
                 showUnoSettingsSheet = false,
                 showHaftKhabisSettingsSheet = false,
                 showChaharBargSettingsSheet = false,
-                showKhafashiSettingsSheet = false
+                showKhafashiSettingsSheet = false,
+                showYogiSettingsSheet = false
             )
         }
     }
@@ -1110,6 +1116,105 @@ class SessionViewModel(
         }
     }
 
+    fun saveYogiConfig(config: YogiConfig) {
+        val snap = _uiState.value.liveSnapshot ?: return
+        val existingSettings = snap.roomState.settings ?: LobbySettings(
+            selectedGameId = YogiConstants.GAME_ID,
+            maxPlayers = _uiState.value.selectedMaxPlayers
+        )
+        val updated = existingSettings.copy(
+            selectedGameId = YogiConstants.GAME_ID,
+            customOptions = config.toRawConfigMap()
+        )
+        viewModelScope.launch {
+            val res = sessionGateway.updateLobbySettings(updated)
+            if (res.isSuccess) {
+                _uiState.update {
+                    it.copy(
+                        showEsmFamilSettingsSheet = false,
+                        showDotsAndBoxesSettingsSheet = false,
+                        showSpySettingsSheet = false,
+                        showCodenamesSettingsSheet = false,
+                        showUnoSettingsSheet = false,
+                        showHaftKhabisSettingsSheet = false,
+                        showChaharBargSettingsSheet = false,
+                        showKhafashiSettingsSheet = false,
+                        showYogiSettingsSheet = false,
+                        localErrorFa = null,
+                        statusMessageFa = "تنظیمات «یوگی» در اتاق ثبت شد."
+                    )
+                }
+            } else {
+                _uiState.update {
+                    it.copy(localErrorFa = res.exceptionOrNull()?.message ?: "خطا در ذخیره تنظیمات یوگی.")
+                }
+            }
+        }
+    }
+
+    fun drawYogiCard() {
+        viewModelScope.launch {
+            val res = sessionGateway.drawYogiCard()
+            if (res.isFailure) {
+                _uiState.update { it.copy(localErrorFa = res.exceptionOrNull()?.message) }
+            }
+        }
+    }
+
+    fun confirmYogiPoseAdopted() {
+        viewModelScope.launch {
+            val res = sessionGateway.confirmYogiPoseAdopted()
+            if (res.isFailure) {
+                _uiState.update { it.copy(localErrorFa = res.exceptionOrNull()?.message) }
+            }
+        }
+    }
+
+    fun forfeitYogiPose() {
+        viewModelScope.launch {
+            val res = sessionGateway.forfeitYogiPose()
+            if (res.isFailure) {
+                _uiState.update { it.copy(localErrorFa = res.exceptionOrNull()?.message) }
+            }
+        }
+    }
+
+    fun reportYogiViolation(targetPlayerId: PlayerId) {
+        viewModelScope.launch {
+            val res = sessionGateway.reportYogiViolation(targetPlayerId)
+            if (res.isFailure) {
+                _uiState.update { it.copy(localErrorFa = res.exceptionOrNull()?.message) }
+            }
+        }
+    }
+
+    fun confirmYogiViolation() {
+        viewModelScope.launch {
+            val res = sessionGateway.confirmYogiViolation()
+            if (res.isFailure) {
+                _uiState.update { it.copy(localErrorFa = res.exceptionOrNull()?.message) }
+            }
+        }
+    }
+
+    fun dismissYogiViolation() {
+        viewModelScope.launch {
+            val res = sessionGateway.dismissYogiViolation()
+            if (res.isFailure) {
+                _uiState.update { it.copy(localErrorFa = res.exceptionOrNull()?.message) }
+            }
+        }
+    }
+
+    fun declareYogiSharedVictory() {
+        viewModelScope.launch {
+            val res = sessionGateway.declareYogiSharedVictory()
+            if (res.isFailure) {
+                _uiState.update { it.copy(localErrorFa = res.exceptionOrNull()?.message) }
+            }
+        }
+    }
+
     fun startMatch() {
         viewModelScope.launch {
             val res = sessionGateway.startGame()
@@ -1205,7 +1310,8 @@ class SessionViewModel(
                     showUnoSettingsSheet = false,
                     showHaftKhabisSettingsSheet = false,
                     showChaharBargSettingsSheet = false,
-                    showKhafashiSettingsSheet = false
+                    showKhafashiSettingsSheet = false,
+                    showYogiSettingsSheet = false
                 )
             }
             sessionGateway.leaveRoomGracefully()

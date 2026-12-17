@@ -143,9 +143,14 @@
 - **پلاگین هفتم «چهاربرگ / پاسور» (فاز ۱۳ — `com.example.game.chaharbarg.*` و `com.example.ui.chaharbarg.*`):**
   - `ChaharBargGamePlugin` (ثبت‌شده در `DefaultGameRegistry.create()` با تصویر `R.drawable.img_chahar_barg_1797504497974`، بازاستفاده مستقیم از `StandardPlayingCard` و `PlayingCardVisuals` و `CardDeckHpkeEngine`)، `ChaharBargStateMachine`، `ChaharBargDealGenerator`، `ChaharBargBinaryCodec` (`JBCB` = `0x4A424342`، ۷ فرمان) برای ۲، ۳ یا ۴ بازیکن (تیمی ۲ به ۲ ضربدری)، حالت‌های `CLASSIC_62`، `COMPETITIVE_104` و `OPEN_FACE` (چهاربرگ روباز)، جمع ۱۱، سور و امتیازدهی ۲۰ امتیازی (از جمله انتقال ۷ امتیاز خاج در تساوی ۳ نفره)، اتصال `driveChaharBargLifecycleOnActor` و صفحات فارسی RTL (`ChaharBargSettingsSheet`، `ChaharBargGameplayScreen`، `ChaharBargResultsAndDialogs`).
 
-## ۳. قرارداد معماری پایدار برای فاز ۱۴+ (بازی هشتم «خفاشی» و بازی‌های آینده)
+- **پلاگین هشتم «خفاشی / Biss 20» (فاز ۱۴ — `com.example.game.khafashi.*` و `com.example.ui.khafashi.*`):**
+  - `KhafashiGamePlugin` (ثبت‌شده در `DefaultGameRegistry.create()` با تصویر `R.drawable.img_khafashi_game_1797509033334`)، `KhafashiMissionCatalog` (۳۵ جنگولک فارسی + ۱۵ سفارشی)، `KhafashiStateMachine` (`۲..۱۲` بازیکن، ۴ سطح `۶/۱۰/۱۴/۱۸`، جابه‌جایی ۲ عدد اولیه، مخفی‌شدن حافظه‌ای قوانین، داوری و تایمر منطقی)، کدگذار `KhafashiBinaryCodec` (`JBKH` = `0x4A424B48`، ۷ فرمان) و صفحات فارسی RTL (`KhafashiSettingsSheet`، `KhafashiGameplayScreen`، `KhafashiResultsAndDialogs`).
+- **پلاگین نهم و پایانی «یوگی» (فاز ۱۵ — `com.example.game.yogi.*` و `com.example.ui.yogi.*`):**
+  - `YogiGamePlugin` (ثبت‌شده در `DefaultGameRegistry.create()` با تصویر `R.drawable.img_yogi_game_1797515805672_1797530231913` و تکمیل ردیف ۳×۳ لابی)، `YogiCardCatalog` (۵۴ کارت مصور سبز و نارنجی + تا ۱۵ کارت سفارشی با فیلتر خودکار `requiresPhysicalCard`)، `YogiStateMachine` (`۲..۱۲` بازیکن، ۳ حالت کلاسیک/گورو/چندجانه، تایمر منطقی `۰/۱۰/۱۵/۲۰` ثانیه، داوری `VIOLATION_REVIEW` و `SUDDEN_DEATH_HOLD`)، کدگذار `YogiBinaryCodec` (`JBYG` = `0x4A425947`، ۸ فرمان) و رابط کاربری مصور فارسی RTL (`YogiCardVisuals`، `YogiSettingsSheet`، `YogiGameplayScreen`، `YogiResultsAndDialogs`).
 
-تصمیم‌های مصوب فاز ۰ هم‌اکنون در کد تولیدی فازهای ۱ تا ۱۳ پیاده‌سازی شده‌اند و به‌عنوان قرارداد پایدار برای فاز ۱۴ و افزودن بازی‌های آینده محفوظ می‌مانند:
+## ۳. قرارداد معماری پایدار (تکمیل کاتالوگ ۹ بازی تا پایان فاز ۱۵)
+
+تصمیم‌های مصوب فاز ۰ هم‌اکنون در کل کد تولیدی فازهای ۱ تا ۱۵ پیاده‌سازی شده‌اند و به‌عنوان قرارداد پایدار سیستم محفوظ می‌مانند:
 
 ### ۳.۱ دو حالت اداره اتاق (Governance Modes)
 - **حالت الف (بدون میزبان انسانی — Mode A):** هماهنگ‌کننده فنی به‌طور نامرئی انتخاب می‌شود. برای جلوگیری از تعارض تنظیمات لابی از سازوکار **قفل آمادگی (Ready-Lock)** استفاده می‌شود: هر تغییر تاییدشده (committed) در تنظیمات لابی (از جمله تغییر بازی انتخاب‌شده)، وضعیت «آماده» همه بازیکنان را بازنشانی می‌کند و شروع مسابقه مستلزم دستیابی مجدد به شرط آمادگی است.
@@ -155,10 +160,10 @@
 - نیازمند **اکثریت قاطع (Strict Majority)** اعضای واجد رأی: `yesVotes >= floor(E / 2) + 1` که در آن `E = |VotingMembers|`.
 - مهلت رأی‌گیری ۲۰ ثانیه و دوره انتظار (cooldown) میان پیشنهادها ۳۰ ثانیه است.
 
-### ۳.۳ اجماع، پایداری، امنیت و گسترش بازی‌ها
+### ۳.۳ اجماع، پایداری، امنیت و کاتالوگ کامل ۹ بازی
 - **الگوریتم اجماع (فازهای ۳ و ۴):** Raft استاندارد مطابق مقاله Ongaro & Ousterhout شامل §5.4.1، §5.4.2 (`NO_OP`)، §4.1–4.2، §3.10 (Leadership Transfer)، §6.2 (CheckQuorum) و §9.6 (PreVote).
 - **زمان‌بندی‌های هم‌تراز:** `heartbeat = 1s`، `CheckQuorum / minElectionTimeout = 4s`، بازه `electionTimeout = 4.0s..6.5s`، و `checkpoint = 5s`.
-- **ذخیره‌سازی دوام‌پذیر (فازهای ۲ تا ۱۳):** SQLite با Room در حالت `WAL` و `PRAGMA synchronous = FULL` برای وضعیت پایدار و DataStore برای تنظیمات سبک کاربر.
+- **ذخیره‌سازی دوام‌پذیر (فازهای ۲ تا ۱۵):** SQLite با Room در حالت `WAL` و `PRAGMA synchronous = FULL` برای وضعیت پایدار و DataStore برای تنظیمات سبک کاربر.
 - **حریم خصوصی سخت‌گیرانه (`STRICT_PRIVACY`):** تفکیک ۴ لایه داده (عمومی اجماعی، خصوصی بازیکن، پیش‌نویس محلی ۴ مرحله‌ای برای «اسم فامیل»، و محرمانه بازی مبتنی بر خط‌لوله `HPKE` + تعهد `SHA-256` در `HiddenStateDistribution.kt` و `CardDeckHpkeEngine`).
 - **امنیت محلی (فازهای ۵ و ۹؛ `docs/SECURITY.md`):** کلید هویت و جفت‌کلید HPKE دستگاه در `AndroidKeyStore` (`ECDSA P-256` سخت‌افزاری، `Ed25519` و `HPKE_X25519` پیچیده‌شده با کلید اصلی AEAD)، دست‌دادن X25519 + HKDF-SHA256 + SAS، کانال E2E `AES-256-GCM` (`JBS1`) و بسته‌بندی `HPKE` (`Google Tink 1.16.0` / `JBH1` و `JBCD`).
-- **انتقال آفلاین، چندبازی و کاتالوگ کامل ۷ بازی (فازهای ۷A تا ۱۳):** شبکه واقعی آفلاین، اتصال تولیدی `JamBaziSessionManager`، تغییر بازی درون همان اتاق و ۷ بازی کامل با گیم‌پلی زنده فارسی RTL («اسم فامیل»، «نقطه و خط»، «جاسوس»، «کدنیمز»، «اونو» با ۵ حالت، «هفت خبیث»، و «چهاربرگ / پاسور») آماده هستند؛ در فاز ۱۴ بازی هشتم **خفاشی (Biss 20)** و پس از آن بازی نهم **یوگی** اضافه می‌شوند.
+- **انتقال آفلاین، چندبازی و کاتالوگ کامل ۹ بازی (فازهای ۷A تا ۱۵):** شبکه واقعی آفلاین، اتصال تولیدی `JamBaziSessionManager`، تغییر بازی درون همان اتاق و هر ۹ بازی کامل با گیم‌پلی زنده فارسی RTL («اسم فامیل»، «نقطه و خط»، «جاسوس»، «کدنیمز»، «اونو» با ۵ حالت، «هفت خبیث»، «چهاربرگ / پاسور»، «خفاشی» و «یوگی») آماده و به‌طور کامل آزمایش شده‌اند.

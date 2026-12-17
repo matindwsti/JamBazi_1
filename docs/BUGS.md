@@ -2,9 +2,14 @@
 
 ## اشکالات باز (Open Bugs)
 
-- در پایان فاز ۱۴ هیچ اشکال مسدودکننده شناخته‌شده‌ای در ساخت APK مستقل (`29,041,799` بایت) یا آزمون‌های خودکار (`286/286` در ۷۲ مجموعه و دو اجرای متوالی بدون هشدار کامپایل) وجود ندارد.
+- در پایان فاز ۱۵ هیچ اشکال مسدودکننده شناخته‌شده‌ای در ساخت APK مستقل (`28,306,456` بایت) یا آزمون‌های خودکار (`298/298` در ۷۶ مجموعه و دو اجرای متوالی بدون هشدار کامپایل) وجود ندارد.
 
-## اشکالات برطرف‌شده در فازهای ۳ تا ۱۴
+## اشکالات برطرف‌شده در فازهای ۳ تا ۱۵
+
+- **چیدمان واکنش‌گرای نمای فشرده `320×470dp`، قراردادهای API پلاگین و بازپخش کرش WAL در فاز ۱۵:**
+  1. در `YogiGameplayScreen` برای مراحل چندکارتی `POSE_ADOPT` و `VIOLATION_REVIEW`، به‌جای قرار دادن هدر، کارت‌ها و دکمه‌های پایین در یک آیتم بلند `LazyColumn` (که باعث بریده‌شدن یا خطای هدف‌گیری کلیک پایین پس از `performScrollToNode` در نمای `320×470dp` می‌شد)، هر بخش به‌صورت آیتم مجزای `LazyColumn` تفکیک شد تا تمام دکمه‌های «انجام دادم!» و «تایید خطا» در صفحه کوچک کاملاً قابل اسکرول و لمس باشند.
+  2. هم‌ترازسازی امضای `SettingControlType.Toggle` (`onLabelFa`/`offLabelFa` در `YogiGamePlugin`)، ویژگی `ConfigValidationResult.Invalid.errorsFa`، امضای `ErrorMessageCard(message, testTag)` و حذف هشدارهای زائد Kotlin در `YogiStateMachine` و `YogiLoopbackTcpIntegrationTest` برای رسیدن به صفر هشدار کامپایل.
+  3. در `YogiStateMachineAndCodecTest` برای آزمون رد شناسه خالی در `YogiBinaryCodec.decodePayload` (پیش از سازنده `PlayerId` که در `init` استثنا می‌دهد)، فریم باینری خام با `GameBinaryWriter` و رشته `"   "` ساخته شد و در `YogiSqliteCrashRecoveryRobolectricTest` بازپخش شناسه تکراری پس از بازیابی WAL با `ProposalResult.DuplicateActionId` راستی‌آزمایی و تمام ۲۹۸ آزمون در ۷۶ مجموعه با صفر خطا پاس شدند.
 
 - **هم‌راستاسازی رده بازی و بنر پایان زودهنگام، پایداری مسابقه انتظار خطی در TCP و معناشناسی کارت‌های Compose در فاز ۱۴:**
   1. در `KhafashiGamePlugin` رده بازی با عضو معتبر `GameCategory.PARTY_ACTION` (به‌جای نام ناسازگار اولیه) و در `KhafashiGameplayScreen` و `KhafashiResultsAndDialogs` فراخوانی `EarlyTerminationVoteBanner` با امضای دقیق `(roomState, localPlayerId, nowMonotonicMs, onCastVote)` هم‌راستا شد تا با صفر هشدار کامپایل شود.

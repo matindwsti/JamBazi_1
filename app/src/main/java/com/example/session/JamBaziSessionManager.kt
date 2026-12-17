@@ -212,6 +212,20 @@ interface SessionGateway {
         Result.failure(UnsupportedOperationException("dismissKhafashiMistake not implemented"))
     suspend fun acknowledgeKhafashiNewRule(): Result<Unit> =
         Result.failure(UnsupportedOperationException("acknowledgeKhafashiNewRule not implemented"))
+    suspend fun drawYogiCard(): Result<Unit> =
+        Result.failure(UnsupportedOperationException("drawYogiCard not implemented"))
+    suspend fun confirmYogiPoseAdopted(): Result<Unit> =
+        Result.failure(UnsupportedOperationException("confirmYogiPoseAdopted not implemented"))
+    suspend fun forfeitYogiPose(): Result<Unit> =
+        Result.failure(UnsupportedOperationException("forfeitYogiPose not implemented"))
+    suspend fun reportYogiViolation(targetPlayerId: PlayerId): Result<Unit> =
+        Result.failure(UnsupportedOperationException("reportYogiViolation not implemented"))
+    suspend fun confirmYogiViolation(): Result<Unit> =
+        Result.failure(UnsupportedOperationException("confirmYogiViolation not implemented"))
+    suspend fun dismissYogiViolation(): Result<Unit> =
+        Result.failure(UnsupportedOperationException("dismissYogiViolation not implemented"))
+    suspend fun declareYogiSharedVictory(): Result<Unit> =
+        Result.failure(UnsupportedOperationException("declareYogiSharedVictory not implemented"))
     suspend fun completeMatchReturnToLobby(gameId: String? = null): Result<Unit>
 
     suspend fun proposeOrCastEarlyTermination(
@@ -658,6 +672,34 @@ class JamBaziSessionManager(
 
     override suspend fun acknowledgeKhafashiNewRule(): Result<Unit> =
         activeController?.acknowledgeKhafashiNewRule()?.map {}
+            ?: Result.failure(IllegalStateException("نشست فعالی وجود ندارد."))
+
+    override suspend fun drawYogiCard(): Result<Unit> =
+        activeController?.drawYogiCard()?.map {}
+            ?: Result.failure(IllegalStateException("نشست فعالی وجود ندارد."))
+
+    override suspend fun confirmYogiPoseAdopted(): Result<Unit> =
+        activeController?.confirmYogiPoseAdopted()?.map {}
+            ?: Result.failure(IllegalStateException("نشست فعالی وجود ندارد."))
+
+    override suspend fun forfeitYogiPose(): Result<Unit> =
+        activeController?.forfeitYogiPose()?.map {}
+            ?: Result.failure(IllegalStateException("نشست فعالی وجود ندارد."))
+
+    override suspend fun reportYogiViolation(targetPlayerId: PlayerId): Result<Unit> =
+        activeController?.reportYogiViolation(targetPlayerId)?.map {}
+            ?: Result.failure(IllegalStateException("نشست فعالی وجود ندارد."))
+
+    override suspend fun confirmYogiViolation(): Result<Unit> =
+        activeController?.confirmYogiViolation()?.map {}
+            ?: Result.failure(IllegalStateException("نشست فعالی وجود ندارد."))
+
+    override suspend fun dismissYogiViolation(): Result<Unit> =
+        activeController?.dismissYogiViolation()?.map {}
+            ?: Result.failure(IllegalStateException("نشست فعالی وجود ندارد."))
+
+    override suspend fun declareYogiSharedVictory(): Result<Unit> =
+        activeController?.declareYogiSharedVictory()?.map {}
             ?: Result.failure(IllegalStateException("نشست فعالی وجود ندارد."))
 
     override suspend fun completeMatchReturnToLobby(gameId: String?): Result<Unit> =

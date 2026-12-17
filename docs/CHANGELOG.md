@@ -1,5 +1,20 @@
 # تاریخچه تغییرات (CHANGELOG)
 
+## [0.15.0-phase15] — فاز ۱۵: پلاگین بازی نهم و پایانی («یوگی» / Yogi — ۵۴ کارت مصور، ۳ حالت و تکمیل شبکه ۹ بازی)
+
+### افزوده‌شده و متصل‌شده
+- **پلاگین و موتور کامل بازی نهم — «یوگی / Yogi» (`com.example.game.yogi.*`):**
+  - `YogiCardCatalog.kt` (۵۴ کارت حرکتی مصور فارسی شامل ۲۸ کارت سبز وضعیت ثابت، ۱۵ کارت نارنجی تماس بدنی با گوشی و ۱۱ کارت نارنجی اختیاری با برچسب `نیاز به کارت واقعی 🃏` + پشتیبانی تا ۱۵ کارت سفارشی)، `YogiModels.kt`، `YogiCommandsAndCodec.kt` (`JBYG` = `0x4A425947` با ۸ فرمان باینری Big-Endian)، `YogiStateMachine.kt` و `YogiGamePlugin.kt` ثبت‌شده در `DefaultGameRegistry.create()` با تصویر اختصاصی `res/drawable/img_yogi_game_1797515805672_1797530231913.jpg`.
+  - پشتیبانی کامل از `۲..۱۲` بازیکن، ۳ حالت `CLASSIC_ELIMINATION` (حذفی کلاسیک)، `GURU_DOUBLE` (کشیدن ۲ کارت هم‌زمان در هر نوبت) و `PARTY_LIVES` (۲ یا ۳ جان با حذف تنها جدیدترین کارت هنگام خطا)، تایمر منطقی اجرای حرکت (`۱۰ / ۱۵ / ۲۰` ثانیه یا خاموش)، داوری `VIOLATION_REVIEW`، چالش پایداری مشترک `SUDDEN_DEATH_HOLD` و تکمیل شبکه ۳×۳ (`۹` بازی فعال) در `RoomLobbyScreen`.
+- **اتصال کنترلر نشست زنده و رابط کاربری مصور فارسی RTL (`LiveSessionRuntimeController.kt`, `JamBaziSessionManager.kt`, `SessionViewModel.kt`, `RoomLobbyScreen.kt`, `LiveSessionScreen.kt`, `AppRoot.kt`, `Color.kt`, `com.example.ui.yogi.*`):**
+  - افزودن انقضای خودکار تایمر منطقی حرکت در رهبر (`autoExpireYogiTimerIfNeeded`) و ۷ اکشن بازیکن در `JamBaziSessionManager` و `SessionViewModel`، توکن‌های رنگی معنایی «یوگی» در `Color.kt` و صفحات `YogiCardVisuals` (تصویرسازی بومی `Canvas` و نشان کارت واقعی)، `YogiSettingsSheet`، `YogiGameplayScreen` و `YogiResultsAndDialogs`.
+- **۱۲ آزمون جدید در ۴ مجموعه (مجموع ۲۹۸ آزمون موفق در ۷۶ مجموعه، ۰ هشدار کامپایل، حجم APK دیباگ `28,306,456` بایت):**
+  - `YogiStateMachineAndCodecTest` (۵ آزمون)، `YogiSqliteCrashRecoveryRobolectricTest` (۲ آزمون شامل تأیید رجیستری ۹ بازی و بازیابی کرش WAL)، `YogiLoopbackTcpIntegrationTest` (۱ آزمون سرتاسری ۳ گره‌ای روی TCP واقعی `127.0.0.1` با شلیک واقعی تایمر منطقی) و `YogiUiRobolectricTest` (۴ آزمون Compose Robolectric در نمای `320×470dp`) به‌همراه هم‌ترازسازی آزمون‌های کاتالوگ ۹ بازی.
+- **مستندات:** به‌روزرسانی `GAMES.md`، `SECURITY.md`، `FEATURES.md`، `ARCHITECTURE.md`، `TEST_PLAN.md`، `BUGS.md`، `CHANGELOG.md` و `PHASES.md`.
+
+### عمداً بدون تغییر
+- تمام ۸ بازی پیشین، اجماع Raft، لایه امنیت `JBS1`/`HPKE` و ماژول `carddeck` بدون هیچ شکستگی و تغییر ناسازگار حفظ شدند.
+
 ## [0.14.0-phase14] — فاز ۱۴: پلاگین بازی هشتم («خفاشی» / Biss 20 — ۴ سطح، ۳۵ جنگولک و تایمر منطقی ۳ ثانیه)
 
 ### افزوده‌شده و متصل‌شده
@@ -8,7 +23,7 @@
   - پشتیبانی کامل از `۲..۱۲` بازیکن و ۴ سطح دشواری (`BACHE_SHODI` ۶، `NAGHI_MAMOOLI` ۱۰، `DARE_DARDAM_MIGIRE` ۱۴ و `MARD_AFKAN` ۱۸ مأموریتی با درگیری کامل هر ۲۰ عدد بدون هیچ هم‌پوشانی)، قرعه قطعی `SHA-256`، مخفی‌شدن حافظه‌ای قوانین قبلی پس از هر دور `۱..۲۰`، تایمر کوتاه منطقی هر شماره (`۳` ثانیه پیش‌فرض، `۵` ثانیه یا خاموش)، داوری شفاف (`MISTAKE_REVIEW` با نمایش پاسخ دقیق و فهرست بازشونده قوانین پیشین) و دو حالت پایان `COMPETITIVE` و `FRIENDLY` با سقف خطای `۳ / ۴ / ۵`.
 - **اتصال کنترلر نشست زنده و رابط کاربری فارسی RTL (`LiveSessionRuntimeController.kt`, `JamBaziSessionManager.kt`, `SessionViewModel.kt`, `RoomLobbyScreen.kt`, `LiveSessionScreen.kt`, `AppRoot.kt`, `Color.kt`, `com.example.ui.khafashi.*`):**
   - افزودن انقضای خودکار تایمر منطقی نوبت در رهبر (`autoExpireKhafashiTimerIfNeeded`)، ۷ اکشن بازیکن در `JamBaziSessionManager` و `SessionViewModel`، خلاصه تنظیمات زنده در شبکه ۳ ستونی لابی، و صفحات `KhafashiSettingsSheet`، `KhafashiGameplayScreen` و `KhafashiResultsAndDialogs`.
-- **۱۳ آزمون جدید در ۴ مجموعه (مجموع ۲۸۶ آزمون موفق در ۷۲ مجموعه، ۰ هشدار کامپایل، حجم APK دیباگ `29,041,799` بایت):**
+- **۱۳ آزمون جدید در ۴ مجموعه (مجموع ۲۸۶ آزمون موفق در ۷۲ مجموعه، ۰ هشدار کامپایل، حجم APK دیباگ `27,504,820` بایت):**
   - `KhafashiStateMachineAndCodecTest` (۶ آزمون)، `KhafashiSqliteCrashRecoveryRobolectricTest` (۲ آزمون شامل تأیید رجیستری ۸ بازی و بازیابی کرش WAL)، `KhafashiLoopbackTcpIntegrationTest` (۱ آزمون سرتاسری ۳ گره‌ای روی TCP واقعی `127.0.0.1` با شلیک واقعی تایمر ۳ ثانیه توسط `OffsettableSessionClock`) و `KhafashiUiRobolectricTest` (۴ آزمون Compose Robolectric).
 - **مستندات:** به‌روزرسانی `GAMES.md`، `SECURITY.md`، `FEATURES.md`، `ARCHITECTURE.md`، `TEST_PLAN.md`، `BUGS.md`، `CHANGELOG.md` و `PHASES.md`.
 

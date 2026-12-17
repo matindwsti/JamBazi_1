@@ -41,6 +41,8 @@ import com.example.game.khafashi.KhafashiPhase
 import com.example.game.uno.UnoCardColor
 import com.example.game.uno.UnoConfig
 import com.example.game.uno.UnoPhase
+import com.example.game.yogi.YogiConfig
+import com.example.game.yogi.YogiPhase
 import com.example.governance.PlayerId
 import com.example.governance.RoomPhase
 import com.example.security.PeerId
@@ -73,6 +75,9 @@ import com.example.ui.spy.SpyRoundRevealAndResultsScreen
 import com.example.ui.spy.SpySettingsSheet
 import com.example.ui.spy.SpyVotingAndGuessScreen
 import com.example.ui.uno.UnoDealingPendingScreen
+import com.example.ui.yogi.YogiGameplayScreen
+import com.example.ui.yogi.YogiResultsScreen
+import com.example.ui.yogi.YogiSettingsSheet
 import com.example.ui.uno.UnoGameplayScreen
 import com.example.ui.uno.UnoResultsScreen
 import com.example.ui.uno.UnoSettingsSheet
@@ -158,7 +163,15 @@ fun LiveSessionScreen(
     onReportKhafashiMistake: (PlayerId?) -> Unit = {},
     onConfirmKhafashiMistake: () -> Unit = {},
     onDismissKhafashiMistake: () -> Unit = {},
-    onAcknowledgeKhafashiNewRule: () -> Unit = {}
+    onAcknowledgeKhafashiNewRule: () -> Unit = {},
+    onSaveYogiConfig: (YogiConfig) -> Unit = {},
+    onDrawYogiCard: () -> Unit = {},
+    onConfirmYogiPoseAdopted: () -> Unit = {},
+    onForfeitYogiPose: () -> Unit = {},
+    onReportYogiViolation: (PlayerId) -> Unit = {},
+    onConfirmYogiViolation: () -> Unit = {},
+    onDismissYogiViolation: () -> Unit = {},
+    onDeclareYogiSharedVictory: () -> Unit = {}
 ) {
     val snapshot = uiState.liveSnapshot
 
@@ -198,8 +211,21 @@ fun LiveSessionScreen(
     val hkState = snapshot.activeHaftKhabisState
     val cbState = snapshot.activeChaharBargState
     val khState = snapshot.activeKhafashiState
+    val ygState = snapshot.activeYogiState
 
-    if (uiState.showKhafashiSettingsSheet && room.phase == RoomPhase.LOBBY) {
+    if (uiState.showYogiSettingsSheet && room.phase == RoomPhase.LOBBY) {
+        val currentConfig = remember(room.settings?.customOptions) {
+            YogiConfig.fromRawConfigMap(room.settings?.customOptions.orEmpty())
+                .getOrElse { YogiConfig() }
+        }
+        YogiSettingsSheet(
+            initialConfig = currentConfig,
+            playerCountForValidation = room.activeParticipants.size.coerceAtLeast(2),
+            onSave = onSaveYogiConfig,
+            onDismiss = onCloseEsmFamilSettings,
+            modifier = modifier
+        )
+    } else if (uiState.showKhafashiSettingsSheet && room.phase == RoomPhase.LOBBY) {
         val currentConfig = remember(room.settings?.customOptions) {
             KhafashiConfig.fromRawConfigMap(room.settings?.customOptions.orEmpty())
                 .getOrElse { KhafashiConfig() }
@@ -295,6 +321,40 @@ fun LiveSessionScreen(
             onDismiss = onCloseEsmFamilSettings,
             modifier = modifier
         )
+    } else if (room.phase == RoomPhase.IN_MATCH && ygState != null) {
+        when (ygState.phase) {
+            YogiPhase.TURN_DRAW,
+            YogiPhase.POSE_ADOPT,
+            YogiPhase.VIOLATION_REVIEW,
+            YogiPhase.SUDDEN_DEATH_HOLD -> {
+                YogiGameplayScreen(
+                    snapshot = snapshot,
+                    ygState = ygState,
+                    errorFa = uiState.effectiveErrorFa,
+                    onDrawCard = onDrawYogiCard,
+                    onConfirmPoseAdopted = onConfirmYogiPoseAdopted,
+                    onForfeitPose = onForfeitYogiPose,
+                    onReportViolation = onReportYogiViolation,
+                    onConfirmViolation = onConfirmYogiViolation,
+                    onDismissViolation = onDismissYogiViolation,
+                    onDeclareSharedVictory = onDeclareYogiSharedVictory,
+                    onProposeEarlyTermination = onProposeEarlyTermination,
+                    onCastEarlyTerminationVote = onCastEarlyTerminationVote,
+                    onRequestLeaveRoom = onLeaveRoomGracefully,
+                    modifier = modifier
+                )
+            }
+            YogiPhase.MATCH_FINISHED -> {
+                YogiResultsScreen(
+                    snapshot = snapshot,
+                    ygState = ygState,
+                    onReturnToLobby = onReturnToLobby,
+                    onCastEarlyTerminationVote = onCastEarlyTerminationVote,
+                    onRequestLeaveRoom = onLeaveRoomGracefully,
+                    modifier = modifier
+                )
+            }
+        }
     } else if (room.phase == RoomPhase.IN_MATCH && khState != null) {
         when (khState.phase) {
             KhafashiPhase.INITIAL_SWAP_PREVIEW,
