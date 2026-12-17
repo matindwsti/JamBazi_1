@@ -14,8 +14,19 @@ import com.example.game.dotsandboxes.DotsAndBoxesConfig
 import com.example.game.dotsandboxes.DotsAndBoxesConstants
 import com.example.game.esmfamil.EsmFamilConfig
 import com.example.game.esmfamil.EsmFamilConstants
+import com.example.game.carddeck.DeckSlotRef
+import com.example.game.carddeck.PlayingSuit
+import com.example.game.chaharbarg.ChaharBargConfig
+import com.example.game.chaharbarg.ChaharBargConstants
+import com.example.game.haftkhabis.HaftKhabisConfig
+import com.example.game.haftkhabis.HaftKhabisConstants
+import com.example.game.khafashi.KhafashiConfig
+import com.example.game.khafashi.KhafashiConstants
 import com.example.game.spy.SpyConfig
 import com.example.game.spy.SpyConstants
+import com.example.game.uno.UnoCardColor
+import com.example.game.uno.UnoConfig
+import com.example.game.uno.UnoConstants
 import com.example.governance.LobbySettings
 import com.example.governance.PlayerId
 import com.example.governance.RoomGovernanceConstants
@@ -64,6 +75,10 @@ data class SessionScreenUiState(
     val showDotsAndBoxesSettingsSheet: Boolean = false,
     val showSpySettingsSheet: Boolean = false,
     val showCodenamesSettingsSheet: Boolean = false,
+    val showUnoSettingsSheet: Boolean = false,
+    val showHaftKhabisSettingsSheet: Boolean = false,
+    val showChaharBargSettingsSheet: Boolean = false,
+    val showKhafashiSettingsSheet: Boolean = false,
     val liveSnapshot: LiveSessionUiSnapshot? = null
 ) {
     val isInActiveSession: Boolean
@@ -349,6 +364,10 @@ class SessionViewModel(
                         showDotsAndBoxesSettingsSheet = false,
                         showSpySettingsSheet = false,
                         showCodenamesSettingsSheet = false,
+                        showUnoSettingsSheet = false,
+                        showHaftKhabisSettingsSheet = false,
+                        showChaharBargSettingsSheet = false,
+                        showKhafashiSettingsSheet = false,
                         localErrorFa = null,
                         statusMessageFa = "بازی اتاق به «$gameTitle» تغییر کرد."
                     )
@@ -371,7 +390,11 @@ class SessionViewModel(
                 showEsmFamilSettingsSheet = selectedGameId == EsmFamilConstants.GAME_ID,
                 showDotsAndBoxesSettingsSheet = selectedGameId == DotsAndBoxesConstants.GAME_ID,
                 showSpySettingsSheet = selectedGameId == SpyConstants.GAME_ID,
-                showCodenamesSettingsSheet = selectedGameId == CodenamesConstants.GAME_ID
+                showCodenamesSettingsSheet = selectedGameId == CodenamesConstants.GAME_ID,
+                showUnoSettingsSheet = selectedGameId == UnoConstants.GAME_ID,
+                showHaftKhabisSettingsSheet = selectedGameId == HaftKhabisConstants.GAME_ID,
+                showChaharBargSettingsSheet = selectedGameId == ChaharBargConstants.GAME_ID,
+                showKhafashiSettingsSheet = selectedGameId == KhafashiConstants.GAME_ID
             )
         }
     }
@@ -382,7 +405,11 @@ class SessionViewModel(
                 showEsmFamilSettingsSheet = false,
                 showDotsAndBoxesSettingsSheet = false,
                 showSpySettingsSheet = false,
-                showCodenamesSettingsSheet = false
+                showCodenamesSettingsSheet = false,
+                showUnoSettingsSheet = false,
+                showHaftKhabisSettingsSheet = false,
+                showChaharBargSettingsSheet = false,
+                showKhafashiSettingsSheet = false
             )
         }
     }
@@ -653,6 +680,436 @@ class SessionViewModel(
         }
     }
 
+    fun saveUnoConfig(config: UnoConfig) {
+        val snap = _uiState.value.liveSnapshot ?: return
+        val existingSettings = snap.roomState.settings ?: LobbySettings(
+            selectedGameId = UnoConstants.GAME_ID,
+            maxPlayers = _uiState.value.selectedMaxPlayers
+        )
+        val updated = existingSettings.copy(
+            selectedGameId = UnoConstants.GAME_ID,
+            customOptions = config.toRawConfigMap()
+        )
+        viewModelScope.launch {
+            val res = sessionGateway.updateLobbySettings(updated)
+            if (res.isSuccess) {
+                _uiState.update {
+                    it.copy(
+                        showEsmFamilSettingsSheet = false,
+                        showDotsAndBoxesSettingsSheet = false,
+                        showSpySettingsSheet = false,
+                        showCodenamesSettingsSheet = false,
+                        showUnoSettingsSheet = false,
+                        localErrorFa = null,
+                        statusMessageFa = "تنظیمات «اونو» در اتاق ثبت شد."
+                    )
+                }
+            } else {
+                _uiState.update {
+                    it.copy(localErrorFa = res.exceptionOrNull()?.message ?: "خطا در ذخیره تنظیمات اونو.")
+                }
+            }
+        }
+    }
+
+    fun chooseOpeningUnoWildColor(chosenColor: UnoCardColor) {
+        viewModelScope.launch {
+            val res = sessionGateway.chooseOpeningUnoWildColor(chosenColor)
+            if (res.isFailure) {
+                _uiState.update { it.copy(localErrorFa = res.exceptionOrNull()?.message) }
+            }
+        }
+    }
+
+    fun playUnoCard(
+        slotRef: DeckSlotRef,
+        chosenWildColor: UnoCardColor? = null,
+        swapTargetPlayerId: PlayerId? = null
+    ) {
+        viewModelScope.launch {
+            val res = sessionGateway.playUnoCard(slotRef, chosenWildColor, swapTargetPlayerId)
+            if (res.isFailure) {
+                _uiState.update { it.copy(localErrorFa = res.exceptionOrNull()?.message) }
+            }
+        }
+    }
+
+    fun drawUnoCard() {
+        viewModelScope.launch {
+            val res = sessionGateway.drawUnoCard()
+            if (res.isFailure) {
+                _uiState.update { it.copy(localErrorFa = res.exceptionOrNull()?.message) }
+            }
+        }
+    }
+
+    fun playDrawnUnoCard(
+        chosenWildColor: UnoCardColor? = null,
+        swapTargetPlayerId: PlayerId? = null
+    ) {
+        viewModelScope.launch {
+            val res = sessionGateway.playDrawnUnoCard(chosenWildColor, swapTargetPlayerId)
+            if (res.isFailure) {
+                _uiState.update { it.copy(localErrorFa = res.exceptionOrNull()?.message) }
+            }
+        }
+    }
+
+    fun passAfterUnoDraw() {
+        viewModelScope.launch {
+            val res = sessionGateway.passAfterUnoDraw()
+            if (res.isFailure) {
+                _uiState.update { it.copy(localErrorFa = res.exceptionOrNull()?.message) }
+            }
+        }
+    }
+
+    fun acceptUnoPenalty() {
+        viewModelScope.launch {
+            val res = sessionGateway.acceptUnoPenalty()
+            if (res.isFailure) {
+                _uiState.update { it.copy(localErrorFa = res.exceptionOrNull()?.message) }
+            }
+        }
+    }
+
+    fun callUno() {
+        viewModelScope.launch {
+            val res = sessionGateway.callUno()
+            if (res.isFailure) {
+                _uiState.update { it.copy(localErrorFa = res.exceptionOrNull()?.message) }
+            }
+        }
+    }
+
+    fun catchForgotUno(targetPlayerId: PlayerId) {
+        viewModelScope.launch {
+            val res = sessionGateway.catchForgotUno(targetPlayerId)
+            if (res.isFailure) {
+                _uiState.update { it.copy(localErrorFa = res.exceptionOrNull()?.message) }
+            }
+        }
+    }
+
+    fun challengeWildDrawFour() {
+        viewModelScope.launch {
+            val res = sessionGateway.challengeWildDrawFour()
+            if (res.isFailure) {
+                _uiState.update { it.copy(localErrorFa = res.exceptionOrNull()?.message) }
+            }
+        }
+    }
+
+    fun declineWildDrawFourChallenge() {
+        viewModelScope.launch {
+            val res = sessionGateway.declineWildDrawFourChallenge()
+            if (res.isFailure) {
+                _uiState.update { it.copy(localErrorFa = res.exceptionOrNull()?.message) }
+            }
+        }
+    }
+
+    fun advanceUnoAfterRoundResults() {
+        viewModelScope.launch {
+            val res = sessionGateway.advanceUnoAfterRoundResults()
+            if (res.isFailure) {
+                _uiState.update { it.copy(localErrorFa = res.exceptionOrNull()?.message) }
+            }
+        }
+    }
+
+    fun playUnoDiscardAll(slotRef: DeckSlotRef) {
+        viewModelScope.launch {
+            val res = sessionGateway.playUnoDiscardAll(slotRef)
+            if (res.isFailure) {
+                _uiState.update { it.copy(localErrorFa = res.exceptionOrNull()?.message) }
+            }
+        }
+    }
+
+    fun chooseUnoColorRouletteColor(chosenColor: UnoCardColor) {
+        viewModelScope.launch {
+            val res = sessionGateway.chooseUnoColorRouletteColor(chosenColor)
+            if (res.isFailure) {
+                _uiState.update { it.copy(localErrorFa = res.exceptionOrNull()?.message) }
+            }
+        }
+    }
+
+    fun saveHaftKhabisConfig(config: HaftKhabisConfig) {
+        val snap = _uiState.value.liveSnapshot ?: return
+        val existingSettings = snap.roomState.settings ?: LobbySettings(
+            selectedGameId = HaftKhabisConstants.GAME_ID,
+            maxPlayers = _uiState.value.selectedMaxPlayers
+        )
+        val updated = existingSettings.copy(
+            selectedGameId = HaftKhabisConstants.GAME_ID,
+            customOptions = config.toRawConfigMap()
+        )
+        viewModelScope.launch {
+            val res = sessionGateway.updateLobbySettings(updated)
+            if (res.isSuccess) {
+                _uiState.update {
+                    it.copy(
+                        showEsmFamilSettingsSheet = false,
+                        showDotsAndBoxesSettingsSheet = false,
+                        showSpySettingsSheet = false,
+                        showCodenamesSettingsSheet = false,
+                        showUnoSettingsSheet = false,
+                        showHaftKhabisSettingsSheet = false,
+                        localErrorFa = null,
+                        statusMessageFa = "تنظیمات «هفت خبیث» در اتاق ثبت شد."
+                    )
+                }
+            } else {
+                _uiState.update {
+                    it.copy(localErrorFa = res.exceptionOrNull()?.message ?: "خطا در ذخیره تنظیمات هفت خبیث.")
+                }
+            }
+        }
+    }
+
+    fun chooseOpeningHaftKhabisSuit(chosenSuit: PlayingSuit) {
+        viewModelScope.launch {
+            val res = sessionGateway.chooseOpeningHaftKhabisSuit(chosenSuit)
+            if (res.isFailure) {
+                _uiState.update { it.copy(localErrorFa = res.exceptionOrNull()?.message) }
+            }
+        }
+    }
+
+    fun playHaftKhabisCard(
+        slotRef: DeckSlotRef,
+        chosenWildSuit: PlayingSuit? = null,
+        penaltyTargetPlayerId: PlayerId? = null
+    ) {
+        viewModelScope.launch {
+            val res = sessionGateway.playHaftKhabisCard(slotRef, chosenWildSuit, penaltyTargetPlayerId)
+            if (res.isFailure) {
+                _uiState.update { it.copy(localErrorFa = res.exceptionOrNull()?.message) }
+            }
+        }
+    }
+
+    fun drawHaftKhabisCard() {
+        viewModelScope.launch {
+            val res = sessionGateway.drawHaftKhabisCard()
+            if (res.isFailure) {
+                _uiState.update { it.copy(localErrorFa = res.exceptionOrNull()?.message) }
+            }
+        }
+    }
+
+    fun playDrawnHaftKhabisCard(
+        chosenWildSuit: PlayingSuit? = null,
+        penaltyTargetPlayerId: PlayerId? = null
+    ) {
+        viewModelScope.launch {
+            val res = sessionGateway.playDrawnHaftKhabisCard(chosenWildSuit, penaltyTargetPlayerId)
+            if (res.isFailure) {
+                _uiState.update { it.copy(localErrorFa = res.exceptionOrNull()?.message) }
+            }
+        }
+    }
+
+    fun passAfterHaftKhabisDraw() {
+        viewModelScope.launch {
+            val res = sessionGateway.passAfterHaftKhabisDraw()
+            if (res.isFailure) {
+                _uiState.update { it.copy(localErrorFa = res.exceptionOrNull()?.message) }
+            }
+        }
+    }
+
+    fun acceptHaftKhabisPenalty() {
+        viewModelScope.launch {
+            val res = sessionGateway.acceptHaftKhabisPenalty()
+            if (res.isFailure) {
+                _uiState.update { it.copy(localErrorFa = res.exceptionOrNull()?.message) }
+            }
+        }
+    }
+
+    fun callHaftKhabisSingleCard() {
+        viewModelScope.launch {
+            val res = sessionGateway.callHaftKhabisSingleCard()
+            if (res.isFailure) {
+                _uiState.update { it.copy(localErrorFa = res.exceptionOrNull()?.message) }
+            }
+        }
+    }
+
+    fun catchForgotHaftKhabisSingleCard(targetPlayerId: PlayerId) {
+        viewModelScope.launch {
+            val res = sessionGateway.catchForgotHaftKhabisSingleCard(targetPlayerId)
+            if (res.isFailure) {
+                _uiState.update { it.copy(localErrorFa = res.exceptionOrNull()?.message) }
+            }
+        }
+    }
+
+    fun advanceHaftKhabisAfterRoundResults() {
+        viewModelScope.launch {
+            val res = sessionGateway.advanceHaftKhabisAfterRoundResults()
+            if (res.isFailure) {
+                _uiState.update { it.copy(localErrorFa = res.exceptionOrNull()?.message) }
+            }
+        }
+    }
+
+    fun saveChaharBargConfig(config: ChaharBargConfig) {
+        val snap = _uiState.value.liveSnapshot ?: return
+        val existingSettings = snap.roomState.settings ?: LobbySettings(
+            selectedGameId = ChaharBargConstants.GAME_ID,
+            maxPlayers = _uiState.value.selectedMaxPlayers
+        )
+        val updated = existingSettings.copy(
+            selectedGameId = ChaharBargConstants.GAME_ID,
+            customOptions = config.toRawConfigMap()
+        )
+        viewModelScope.launch {
+            val res = sessionGateway.updateLobbySettings(updated)
+            if (res.isSuccess) {
+                _uiState.update {
+                    it.copy(
+                        showEsmFamilSettingsSheet = false,
+                        showDotsAndBoxesSettingsSheet = false,
+                        showSpySettingsSheet = false,
+                        showCodenamesSettingsSheet = false,
+                        showUnoSettingsSheet = false,
+                        showHaftKhabisSettingsSheet = false,
+                        showChaharBargSettingsSheet = false,
+                        localErrorFa = null,
+                        statusMessageFa = "تنظیمات «چهاربرگ / پاسور» در اتاق ثبت شد."
+                    )
+                }
+            } else {
+                _uiState.update {
+                    it.copy(localErrorFa = res.exceptionOrNull()?.message ?: "خطا در ذخیره تنظیمات چهاربرگ.")
+                }
+            }
+        }
+    }
+
+    fun exposeChaharBargRoubazCard(slotRef: DeckSlotRef) {
+        viewModelScope.launch {
+            val res = sessionGateway.exposeChaharBargRoubazCard(slotRef)
+            if (res.isFailure) {
+                _uiState.update { it.copy(localErrorFa = res.exceptionOrNull()?.message) }
+            }
+        }
+    }
+
+    fun playChaharBargCard(
+        slotRef: DeckSlotRef,
+        capturedTableSlotRefs: List<DeckSlotRef> = emptyList()
+    ) {
+        viewModelScope.launch {
+            val res = sessionGateway.playChaharBargCard(slotRef, capturedTableSlotRefs)
+            if (res.isFailure) {
+                _uiState.update { it.copy(localErrorFa = res.exceptionOrNull()?.message) }
+            }
+        }
+    }
+
+    fun advanceChaharBargAfterHandResults() {
+        viewModelScope.launch {
+            val res = sessionGateway.advanceChaharBargAfterHandResults()
+            if (res.isFailure) {
+                _uiState.update { it.copy(localErrorFa = res.exceptionOrNull()?.message) }
+            }
+        }
+    }
+
+    fun saveKhafashiConfig(config: KhafashiConfig) {
+        val snap = _uiState.value.liveSnapshot ?: return
+        val existingSettings = snap.roomState.settings ?: LobbySettings(
+            selectedGameId = KhafashiConstants.GAME_ID,
+            maxPlayers = _uiState.value.selectedMaxPlayers
+        )
+        val updated = existingSettings.copy(
+            selectedGameId = KhafashiConstants.GAME_ID,
+            customOptions = config.toRawConfigMap()
+        )
+        viewModelScope.launch {
+            val res = sessionGateway.updateLobbySettings(updated)
+            if (res.isSuccess) {
+                _uiState.update {
+                    it.copy(
+                        showEsmFamilSettingsSheet = false,
+                        showDotsAndBoxesSettingsSheet = false,
+                        showSpySettingsSheet = false,
+                        showCodenamesSettingsSheet = false,
+                        showUnoSettingsSheet = false,
+                        showHaftKhabisSettingsSheet = false,
+                        showChaharBargSettingsSheet = false,
+                        showKhafashiSettingsSheet = false,
+                        localErrorFa = null,
+                        statusMessageFa = "تنظیمات «خفاشی» در اتاق ثبت شد."
+                    )
+                }
+            } else {
+                _uiState.update {
+                    it.copy(localErrorFa = res.exceptionOrNull()?.message ?: "خطا در ذخیره تنظیمات خفاشی.")
+                }
+            }
+        }
+    }
+
+    fun startKhafashiCountingRound() {
+        viewModelScope.launch {
+            val res = sessionGateway.startKhafashiCountingRound()
+            if (res.isFailure) {
+                _uiState.update { it.copy(localErrorFa = res.exceptionOrNull()?.message) }
+            }
+        }
+    }
+
+    fun completeKhafashiCountStep(expectedStep: Int) {
+        viewModelScope.launch {
+            val res = sessionGateway.completeKhafashiCountStep(expectedStep)
+            if (res.isFailure) {
+                _uiState.update { it.copy(localErrorFa = res.exceptionOrNull()?.message) }
+            }
+        }
+    }
+
+    fun reportKhafashiMistake(accusedPlayerId: PlayerId? = null) {
+        viewModelScope.launch {
+            val res = sessionGateway.reportKhafashiMistake(accusedPlayerId)
+            if (res.isFailure) {
+                _uiState.update { it.copy(localErrorFa = res.exceptionOrNull()?.message) }
+            }
+        }
+    }
+
+    fun confirmKhafashiMistake() {
+        viewModelScope.launch {
+            val res = sessionGateway.confirmKhafashiMistake()
+            if (res.isFailure) {
+                _uiState.update { it.copy(localErrorFa = res.exceptionOrNull()?.message) }
+            }
+        }
+    }
+
+    fun dismissKhafashiMistake() {
+        viewModelScope.launch {
+            val res = sessionGateway.dismissKhafashiMistake()
+            if (res.isFailure) {
+                _uiState.update { it.copy(localErrorFa = res.exceptionOrNull()?.message) }
+            }
+        }
+    }
+
+    fun acknowledgeKhafashiNewRule() {
+        viewModelScope.launch {
+            val res = sessionGateway.acknowledgeKhafashiNewRule()
+            if (res.isFailure) {
+                _uiState.update { it.copy(localErrorFa = res.exceptionOrNull()?.message) }
+            }
+        }
+    }
+
     fun startMatch() {
         viewModelScope.launch {
             val res = sessionGateway.startGame()
@@ -744,7 +1201,11 @@ class SessionViewModel(
                     showEsmFamilSettingsSheet = false,
                     showDotsAndBoxesSettingsSheet = false,
                     showSpySettingsSheet = false,
-                    showCodenamesSettingsSheet = false
+                    showCodenamesSettingsSheet = false,
+                    showUnoSettingsSheet = false,
+                    showHaftKhabisSettingsSheet = false,
+                    showChaharBargSettingsSheet = false,
+                    showKhafashiSettingsSheet = false
                 )
             }
             sessionGateway.leaveRoomGracefully()

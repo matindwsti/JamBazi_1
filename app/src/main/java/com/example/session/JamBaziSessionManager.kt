@@ -7,9 +7,12 @@ import com.example.core.gameapi.GameRegistry
 import com.example.data.local.raft.RaftLogDatabase
 import com.example.data.local.raft.RoomRaftStorage
 import com.example.data.security.AndroidKeyStoreIdentityStore
+import com.example.game.carddeck.DeckSlotRef
+import com.example.game.carddeck.PlayingSuit
 import com.example.game.codenames.CodenamesTeamRole
 import com.example.game.dotsandboxes.BoardEdge
 import com.example.game.esmfamil.EsmFamilConstants
+import com.example.game.uno.UnoCardColor
 import com.example.governance.LobbySettings
 import com.example.governance.PlayerId
 import com.example.governance.RoomGovernanceMode
@@ -135,6 +138,80 @@ interface SessionGateway {
         Result.failure(UnsupportedOperationException("confirmCodenamesCardGuess not implemented"))
     suspend fun endCodenamesGuessTurn(): Result<Unit> =
         Result.failure(UnsupportedOperationException("endCodenamesGuessTurn not implemented"))
+    suspend fun chooseOpeningUnoWildColor(chosenColor: UnoCardColor): Result<Unit> =
+        Result.failure(UnsupportedOperationException("chooseOpeningUnoWildColor not implemented"))
+    suspend fun playUnoCard(
+        slotRef: DeckSlotRef,
+        chosenWildColor: UnoCardColor? = null,
+        swapTargetPlayerId: PlayerId? = null
+    ): Result<Unit> = Result.failure(UnsupportedOperationException("playUnoCard not implemented"))
+    suspend fun drawUnoCard(): Result<Unit> =
+        Result.failure(UnsupportedOperationException("drawUnoCard not implemented"))
+    suspend fun playDrawnUnoCard(
+        chosenWildColor: UnoCardColor? = null,
+        swapTargetPlayerId: PlayerId? = null
+    ): Result<Unit> = Result.failure(UnsupportedOperationException("playDrawnUnoCard not implemented"))
+    suspend fun passAfterUnoDraw(): Result<Unit> =
+        Result.failure(UnsupportedOperationException("passAfterUnoDraw not implemented"))
+    suspend fun acceptUnoPenalty(): Result<Unit> =
+        Result.failure(UnsupportedOperationException("acceptUnoPenalty not implemented"))
+    suspend fun callUno(): Result<Unit> =
+        Result.failure(UnsupportedOperationException("callUno not implemented"))
+    suspend fun catchForgotUno(targetPlayerId: PlayerId): Result<Unit> =
+        Result.failure(UnsupportedOperationException("catchForgotUno not implemented"))
+    suspend fun challengeWildDrawFour(): Result<Unit> =
+        Result.failure(UnsupportedOperationException("challengeWildDrawFour not implemented"))
+    suspend fun declineWildDrawFourChallenge(): Result<Unit> =
+        Result.failure(UnsupportedOperationException("declineWildDrawFourChallenge not implemented"))
+    suspend fun advanceUnoAfterRoundResults(): Result<Unit> =
+        Result.failure(UnsupportedOperationException("advanceUnoAfterRoundResults not implemented"))
+    suspend fun playUnoDiscardAll(slotRef: DeckSlotRef): Result<Unit> =
+        Result.failure(UnsupportedOperationException("playUnoDiscardAll not implemented"))
+    suspend fun chooseUnoColorRouletteColor(chosenColor: UnoCardColor): Result<Unit> =
+        Result.failure(UnsupportedOperationException("chooseUnoColorRouletteColor not implemented"))
+    suspend fun chooseOpeningHaftKhabisSuit(chosenSuit: PlayingSuit): Result<Unit> =
+        Result.failure(UnsupportedOperationException("chooseOpeningHaftKhabisSuit not implemented"))
+    suspend fun playHaftKhabisCard(
+        slotRef: DeckSlotRef,
+        chosenWildSuit: PlayingSuit? = null,
+        penaltyTargetPlayerId: PlayerId? = null
+    ): Result<Unit> = Result.failure(UnsupportedOperationException("playHaftKhabisCard not implemented"))
+    suspend fun drawHaftKhabisCard(): Result<Unit> =
+        Result.failure(UnsupportedOperationException("drawHaftKhabisCard not implemented"))
+    suspend fun playDrawnHaftKhabisCard(
+        chosenWildSuit: PlayingSuit? = null,
+        penaltyTargetPlayerId: PlayerId? = null
+    ): Result<Unit> = Result.failure(UnsupportedOperationException("playDrawnHaftKhabisCard not implemented"))
+    suspend fun passAfterHaftKhabisDraw(): Result<Unit> =
+        Result.failure(UnsupportedOperationException("passAfterHaftKhabisDraw not implemented"))
+    suspend fun acceptHaftKhabisPenalty(): Result<Unit> =
+        Result.failure(UnsupportedOperationException("acceptHaftKhabisPenalty not implemented"))
+    suspend fun callHaftKhabisSingleCard(): Result<Unit> =
+        Result.failure(UnsupportedOperationException("callHaftKhabisSingleCard not implemented"))
+    suspend fun catchForgotHaftKhabisSingleCard(targetPlayerId: PlayerId): Result<Unit> =
+        Result.failure(UnsupportedOperationException("catchForgotHaftKhabisSingleCard not implemented"))
+    suspend fun advanceHaftKhabisAfterRoundResults(): Result<Unit> =
+        Result.failure(UnsupportedOperationException("advanceHaftKhabisAfterRoundResults not implemented"))
+    suspend fun exposeChaharBargRoubazCard(slotRef: DeckSlotRef): Result<Unit> =
+        Result.failure(UnsupportedOperationException("exposeChaharBargRoubazCard not implemented"))
+    suspend fun playChaharBargCard(
+        slotRef: DeckSlotRef,
+        capturedTableSlotRefs: List<DeckSlotRef> = emptyList()
+    ): Result<Unit> = Result.failure(UnsupportedOperationException("playChaharBargCard not implemented"))
+    suspend fun advanceChaharBargAfterHandResults(): Result<Unit> =
+        Result.failure(UnsupportedOperationException("advanceChaharBargAfterHandResults not implemented"))
+    suspend fun startKhafashiCountingRound(): Result<Unit> =
+        Result.failure(UnsupportedOperationException("startKhafashiCountingRound not implemented"))
+    suspend fun completeKhafashiCountStep(expectedStep: Int): Result<Unit> =
+        Result.failure(UnsupportedOperationException("completeKhafashiCountStep not implemented"))
+    suspend fun reportKhafashiMistake(accusedPlayerId: PlayerId? = null): Result<Unit> =
+        Result.failure(UnsupportedOperationException("reportKhafashiMistake not implemented"))
+    suspend fun confirmKhafashiMistake(): Result<Unit> =
+        Result.failure(UnsupportedOperationException("confirmKhafashiMistake not implemented"))
+    suspend fun dismissKhafashiMistake(): Result<Unit> =
+        Result.failure(UnsupportedOperationException("dismissKhafashiMistake not implemented"))
+    suspend fun acknowledgeKhafashiNewRule(): Result<Unit> =
+        Result.failure(UnsupportedOperationException("acknowledgeKhafashiNewRule not implemented"))
     suspend fun completeMatchReturnToLobby(gameId: String? = null): Result<Unit>
 
     suspend fun proposeOrCastEarlyTermination(
@@ -440,6 +517,147 @@ class JamBaziSessionManager(
 
     override suspend fun endCodenamesGuessTurn(): Result<Unit> =
         activeController?.endCodenamesGuessTurn()?.map {}
+            ?: Result.failure(IllegalStateException("نشست فعالی وجود ندارد."))
+
+    override suspend fun chooseOpeningUnoWildColor(chosenColor: UnoCardColor): Result<Unit> =
+        activeController?.chooseOpeningUnoWildColor(chosenColor)?.map {}
+            ?: Result.failure(IllegalStateException("نشست فعالی وجود ندارد."))
+
+    override suspend fun playUnoCard(
+        slotRef: DeckSlotRef,
+        chosenWildColor: UnoCardColor?,
+        swapTargetPlayerId: PlayerId?
+    ): Result<Unit> =
+        activeController?.playUnoCard(slotRef, chosenWildColor, swapTargetPlayerId)?.map {}
+            ?: Result.failure(IllegalStateException("نشست فعالی وجود ندارد."))
+
+    override suspend fun drawUnoCard(): Result<Unit> =
+        activeController?.drawUnoCard()?.map {}
+            ?: Result.failure(IllegalStateException("نشست فعالی وجود ندارد."))
+
+    override suspend fun playDrawnUnoCard(
+        chosenWildColor: UnoCardColor?,
+        swapTargetPlayerId: PlayerId?
+    ): Result<Unit> =
+        activeController?.playDrawnUnoCard(chosenWildColor, swapTargetPlayerId)?.map {}
+            ?: Result.failure(IllegalStateException("نشست فعالی وجود ندارد."))
+
+    override suspend fun passAfterUnoDraw(): Result<Unit> =
+        activeController?.passAfterUnoDraw()?.map {}
+            ?: Result.failure(IllegalStateException("نشست فعالی وجود ندارد."))
+
+    override suspend fun acceptUnoPenalty(): Result<Unit> =
+        activeController?.acceptUnoPenalty()?.map {}
+            ?: Result.failure(IllegalStateException("نشست فعالی وجود ندارد."))
+
+    override suspend fun callUno(): Result<Unit> =
+        activeController?.callUno()?.map {}
+            ?: Result.failure(IllegalStateException("نشست فعالی وجود ندارد."))
+
+    override suspend fun catchForgotUno(targetPlayerId: PlayerId): Result<Unit> =
+        activeController?.catchForgotUno(targetPlayerId)?.map {}
+            ?: Result.failure(IllegalStateException("نشست فعالی وجود ندارد."))
+
+    override suspend fun challengeWildDrawFour(): Result<Unit> =
+        activeController?.challengeWildDrawFour()?.map {}
+            ?: Result.failure(IllegalStateException("نشست فعالی وجود ندارد."))
+
+    override suspend fun declineWildDrawFourChallenge(): Result<Unit> =
+        activeController?.declineWildDrawFourChallenge()?.map {}
+            ?: Result.failure(IllegalStateException("نشست فعالی وجود ندارد."))
+
+    override suspend fun advanceUnoAfterRoundResults(): Result<Unit> =
+        activeController?.advanceUnoAfterRoundResults()?.map {}
+            ?: Result.failure(IllegalStateException("نشست فعالی وجود ندارد."))
+
+    override suspend fun playUnoDiscardAll(slotRef: DeckSlotRef): Result<Unit> =
+        activeController?.playUnoDiscardAll(slotRef)?.map {}
+            ?: Result.failure(IllegalStateException("نشست فعالی وجود ندارد."))
+
+    override suspend fun chooseUnoColorRouletteColor(chosenColor: UnoCardColor): Result<Unit> =
+        activeController?.chooseUnoColorRouletteColor(chosenColor)?.map {}
+            ?: Result.failure(IllegalStateException("نشست فعالی وجود ندارد."))
+
+    override suspend fun chooseOpeningHaftKhabisSuit(chosenSuit: PlayingSuit): Result<Unit> =
+        activeController?.chooseOpeningHaftKhabisSuit(chosenSuit)?.map {}
+            ?: Result.failure(IllegalStateException("نشست فعالی وجود ندارد."))
+
+    override suspend fun playHaftKhabisCard(
+        slotRef: DeckSlotRef,
+        chosenWildSuit: PlayingSuit?,
+        penaltyTargetPlayerId: PlayerId?
+    ): Result<Unit> =
+        activeController?.playHaftKhabisCard(slotRef, chosenWildSuit, penaltyTargetPlayerId)?.map {}
+            ?: Result.failure(IllegalStateException("نشست فعالی وجود ندارد."))
+
+    override suspend fun drawHaftKhabisCard(): Result<Unit> =
+        activeController?.drawHaftKhabisCard()?.map {}
+            ?: Result.failure(IllegalStateException("نشست فعالی وجود ندارد."))
+
+    override suspend fun playDrawnHaftKhabisCard(
+        chosenWildSuit: PlayingSuit?,
+        penaltyTargetPlayerId: PlayerId?
+    ): Result<Unit> =
+        activeController?.playDrawnHaftKhabisCard(chosenWildSuit, penaltyTargetPlayerId)?.map {}
+            ?: Result.failure(IllegalStateException("نشست فعالی وجود ندارد."))
+
+    override suspend fun passAfterHaftKhabisDraw(): Result<Unit> =
+        activeController?.passAfterHaftKhabisDraw()?.map {}
+            ?: Result.failure(IllegalStateException("نشست فعالی وجود ندارد."))
+
+    override suspend fun acceptHaftKhabisPenalty(): Result<Unit> =
+        activeController?.acceptHaftKhabisPenalty()?.map {}
+            ?: Result.failure(IllegalStateException("نشست فعالی وجود ندارد."))
+
+    override suspend fun callHaftKhabisSingleCard(): Result<Unit> =
+        activeController?.callHaftKhabisSingleCard()?.map {}
+            ?: Result.failure(IllegalStateException("نشست فعالی وجود ندارد."))
+
+    override suspend fun catchForgotHaftKhabisSingleCard(targetPlayerId: PlayerId): Result<Unit> =
+        activeController?.catchForgotHaftKhabisSingleCard(targetPlayerId)?.map {}
+            ?: Result.failure(IllegalStateException("نشست فعالی وجود ندارد."))
+
+    override suspend fun advanceHaftKhabisAfterRoundResults(): Result<Unit> =
+        activeController?.advanceHaftKhabisAfterRoundResults()?.map {}
+            ?: Result.failure(IllegalStateException("نشست فعالی وجود ندارد."))
+
+    override suspend fun exposeChaharBargRoubazCard(slotRef: DeckSlotRef): Result<Unit> =
+        activeController?.exposeChaharBargRoubazCard(slotRef)?.map {}
+            ?: Result.failure(IllegalStateException("نشست فعالی وجود ندارد."))
+
+    override suspend fun playChaharBargCard(
+        slotRef: DeckSlotRef,
+        capturedTableSlotRefs: List<DeckSlotRef>
+    ): Result<Unit> =
+        activeController?.playChaharBargCard(slotRef, capturedTableSlotRefs)?.map {}
+            ?: Result.failure(IllegalStateException("نشست فعالی وجود ندارد."))
+
+    override suspend fun advanceChaharBargAfterHandResults(): Result<Unit> =
+        activeController?.advanceChaharBargAfterHandResults()?.map {}
+            ?: Result.failure(IllegalStateException("نشست فعالی وجود ندارد."))
+
+    override suspend fun startKhafashiCountingRound(): Result<Unit> =
+        activeController?.startKhafashiCountingRound()?.map {}
+            ?: Result.failure(IllegalStateException("نشست فعالی وجود ندارد."))
+
+    override suspend fun completeKhafashiCountStep(expectedStep: Int): Result<Unit> =
+        activeController?.completeKhafashiCountStep(expectedStep)?.map {}
+            ?: Result.failure(IllegalStateException("نشست فعالی وجود ندارد."))
+
+    override suspend fun reportKhafashiMistake(accusedPlayerId: PlayerId?): Result<Unit> =
+        activeController?.reportKhafashiMistake(accusedPlayerId)?.map {}
+            ?: Result.failure(IllegalStateException("نشست فعالی وجود ندارد."))
+
+    override suspend fun confirmKhafashiMistake(): Result<Unit> =
+        activeController?.confirmKhafashiMistake()?.map {}
+            ?: Result.failure(IllegalStateException("نشست فعالی وجود ندارد."))
+
+    override suspend fun dismissKhafashiMistake(): Result<Unit> =
+        activeController?.dismissKhafashiMistake()?.map {}
+            ?: Result.failure(IllegalStateException("نشست فعالی وجود ندارد."))
+
+    override suspend fun acknowledgeKhafashiNewRule(): Result<Unit> =
+        activeController?.acknowledgeKhafashiNewRule()?.map {}
             ?: Result.failure(IllegalStateException("نشست فعالی وجود ندارد."))
 
     override suspend fun completeMatchReturnToLobby(gameId: String?): Result<Unit> =

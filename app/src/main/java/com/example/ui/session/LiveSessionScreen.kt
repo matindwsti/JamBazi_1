@@ -30,9 +30,24 @@ import com.example.game.esmfamil.EsmFamilConfig
 import com.example.game.esmfamil.EsmFamilRoundPhase
 import com.example.game.spy.SpyConfig
 import com.example.game.spy.SpyRoundPhase
+import com.example.game.carddeck.DeckSlotRef
+import com.example.game.carddeck.PlayingSuit
+import com.example.game.chaharbarg.ChaharBargConfig
+import com.example.game.chaharbarg.ChaharBargPhase
+import com.example.game.haftkhabis.HaftKhabisConfig
+import com.example.game.haftkhabis.HaftKhabisPhase
+import com.example.game.khafashi.KhafashiConfig
+import com.example.game.khafashi.KhafashiPhase
+import com.example.game.uno.UnoCardColor
+import com.example.game.uno.UnoConfig
+import com.example.game.uno.UnoPhase
 import com.example.governance.PlayerId
 import com.example.governance.RoomPhase
 import com.example.security.PeerId
+import com.example.ui.chaharbarg.ChaharBargDealingPendingScreen
+import com.example.ui.chaharbarg.ChaharBargGameplayScreen
+import com.example.ui.chaharbarg.ChaharBargResultsScreen
+import com.example.ui.chaharbarg.ChaharBargSettingsSheet
 import com.example.ui.codenames.CodenamesBoardScreen
 import com.example.ui.codenames.CodenamesDealingPendingScreen
 import com.example.ui.codenames.CodenamesSettingsSheet
@@ -44,12 +59,23 @@ import com.example.ui.esmfamil.EsmFamilReviewAndScoringScreen
 import com.example.ui.esmfamil.EsmFamilScoreboardScreen
 import com.example.ui.esmfamil.EsmFamilSettingsSheet
 import com.example.ui.esmfamil.EsmFamilWritingScreen
+import com.example.ui.haftkhabis.HaftKhabisDealingPendingScreen
+import com.example.ui.haftkhabis.HaftKhabisGameplayScreen
+import com.example.ui.haftkhabis.HaftKhabisResultsScreen
+import com.example.ui.haftkhabis.HaftKhabisSettingsSheet
+import com.example.ui.khafashi.KhafashiGameplayScreen
+import com.example.ui.khafashi.KhafashiResultsScreen
+import com.example.ui.khafashi.KhafashiSettingsSheet
 import com.example.ui.spy.SpyDealingPendingScreen
 import com.example.ui.spy.SpyDiscussionScreen
 import com.example.ui.spy.SpyRoleRevealScreen
 import com.example.ui.spy.SpyRoundRevealAndResultsScreen
 import com.example.ui.spy.SpySettingsSheet
 import com.example.ui.spy.SpyVotingAndGuessScreen
+import com.example.ui.uno.UnoDealingPendingScreen
+import com.example.ui.uno.UnoGameplayScreen
+import com.example.ui.uno.UnoResultsScreen
+import com.example.ui.uno.UnoSettingsSheet
 
 /**
  * مسیریاب واکنش‌گرا و یکپارچه نشست زنده (لابی چندبازی، تنظیمات هر بازی، گیم‌پلی زنده «اسم فامیل»، «نقطه و خط» و «جاسوس»، و دیالوگ‌های امنیتی SAS/KEY_MISMATCH).
@@ -97,7 +123,42 @@ fun LiveSessionScreen(
     onSubmitCodenamesClue: (String, Int) -> Unit = { _, _ -> },
     onToggleCodenamesCardSuggestion: (Int) -> Unit = {},
     onConfirmCodenamesCardGuess: (Int) -> Unit = {},
-    onEndCodenamesGuessTurn: () -> Unit = {}
+    onEndCodenamesGuessTurn: () -> Unit = {},
+    onSaveUnoConfig: (UnoConfig) -> Unit = {},
+    onChooseOpeningUnoWildColor: (UnoCardColor) -> Unit = {},
+    onPlayUnoCard: (DeckSlotRef, UnoCardColor?, PlayerId?) -> Unit = { _, _, _ -> },
+    onDrawUnoCard: () -> Unit = {},
+    onPlayDrawnUnoCard: (UnoCardColor?, PlayerId?) -> Unit = { _, _ -> },
+    onPassAfterUnoDraw: () -> Unit = {},
+    onAcceptUnoPenalty: () -> Unit = {},
+    onCallUno: () -> Unit = {},
+    onCatchForgotUno: (PlayerId) -> Unit = {},
+    onChallengeWildDrawFour: () -> Unit = {},
+    onDeclineWildDrawFourChallenge: () -> Unit = {},
+    onAdvanceUnoAfterRoundResults: () -> Unit = {},
+    onPlayUnoDiscardAll: (DeckSlotRef) -> Unit = {},
+    onChooseUnoColorRouletteColor: (UnoCardColor) -> Unit = {},
+    onSaveHaftKhabisConfig: (HaftKhabisConfig) -> Unit = {},
+    onChooseOpeningHaftKhabisSuit: (PlayingSuit) -> Unit = {},
+    onPlayHaftKhabisCard: (DeckSlotRef, PlayingSuit?, PlayerId?) -> Unit = { _, _, _ -> },
+    onDrawHaftKhabisCard: () -> Unit = {},
+    onPlayDrawnHaftKhabisCard: (PlayingSuit?, PlayerId?) -> Unit = { _, _ -> },
+    onPassAfterHaftKhabisDraw: () -> Unit = {},
+    onAcceptHaftKhabisPenalty: () -> Unit = {},
+    onCallHaftKhabisSingleCard: () -> Unit = {},
+    onCatchForgotHaftKhabisSingleCard: (PlayerId) -> Unit = {},
+    onAdvanceHaftKhabisAfterRoundResults: () -> Unit = {},
+    onSaveChaharBargConfig: (ChaharBargConfig) -> Unit = {},
+    onExposeChaharBargRoubazCard: (DeckSlotRef) -> Unit = {},
+    onPlayChaharBargCard: (DeckSlotRef, List<DeckSlotRef>) -> Unit = { _, _ -> },
+    onAdvanceChaharBargAfterHandResults: () -> Unit = {},
+    onSaveKhafashiConfig: (KhafashiConfig) -> Unit = {},
+    onStartKhafashiCountingRound: () -> Unit = {},
+    onCompleteKhafashiCountStep: (Int) -> Unit = {},
+    onReportKhafashiMistake: (PlayerId?) -> Unit = {},
+    onConfirmKhafashiMistake: () -> Unit = {},
+    onDismissKhafashiMistake: () -> Unit = {},
+    onAcknowledgeKhafashiNewRule: () -> Unit = {}
 ) {
     val snapshot = uiState.liveSnapshot
 
@@ -133,8 +194,60 @@ fun LiveSessionScreen(
     val dotsState = snapshot.activeDotsAndBoxesState
     val spyState = snapshot.activeSpyState
     val codenamesState = snapshot.activeCodenamesState
+    val unoState = snapshot.activeUnoState
+    val hkState = snapshot.activeHaftKhabisState
+    val cbState = snapshot.activeChaharBargState
+    val khState = snapshot.activeKhafashiState
 
-    if (uiState.showCodenamesSettingsSheet && room.phase == RoomPhase.LOBBY) {
+    if (uiState.showKhafashiSettingsSheet && room.phase == RoomPhase.LOBBY) {
+        val currentConfig = remember(room.settings?.customOptions) {
+            KhafashiConfig.fromRawConfigMap(room.settings?.customOptions.orEmpty())
+                .getOrElse { KhafashiConfig() }
+        }
+        KhafashiSettingsSheet(
+            initialConfig = currentConfig,
+            playerCountForValidation = room.activeParticipants.size.coerceAtLeast(2),
+            onSave = onSaveKhafashiConfig,
+            onDismiss = onCloseEsmFamilSettings,
+            modifier = modifier
+        )
+    } else if (uiState.showChaharBargSettingsSheet && room.phase == RoomPhase.LOBBY) {
+        val currentConfig = remember(room.settings?.customOptions) {
+            ChaharBargConfig.fromRawConfigMap(room.settings?.customOptions.orEmpty())
+                .getOrElse { ChaharBargConfig() }
+        }
+        ChaharBargSettingsSheet(
+            initialConfig = currentConfig,
+            playerCountForValidation = room.activeParticipants.size.coerceAtLeast(2),
+            onSave = onSaveChaharBargConfig,
+            onDismiss = onCloseEsmFamilSettings,
+            modifier = modifier
+        )
+    } else if (uiState.showHaftKhabisSettingsSheet && room.phase == RoomPhase.LOBBY) {
+        val currentConfig = remember(room.settings?.customOptions) {
+            HaftKhabisConfig.fromRawConfigMap(room.settings?.customOptions.orEmpty())
+                .getOrElse { HaftKhabisConfig() }
+        }
+        HaftKhabisSettingsSheet(
+            initialConfig = currentConfig,
+            playerCountForValidation = room.activeParticipants.size.coerceAtLeast(2),
+            onSave = onSaveHaftKhabisConfig,
+            onDismiss = onCloseEsmFamilSettings,
+            modifier = modifier
+        )
+    } else if (uiState.showUnoSettingsSheet && room.phase == RoomPhase.LOBBY) {
+        val currentConfig = remember(room.settings?.customOptions) {
+            UnoConfig.fromRawConfigMap(room.settings?.customOptions.orEmpty())
+                .getOrElse { UnoConfig() }
+        }
+        UnoSettingsSheet(
+            initialConfig = currentConfig,
+            playerCountForValidation = room.activeParticipants.size.coerceAtLeast(2),
+            onSave = onSaveUnoConfig,
+            onDismiss = onCloseEsmFamilSettings,
+            modifier = modifier
+        )
+    } else if (uiState.showCodenamesSettingsSheet && room.phase == RoomPhase.LOBBY) {
         val currentConfig = remember(room.settings?.customOptions) {
             CodenamesConfig.fromRawConfigMap(room.settings?.customOptions.orEmpty())
                 .getOrElse { CodenamesConfig() }
@@ -182,6 +295,166 @@ fun LiveSessionScreen(
             onDismiss = onCloseEsmFamilSettings,
             modifier = modifier
         )
+    } else if (room.phase == RoomPhase.IN_MATCH && khState != null) {
+        when (khState.phase) {
+            KhafashiPhase.INITIAL_SWAP_PREVIEW,
+            KhafashiPhase.COUNTING,
+            KhafashiPhase.NEW_RULE_REVEAL,
+            KhafashiPhase.MISTAKE_REVIEW -> {
+                KhafashiGameplayScreen(
+                    snapshot = snapshot,
+                    khState = khState,
+                    errorFa = uiState.effectiveErrorFa,
+                    onStartCountingRound = onStartKhafashiCountingRound,
+                    onCompleteStep = onCompleteKhafashiCountStep,
+                    onReportMistake = onReportKhafashiMistake,
+                    onConfirmMistake = onConfirmKhafashiMistake,
+                    onDismissMistake = onDismissKhafashiMistake,
+                    onAcknowledgeNewRule = onAcknowledgeKhafashiNewRule,
+                    onProposeEarlyTermination = onProposeEarlyTermination,
+                    onCastEarlyTerminationVote = onCastEarlyTerminationVote,
+                    onRequestLeaveRoom = onLeaveRoomGracefully,
+                    modifier = modifier
+                )
+            }
+            KhafashiPhase.MATCH_FINISHED -> {
+                KhafashiResultsScreen(
+                    snapshot = snapshot,
+                    khState = khState,
+                    onReturnToLobby = onReturnToLobby,
+                    onCastEarlyTerminationVote = onCastEarlyTerminationVote,
+                    onRequestLeaveRoom = onLeaveRoomGracefully,
+                    modifier = modifier
+                )
+            }
+        }
+    } else if (room.phase == RoomPhase.IN_MATCH && cbState != null) {
+        when (cbState.phase) {
+            ChaharBargPhase.HAND_DEAL_PENDING -> {
+                ChaharBargDealingPendingScreen(
+                    cbState = cbState,
+                    onRequestLeaveRoom = onLeaveRoomGracefully,
+                    modifier = modifier
+                )
+            }
+            ChaharBargPhase.WAVE_ROUBAZ_EXPOSE,
+            ChaharBargPhase.PLAYING,
+            ChaharBargPhase.WAVE_DEAL_PENDING -> {
+                ChaharBargGameplayScreen(
+                    snapshot = snapshot,
+                    cbState = cbState,
+                    errorFa = uiState.effectiveErrorFa,
+                    onExposeRoubazCard = onExposeChaharBargRoubazCard,
+                    onPlayCard = onPlayChaharBargCard,
+                    onProposeEarlyTermination = onProposeEarlyTermination,
+                    onCastEarlyTerminationVote = onCastEarlyTerminationVote,
+                    onRequestLeaveRoom = onLeaveRoomGracefully,
+                    modifier = modifier
+                )
+            }
+            ChaharBargPhase.HAND_RESULTS,
+            ChaharBargPhase.MATCH_FINISHED -> {
+                ChaharBargResultsScreen(
+                    snapshot = snapshot,
+                    cbState = cbState,
+                    onAdvanceNextHand = onAdvanceChaharBargAfterHandResults,
+                    onReturnToLobby = onReturnToLobby,
+                    onCastEarlyTerminationVote = onCastEarlyTerminationVote,
+                    onRequestLeaveRoom = onLeaveRoomGracefully,
+                    modifier = modifier
+                )
+            }
+        }
+    } else if (room.phase == RoomPhase.IN_MATCH && hkState != null) {
+        when (hkState.phase) {
+            HaftKhabisPhase.DEALING_PENDING -> {
+                HaftKhabisDealingPendingScreen(
+                    hkState = hkState,
+                    onRequestLeaveRoom = onLeaveRoomGracefully,
+                    modifier = modifier
+                )
+            }
+            HaftKhabisPhase.OPENING_SUIT_PICK,
+            HaftKhabisPhase.PLAYING,
+            HaftKhabisPhase.ROUND_REVEAL_PENDING -> {
+                HaftKhabisGameplayScreen(
+                    snapshot = snapshot,
+                    hkState = hkState,
+                    errorFa = uiState.effectiveErrorFa,
+                    onChooseOpeningSuit = onChooseOpeningHaftKhabisSuit,
+                    onPlayCard = onPlayHaftKhabisCard,
+                    onDrawCard = onDrawHaftKhabisCard,
+                    onPlayDrawnCard = onPlayDrawnHaftKhabisCard,
+                    onPassAfterDraw = onPassAfterHaftKhabisDraw,
+                    onAcceptPenalty = onAcceptHaftKhabisPenalty,
+                    onCallSingleCard = onCallHaftKhabisSingleCard,
+                    onCatchForgotSingleCard = onCatchForgotHaftKhabisSingleCard,
+                    onProposeEarlyTermination = onProposeEarlyTermination,
+                    onCastEarlyTerminationVote = onCastEarlyTerminationVote,
+                    onRequestLeaveRoom = onLeaveRoomGracefully,
+                    modifier = modifier
+                )
+            }
+            HaftKhabisPhase.ROUND_RESULTS,
+            HaftKhabisPhase.MATCH_FINISHED -> {
+                HaftKhabisResultsScreen(
+                    snapshot = snapshot,
+                    hkState = hkState,
+                    onAdvanceNextRound = onAdvanceHaftKhabisAfterRoundResults,
+                    onReturnToLobby = onReturnToLobby,
+                    onCastEarlyTerminationVote = onCastEarlyTerminationVote,
+                    onRequestLeaveRoom = onLeaveRoomGracefully,
+                    modifier = modifier
+                )
+            }
+        }
+    } else if (room.phase == RoomPhase.IN_MATCH && unoState != null) {
+        when (unoState.phase) {
+            UnoPhase.DEALING_PENDING -> {
+                UnoDealingPendingScreen(
+                    unoState = unoState,
+                    onRequestLeaveRoom = onLeaveRoomGracefully,
+                    modifier = modifier
+                )
+            }
+            UnoPhase.OPENING_WILD_COLOR,
+            UnoPhase.PLAYING,
+            UnoPhase.ROUND_REVEAL_PENDING -> {
+                UnoGameplayScreen(
+                    snapshot = snapshot,
+                    unoState = unoState,
+                    errorFa = uiState.effectiveErrorFa,
+                    onChooseOpeningWildColor = onChooseOpeningUnoWildColor,
+                    onPlayCard = onPlayUnoCard,
+                    onDrawCard = onDrawUnoCard,
+                    onPlayDrawnCard = onPlayDrawnUnoCard,
+                    onPassAfterDraw = onPassAfterUnoDraw,
+                    onAcceptPenalty = onAcceptUnoPenalty,
+                    onCallUno = onCallUno,
+                    onCatchForgotUno = onCatchForgotUno,
+                    onChallengeWildDrawFour = onChallengeWildDrawFour,
+                    onDeclineWildDrawFourChallenge = onDeclineWildDrawFourChallenge,
+                    onProposeEarlyTermination = onProposeEarlyTermination,
+                    onCastEarlyTerminationVote = onCastEarlyTerminationVote,
+                    onRequestLeaveRoom = onLeaveRoomGracefully,
+                    onPlayDiscardAll = onPlayUnoDiscardAll,
+                    onChooseColorRouletteColor = onChooseUnoColorRouletteColor,
+                    modifier = modifier
+                )
+            }
+            UnoPhase.ROUND_RESULTS,
+            UnoPhase.MATCH_FINISHED -> {
+                UnoResultsScreen(
+                    snapshot = snapshot,
+                    unoState = unoState,
+                    onAdvanceNextRound = onAdvanceUnoAfterRoundResults,
+                    onReturnToLobby = onReturnToLobby,
+                    onCastEarlyTerminationVote = onCastEarlyTerminationVote,
+                    onRequestLeaveRoom = onLeaveRoomGracefully,
+                    modifier = modifier
+                )
+            }
+        }
     } else if (room.phase == RoomPhase.IN_MATCH && codenamesState != null) {
         when (codenamesState.phase) {
             CodenamesPhase.TEAM_SETUP -> {

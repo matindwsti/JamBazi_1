@@ -176,10 +176,123 @@
 
 ---
 
-## ۵. راهنمای افزودن بازی‌های آینده (فاز ۱۰+)
+## ۵. بازی واقعی چهارم: «کدنیمز» (`codenames` — Codenames — فاز ۱۰)
 
-برای افزودن بازی‌هایی مانند **اونو**، **۱۱ برگ**، **اسم رمز (کدنیمز)**، **خفاشی** یا **یوگی**:
-1. یک پکیج مستقل `com.example.game.<gameId>` ایجاد کنید.
+### ۵.۱ کاتالوگ، دو حالت کلاسیک و دوئت، و پیکربندی (`CodenamesGamePlugin`, `CodenamesWordCatalog`, `CodenamesConfig`)
+- ثبت‌شده در `DefaultGameRegistry.create()` با وضعیت `PRODUCTION_READY`، دسته‌بندی `GameCategory.STRATEGY`، تصویر محلی اختصاصی (`R.drawable.img_codenames_game_1797433966922`)، قابلیت‌های `PluginCapability.HIDDEN_INFORMATION` و `PluginCapability.TIMED_PHASES` و `hiddenStateSealerHook = HpkeHiddenStateSealerHook()`.
+- از `PluginVerifier` برای تمامی تعداد بازیکنان `۲..۱۲` عبور کامل دارد (در حالت `AUTO` به‌طور خودکار برای `۲..۳` بازیکن روی `DUET_COOP` و برای `۴+` بازیکن روی `CLASSIC_TEAMS` تنظیم می‌شود).
+- **دو حالت رسمی بازی (`CodenamesMode`):**
+  1. **کلاسیک تیمی (`CLASSIC_TEAMS`، ۴ تا ۱۲ بازیکن):** صفحه ۵×۵ با ۲۵ کارت واژه فارسی (تیم آغازگر ۹ کارت، تیم دوم ۸ کارت، ۷ شهروند خنثی و ۱ قاتل مرگبار)؛ هر تیم حداقل ۱ سرگروه (`Spymaster`) و ۱ بازیکن (`Operative`) دارد.
+  2. **دوتایی همکاری (`DUET_COOP`، ۲ تا ۴ بازیکن):** دو نقشه کلید نامتقارن برای طرف الف و طرف ب با مجموع ۱۵ مأمور سبز (۳ مأمور مشترک و ۶ مأمور اختصاصی در هر سمت)، ۳ کارت قاتل در هر سمت، و سقف ژتون نوبت قابل انتخاب (`۷ / ۹ / ۱۱` ژتون).
+- **فهرست واژگان فارسی (`CodenamesWordCatalog`):** بیش از ۲۲۰ واژه تک‌کلمه‌ای استاندارد فارسی به‌همراه پشتیبانی از واژگان سفارشی (`cn_custom_words`) و نرمال‌سازی بدون تکرار.
+- **تنظیمات اعتبارسنجی‌شده (`CodenamesConfig`):** `cn_mode` (`AUTO` / `CLASSIC_TEAMS` / `DUET_COOP`)، تایمر اختیاری نوبت (`۰ / ۶۰ / ۹۰ / ۱۲۰` ثانیه)، کنترل سخت‌گیرانه زیررشته سرنخ (`cn_enforce_clue_check`) و ژتون‌های دوئت (`۷ / ۹ / ۱۱`).
+
+### ۵.۲ نقشه کلید HPKE، تعهد کارت‌به‌کارت `SHA-256` و کدگذار `JBCN`
+- **محرمانگی نقشه کلید (`CodenamesPrivateKeycard`):** نقشه رنگ ۲۵ کارت صرفاً با `HPKE (RFC 9180)` برای سرگروه‌ها (یا طرف‌های الف/ب در دوئت) مهروموم می‌شود؛ بازیکنان عادی تا پیش از کشف کارت یا پایان بازی هرگز رنگ‌های مخفی را نمی‌بینند و هیچ متن ساده‌ای در لاگ Raft یا SQLite ذخیره نمی‌شود.
+- **تعهد دوگانه کارت‌به‌کارت و کل صفحه:** در آغاز دور، ۲۵ تعهد مستقل `SHA-256` برای تک‌کارت‌ها (`cardCommitments` و در دوئت `duetSideBCardCommitments`) همراه با تعهد کل نقشه (`fullRevealCommitmentHash`) و بسته رمزنگاری‌شده پخش‌کننده ثبت می‌شود؛ هر کشف کارت با `RevealCardOutcome` و نمک اختصاصی خود به‌صورت زمان‌ثابت راستی‌آزمایی می‌شود.
+- **۱۳ فرمان باینری Big-Endian در `CodenamesBinaryCodec` (`JBCN` = `0x4A42434E`, `schemaVersion = 1` درون `JGM1`):**
+  `AssignTeamRole`, `AutoAssignTeams`, `LockTeamsToStartDeal`, `CommitCodenamesDeal`, `SubmitClue`, `ExpireClueTimer`, `ToggleCardSuggestion`, `ConfirmCardGuess`, `RevealCardOutcome`, `EndGuessTurn`, `ExpireGuessTimer`, `CommitFullBoardReveal`, `CancelRoundDealerUnavailable`.
+- **رابط کاربری فارسی RTL (`com.example.ui.codenames.*`):** `CodenamesTeamSetupScreen` (انتخاب تیم/نقش و تقسیم خودکار)، `CodenamesBoardScreen` (شبکه ۵×۵ واکنش‌گرا، علامت‌گذاری پیشنهاد هم‌تیمی‌ها، ثبت سرنخ و عدد تا `۹` یا `∞`، نمایش نقشه کلید برای سرگروه، شمارنده کارت‌های باقی‌مانده و نتایج نهایی) و `CodenamesSettingsSheet`.
+
+---
+
+## ۶. ماژول دسته‌کارت مخفی (`com.example.game.carddeck`) و هسته بازی پنجم: «اونو» (`uno` — فاز ۱۱A)
+
+### ۶.۱ زیرساخت قابل استفاده مجدد دسته‌کارت رمزنگاری‌شده (`carddeck` — `JBCD`)
+- طراحی‌شده برای اشتراک‌گذاری میان بازی‌های کارتی دارای دست پنهان («اونو»، «هفت خبیث»، «چهاربرگ»):
+  - **`DeckSlotRef` و `SecretCardSlotEntry`:** جداسازی مرجع عمومی اسلات `(deckEpoch, slotIndex)` از هویت واقعی کارت (`cardCode`) و نمک ۱۶..۶۴ بایتی مستقل هر اسلات.
+  - **`CardDeckContext` و `CardDeckCommitment`:** قید کانتکست به `(roomId, gameId, matchId, roundIndex)` با تعهد `SHA-256` هم برای تک‌اسلات (`JAMBAZI-DECK-SLOT-V1`) و هم برای کل دسته‌کارت در یک دوره (`JAMBAZI-DECK-FULL-V1`).
+  - **`CardDeckBinaryCodec` (`JBCD` = `0x4A424344`, نسخه ۱):** کدگذار باینری قطعی برای محموله دست بازیکن (`SealedCardHandPayload`) و بسته محرمانه پخش‌کننده (`DealerSecretDeckBundle`).
+  - **`CardDeckHpkeEngine` (`CardDeckSealerAndDealer.kt`):** بُر زدن بدون سوگیری (`DeckShuffleUtil` با Rejection Sampling)، مهروموم‌کردن دست اولیه بازیکنان و بسته پخش‌کننده روی HPKE، اجرای کشیدن کارت مهروموم‌شده (`draw`), بازچینی دسته‌کارت سوخته به دوره جدید (`epoch + 1`) و انتقال/چرخش دست‌ها (قانون ۷-۰) بدون افشای هیچ بایت متن ساده روی شبکه یا SQLite.
+
+### ۶.۲ هسته بازی پنجم: «اونو» (`com.example.game.uno.*` — فاز ۱۱A)
+- ثبت‌شده در `DefaultGameRegistry.create()` با وضعیت `PRODUCTION_READY`، دسته‌بندی `GameCategory.CARD`، تصویر محلی (`R.drawable.img_uno_game_1797435012738`)، قابلیت‌های `PluginCapability.HIDDEN_INFORMATION` و `PluginCapability.TIMED_PHASES` و `requiresPrivateSealing = true` (`UnoGamePlugin`).
+- **پشتیبانی از ۲ تا ۱۰ بازیکن (`UnoConstants` & `UnoConfig`):**
+  - برای ۲ تا ۶ بازیکن به‌طور خودکار با دسته‌کارت استاندارد ۱۰۸تایی و برای ۷ تا ۱۰ بازیکن با دسته‌کارت دوبل ۲۱۶تایی.
+  - دو حالت **`PARTY_STACKING` (دورهمی/انباشتی)** و **`CLASSIC` (رسمی)**: انباشتن اختیاری `+۲` روی `+۲`، `+۴` روی `+۴`/`+۲`، پرش زنجیره‌ای، قانون تعویض/چرخش دست `۷-۰`، چالش بلوف `+۴ وحشی` در حالت کلاسیک، فریاد «تک کارت!» و جریمه مچ‌گیری `+۲`، هدف قهرمانی (`تک‌دستی / ۱۰۰ / ۲۵۰ / ۵۰۰`) و تایمر اختیاری نوبت (`۰ / ۱۵ / ۲۰ / ۳۰` ثانیه).
+- **ماشین وضعیت قطعی و کدگذار `JBUN` (`UnoStateMachine`, `UnoDealGenerator`, `UnoBinaryCodec`):**
+  - **۱۸ فرمان باینری Big-Endian (`JBUN` = `0x4A42554E`, نسخه ۱ درون `JGM1`):** `CommitInitialDeal`, `ChooseOpeningWildColor`, `PlayCard`, `RequestDrawFromPile`, `PassAfterDraw`, `AcceptPendingPenalty`, `ChallengeWildDrawFour`, `DeclineWildDrawFourChallenge`, `ResolveWildDrawFourChallenge`, `CallUno`, `CatchForgotUno`, `FulfillSealedDraw`, `CommitDeckReshuffle`, `FulfillHandTransfer`, `CommitRoundReveal`, `AdvanceToNextRound`, `ExpireTurnTimer`, `CancelRoundDealerUnavailable`.
+  - راستی‌آزمایی زمان‌ثابت `SHA-256` هر کارت بازی‌شده در برابر `slotCommitments`، امتیازدهی استاندارد کارت‌های باقی‌مانده (`0..9`, `20` برای کنشی، `50` برای وحشی) و پایان راند با بازگشت تمیز به لابی.
+  - **اتصال زنده نشست و رابط کاربری فارسی RTL با الهام از متل (فاز ۱۱B — `LiveSessionRuntimeController` و `com.example.ui.uno.*`):**
+    - ارکستراسیون خودکار پخش‌کننده در نشست زنده (`driveUnoLifecycleOnActor`): توزیع اولیه مهروموم‌شده با HPKE پس از تأیید کلید عمومی همتایان، برآورده‌سازی تک‌کارت یا دسته‌ای `FulfillSealedDraw` صرفاً برای گیرنده، بازبسته‌بندی `FulfillHandTransfer` در قانون `۷-۰`، راستی‌آزمایی چالش بلوف `+۴ وحشی`، افشای پایان راند و انقضای خودکار تایمر منطقی نوبت در Raft، به‌همراه نگهداری دست رمزگشایی‌شده (`localUnoHand`) صرفاً در RAM و پاک‌سازی فوری در پایان/خروج.
+    - توکن‌های رنگی معنایی متل در `Color.kt` (قرمز، آبی، سبز، زرد، مشکی وحشی، حاشیه عاجی و رینگ رنگ فعال میز — بدون هیچ کد رنگ خام در صفحات) و شیت تنظیمات `UnoSettingsSheet` (حالت `PARTY_STACKING`/`CLASSIC`، امتیاز هدف `تک‌دستی / ۱۰۰ / ۲۵۰ / ۵۰۰`، تایمر نوبت و سوییچ‌های قواعد اختیاری).
+    - صفحات زنده گیم‌پلی و نتایج (`UnoGameplayAndResultsScreens.kt`, `UnoCardVisuals.kt`, `UnoDialogsAndModals.kt`): نوار حریفان با شمارش پشت کارت و دکمه «مچ‌گیری تک‌کارت!»، میدان مرکزی واکنش‌گرا (`BoxWithConstraints` + انیمیشن رینگ رنگ فعال + دسته کشیدن با نشان جریمه انباشته + کارت دورریز + نوار تصمیم فوری کارت کشیده‌شده)، بادبزن کارت‌های رمزگشایی‌شده HPKE، دیالوگ‌های انتخاب رنگ وحشی / هدف تعویض ۷ / چالش بلوف `+۴` و جدول رتبه‌بندی با افشای تأییدشده `SHA-256`.
+
+### ۶.۳ نسخه‌های ویژه «اونو» (فاز ۱۱C — `FLIP`، `NO_MERCY` و `ALL_WILD`)
+- کدگذار باینری **`JBUN` نسخه ۲** (با حفظ سازگاری کامل عقب‌رو با پیام‌های نسخه ۱) و ۲ فرمان تازه (`PlayDiscardAll` کد ۱۹ و `ChooseColorRouletteColor` کد ۲۰) به‌همراه فیلدهای اختیاری هدف تعویض/جریمه و افشای رولت رنگ:
+  1. **اونو فلیپ / دوطرفه (`FLIP` — ۲ تا ۱۰ بازیکن، دسته ۱۱۲ یا ۲۲۴ تایی):**
+     - کدگذاری هم‌زمان هر دو سمت روشن (`LIGHT`: قرمز، آبی، زرد، سبز + `+۱`، پرش، برعکس، `Flip`، وحشی، وحشی `+۲`) و تیره (`DARK`: صورتی، فیروزه‌ای، نارنجی، بنفش + `+۵`، پرش همه `SkipEveryone`، برعکس، `Flip`، وحشی، وحشی تا رنگ دلخواه `WildDrawColor`) درون اسلات یکسان با قالب `"FLIP|light|dark"` و حفظ ۱۰۰٪ تعهد `SHA-256` اسلات‌به‌اسلات و محرمانگی SQLite.
+     - با بازی کارت `Flip` وضعیت کل میز (`activeFlipSide`) بین `LIGHT` و `DARK` برمی‌گردد و کل دسته/دورریز/دست‌های بازیکنان بدون بازتوزیع سمت دیگر نمایان می‌شوند. در صورت `WildDrawColor` بازیکن بعدی تا زمان دریافت کارت هم‌رنگ تیره انتخاب‌شده به‌صورت مهروموم‌شده با HPKE (و بازچینی ایمن در تمام شدن دسته) کارت می‌کشد.
+  2. **اونو بی‌رحم (`NO_MERCY` — ۲ تا ۱۰ بازیکن، دسته ۱۴۴ یا ۲۸۸ تایی):**
+     - قانون **حد ترحم (`mercyHandLimit`: ۲۰ / ۲۵ / ۳۰ کارت، پیش‌فرض ۲۵):** با رسیدن یا عبور دست یک بازیکن فعال از حد ترحم، آن بازیکن فوراً حذف (`ELIMINATED`) شده، دست او از رقابت کنار می‌رود و تنها بازیکن باقی‌مانده پیروز فوری راند («آخرین نفر ایستاده») می‌شود.
+     - انباشتن تشدیدشونده جریمه (`+۲ -> +۴ -> +۶ -> +۱۰`)، کارت‌های **`PlayDiscardAll`** (حذف هم‌زمان همه کارت‌های هم‌رنگ دست با بررسی دسته‌ای تعهدات `SHA-256`)، **`WildReverseDrawFour`** (در دو نفره جریمه به خود حریف بازمی‌گردد بدون اجبار بازی‌کننده)، **`WildDrawSix (+۶)`**، **`WildDrawTen (+۱۰)`**، **`WildColorRoulette`** (حریف بعدی رنگ دلخواه را انتخاب می‌کند و تا زمان دیدن آن رنگ کارت می‌کشد) و قانون اجباری `۷-۰` در این حالت.
+  3. **اونو آل وایلد / تمام‌وحشی (`ALL_WILD` — ۲ تا ۱۰ بازیکن، دسته ۱۱۲ یا ۲۲۴ تایی):**
+     - تمام کارت‌های دسته‌کارت وحشی هستند و بدون تطبیق رنگ و بدون بازشدن دیالوگ رنگ قابل بازی مستقیم‌اند؛ شامل `Wild`، `WildSkip`، **`WildSkipTwo`** (ردکردن دو بازیکن فعال بعدی)، `WildReverse`، `WildDrawTwo`، `WildDrawFour`، **`WildTargetedDrawTwo`** (انتخاب هر حریف فعال برای کشیدن ۲ کارت) و **`WildForcedSwap`** (انتخاب هر حریف فعال و تعویض اجباری تمام دست‌ها از طریق بازمهروموم‌کردن HPKE).
+
+### ۶.۴ ماژول مشترک دسته‌کارت استاندارد ۵۲ برگی و بازی ششم: «هفت خبیث» (`haft_khabis` — فاز ۱۲)
+- **ماژول قابل استفاده مجدد دسته‌کارت استاندارد ۵۲ برگی (`StandardPlayingCard.kt` در `carddeck` و `PlayingCardVisuals.kt` در `ui.carddeck`):**
+  - تعریف خال‌های چهارگانه فارسی (`HEARTS` دل ♥، `DIAMONDS` خشت ♦، `SPADES` پیک ♠، `CLUBS` گشنیز/خاج ♣) و رتبه‌های `ACE..KING` با کدگذاری کانونیکال (`H_A`، `D_10`، `S_J`، `C_7`)، سازنده‌های `standardDeck52()` و `doubleDeck104()` سازگار با تعهد اسلات `SHA-256` در `CardDeckHpkeEngine` و قطعات بصری لمسی کارت‌ها برای اشتراک‌گذاری مستقیم با بازی «چهاربرگ» در فاز ۱۳.
+- **ثبت پلاگین ششم (`HaftKhabisGamePlugin` و `HaftKhabisStateMachine`):**
+  - ثبت‌شده در `DefaultGameRegistry.create()` با وضعیت `PRODUCTION_READY`، دسته‌بندی `GameCategory.CARD`، تصویر محلی (`R.drawable.img_haft_khabis_game_1797499963161`)، `supportsHiddenState = true`، `requiresPrivateSealing = true` و پشتیبانی از `۲..۱۰` بازیکن (به‌صورت خودکار ۱ دسته ۵۲ کارتی برای `۲..۵` بازیکن و ۲ دسته ۱۰۴ کارتی برای `۶..۱۰` بازیکن).
+  - **۶ کارت ویژه ایرانی و قواعد رسمی:**
+    - `۷` (۷ خبیث): جریمه انباشتی `+۲` با قابلیت روی‌هم‌انباشتن (`۷` روی `۷` -> `+۴/+۶/+۸`) تا پذیرش یا بازی ۷ بعدی.
+    - `۸` (جایزه نوبت): اعطای یک نوبت اضافه پیوسته به بازی‌کننده (اگر ۸ آخرین کارت باشد راند همان‌جا تمام می‌شود).
+    - `۱۰` (برعکس): معکوس‌شدن جهت گردش میز (و پرش نوبت در بازی ۲ نفره).
+    - `A` (آس / پرش): رد کردن نوبت بازیکن فعال بعدی.
+    - `J` (سرباز — وحشی در تمام اوقات + **ضریب ۲× جریمه**): بازی روی هر کارتی برای تغییر خال فعال میز؛ و در صورت پایان‌دادن راند با کارت سرباز، امتیاز منفی باقی‌مانده تمام حریفان **۲ برابر** محاسبه می‌شود (`jackFinishMultiplierApplied`).
+    - `۲` (هدف دلخواه `+۱` — قابل تنظیم): انتخاب هر حریف فعال برای کشیدن ۱ کارت مهروموم‌شده با `HPKE` بدون از دست رفتن نوبت بازی‌کننده.
+  - **فریاد «تک کارت!» و امتیاز منفی تجمعی (`۲..۱۰` = مقدار عددی، `Q`=`3`، `K`=`4`، `A`=`11`، `J`=`20`):**
+    - حالت‌های `STANDARD_IRANIAN` (تک‌دستی یا چنددستی) و `NEGATIVE_POINTS` با سقف جریمه قابل انتخاب (`۰ / ۱۰۰ / ۱۵۰ / ۲۰۰`)؛ بازیکن با کمترین مجموع امتیاز منفی برنده مسابقه است.
+- **کدگذار باینری `JBHK` (`0x4A42484B`, نسخه ۱ درون `JGM1`) و رابط کاربری فارسی RTL (`com.example.ui.haftkhabis.*`):**
+  - ۱۱ فرمان باینری Big-Endian شامل `CommitInitialDeal`، `ChooseOpeningSuit`، `PlayCard`، `RequestDrawFromPile`، `PassAfterDraw`، `AcceptPendingPenalty`، `CallSingleCard`، `CatchForgotSingleCard`، `FulfillSealedDraw`، `CommitDeckReshuffle`، `CommitRoundReveal`، `AdvanceToNextRound`، `ExpireTurnTimer` و `CancelRoundDealerUnavailable`.
+  - اتصال کامل به `LiveSessionRuntimeController` (`driveHaftKhabisLifecycleOnActor`) با نگهداری دست محرمانه (`localHaftKhabisHand`) صرفاً در RAM و پاک‌سازی آن در پایان/لابی، به‌همراه صفحات `HaftKhabisSettingsSheet`، `HaftKhabisGameplayScreen` (میز نمدی فیروزه‌ای-زمردی، نوار حریفان + مچ‌گیری تک‌کارت، دیالوگ خال سرباز و هدف کارت ۲، نوار تصمیم کارت کشیده‌شده) و `HaftKhabisResultsScreen` (نشان ۲× سرباز و تاییدیه `SHA-256`).
+
+### ۶.۵ بازی هفتم: «چهاربرگ / پاسور» (`chahar_barg` — فاز ۱۳)
+- **بازاستفاده مستقیم از زیرساخت مشترک کارت (`StandardPlayingCard`، `PlayingCardVisuals` و `CardDeckHpkeEngine` / `JBCD`):**
+  - بدون تکرار مدل کارت یا منطق رمزنگاری؛ دسته‌کارت استاندارد ۵۲ برگی، تعهد `SHA-256` اسلات‌به‌اسلات (`JAMBAZI-DECK-SLOT-V1` و `JAMBAZI-DECK-FULL-V1`) و کانتکست مجزا برای هر دست و هر موج (`ChaharBargDealGenerator`).
+- **ثبت پلاگین هفتم (`ChaharBargGamePlugin` و `ChaharBargStateMachine`):**
+  - ثبت‌شده در `DefaultGameRegistry.create()` با وضعیت `PRODUCTION_READY`، دسته‌بندی `GameCategory.CARD`، تصویر محلی (`R.drawable.img_chahar_barg_1797504497974`)، `requiresPrivateSealing = true` و قابلیت‌های `HIDDEN_INFORMATION` و `TIMED_PHASES`.
+  - **۲، ۳ یا ۴ بازیکن (تیمی ۲ به ۲ ضربدری):**
+    - ۲ نفره: ۶ موج ۴کارتی برای هر بازیکن؛ ۳ نفره: ۴ موج ۴کارتی؛ ۴ نفره: ۳ موج ۴کارتی در دو تیم روبه‌رو (`TEAM_A`: صندلی‌های ۱ و ۳، `TEAM_B`: صندلی‌های ۲ و ۴).
+    - در آغاز هر دست، ۴ کارت **بدون سرباز** روی زمین باز می‌شوند (هر سرباز هنگام چیدمان اولیه به دسته بازمی‌گردد و با کارت غیرسرباز بعدی جایگزین می‌شود).
+  - **سه حالت رسمی و قوانین جمع ۱۱ (`ChaharBargMode` و `ChaharBargCaptureRules`):**
+    - **`CLASSIC_62` (کلاسیک ۶۲ امتیازی):** هدف ۶۲ امتیاز با توقف خودکار ثبت «سور» پس از رسیدن امتیاز بازیکن/تیم به ۵۰+ (`SUR_DISABLE_THRESHOLD_62 = 50`).
+    - **`COMPETITIVE_104` (رقابتی ۱۰۴ امتیازی):** مسابقه چنددستی تا ۱۰۴ امتیاز بدون توقف سور پیش از پایان.
+    - **`OPEN_FACE` (چهاربرگ روباز):** فاز `WAVE_ROUBAZ_EXPOSE` در آغاز هر موج برای رو کردن اجباری ۱ کارت از ۴ کارت دست هر بازیکن روی میز پیش از شروع بازی آن موج.
+    - **جمع‌کردن و انداختن:** کارت‌های عددی (`A=1` تا `10`) زیرمجموعه‌هایی با مجموع دقیق `11` را برمی‌دارند (با گزینه اختیاری سقف ۳ کارت زمین)، بی‌بی (`Q`) فقط بی‌بی و شاه (`K`) فقط شاه را می‌زند، و سرباز (`J`) تمامی کارت‌های عددی و سرباز روی زمین را جارو می‌کند ولی هرگز بی‌بی/شاه را برنمی‌دارد.
+    - **سور (`+5` / گزینه اختیاری `+10` سرباز):** خالی‌کردن کامل زمین پیش از نوبت آخر دست؛ هرگز با نوبت آخر دست یا پس از رسیدن به ۵۰ در حالت ۶۲ یا (در حالت پیش‌فرض) با سرباز ثبت نمی‌شود. باقی‌مانده زمین در پایان نوبت آخر بدون سور به آخرین جمع‌کننده (`lastCapturerScorerKey`) می‌رسد.
+  - **۲۰ امتیاز رسمی هر دست (`ChaharBargScorerHandBreakdown`):**
+    - بیشترین گشنیز/خاج (`+7` — **در بازی ۳ نفره در صورت تساوی دو بازیکن در بیشترین خاج، تمام ۷ امتیاز به نفر سوم می‌رسد**)، `۱۰ خشت` (`+3`)، `۲ خاج` (`+2`)، هر `آس` (`+1`) و هر `سرباز` (`+1`).
+- **کدگذار باینری `JBCB` (`0x4A424342`, نسخه ۱ درون `JGM1`) و رابط کاربری فارسی RTL (`com.example.ui.chaharbarg.*`):**
+  - ۷ فرمان باینری Big-Endian (`CommitHandDeal`، `CommitWaveDeal`، `ExposeRoubazCard`، `PlayCard`، `ExpireTurnTimer`، `AdvanceToNextHand`، `CancelHandDealerUnavailable`).
+  - ارکستراسیون کامل موج‌به‌موج در `LiveSessionRuntimeController` (`driveChaharBargLifecycleOnActor`) با نگهداری دست رمزگشایی‌شده (`localChaharBargHand`) صرفاً در RAM و پاک‌سازی فوری آن در پایان/لابی؛ به‌همراه `ChaharBargSettingsSheet`، `ChaharBargGameplayScreen` (میز نمدی با انتخاب چندکارت زمین + خط‌نشان جمع ۱۱، نوار حریفان/تیم ۲ به ۲، بج کارت روباز و نشان سور) و `ChaharBargResultsAndDialogs` (جدول تفکیک ۲۰ امتیاز + سور و رتبه‌بندی مسابقه‌ای).
+
+### ۶.۶ بازی هشتم: «خفاشی / Biss 20» (`khafashi` — فاز ۱۴)
+- **ثبت پلاگین هشتم (`KhafashiGamePlugin` و `KhafashiStateMachine`):**
+  - ثبت‌شده در `DefaultGameRegistry.create()` با وضعیت `PRODUCTION_READY`، دسته‌بندی `GameCategory.PARTY_ACTION`، تصویر محلی (`R.drawable.img_khafashi_game_1797509033334`)، `requiresPrivateSealing = false` (`OpenInformationNoOpSealerHook`) و قابلیت `PluginCapability.TIMED_PHASES`.
+  - طراحی‌شده برای `۲..۱۲` بازیکن و جاگیری بدون تغییر ارتفاع شبکه ۳ ستونی در `RoomLobbyScreen` (`3+3+2` = ۳ ردیف بدون بریدگی نمای فشرده).
+- **چهار سطح دشواری و ۳۵ جنگولک فارسی (`KhafashiDifficulty` و `KhafashiMissionCatalog`):**
+  - **`BACHE_SHODI` («بچه شدی؟»):** ۶ مأموریت سبک و گرم‌کننده.
+  - **`NAGHI_MAMOOLI` («نقی معمولی» — پیش‌فرض):** ۱۰ مأموریت استاندارد و پرهیجان.
+  - **`DARE_DARDAM_MIGIRE` («داره دردم می‌گیره»):** ۱۴ مأموریت نفس‌گیر حافظه‌ای.
+  - **`MARD_AFKAN` («مرد افکن»):** ۱۸ مأموریت حرفه‌ای؛ با جابه‌جایی ۲ عدد اولیه، تمامی ۲۰ عدد ۱ تا ۲۰ درگیر قوانین می‌شوند بدون هیچ هم‌پوشانی میان اعداد مأموریت‌ها و جفت جابه‌جایی اولیه.
+  - کاتالوگ پیش‌فرض شامل **۳۵ مأموریت جنگولک فارسی** یکتا به‌همراه افزودن تا `۱۵` مأموریت سفارشی (حداکثر ۶۴ نویسه) است؛ چیدمان دو عدد جابه‌جاشده (`swapNumberA < swapNumberB`) و انتخاب اعداد/مأموریت‌ها کاملاً قطعی با `SHA-256` Fisher-Yates از `matchSeed` ساخته می‌شود.
+- **مکانیک شمارش ۱ تا ۲۰، مخفی‌شدن حافظه‌ای قوانین قبلی، داوری و تایمر منطقی (`KhafashiStateMachine`):**
+  - چرخه حیات: `INITIAL_SWAP_PREVIEW -> COUNTING -> NEW_RULE_REVEAL / MISTAKE_REVIEW -> MATCH_FINISHED`.
+  - با پایان بی‌نقص دور شمارش `۱..۲۰`، یک مأموریت جدید از استخر باز می‌شود (`NEW_RULE_REVEAL`) و **تمامی قوانین پیشین به‌صورت روبه‌پایین مخفی می‌شوند** (`faceDownRuleCount = unlockedMissionsCount`) تا بازیکنان بر حافظه خود تکیه کنند.
+  - تایمر کوتاه هر شماره بر پایه ساعت منطقی (`۳` ثانیه پیش‌فرض، `۵` ثانیه یا بدون تایمر) به‌صورت خودکار توسط کنترلر رهبر در انقضای مهلت (`ExpireStepTimer`)، اشتباه را با علت `TIMEOUT_EXCEEDED` به صفحه داوری می‌برد.
+  - **داوری شفاف (`MISTAKE_REVIEW`):** هر بازیکن می‌تواند اشتباه لحظه‌ای را گزارش دهد (`ReportMistake`)؛ در صفحه داوری پاسخ دقیق گام جاری (`expectedRuleForStep` + لیست بازشونده قوانین قبلی برای راستی‌آزمایی) نمایش داده می‌شود و با تأیید خطا (`ConfirmMistake`) `+۱` خطا ثبت شده و بازیکن خطاکار بدون بازشدن مأموریت جدید، دور بعدی را از عدد `۱` از نو آغاز می‌کند.
+  - **دو حالت پایان و امتیازدهی (`KhafashiScoringMode`):** `COMPETITIVE` (رقابتی — کم‌خطاترین‌ها رتبه `1` را می‌گیرند) و `FRIENDLY` (دوستانه — در اتمام کامل مأموریت‌ها همه با هم برنده و در پرشدن سقف خطای `۳ / ۴ / ۵` تنها فرد خطاکار بازنده می‌شود).
+- **کدگذار باینری `JBKH` (`0x4A424B48`, نسخه ۱ درون `JGM1`) و رابط کاربری فارسی RTL (`com.example.ui.khafashi.*`):**
+  - ۷ فرمان باینری Big-Endian (`StartCountingRound`، `CompleteCountStep`، `ReportMistake`، `ExpireStepTimer`، `ConfirmMistake`، `DismissMistake`، `AcknowledgeNewRule`).
+  - اتصال به `LiveSessionRuntimeController` (`autoExpireKhafashiTimerIfNeeded`) به‌همراه `KhafashiSettingsSheet`، `KhafashiGameplayScreen` (نوار وضعیت + شمارش معکوس منطقی، کارت حافظه/جابه‌جایی با شمارنده قوانین مخفی و دکمه بزرگ شمارش نوبت + دکمه گزارش اشتباه) و `KhafashiResultsAndDialogs` (جدول رتبه‌بندی کم‌خطاها و صفحه داوری خطا).
+
+---
+
+## ۷. راهنمای افزودن بازی‌های آینده (فاز ۱۵+)
+
+برای افزودن بازی نهم (**یوگی**) و بازی‌های بعدی در فازهای آینده:
+1. یک پکیج مستقل `com.example.game.<gameId>` ایجاد کنید و در بازی‌های کارتی مستقیماً از `com.example.game.carddeck.*` (`StandardPlayingCard`، `CardDeckHpkeEngine` و `JBCD`) و قطعات بصری `com.example.ui.carddeck.PlayingCardVisuals` بازاستفاده کنید.
 2. کدگذار باینری Big-Endian (`GameCommandCodec`) با جادوی ۴ بایتی یکتا و ماشین وضعیت خالص (`GameSessionStateMachine`) را بدون وابستگی به ساعت سیستم یا Android بنویسید.
-3. برای بازی‌های دارای وضعیت مخفی، قابلیت `PluginCapability.HIDDEN_INFORMATION` را فعال و `hiddenStateSealerHook = HpkeHiddenStateSealerHook()` همراه با ابزارهای `HiddenStateDistribution.kt` (`JBH1` و `HiddenStateCommitment`) را متصل کنید.
+3. برای بازی‌های دارای وضعیت مخفی، قابلیت `PluginCapability.HIDDEN_INFORMATION` را فعال و `hiddenStateSealerHook = HpkeHiddenStateSealerHook()` همراه با ابزارهای `HiddenStateDistribution.kt` (`JBH1`) یا `CardDeckHpkeEngine` (`JBCD`) را متصل کنید؛ و برای بازی‌های اطلاعات‌باز (مانند «نقطه و خط» و «خفاشی») از `OpenInformationNoOpSealerHook` بهره ببرید.
 4. پلاگین `EngineBackedGamePlugin` را در `DefaultGameRegistry.create()` ثبت و با `PluginVerifier`، آزمون‌های بازپخش SQLite، خوشه TCP واقعی و UI Compose راستی‌آزمایی کنید.

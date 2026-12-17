@@ -1,5 +1,109 @@
 # تاریخچه تغییرات (CHANGELOG)
 
+## [0.14.0-phase14] — فاز ۱۴: پلاگین بازی هشتم («خفاشی» / Biss 20 — ۴ سطح، ۳۵ جنگولک و تایمر منطقی ۳ ثانیه)
+
+### افزوده‌شده و متصل‌شده
+- **پلاگین و موتور کامل بازی هشتم — «خفاشی / Biss 20» (`com.example.game.khafashi.*`):**
+  - `KhafashiMissionCatalog.kt` (۳۵ مأموریت جنگولک یکتای فارسی + پشتیبانی تا ۱۵ مأموریت سفارشی تا ۶۴ نویسه)، `KhafashiModels.kt`، `KhafashiCommandsAndCodec.kt` (`JBKH` = `0x4A424B48` با ۷ فرمان باینری Big-Endian)، `KhafashiStateMachine.kt` و `KhafashiGamePlugin.kt` ثبت‌شده در `DefaultGameRegistry.create()` با تصویر اختصاصی `res/drawable/img_khafashi_game_1797509033334.jpg`.
+  - پشتیبانی کامل از `۲..۱۲` بازیکن و ۴ سطح دشواری (`BACHE_SHODI` ۶، `NAGHI_MAMOOLI` ۱۰، `DARE_DARDAM_MIGIRE` ۱۴ و `MARD_AFKAN` ۱۸ مأموریتی با درگیری کامل هر ۲۰ عدد بدون هیچ هم‌پوشانی)، قرعه قطعی `SHA-256`، مخفی‌شدن حافظه‌ای قوانین قبلی پس از هر دور `۱..۲۰`، تایمر کوتاه منطقی هر شماره (`۳` ثانیه پیش‌فرض، `۵` ثانیه یا خاموش)، داوری شفاف (`MISTAKE_REVIEW` با نمایش پاسخ دقیق و فهرست بازشونده قوانین پیشین) و دو حالت پایان `COMPETITIVE` و `FRIENDLY` با سقف خطای `۳ / ۴ / ۵`.
+- **اتصال کنترلر نشست زنده و رابط کاربری فارسی RTL (`LiveSessionRuntimeController.kt`, `JamBaziSessionManager.kt`, `SessionViewModel.kt`, `RoomLobbyScreen.kt`, `LiveSessionScreen.kt`, `AppRoot.kt`, `Color.kt`, `com.example.ui.khafashi.*`):**
+  - افزودن انقضای خودکار تایمر منطقی نوبت در رهبر (`autoExpireKhafashiTimerIfNeeded`)، ۷ اکشن بازیکن در `JamBaziSessionManager` و `SessionViewModel`، خلاصه تنظیمات زنده در شبکه ۳ ستونی لابی، و صفحات `KhafashiSettingsSheet`، `KhafashiGameplayScreen` و `KhafashiResultsAndDialogs`.
+- **۱۳ آزمون جدید در ۴ مجموعه (مجموع ۲۸۶ آزمون موفق در ۷۲ مجموعه، ۰ هشدار کامپایل، حجم APK دیباگ `29,041,799` بایت):**
+  - `KhafashiStateMachineAndCodecTest` (۶ آزمون)، `KhafashiSqliteCrashRecoveryRobolectricTest` (۲ آزمون شامل تأیید رجیستری ۸ بازی و بازیابی کرش WAL)، `KhafashiLoopbackTcpIntegrationTest` (۱ آزمون سرتاسری ۳ گره‌ای روی TCP واقعی `127.0.0.1` با شلیک واقعی تایمر ۳ ثانیه توسط `OffsettableSessionClock`) و `KhafashiUiRobolectricTest` (۴ آزمون Compose Robolectric).
+- **مستندات:** به‌روزرسانی `GAMES.md`، `SECURITY.md`، `FEATURES.md`، `ARCHITECTURE.md`، `TEST_PLAN.md`، `BUGS.md`، `CHANGELOG.md` و `PHASES.md`.
+
+### عمداً خارج از این نسخه (فاز ۱۵+)
+- بازی نهم (**یوگی**) و تغییر در ماژول‌های `CardDeckHpkeEngine`، Raft، امنیت، انتقال یا ۷ بازی پیشین.
+
+## [0.13.0-phase13] — فاز ۱۳: پلاگین بازی هفتم («چهاربرگ / پاسور» — کلاسیک ۶۲، رقابتی ۱۰۴ و روباز)
+
+### افزوده‌شده و متصل‌شده
+- **پلاگین و موتور کامل بازی هفتم — «چهاربرگ / پاسور» (`com.example.game.chaharbarg.*`):**
+  - بازاستفاده مستقیم از `StandardPlayingCard` و `CardDeckHpkeEngine` (`JBCD`) در کنار `ChaharBargModels.kt`، `ChaharBargCommandsAndCodec.kt` (`JBCB` = `0x4A424342` برای ۷ فرمان باینری Big-Endian)، `ChaharBargDealGenerator.kt`، `ChaharBargStateMachine.kt` و `ChaharBargGamePlugin.kt` ثبت‌شده در `DefaultGameRegistry.create()` با تصویر اختصاصی `res/drawable/img_chahar_barg_1797504497974.jpg`.
+  - پشتیبانی کامل از `۲، ۳ یا ۴` بازیکن (حالت تیمی ۲ به ۲ ضربدری برای صندلی‌های ۱ و ۳ در برابر ۲ و ۴)، پخش ۴ کارت اولیه میز **بدون سرباز**، پخش موج‌به‌موج ۴کارتی با `HPKE (RFC 9180)` (`۶` موج دو نفره / `۴` موج سه نفره / `۳` موج چهار نفره)، سه حالت `CLASSIC_62` (توقف سور از امتیاز ۵۰+)، `COMPETITIVE_104` و `OPEN_FACE` (چهاربرگ روباز با فاز `WAVE_ROUBAZ_EXPOSE`)، قوانین کامل جمع ۱۱، بی‌بی/شاه، جاروی سرباز، سقف اختیاری ۳ کارت، سور `+۵` (و اختیاری `+۱۰` سرباز) و امتیازدهی ۲۰ امتیازی (از جمله انتقال ۷ امتیاز خاج به نفر سوم هنگام تساوی دو نفر در بازی ۳ نفره).
+- **اتصال کنترلر نشست زنده و رابط کاربری فارسی RTL (`LiveSessionRuntimeController.kt`, `JamBaziSessionManager.kt`, `SessionViewModel.kt`, `RoomLobbyScreen.kt`, `LiveSessionScreen.kt`, `AppRoot.kt`, `Color.kt`, `com.example.ui.chaharbarg.*`):**
+  - پیاده‌سازی `driveChaharBargLifecycleOnActor` برای قرعه اولیه بدون سرباز، پخش خودکار موج‌های ۲..۶ با HPKE، انقضای تایمر منطقی و نگهداری دست محرمانه (`localChaharBargHand`) صرفاً در RAM با پاک‌سازی در پایان/لابی؛ به‌همراه `ChaharBargSettingsSheet`، `ChaharBargGameplayScreen` (بازاستفاده از `PlayingCardVisuals`، برجسته‌سازی جمع ۱۱ و نشان سور/روباز) و `ChaharBargResultsAndDialogs`.
+- **۱۲ آزمون جدید در ۴ مجموعه (مجموع ۲۷۳ آزمون موفق در ۶۸ مجموعه، ۰ هشدار کامپایل، حجم APK دیباگ `27,323,482` بایت):**
+  - `ChaharBargStateMachineAndCryptoTest` (۶ آزمون)، `ChaharBargSqliteConfidentialityAndRecoveryRobolectricTest` (۲ آزمون با بازرسی بایت‌به‌بایت `raft_log_entries`)، `ChaharBargLoopbackTcpIntegrationTest` (۱ آزمون سرتاسری ۴ گره‌ای ۲ به ۲ روی TCP واقعی `127.0.0.1` برای کل ۳ موج / ۴۸ حرکت / ۵۲ کارت) و `ChaharBargUiRobolectricTest` (۳ آزمون Compose Robolectric).
+- **مستندات:** به‌روزرسانی `GAMES.md`، `SECURITY.md`، `FEATURES.md`، `ARCHITECTURE.md`، `TEST_PLAN.md`، `BUGS.md`، `CHANGELOG.md` و `PHASES.md`.
+
+### عمداً خارج از این نسخه (فاز ۱۴+)
+- بازی هشتم (**خفاشی / Biss 20**) و بازی نهم (**یوگی**) و تغییر در ماژول‌های `CardDeckHpkeEngine`، Raft، امنیت یا ۶ بازی پیشین.
+
+## [0.12.0-phase12] — فاز ۱۲: ماژول مشترک دسته‌کارت ۵۲ برگی و بازی ششم («هفت خبیث» / Haft Khabis)
+
+### افزوده‌شده و متصل‌شده
+- **ماژول قابل استفاده مجدد دسته‌کارت استاندارد ۵۲ برگی (`StandardPlayingCard.kt` در `com.example.game.carddeck` و `PlayingCardVisuals.kt` در `com.example.ui.carddeck`):**
+  - مدل کامل خال‌های چهارگانه (`دل / خشت / پیک / گشنیز`)، رتبه‌های `آس..شاه`، کدگذاری کانونیکال و سازنده‌های ۵۲ و ۱۰۴ کارتی برای اشتراک‌گذاری با بازی هفتم («چهاربرگ») در فاز ۱۳، همراه با کارت‌های لمسی و توکن‌های رنگی معنایی در `Color.kt`.
+- **پلاگین و موتور کامل بازی ششم — «هفت خبیث» (`com.example.game.haftkhabis.*`):**
+  - `HaftKhabisModels.kt`، `HaftKhabisCommandsAndCodec.kt` (`JBHK` = `0x4A42484B`)، `HaftKhabisDealGenerator.kt`، `HaftKhabisStateMachine.kt` و `HaftKhabisGamePlugin.kt` ثبت‌شده در `DefaultGameRegistry.create()` با تصویر اختصاصی `res/drawable/img_haft_khabis_game_1797499963161.jpg`.
+  - پشتیبانی کامل از `۲..۱۰` بازیکن (۱ یا ۲ دسته‌کارت خودکار)، هر ۶ کارت ویژه (`7` انباشتی +۲/+۴/+۶، `8` نوبت جایزه، `10` برعکس، `A` پرش، `J` تغییر خال وحشی + **ضریب ۲× جریمه پایانی**، `2` جریمه هدفمند `+۱`)، فریاد و مچ‌گیری «تک کارت!»، بازچینی دوره دسته، تایمر منطقی نوبت و مهروموم کامل با `HPKE (RFC 9180)` + تعهد `SHA-256`.
+- **اتصال کنترلر نشست زنده و رابط کاربری فارسی RTL (`LiveSessionRuntimeController.kt`, `JamBaziSessionManager.kt`, `SessionViewModel.kt`, `RoomLobbyScreen.kt`, `LiveSessionScreen.kt`, `AppRoot.kt`, `com.example.ui.haftkhabis.*`):**
+  - پیاده‌سازی `driveHaftKhabisLifecycleOnActor` برای قرعه اولیه HPKE، برآورده‌سازی تک‌کارت/دسته‌ای کشیدن کارت و بازچینی، انقضای تایمر منطقی نوبت و نگهداری دست رمزگشایی‌شده صرفاً در RAM؛ همراه با `HaftKhabisSettingsSheet`، `HaftKhabisGameplayScreen` (میز نمدی، دیالوگ‌های خال سرباز و هدف کارت ۲، نوار تصمیم فوری) و `HaftKhabisResultsScreen` (نشان ۲× سرباز و تاییدیه `SHA-256`).
+- **۱۰ آزمون جدید در ۴ مجموعه (مجموع ۲۶۱ آزمون موفق در ۶۴ مجموعه، ۰ هشدار کامپایل، حجم APK دیباگ `26,230,374` بایت):**
+  - `HaftKhabisStateMachineAndCryptoTest` (۴ آزمون)، `HaftKhabisSqliteConfidentialityAndRecoveryRobolectricTest` (۲ آزمون با بازرسی بایت‌به‌بایت `raft_log_entries`)، `HaftKhabisLoopbackTcpIntegrationTest` (۱ آزمون سرتاسری ۳ گره‌ای روی TCP واقعی `127.0.0.1`) و `HaftKhabisUiRobolectricTest` (۳ آزمون Compose Robolectric).
+- **مستندات:** به‌روزرسانی `GAMES.md`، `SECURITY.md`، `FEATURES.md`، `ARCHITECTURE.md`، `TEST_PLAN.md`، `BUGS.md`، `CHANGELOG.md` و `PHASES.md`.
+
+### عمداً خارج از این نسخه (فاز ۱۳+)
+- بازی هفتم («چهاربرگ / پاسور») و بازی‌های بعدی («خفاشی»، «یوگی») و تغییر ماژول‌های `CardDeckHpkeEngine`، Raft، امنیت یا ۵ بازی قبلی.
+
+## [0.11.2-phase11c] — فاز ۱۱C: نسخه‌های ویژه «اونو» (اونو فلیپ، اونو بی‌رحم و اونو آل وایلد)
+
+### افزوده‌شده و ارتقایافته
+- **موتور و کدگذار `JBUN` v2 برای سه نسخه محبوب «اونو» (`com.example.game.uno.*`):**
+  - **`FLIP` (اونو فلیپ / دوطرفه — ۱۱۲/۲۲۴ کارت):** کدگذاری دووجهی روشن/تیره (`"FLIP|light|dark"`) با حفظ کامل تعهد `SHA-256` و محرمانگی SQLite؛ سمت روشن (`RED/BLUE/YELLOW/GREEN` + `+۱/Flip/WildDrawTwo`) و سمت تیره (`PINK/TEAL/ORANGE/PURPLE` + `+۵/SkipEveryone/WildDrawColor`).
+  - **`NO_MERCY` (اونو بی‌رحم — ۱۴۴/۲۸۸ کارت):** حد ترحم قابل پیکربندی (`۲۰ / ۲۵ / ۳۰` کارت) با حذف خودکار بازیکن و پیروزی «آخرین نفر ایستاده»، انباشتن `+۲ -> +۴ -> +۶ -> +۱۰`، `PlayDiscardAll` (کد فرمان ۱۹)، `WildReverseDrawFour` و `WildColorRoulette` (کد فرمان ۲۰).
+  - **`ALL_WILD` (اونو آل وایلد / تمام‌وحشی — ۱۱۲/۲۲۴ کارت):** بازی مستقیم کارت‌های وحشی بدون انتخاب رنگ، `WildSkipTwo`، `WildTargetedDrawTwo` و `WildForcedSwap` با بازمهروموم‌کردن دست‌ها روی HPKE.
+  - حفظ ۱۰۰٪ سازگاری عقب‌رو کدگذار `JBUN` نسخه ۱ و تمام قواعد پیشین `CLASSIC` / `PARTY_STACKING`.
+- **اتصال کنترلر نشست زنده و رابط کاربری متل (`LiveSessionRuntimeController.kt`, `JamBaziSessionManager.kt`, `SessionViewModel.kt`, `Color.kt`, `com.example.ui.uno.*`):**
+  - افزودن توکن‌های رنگی سمت تیره در `Color.kt` (`UnoPink*`, `UnoTeal*`, `UnoOrange*`, `UnoPurple*`, `UnoFlipDarkArena*`)، انتخاب ۵ حالت و حد ترحم در `UnoSettingsSheet`، نشان سمت روشن/تیره و پیش‌نمای پشت کارت در `FLIP`، پالت تاریک در انتخاب‌گر رنگ، نشان حد ترحم و بازیکن حذف‌شده + نوار فوری `ColorRoulette` و `PlayDiscardAll` در `NO_MERCY`، و دیالوگ هدف برای `TargetedDrawTwo` / `ForcedSwap`.
+- **۱۱ آزمون جدید در ۳ مجموعه (مجموع ۲۵۱ آزمون موفق در ۶۰ مجموعه، ۰ هشدار کامپایل، حجم APK دیباگ `24,921,501` بایت):**
+  - `UnoVariantsStateMachineAndCryptoTest` (۵ آزمون)، `UnoVariantsSqliteAndTcpIntegrationTest` (۲ آزمون شامل بازرسی بایت‌به‌بایت SQLite در `NO_MERCY` و خوشه ۳ گره‌ای TCP واقعی `FLIP` + `ALL_WILD`) و `UnoVariantsUiRobolectricTest` (۴ آزمون Compose Robolectric).
+- **مستندات:** به‌روزرسانی `GAMES.md`، `FEATURES.md`، `TEST_PLAN.md`، `BUGS.md`، `CHANGELOG.md` و `PHASES.md`.
+
+### عمداً خارج از این نسخه (فاز ۱۲+)
+- بازی‌های کارتی و گروهی آینده (هفت خبیث / ۱۱ برگ، چهاربرگ، خفاشی، یوگی) و تغییر ماژول‌های `carddeck`، Raft، امنیت یا ۴ بازی دیگر.
+
+## [0.11.1-phase11b] — فاز ۱۱B: اتصال نشست زنده، رابط کاربری متل فارسی RTL و ۴ مجموعه آزمون جامع «اونو»
+
+### افزوده‌شده و متصل‌شده
+- **اتصال کامل نشست زنده و کنترلر Actor (`SessionModelsAndWire.kt`, `LiveSessionRuntimeController.kt`, `JamBaziSessionManager.kt`, `SessionViewModel.kt`, `RoomLobbyScreen.kt`, `LiveSessionScreen.kt`, `AppRoot.kt`):**
+  - پیاده‌سازی ارکستراسیون خودکار پخش‌کننده در `driveUnoLifecycleOnActor` برای قرعه اولیه HPKE پس از تأیید کلیدهای عمومی همتایان، برآورده‌سازی `FulfillSealedDraw` (تک‌کارت یا دسته‌ای) صرفاً برای گیرنده مجاز، بازبسته‌بندی `FulfillHandTransfer` برای قانون `۷-۰`، راستی‌آزمایی چالش بلوف `+۴ وحشی`، افشای پایان راند و انقضای تایمر منطقی نوبت در Raft، به‌همراه نگهداری دست رمزگشایی‌شده (`localUnoHand`) صرفاً در RAM و پاک‌سازی فوری هنگام پایان یا خروج.
+  - افزودن متدهای دروازه نشست و ViewModel برای تمام ۱۱ فرمان تعاملی بازیکن در «اونو» و نمایش خلاصه تنظیمات زنده + دکمه بازکردن شیت تنظیمات «اونو» در `RoomLobbyScreen`؛ همچنین افزودن `equals`/`hashCode` مبتنی بر محتوای `ByteArray` در `UnoMatchState`.
+- **رابط کاربری فارسی RTL با الهام از `UNO!` متل (`Color.kt` و `com.example.ui.uno.*`):**
+  - افزودن توکن‌های رنگی معنایی متل در `Color.kt` (`UnoRedVivid`، `UnoBlueVivid`، `UnoGreenVivid`، `UnoYellowVivid`، `UnoObsidianBack` و ... بدون هیچ کد رنگ خام در صفحات Compose).
+  - ایجاد `UnoSettingsSheet.kt`، `UnoCardVisuals.kt` (`MattelUnoCardFace` با بیضی کج کلاسیک و `MattelUnoCardBack` + نشان جریمه انباشته)، `UnoDialogsAndModals.kt` (انتخاب رنگ وحشی، انتخاب هدف تعویض ۷ و چالش بلوف `+۴`) و `UnoGameplayAndResultsScreens.kt` (نوار حریفان + «مچ‌گیری تک‌کارت!»، میدان مرکزی واکنش‌گرا، بادبزن دست محرمانه HPKE، دکمه «تک کارت!»، نتائج راند/مسابقه و تاییدیه `SHA-256`).
+- **۱۱ آزمون جدید در ۴ مجموعه (مجموع ۲۴۰ آزمون موفق در ۵۷ مجموعه، ۰ هشدار کامپایل، حجم APK دیباگ `24,872,349` بایت):**
+  - `UnoStateMachineAndCryptoTest` (۵ آزمون)، `UnoSqliteConfidentialityAndRecoveryRobolectricTest` (۲ آزمون با بازرسی بایت‌به‌بایت `raft_log_entries`)، `UnoLoopbackTcpIntegrationTest` (۱ آزمون سرتاسری ۳ گره‌ای روی TCP واقعی `127.0.0.1` + تغییر بازی از اسم فامیل به اونو) و `UnoUiRobolectricTest` (۳ آزمون Compose Robolectric).
+- **مستندات:** به‌روزرسانی `GAMES.md`، `SECURITY.md`، `FEATURES.md`، `ARCHITECTURE.md`، `TEST_PLAN.md`، `BUGS.md`، `CHANGELOG.md` و `PHASES.md`.
+
+### عمداً خارج از این نسخه (فاز ۱۱C+)
+- نسخه‌های توسعه‌یافته اونو (`UNO Flip`، `UNO No Mercy` و `UNO All Wild` — موکول به فاز ۱۱C) و بازی‌های کارتی بعدی (هفت خبیث، چهاربرگ، خفاشی، یوگی).
+
+## [0.11.0-phase11a] — فاز ۱۱A: ماژول دسته‌کارت مخفی مشترک (`carddeck`) و هسته بازی پنجم («اونو» / UNO)
+
+### افزوده‌شده و اصلاح‌شده
+- **ماژول قابل استفاده مجدد دسته‌کارت مخفی (`com.example.game.carddeck.*`):**
+  - پیاده‌سازی `DeckSlotRef`، `SecretCardSlotEntry`، `CardDeckContext`، تعهد اسلات‌به‌اسلات و کل دسته `CardDeckCommitment` (`SHA-256`)، کدگذار باینری `CardDeckBinaryCodec` (`JBCD` = `0x4A424344`)، `DeckShuffleUtil` و `CardDeckHpkeEngine` روی `HPKE RFC 9180` برای دست اولیه، کشیدن کارت، بازچینی و انتقال/چرخش دست (۷-۰).
+- **هسته کامل و پلاگین بازی پنجم — «اونو» (`com.example.game.uno.*`):**
+  - `UnoModels.kt`، `UnoCommandsAndCodec.kt` (`JBUN` = `0x4A42554E` برای ۱۸ فرمان باینری)، `UnoDealGenerator.kt`، `UnoStateMachine.kt` و `UnoGamePlugin.kt` ثبت‌شده در `DefaultGameRegistry.create()` با تصویر برداری `res/drawable/img_uno_game_1797435012738.xml` (۲ تا ۱۰ بازیکن با دسته‌کارت خودکار ۱۰۸/۲۱۶ تایی، حالت‌های `PARTY_STACKING` و `CLASSIC`، انباشتن +۲/+۴/پرش، قانون ۷-۰، چالش بلوف +۴ و فریاد «تک کارت!»).
+- **بهینه‌سازی لابی چندبازی و تثبیت ساخت/آزمون (`RoomLobbyScreen.kt`، `VersionedPayloadEnvelope.kt`):**
+  - تبدیل انتخاب‌گر بازی در `RoomLobbyScreen` به شبکه ۳ ستونی فشرده (`48.dp`) برای جلوگیری از سرریز عمودی کارت لابی با ۵ تا ۹ بازی؛ افزودن `cause` اختیاری به `PayloadEnvelopeCodecException`، افزودن `.env.example` و هم‌ترازسازی آزمون‌های رجیستری ۵ بازی (`229/229` آزمون موفق در ۵۳ مجموعه در دو اجرای متوالی بدون هشدار کامپایل).
+- **مستندات:** به‌روزرسانی `GAMES.md`، `SECURITY.md`، `FEATURES.md`، `ARCHITECTURE.md`، `TEST_PLAN.md`، `BUGS.md`، `CHANGELOG.md` و `PHASES.md`.
+
+### عمداً خارج از این نسخه (فاز ۱۱B+)
+- صفحات رابط کاربری زنده و شیت تنظیمات «اونو» و آزمون‌های اختصاصی UI/TCP/SQLite «اونو» (فاز ۱۱B) و بازی‌های کارتی بعدی (هفت خبیث، چهاربرگ، خفاشی، یوگی).
+
+## [0.10.0-phase10] — فاز ۱۰: پلاگین بازی چهارم («کدنیمز» / Codenames — کلاسیک تیمی و دوتایی دوئت)
+
+### افزوده‌شده
+- **پلاگین و موتور کامل «کدنیمز» (`com.example.game.codenames.*`):**
+  - `CodenamesWordCatalog.kt`: بیش از ۲۲۰ واژه تک‌کلمه‌ای فارسی به‌همراه مدیریت کلمات سفارشی.
+  - `CodenamesModels.kt`، `CodenamesCommandsAndCodec.kt` (`JBCN` = `0x4A42434E` برای ۱۳ فرمان + `CodenamesPrivateKeycardCodec` / `CodenamesFullRevealPayloadCodec` / `CodenamesDealerSecretBundleCodec`)، `CodenamesStateMachine.kt` و `CodenamesGamePlugin.kt` ثبت‌شده با `R.drawable.img_codenames_game_1797433966922`.
+  - پشتیبانی از **کلاسیک تیمی (`۴..۱۲` نفر)** و **دوتایی همکاری (`۲..۴` نفر با ۱۵ مأمور سبز و ۳ قاتل)** روی نقشه کلید مهروموم‌شده با HPKE و تعهد `SHA-256` کارت‌به‌کارت.
+- **رابط کاربری فارسی RTL (`com.example.ui.codenames.*`) و ۱۴ آزمون جدید (مجموع ۲۲۹ آزمون در ۵۳ مجموعه):**
+  - `CodenamesTeamSetupScreen.kt`، `CodenamesBoardScreen.kt` و `CodenamesSettingsSheet.kt`، همراه با `CodenamesStateMachineAndCryptoTest` (۷ آزمون)، `CodenamesSqliteConfidentialityAndRecoveryRobolectricTest` (۳ آزمون)، `CodenamesLoopbackTcpIntegrationTest` (۱ آزمون) و `CodenamesUiRobolectricTest` (۳ آزمون).
+
 ## [0.9.2-phase9.2] — فاز ۹٫۲: حالت‌های محبوب بازی «جاسوس» (جاسوس سیاه، جاسوس کور / هویت مخفی، مستر وایت)
 
 ### افزوده‌شده و ارتقایافته

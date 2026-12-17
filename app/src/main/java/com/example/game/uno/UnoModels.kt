@@ -5,6 +5,7 @@ import com.example.game.carddeck.DeckSlotRef
 import com.example.game.carddeck.SecretCardSlotEntry
 import com.example.game.core.PlayerMatchStanding
 import com.example.governance.PlayerId
+import com.example.security.SecurityRandom
 
 object UnoConstants {
     const val GAME_ID: String = "uno"
@@ -24,12 +25,15 @@ object UnoConstants {
     const val KEY_ENFORCE_UNO_CALLOUT: String = "uno_enforce_callout"
     const val KEY_ALLOW_WD4_CHALLENGE: String = "uno_allow_wd4_challenge"
     const val KEY_STRICT_PARTY_PENALTY: String = "uno_strict_party_penalty"
+    const val KEY_MERCY_LIMIT: String = "uno_mercy_limit"
 
     val ALLOWED_TARGET_SCORES: Set<Int> = setOf(0, 100, 250, 500) // 0 = تک‌دستی
     val ALLOWED_TURN_TIMERS_SEC: Set<Int> = setOf(0, 15, 20, 30)
+    val ALLOWED_MERCY_LIMITS: Set<Int> = setOf(20, 25, 30)
 
     const val DEFAULT_TARGET_SCORE: Int = 250
     const val DEFAULT_TURN_TIMER_SEC: Int = 0
+    const val DEFAULT_MERCY_LIMIT: Int = 25
 }
 
 enum class UnoMode(
@@ -46,11 +50,39 @@ enum class UnoMode(
         wireCode = "CLASSIC",
         titleFa = "اونو کلاسیک (رسمی)",
         shortSummaryFa = "قوانین رسمی اونو بدون انباشتن +۲/+۴ و با امکان به چالش کشیدن بلوف +۴ وحشی."
+    ),
+    FLIP(
+        wireCode = "FLIP",
+        titleFa = "اونو فلیپ (دوطرفه)",
+        shortSummaryFa = "کارت‌های دوطرفه با سمت روشن (+۱، فلیپ، +۲ وحشی) و سمت تاریک (+۵، پرش همه و کشیدن تا رنگ)."
+    ),
+    NO_MERCY(
+        wireCode = "NO_MERCY",
+        titleFa = "اونو بی‌رحم (No Mercy)",
+        shortSummaryFa = "قانون حذف با ۲۵+ کارت، انباشتن صعودی +۲/+۴/+۶/+۱۰، تخلیه هم‌رنگ، رولت رنگ و قانون اجباری ۷-۰."
+    ),
+    ALL_WILD(
+        wireCode = "ALL_WILD",
+        titleFa = "اونو آل وایلد (تمام‌وحشی)",
+        shortSummaryFa = "تمام کارت‌ها وحشی و قابل بازی بدون انتخاب رنگ؛ شامل پرش ۲ نفر، +۲ هدفمند و تعویض اجباری."
     );
 
     companion object {
         fun fromWireCode(code: String?): UnoMode? =
             entries.firstOrNull { it.wireCode == code }
+    }
+}
+
+enum class UnoFlipSide(val wireCode: String, val titleFa: String) {
+    LIGHT("L", "سمت روشن"),
+    DARK("D", "سمت تاریک");
+
+    fun flipped(): UnoFlipSide = if (this == LIGHT) DARK else LIGHT
+
+    companion object {
+        fun fromWireCode(code: String): UnoFlipSide =
+            entries.firstOrNull { it.wireCode == code }
+                ?: throw IllegalArgumentException("Unknown UnoFlipSide: $code")
     }
 }
 
@@ -63,10 +95,24 @@ enum class UnoCardColor(
     BLUE("B", "آبی"),
     YELLOW("Y", "زرد"),
     GREEN("G", "سبز"),
+    PINK("P", "صورتی"),
+    TEAL("T", "فیروزه‌ای"),
+    ORANGE("O", "نارنجی"),
+    PURPLE("U", "بنفش"),
     WILD("W", "چندرنگ", isWildPlaceholder = true);
+
+    val isDarkColor: Boolean
+        get() = this == PINK || this == TEAL || this == ORANGE || this == PURPLE
+
+    val isLightColor: Boolean
+        get() = this == RED || this == BLUE || this == YELLOW || this == GREEN
 
     companion object {
         val PLAYABLE_COLORS: List<UnoCardColor> = listOf(RED, BLUE, YELLOW, GREEN)
+        val DARK_COLORS: List<UnoCardColor> = listOf(PINK, TEAL, ORANGE, PURPLE)
+
+        fun colorsForSide(side: UnoFlipSide): List<UnoCardColor> =
+            if (side == UnoFlipSide.DARK) DARK_COLORS else PLAYABLE_COLORS
 
         fun fromWireCode(code: String): UnoCardColor =
             entries.firstOrNull { it.wireCode == code }
@@ -93,12 +139,69 @@ enum class UnoCardValue(
     NINE("9", "۹", "۹", 9),
     SKIP("SKIP", "پرش", "⊘", 20, isActionOrWild = true),
     REVERSE("REV", "تغییر جهت", "⇄", 20, isActionOrWild = true),
+    DRAW_ONE("D1", "+۱ کشیدن", "+۱", 10, isActionOrWild = true),
     DRAW_TWO("D2", "+۲ کشیدن", "+۲", 20, isActionOrWild = true),
+    DRAW_FOUR("F4", "+۴ کشیدن", "+۴", 20, isActionOrWild = true),
+    DRAW_FIVE("D5", "+۵ کشیدن", "+۵", 20, isActionOrWild = true),
+    FLIP("FLIP", "برگرداندن", "⟳", 20, isActionOrWild = true),
+    SKIP_EVERYONE("SKIP_ALL", "پرش همه", "⊘⊘", 30, isActionOrWild = true),
+    DISCARD_ALL("DALL", "تخلیه هم‌رنگ", "≋", 30, isActionOrWild = true),
     WILD("WILD", "تغییر رنگ", "★", 50, isActionOrWild = true),
-    WILD_DRAW_FOUR("D4", "+۴ وحشی", "+۴", 50, isActionOrWild = true);
+    WILD_DRAW_TWO("WD2", "+۲ وحشی", "+۲★", 50, isActionOrWild = true),
+    WILD_DRAW_FOUR("D4", "+۴ وحشی", "+۴", 50, isActionOrWild = true),
+    WILD_DRAW_COLOR("WDC", "بکش تا رنگ", "★+", 60, isActionOrWild = true),
+    WILD_SKIP("WSKIP", "پرش وحشی", "⊘★", 20, isActionOrWild = true),
+    WILD_REVERSE("WREV", "برگشت وحشی", "⇄★", 20, isActionOrWild = true),
+    SKIP_TWO("SKIP2", "پرش ۲ نفر", "⊘۲", 30, isActionOrWild = true),
+    WILD_TARGETED_DRAW_TWO("WTD2", "+۲ هدفمند", "⊕+۲", 50, isActionOrWild = true),
+    WILD_FORCED_SWAP("WFS", "تعویض دست", "⇄★", 50, isActionOrWild = true),
+    WILD_REVERSE_DRAW_FOUR("WRD4", "برگشت +۴", "⇄+۴", 50, isActionOrWild = true),
+    WILD_DRAW_SIX("WD6", "+۶ وحشی", "+۶", 50, isActionOrWild = true),
+    WILD_DRAW_TEN("WD10", "+۱۰ وحشی", "+۱۰", 50, isActionOrWild = true),
+    WILD_COLOR_ROULETTE("WCR", "رولت رنگ", "◎?", 50, isActionOrWild = true);
 
     val isWild: Boolean
-        get() = this == WILD || this == WILD_DRAW_FOUR
+        get() = when (this) {
+            WILD,
+            WILD_DRAW_TWO,
+            WILD_DRAW_FOUR,
+            WILD_DRAW_COLOR,
+            WILD_SKIP,
+            WILD_REVERSE,
+            SKIP_TWO,
+            WILD_TARGETED_DRAW_TWO,
+            WILD_FORCED_SWAP,
+            WILD_REVERSE_DRAW_FOUR,
+            WILD_DRAW_SIX,
+            WILD_DRAW_TEN,
+            WILD_COLOR_ROULETTE -> true
+            else -> false
+        }
+
+    val drawPenaltyAmount: Int
+        get() = when (this) {
+            DRAW_ONE -> 1
+            DRAW_TWO, WILD_DRAW_TWO -> 2
+            DRAW_FOUR, WILD_DRAW_FOUR, WILD_REVERSE_DRAW_FOUR -> 4
+            DRAW_FIVE -> 5
+            WILD_DRAW_SIX -> 6
+            WILD_DRAW_TEN -> 10
+            else -> 0
+        }
+
+    fun requiresWildColorSelection(mode: UnoMode): Boolean =
+        when {
+            mode == UnoMode.ALL_WILD -> false
+            this == WILD_COLOR_ROULETTE -> false
+            else -> isWild
+        }
+
+    fun requiresTargetPlayer(config: UnoConfig): Boolean =
+        when (this) {
+            WILD_TARGETED_DRAW_TWO, WILD_FORCED_SWAP -> true
+            SEVEN -> config.effectiveSevenZeroRule
+            else -> false
+        }
 
     companion object {
         fun fromWireCode(code: String): UnoCardValue =
@@ -113,9 +216,9 @@ data class UnoCard(
 ) {
     init {
         if (value.isWild) {
-            require(color == UnoCardColor.WILD) { "Wild card must use WILD color" }
+            require(color == UnoCardColor.WILD) { "Wild card must use WILD color ($value)" }
         } else {
-            require(!color.isWildPlaceholder) { "Non-wild card must have R/B/Y/G color" }
+            require(!color.isWildPlaceholder) { "Non-wild card must have a colored face ($value)" }
         }
     }
 
@@ -128,12 +231,34 @@ data class UnoCard(
         if (value.isWild) value.titleFa else "${value.titleFa} ${color.titleFa}"
 
     companion object {
-        fun fromCode(code: String): UnoCard {
+        private const val FLIP_PREFIX = "FLIP|"
+
+        fun encodeFlipCode(light: UnoCard, dark: UnoCard): String =
+            "$FLIP_PREFIX${light.toCode()}|${dark.toCode()}"
+
+        fun parseFlipPair(code: String): Pair<UnoCard, UnoCard>? {
+            if (!code.startsWith(FLIP_PREFIX)) return null
+            val parts = code.split('|')
+            require(parts.size == 3) { "Invalid FLIP cardCode: $code" }
+            val light = parseSingleCode(parts[1])
+            val dark = parseSingleCode(parts[2])
+            return light to dark
+        }
+
+        private fun parseSingleCode(code: String): UnoCard {
             val idx = code.indexOf('_')
             require(idx > 0 && idx < code.lastIndex) { "Invalid UNO cardCode: $code" }
             val color = UnoCardColor.fromWireCode(code.substring(0, idx))
             val value = UnoCardValue.fromWireCode(code.substring(idx + 1))
             return UnoCard(color = color, value = value)
+        }
+
+        fun fromCode(code: String, flipSide: UnoFlipSide = UnoFlipSide.LIGHT): UnoCard {
+            val pair = parseFlipPair(code)
+            if (pair != null) {
+                return if (flipSide == UnoFlipSide.DARK) pair.second else pair.first
+            }
+            return parseSingleCode(code)
         }
 
         fun generateDeckCodes(doubleDeck: Boolean): List<String> {
@@ -157,6 +282,114 @@ data class UnoCard(
             }
             return if (doubleDeck) single + single else single
         }
+
+        fun generateDeckCodesForMode(
+            mode: UnoMode,
+            doubleDeck: Boolean,
+            random: SecurityRandom? = null
+        ): List<String> = when (mode) {
+            UnoMode.CLASSIC, UnoMode.PARTY_STACKING -> generateDeckCodes(doubleDeck)
+            UnoMode.ALL_WILD -> generateAllWildDeckCodes(doubleDeck)
+            UnoMode.NO_MERCY -> generateNoMercyDeckCodes(doubleDeck)
+            UnoMode.FLIP -> generateFlipDeckCodes(doubleDeck, random)
+        }
+
+        private fun generateAllWildDeckCodes(doubleDeck: Boolean): List<String> {
+            val single = buildList {
+                repeat(64) { add(UnoCard(UnoCardColor.WILD, UnoCardValue.WILD).toCode()) }
+                repeat(8) { add(UnoCard(UnoCardColor.WILD, UnoCardValue.WILD_REVERSE).toCode()) }
+                repeat(8) { add(UnoCard(UnoCardColor.WILD, UnoCardValue.WILD_SKIP).toCode()) }
+                repeat(4) { add(UnoCard(UnoCardColor.WILD, UnoCardValue.SKIP_TWO).toCode()) }
+                repeat(8) { add(UnoCard(UnoCardColor.WILD, UnoCardValue.WILD_DRAW_TWO).toCode()) }
+                repeat(4) { add(UnoCard(UnoCardColor.WILD, UnoCardValue.WILD_DRAW_FOUR).toCode()) }
+                repeat(8) { add(UnoCard(UnoCardColor.WILD, UnoCardValue.WILD_TARGETED_DRAW_TWO).toCode()) }
+                repeat(8) { add(UnoCard(UnoCardColor.WILD, UnoCardValue.WILD_FORCED_SWAP).toCode()) }
+            }
+            return if (doubleDeck) single + single else single
+        }
+
+        private fun generateNoMercyDeckCodes(doubleDeck: Boolean): List<String> {
+            val single = buildList {
+                for (c in UnoCardColor.PLAYABLE_COLORS) {
+                    val pairedValues = listOf(
+                        UnoCardValue.ZERO, UnoCardValue.ONE, UnoCardValue.TWO,
+                        UnoCardValue.THREE, UnoCardValue.FOUR, UnoCardValue.FIVE,
+                        UnoCardValue.SIX, UnoCardValue.SEVEN, UnoCardValue.EIGHT,
+                        UnoCardValue.NINE,
+                        UnoCardValue.SKIP, UnoCardValue.REVERSE,
+                        UnoCardValue.DRAW_TWO, UnoCardValue.DRAW_FOUR,
+                        UnoCardValue.SKIP_EVERYONE, UnoCardValue.DISCARD_ALL
+                    )
+                    for (v in pairedValues) {
+                        val code = UnoCard(c, v).toCode()
+                        add(code)
+                        add(code)
+                    }
+                }
+                repeat(4) { add(UnoCard(UnoCardColor.WILD, UnoCardValue.WILD_REVERSE_DRAW_FOUR).toCode()) }
+                repeat(4) { add(UnoCard(UnoCardColor.WILD, UnoCardValue.WILD_DRAW_SIX).toCode()) }
+                repeat(4) { add(UnoCard(UnoCardColor.WILD, UnoCardValue.WILD_DRAW_TEN).toCode()) }
+                repeat(4) { add(UnoCard(UnoCardColor.WILD, UnoCardValue.WILD_COLOR_ROULETTE).toCode()) }
+            }
+            return if (doubleDeck) single + single else single
+        }
+
+        private fun generateFlipDeckCodes(doubleDeck: Boolean, random: SecurityRandom?): List<String> {
+            // 112 کارت روشن و 112 کارت تاریک؛ کارت‌های FLIP همیشه با یک روی رنگی جفت می‌شوند تا رنگ سمت مقابل قطعی باشد.
+            val lightColored = mutableListOf<UnoCard>()
+            val darkColored = mutableListOf<UnoCard>()
+            val numberValues = listOf(
+                UnoCardValue.ONE, UnoCardValue.TWO, UnoCardValue.THREE,
+                UnoCardValue.FOUR, UnoCardValue.FIVE, UnoCardValue.SIX,
+                UnoCardValue.SEVEN, UnoCardValue.EIGHT, UnoCardValue.NINE
+            )
+            for (c in UnoCardColor.PLAYABLE_COLORS) {
+                for (v in numberValues + listOf(UnoCardValue.DRAW_ONE, UnoCardValue.SKIP, UnoCardValue.REVERSE, UnoCardValue.FLIP)) {
+                    repeat(2) { lightColored += UnoCard(c, v) }
+                }
+            }
+            for (c in UnoCardColor.DARK_COLORS) {
+                for (v in numberValues + listOf(UnoCardValue.DRAW_FIVE, UnoCardValue.SKIP_EVERYONE, UnoCardValue.REVERSE, UnoCardValue.FLIP)) {
+                    repeat(2) { darkColored += UnoCard(c, v) }
+                }
+            }
+            val lightWilds = buildList {
+                repeat(4) { add(UnoCard(UnoCardColor.WILD, UnoCardValue.WILD)) }
+                repeat(4) { add(UnoCard(UnoCardColor.WILD, UnoCardValue.WILD_DRAW_TWO)) }
+            }
+            val darkWilds = buildList {
+                repeat(4) { add(UnoCard(UnoCardColor.WILD, UnoCardValue.WILD)) }
+                repeat(4) { add(UnoCard(UnoCardColor.WILD, UnoCardValue.WILD_DRAW_COLOR)) }
+            }
+
+            if (random != null) {
+                shuffleWithRandom(lightColored, random)
+                shuffleWithRandom(darkColored, random)
+            }
+            val single = buildList(112) {
+                for (i in lightColored.indices) {
+                    add(encodeFlipCode(lightColored[i], darkColored[i]))
+                }
+                for (i in lightWilds.indices) {
+                    add(encodeFlipCode(lightWilds[i], darkWilds[i]))
+                }
+            }
+            return if (doubleDeck) single + single else single
+        }
+
+        private fun <T> shuffleWithRandom(items: MutableList<T>, random: SecurityRandom) {
+            for (i in items.size - 1 downTo 1) {
+                val b = random.nextBytes(4)
+                val raw = ((b[0].toInt() and 0xFF) shl 24) or
+                    ((b[1].toInt() and 0xFF) shl 16) or
+                    ((b[2].toInt() and 0xFF) shl 8) or
+                    (b[3].toInt() and 0xFF)
+                val j = ((raw.toLong() and 0xFFFFFFFFL) % (i + 1)).toInt()
+                val tmp = items[i]
+                items[i] = items[j]
+                items[j] = tmp
+            }
+        }
     }
 }
 
@@ -171,22 +404,29 @@ data class UnoConfig(
     val enableSevenZeroRule: Boolean = false,
     val enforceUnoCallout: Boolean = true,
     val allowWildDrawFourChallenge: Boolean = true,
-    val strictPartyChallengePenalty: Boolean = false
+    val strictPartyChallengePenalty: Boolean = false,
+    val mercyHandLimit: Int = UnoConstants.DEFAULT_MERCY_LIMIT
 ) {
     val effectiveStackPlus2: Boolean
-        get() = mode == UnoMode.PARTY_STACKING && allowStackPlus2
+        get() = (mode == UnoMode.PARTY_STACKING && allowStackPlus2) || mode == UnoMode.NO_MERCY
 
     val effectiveStackPlus4OnPlus4: Boolean
-        get() = mode == UnoMode.PARTY_STACKING && allowStackPlus4OnPlus4
+        get() = (mode == UnoMode.PARTY_STACKING && allowStackPlus4OnPlus4) || mode == UnoMode.NO_MERCY
 
     val effectiveStackPlus4OnPlus2: Boolean
-        get() = mode == UnoMode.PARTY_STACKING && allowStackPlus4OnPlus2
+        get() = (mode == UnoMode.PARTY_STACKING && allowStackPlus4OnPlus2) || mode == UnoMode.NO_MERCY
 
     val effectiveStackSkip: Boolean
         get() = mode == UnoMode.PARTY_STACKING && allowStackSkip
 
     val effectiveSevenZeroRule: Boolean
-        get() = mode == UnoMode.PARTY_STACKING && enableSevenZeroRule
+        get() = mode == UnoMode.NO_MERCY || (mode == UnoMode.PARTY_STACKING && enableSevenZeroRule)
+
+    val effectiveAllowWildDrawFourChallenge: Boolean
+        get() = (mode == UnoMode.CLASSIC || mode == UnoMode.PARTY_STACKING) && allowWildDrawFourChallenge
+
+    val effectiveMercyLimit: Int
+        get() = if (mode == UnoMode.NO_MERCY) mercyHandLimit else Int.MAX_VALUE
 
     val turnTimerMs: Long?
         get() = turnTimerSeconds.takeIf { it > 0 }?.let { it * 1_000L }
@@ -202,7 +442,8 @@ data class UnoConfig(
         UnoConstants.KEY_SEVEN_ZERO to enableSevenZeroRule.toString(),
         UnoConstants.KEY_ENFORCE_UNO_CALLOUT to enforceUnoCallout.toString(),
         UnoConstants.KEY_ALLOW_WD4_CHALLENGE to allowWildDrawFourChallenge.toString(),
-        UnoConstants.KEY_STRICT_PARTY_PENALTY to strictPartyChallengePenalty.toString()
+        UnoConstants.KEY_STRICT_PARTY_PENALTY to strictPartyChallengePenalty.toString(),
+        UnoConstants.KEY_MERCY_LIMIT to mercyHandLimit.toString()
     )
 
     fun validate(playerCount: Int): ConfigValidationResult {
@@ -216,6 +457,9 @@ data class UnoConfig(
         if (turnTimerSeconds !in UnoConstants.ALLOWED_TURN_TIMERS_SEC) {
             errors += "تایمر نوبت باید ۰ (خاموش)، ۱۵، ۲۰ یا ۳۰ ثانیه باشد."
         }
+        if (mercyHandLimit !in UnoConstants.ALLOWED_MERCY_LIMITS) {
+            errors += "حد حذف بی‌رحمی باید ۲۰، ۲۵ یا ۳۰ کارت باشد."
+        }
         return if (errors.isEmpty()) ConfigValidationResult.Valid else ConfigValidationResult.Invalid(errors)
     }
 
@@ -228,6 +472,8 @@ data class UnoConfig(
                 ?: UnoConstants.DEFAULT_TARGET_SCORE
             val timer = raw[UnoConstants.KEY_TURN_TIMER_SEC]?.toIntOrNull()
                 ?: UnoConstants.DEFAULT_TURN_TIMER_SEC
+            val mercyLimit = raw[UnoConstants.KEY_MERCY_LIMIT]?.toIntOrNull()
+                ?: UnoConstants.DEFAULT_MERCY_LIMIT
             UnoConfig(
                 mode = mode,
                 targetWinScore = targetScore,
@@ -239,7 +485,8 @@ data class UnoConfig(
                 enableSevenZeroRule = raw[UnoConstants.KEY_SEVEN_ZERO]?.toBooleanStrictOrNull() ?: false,
                 enforceUnoCallout = raw[UnoConstants.KEY_ENFORCE_UNO_CALLOUT]?.toBooleanStrictOrNull() ?: true,
                 allowWildDrawFourChallenge = raw[UnoConstants.KEY_ALLOW_WD4_CHALLENGE]?.toBooleanStrictOrNull() ?: true,
-                strictPartyChallengePenalty = raw[UnoConstants.KEY_STRICT_PARTY_PENALTY]?.toBooleanStrictOrNull() ?: false
+                strictPartyChallengePenalty = raw[UnoConstants.KEY_STRICT_PARTY_PENALTY]?.toBooleanStrictOrNull() ?: false,
+                mercyHandLimit = mercyLimit
             )
         }
     }
@@ -267,7 +514,10 @@ enum class UnoDrawReason(val wireCode: String, val titleFa: String) {
     PENALTY_DRAW("PENALTY_DRAW", "دریافت جریمه کارت"),
     FORGOT_UNO_PENALTY("FORGOT_UNO_PENALTY", "جریمه فراموشی «تک کارت!»"),
     WD4_CHALLENGE_OFFENDER("WD4_CHALLENGE_OFFENDER", "جریمه بلوف +۴"),
-    WD4_CHALLENGE_FAILED("WD4_CHALLENGE_FAILED", "جریمه شکست در چالش +۴");
+    WD4_CHALLENGE_FAILED("WD4_CHALLENGE_FAILED", "جریمه شکست در چالش +۴"),
+    TARGETED_DRAW_TWO("TARGETED_D2", "دریافت +۲ هدفمند"),
+    DRAW_COLOR_PENALTY("DRAW_COLOR", "کشیدن تا رنگ انتخابی"),
+    COLOR_ROULETTE_DRAW("COLOR_ROULETTE", "رولت رنگ");
 
     companion object {
         fun fromWireCode(code: String): UnoDrawReason =
@@ -282,7 +532,8 @@ data class UnoPendingDrawRequest(
     val count: Int,
     val reason: UnoDrawReason,
     val advanceTurnAfterFulfill: Boolean,
-    val nextTurnIsPlayableChoice: Boolean
+    val nextTurnIsPlayableChoice: Boolean,
+    val drawUntilColor: UnoCardColor? = null
 )
 
 data class UnoPendingHandTransfer(
@@ -407,28 +658,38 @@ data class UnoRoundScoreBreakdown(
 data class UnoLocalCardEntry(
     val slotRef: DeckSlotRef,
     val card: UnoCard,
-    val salt: ByteArray
+    val salt: ByteArray,
+    val oppositeSideCard: UnoCard? = null,
+    val rawSlotCode: String = card.toCode()
 ) {
     fun toSecretEntry(): SecretCardSlotEntry = SecretCardSlotEntry(
         deckEpoch = slotRef.deckEpoch,
         slotIndex = slotRef.slotIndex,
-        cardCode = card.toCode(),
+        cardCode = rawSlotCode,
         salt = salt
     )
 
     override fun equals(other: Any?): Boolean {
         if (this === other) return true
         if (other !is UnoLocalCardEntry) return false
-        return slotRef == other.slotRef && card == other.card && salt.contentEquals(other.salt)
+        return slotRef == other.slotRef &&
+            card == other.card &&
+            oppositeSideCard == other.oppositeSideCard &&
+            rawSlotCode == other.rawSlotCode &&
+            salt.contentEquals(other.salt)
     }
 
     override fun hashCode(): Int {
         var r = slotRef.hashCode()
         r = 31 * r + card.hashCode()
+        r = 31 * r + (oppositeSideCard?.hashCode() ?: 0)
+        r = 31 * r + rawSlotCode.hashCode()
         r = 31 * r + salt.contentHashCode()
         return r
     }
 }
+
+typealias UnoLocalHandCard = UnoLocalCardEntry
 
 data class UnoLocalHandView(
     val roundIndex: Int,
@@ -466,6 +727,9 @@ data class UnoMatchState(
     val unoCalledPlayers: Set<PlayerId> = emptySet(),
     val unoVulnerablePlayerId: PlayerId? = null,
     val pendingRoundWinnerId: PlayerId? = null,
+    val activeFlipSide: UnoFlipSide = UnoFlipSide.LIGHT,
+    val eliminatedPlayerIds: Set<PlayerId> = emptySet(),
+    val pendingColorRouletteTargetId: PlayerId? = null,
     val lastActionBannerFa: String? = null,
     val turnStartedAtLogicalMs: Long = 0L,
     val lastEventLogicalMs: Long = 0L,
@@ -477,6 +741,9 @@ data class UnoMatchState(
     val completedRounds: List<UnoRoundScoreBreakdown> = emptyList(),
     val standings: List<PlayerMatchStanding> = emptyList()
 ) {
+    val nonEliminatedSeats: List<PlayerId>
+        get() = seatOrder.filter { it !in eliminatedPlayerIds }
+
     fun slotCommitmentFor(ref: DeckSlotRef): ByteArray? {
         val epochState = if (currentEpoch?.deckEpoch == ref.deckEpoch) {
             currentEpoch
@@ -489,6 +756,10 @@ data class UnoMatchState(
     fun isPlayableCard(card: UnoCard, forDrawnOnlyCheck: Boolean = false): Boolean {
         val top = topDiscardCard ?: return false
         val color = activeColor ?: return false
+
+        if (pendingColorRouletteTargetId != null) {
+            return false
+        }
 
         if (pendingWildDrawFourChallenge != null) {
             return if (config.effectiveStackPlus4OnPlus4 && !forDrawnOnlyCheck) {
@@ -503,6 +774,11 @@ data class UnoMatchState(
         }
 
         if (pendingDrawCount > 0) {
+            if (config.mode == UnoMode.NO_MERCY) {
+                val requiredPenalty = pendingDrawCardValue?.drawPenaltyAmount ?: return false
+                val cardPenalty = card.value.drawPenaltyAmount
+                return cardPenalty > 0 && cardPenalty >= requiredPenalty
+            }
             return when (pendingDrawCardValue) {
                 UnoCardValue.DRAW_TWO -> {
                     (config.effectiveStackPlus2 && card.value == UnoCardValue.DRAW_TWO) ||
@@ -515,10 +791,119 @@ data class UnoMatchState(
             }
         }
 
+        if (config.mode == UnoMode.ALL_WILD) {
+            return true
+        }
         if (card.value.isWild) return true
         return card.color == color || card.value == top.value
     }
 
     fun hasPlayableCardForPlayer(hand: List<UnoCard>): Boolean =
         hand.any { isPlayableCard(it) }
+
+    override fun equals(other: Any?): Boolean {
+        if (this === other) return true
+        if (other !is UnoMatchState) return false
+        if (matchId != other.matchId ||
+            config != other.config ||
+            roundIndex != other.roundIndex ||
+            phase != other.phase ||
+            seatOrder != other.seatOrder ||
+            activePlayerIds != other.activePlayerIds ||
+            dealerPlayerId != other.dealerPlayerId ||
+            dealerUnavailable != other.dealerUnavailable ||
+            currentEpoch != other.currentEpoch ||
+            historicalEpochs != other.historicalEpochs ||
+            drawDeliveries != other.drawDeliveries ||
+            transferDeliveries != other.transferDeliveries ||
+            handSlotRefsByPlayer != other.handSlotRefsByPlayer ||
+            handCountsByPlayer != other.handCountsByPlayer ||
+            discardPileSlots != other.discardPileSlots ||
+            topDiscardCard != other.topDiscardCard ||
+            activeColor != other.activeColor ||
+            playDirection != other.playDirection ||
+            currentTurnPlayerId != other.currentTurnPlayerId ||
+            pendingDrawCount != other.pendingDrawCount ||
+            pendingDrawCardValue != other.pendingDrawCardValue ||
+            pendingSkipPassActive != other.pendingSkipPassActive ||
+            pendingDrawRequest != other.pendingDrawRequest ||
+            pendingHandTransfer != other.pendingHandTransfer ||
+            drawnPlayableChoice != other.drawnPlayableChoice ||
+            pendingWildDrawFourChallenge != other.pendingWildDrawFourChallenge ||
+            unoCalledPlayers != other.unoCalledPlayers ||
+            unoVulnerablePlayerId != other.unoVulnerablePlayerId ||
+            pendingRoundWinnerId != other.pendingRoundWinnerId ||
+            activeFlipSide != other.activeFlipSide ||
+            eliminatedPlayerIds != other.eliminatedPlayerIds ||
+            pendingColorRouletteTargetId != other.pendingColorRouletteTargetId ||
+            lastActionBannerFa != other.lastActionBannerFa ||
+            turnStartedAtLogicalMs != other.turnStartedAtLogicalMs ||
+            lastEventLogicalMs != other.lastEventLogicalMs ||
+            turnCounter != other.turnCounter ||
+            nextDrawSeq != other.nextDrawSeq ||
+            nextTransferSeq != other.nextTransferSeq ||
+            nextChallengeSeq != other.nextChallengeSeq ||
+            cumulativeScores != other.cumulativeScores ||
+            completedRounds != other.completedRounds ||
+            standings != other.standings
+        ) {
+            return false
+        }
+        if (sealedInitialHandsByPlayer.size != other.sealedInitialHandsByPlayer.size) return false
+        for ((k, v) in sealedInitialHandsByPlayer) {
+            val ov = other.sealedInitialHandsByPlayer[k] ?: return false
+            if (!v.contentEquals(ov)) return false
+        }
+        return true
+    }
+
+    override fun hashCode(): Int {
+        var r = matchId.hashCode()
+        r = 31 * r + config.hashCode()
+        r = 31 * r + roundIndex
+        r = 31 * r + phase.hashCode()
+        r = 31 * r + seatOrder.hashCode()
+        r = 31 * r + activePlayerIds.hashCode()
+        r = 31 * r + (dealerPlayerId?.hashCode() ?: 0)
+        r = 31 * r + dealerUnavailable.hashCode()
+        r = 31 * r + (currentEpoch?.hashCode() ?: 0)
+        r = 31 * r + historicalEpochs.hashCode()
+        for ((k, v) in sealedInitialHandsByPlayer.entries.sortedBy { it.key.value }) {
+            r = 31 * r + k.hashCode()
+            r = 31 * r + v.contentHashCode()
+        }
+        r = 31 * r + drawDeliveries.hashCode()
+        r = 31 * r + transferDeliveries.hashCode()
+        r = 31 * r + handSlotRefsByPlayer.hashCode()
+        r = 31 * r + handCountsByPlayer.hashCode()
+        r = 31 * r + discardPileSlots.hashCode()
+        r = 31 * r + (topDiscardCard?.hashCode() ?: 0)
+        r = 31 * r + (activeColor?.hashCode() ?: 0)
+        r = 31 * r + playDirection.hashCode()
+        r = 31 * r + (currentTurnPlayerId?.hashCode() ?: 0)
+        r = 31 * r + pendingDrawCount
+        r = 31 * r + (pendingDrawCardValue?.hashCode() ?: 0)
+        r = 31 * r + pendingSkipPassActive.hashCode()
+        r = 31 * r + (pendingDrawRequest?.hashCode() ?: 0)
+        r = 31 * r + (pendingHandTransfer?.hashCode() ?: 0)
+        r = 31 * r + (drawnPlayableChoice?.hashCode() ?: 0)
+        r = 31 * r + (pendingWildDrawFourChallenge?.hashCode() ?: 0)
+        r = 31 * r + unoCalledPlayers.hashCode()
+        r = 31 * r + (unoVulnerablePlayerId?.hashCode() ?: 0)
+        r = 31 * r + (pendingRoundWinnerId?.hashCode() ?: 0)
+        r = 31 * r + activeFlipSide.hashCode()
+        r = 31 * r + eliminatedPlayerIds.hashCode()
+        r = 31 * r + (pendingColorRouletteTargetId?.hashCode() ?: 0)
+        r = 31 * r + (lastActionBannerFa?.hashCode() ?: 0)
+        r = 31 * r + turnStartedAtLogicalMs.hashCode()
+        r = 31 * r + lastEventLogicalMs.hashCode()
+        r = 31 * r + turnCounter
+        r = 31 * r + nextDrawSeq
+        r = 31 * r + nextTransferSeq
+        r = 31 * r + nextChallengeSeq
+        r = 31 * r + cumulativeScores.hashCode()
+        r = 31 * r + completedRounds.hashCode()
+        r = 31 * r + standings.hashCode()
+        return r
+    }
 }

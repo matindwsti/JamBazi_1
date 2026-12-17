@@ -73,10 +73,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.core.gameapi.DefaultGameRegistry
 import com.example.core.gameapi.GameMetadata
 import com.example.core.util.PersianDigits
+import com.example.game.chaharbarg.ChaharBargConfig
+import com.example.game.chaharbarg.ChaharBargConstants
 import com.example.game.codenames.CodenamesConfig
 import com.example.game.codenames.CodenamesConstants
 import com.example.game.codenames.CodenamesMode
@@ -84,8 +87,14 @@ import com.example.game.dotsandboxes.DotsAndBoxesConfig
 import com.example.game.dotsandboxes.DotsAndBoxesConstants
 import com.example.game.esmfamil.EsmFamilConfig
 import com.example.game.esmfamil.EsmFamilConstants
+import com.example.game.haftkhabis.HaftKhabisConfig
+import com.example.game.haftkhabis.HaftKhabisConstants
+import com.example.game.khafashi.KhafashiConfig
+import com.example.game.khafashi.KhafashiConstants
 import com.example.game.spy.SpyConfig
 import com.example.game.spy.SpyConstants
+import com.example.game.uno.UnoConfig
+import com.example.game.uno.UnoConstants
 import com.example.governance.ParticipantStatus
 import com.example.governance.PlayerId
 import com.example.governance.ReadyLockState
@@ -143,6 +152,22 @@ fun RoomLobbyScreen(
     val codenamesConfig = remember(room.settings?.customOptions, selectedGameId) {
         CodenamesConfig.fromRawConfigMap(room.settings?.customOptions.orEmpty())
             .getOrElse { CodenamesConfig() }
+    }
+    val unoConfig = remember(room.settings?.customOptions, selectedGameId) {
+        UnoConfig.fromRawConfigMap(room.settings?.customOptions.orEmpty())
+            .getOrElse { UnoConfig() }
+    }
+    val hkConfig = remember(room.settings?.customOptions, selectedGameId) {
+        HaftKhabisConfig.fromRawConfigMap(room.settings?.customOptions.orEmpty())
+            .getOrElse { HaftKhabisConfig() }
+    }
+    val khafashiConfig = remember(room.settings?.customOptions, selectedGameId) {
+        KhafashiConfig.fromRawConfigMap(room.settings?.customOptions.orEmpty())
+            .getOrElse { KhafashiConfig() }
+    }
+    val cbConfig = remember(room.settings?.customOptions, selectedGameId) {
+        ChaharBargConfig.fromRawConfigMap(room.settings?.customOptions.orEmpty())
+            .getOrElse { ChaharBargConfig() }
     }
     val effectiveGameMinPlayers = when (selectedGameId) {
         SpyConstants.GAME_ID -> spyConfig.resolvedVariantMode.minPlayers
@@ -344,26 +369,26 @@ fun RoomLobbyScreen(
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(16.dp),
-                            verticalArrangement = Arrangement.spacedBy(12.dp)
+                                .padding(12.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             if (availableGames.size > 1) {
                                 Column(
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .testTag("lobby_game_switcher"),
-                                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                                    verticalArrangement = Arrangement.spacedBy(6.dp)
                                 ) {
                                     Text(
                                         text = "انتخاب بازی در همین اتاق (بدون قطع اتصال)",
-                                        style = MaterialTheme.typography.labelLarge,
+                                        style = MaterialTheme.typography.labelMedium,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
-                                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                        availableGames.chunked(2).forEach { rowGames ->
+                                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                        availableGames.chunked(3).forEach { rowGames ->
                                             Row(
                                                 modifier = Modifier.fillMaxWidth(),
-                                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                                horizontalArrangement = Arrangement.spacedBy(6.dp)
                                             ) {
                                                 rowGames.forEach { game ->
                                                     val isSelected = game.id == selectedGameId
@@ -372,7 +397,7 @@ fun RoomLobbyScreen(
                                                         enabled = canEditSettings && !isSelected,
                                                         modifier = Modifier
                                                             .weight(1f)
-                                                            .heightIn(min = 56.dp)
+                                                            .heightIn(min = 48.dp)
                                                             .testTag("lobby_select_game_${game.id}"),
                                                         shape = MaterialTheme.shapes.medium,
                                                         colors = CardDefaults.outlinedCardColors(
@@ -394,12 +419,14 @@ fun RoomLobbyScreen(
                                                         Column(
                                                             modifier = Modifier
                                                                 .fillMaxWidth()
-                                                                .padding(horizontal = 12.dp, vertical = 10.dp),
-                                                            verticalArrangement = Arrangement.spacedBy(2.dp)
+                                                                .padding(horizontal = 8.dp, vertical = 6.dp),
+                                                            verticalArrangement = Arrangement.spacedBy(1.dp)
                                                         ) {
                                                             Text(
                                                                 text = game.titleFa,
-                                                                style = MaterialTheme.typography.titleSmall,
+                                                                style = MaterialTheme.typography.labelLarge,
+                                                                maxLines = 1,
+                                                                overflow = TextOverflow.Ellipsis,
                                                                 color = if (isSelected) {
                                                                     MaterialTheme.colorScheme.onPrimaryContainer
                                                                 } else {
@@ -409,12 +436,14 @@ fun RoomLobbyScreen(
                                                             Text(
                                                                 text = "${PersianDigits.format(game.playerLimit.minPlayers)} تا ${PersianDigits.format(game.playerLimit.maxPlayers)} نفر",
                                                                 style = MaterialTheme.typography.labelSmall,
+                                                                maxLines = 1,
+                                                                overflow = TextOverflow.Ellipsis,
                                                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                                                             )
                                                         }
                                                     }
                                                 }
-                                                if (rowGames.size == 1) {
+                                                repeat(3 - rowGames.size) {
                                                     Spacer(modifier = Modifier.weight(1f))
                                                 }
                                             }
@@ -426,6 +455,10 @@ fun RoomLobbyScreen(
                             val isDotsAndBoxes = selectedGameId == DotsAndBoxesConstants.GAME_ID
                             val isSpy = selectedGameId == SpyConstants.GAME_ID
                             val isCodenames = selectedGameId == CodenamesConstants.GAME_ID
+                            val isUno = selectedGameId == UnoConstants.GAME_ID
+                            val isHaftKhabis = selectedGameId == HaftKhabisConstants.GAME_ID
+                            val isChaharBarg = selectedGameId == ChaharBargConstants.GAME_ID
+                            val isKhafashi = selectedGameId == KhafashiConstants.GAME_ID
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 verticalAlignment = Alignment.CenterVertically,
@@ -434,6 +467,10 @@ fun RoomLobbyScreen(
                                 Column(modifier = Modifier.weight(1f)) {
                                     Text(
                                         text = "بازی انتخاب‌شده: ${selectedGameMeta?.titleFa ?: when {
+                                            isKhafashi -> "خفاشی"
+                                            isChaharBarg -> "چهاربرگ / پاسور"
+                                            isHaftKhabis -> "هفت خبیث"
+                                            isUno -> "اونو"
                                             isCodenames -> "کدنیمز"
                                             isSpy -> "جاسوس"
                                             isDotsAndBoxes -> "نقطه و خط"
@@ -442,6 +479,93 @@ fun RoomLobbyScreen(
                                         style = MaterialTheme.typography.titleMedium
                                     )
                                     when {
+                                        isKhafashi -> {
+                                            val timerText = if (khafashiConfig.turnTimerSeconds > 0) {
+                                                "تایمر ${PersianDigits.format(khafashiConfig.turnTimerSeconds)} ثانیه"
+                                            } else {
+                                                "بدون تایمر"
+                                            }
+                                            val customText = if (khafashiConfig.customMissions.isNotEmpty()) {
+                                                " • ${PersianDigits.format(khafashiConfig.customMissions.size)} مأموریت سفارشی"
+                                            } else {
+                                                ""
+                                            }
+                                            Text(
+                                                text = "سطح «${khafashiConfig.difficulty.titleFa}» (${PersianDigits.format(khafashiConfig.difficulty.missionCount)} مأموریت) • ${khafashiConfig.scoringMode.titleFa} • سقف ${PersianDigits.format(khafashiConfig.mistakeLimit)} خطا • $timerText$customText",
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                modifier = Modifier.testTag("lobby_khafashi_summary")
+                                            )
+                                        }
+                                        isChaharBarg -> {
+                                            val scoreText = if (cbConfig.targetWinScore == 0) {
+                                                "تک‌دستی"
+                                            } else {
+                                                "هدف ${PersianDigits.format(cbConfig.targetWinScore)} امتیاز"
+                                            }
+                                            val timerText = if (cbConfig.turnTimerSeconds > 0) {
+                                                "تایمر ${PersianDigits.format(cbConfig.turnTimerSeconds)} ثانیه"
+                                            } else {
+                                                "بدون تایمر"
+                                            }
+                                            val teamText = if (activeParticipants.size == 4) {
+                                                "تیمی ۲ به ۲"
+                                            } else {
+                                                "انفرادی ${PersianDigits.format(activeParticipants.size)} نفره"
+                                            }
+                                            Text(
+                                                text = "حالت «${cbConfig.mode.titleFa}» • $scoreText • $timerText • $teamText",
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                modifier = Modifier.testTag("lobby_chahar_barg_summary")
+                                            )
+                                        }
+                                        isHaftKhabis -> {
+                                            val scoreText = if (hkConfig.penaltyLimit == 0) {
+                                                "تک‌دستی"
+                                            } else {
+                                                "سقف ${PersianDigits.format(hkConfig.penaltyLimit)} امتیاز منفی"
+                                            }
+                                            val timerText = if (hkConfig.turnTimerSeconds > 0) {
+                                                "تایمر ${PersianDigits.format(hkConfig.turnTimerSeconds)} ثانیه"
+                                            } else {
+                                                "بدون تایمر"
+                                            }
+                                            val deckText = if (activeParticipants.size >= HaftKhabisConstants.DOUBLE_DECK_THRESHOLD_PLAYERS) {
+                                                "دسته دوبل (۱۰۴ برگ)"
+                                            } else {
+                                                "دسته ۵۲ برگی"
+                                            }
+                                            Text(
+                                                text = "حالت «${hkConfig.mode.titleFa}» • $scoreText • $timerText • $deckText",
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                modifier = Modifier.testTag("lobby_haft_khabis_summary")
+                                            )
+                                        }
+                                        isUno -> {
+                                            val scoreText = if (unoConfig.targetWinScore == 0) {
+                                                "تک‌دستی"
+                                            } else {
+                                                "هدف ${PersianDigits.format(unoConfig.targetWinScore)} امتیاز"
+                                            }
+                                            val timerText = if (unoConfig.turnTimerSeconds > 0) {
+                                                "تایمر ${PersianDigits.format(unoConfig.turnTimerSeconds)} ثانیه"
+                                            } else {
+                                                "بدون تایمر"
+                                            }
+                                            val deckText = if (activeParticipants.size >= UnoConstants.DOUBLE_DECK_THRESHOLD_PLAYERS) {
+                                                "دسته دوبل (۲۱۶ کارت)"
+                                            } else {
+                                                "دسته ۱۰۸ کارتی"
+                                            }
+                                            Text(
+                                                text = "حالت «${unoConfig.mode.titleFa}» • $scoreText • $timerText • $deckText",
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                modifier = Modifier.testTag("lobby_uno_summary")
+                                            )
+                                        }
                                         isCodenames -> {
                                             val resolvedMode = codenamesConfig.resolveModeForPlayerCount(activeParticipants.size)
                                             val timerText = if (codenamesConfig.turnTimerSeconds > 0) {
@@ -503,10 +627,14 @@ fun RoomLobbyScreen(
                                 FilledTonalButton(
                                     onClick = onOpenGameSettings,
                                     enabled = canEditSettings,
-                                    modifier = Modifier
+                                        modifier = Modifier
                                         .heightIn(min = 48.dp)
                                         .testTag(
                                             when {
+                                                isKhafashi -> "open_khafashi_settings_button"
+                                                isChaharBarg -> "open_chahar_barg_settings_button"
+                                                isHaftKhabis -> "open_haft_khabis_settings_button"
+                                                isUno -> "open_uno_settings_button"
                                                 isCodenames -> "open_codenames_settings_button"
                                                 isSpy -> "open_spy_settings_button"
                                                 isDotsAndBoxes -> "open_dots_and_boxes_settings_button"

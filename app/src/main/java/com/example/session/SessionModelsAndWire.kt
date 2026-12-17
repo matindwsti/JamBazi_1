@@ -1,13 +1,20 @@
 package com.example.session
 
 import android.os.SystemClock
+import com.example.game.chaharbarg.ChaharBargLocalCardEntry
+import com.example.game.chaharbarg.ChaharBargMatchState
 import com.example.game.codenames.CodenamesMatchState
 import com.example.game.codenames.CodenamesPrivateKeycard
 import com.example.game.core.LocalPrivateDraftSnapshot
 import com.example.game.dotsandboxes.DotsAndBoxesMatchState
 import com.example.game.esmfamil.EsmFamilMatchState
+import com.example.game.haftkhabis.HaftKhabisLocalCardEntry
+import com.example.game.haftkhabis.HaftKhabisMatchState
+import com.example.game.khafashi.KhafashiMatchState
 import com.example.game.spy.SpyMatchState
 import com.example.game.spy.SpyPrivateRoleCard
+import com.example.game.uno.UnoLocalCardEntry
+import com.example.game.uno.UnoMatchState
 import com.example.governance.PlayerId
 import com.example.governance.RoomId
 import com.example.governance.RoomState
@@ -116,6 +123,13 @@ data class LiveSessionUiSnapshot(
     val localSpyRoleCard: SpyPrivateRoleCard? = null,
     val activeCodenamesState: CodenamesMatchState? = null,
     val localCodenamesKeycard: CodenamesPrivateKeycard? = null,
+    val activeUnoState: UnoMatchState? = null,
+    val localUnoHand: List<UnoLocalCardEntry> = emptyList(),
+    val activeHaftKhabisState: HaftKhabisMatchState? = null,
+    val localHaftKhabisHand: List<HaftKhabisLocalCardEntry> = emptyList(),
+    val activeChaharBargState: ChaharBargMatchState? = null,
+    val localChaharBargHand: List<ChaharBargLocalCardEntry> = emptyList(),
+    val activeKhafashiState: KhafashiMatchState? = null,
     val verifiedHpkeKeyCount: Int = 0,
     val localDraftSnapshot: LocalPrivateDraftSnapshot? = null,
     val technicalRaftLeaderId: RaftNodeId? = null,
