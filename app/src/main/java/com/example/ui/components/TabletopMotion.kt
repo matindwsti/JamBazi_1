@@ -3,10 +3,7 @@ package com.example.ui.components
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -42,20 +39,15 @@ fun Modifier.activeTurnGlow(
 ): Modifier {
     if (!isTurn) return this
     return composed {
-        val transition = rememberInfiniteTransition(label = "turn_glow")
-        val pulseAlpha by transition.animateFloat(
-            initialValue = 0.25f,
-            targetValue = 0.72f,
-            animationSpec = infiniteRepeatable(
-                animation = tween(durationMillis = 900, easing = FastOutSlowInEasing),
-                repeatMode = RepeatMode.Reverse
-            ),
+        val glowAlpha by animateFloatAsState(
+            targetValue = if (isTurn) 0.65f else 0f,
+            animationSpec = tween(durationMillis = 180, easing = FastOutSlowInEasing),
             label = "turn_glow_alpha"
         )
         drawBehind {
             val radiusPx = cornerRadius.toPx()
             drawRoundRect(
-                color = glowColor.copy(alpha = pulseAlpha * 0.35f),
+                color = glowColor.copy(alpha = glowAlpha * 0.35f),
                 cornerRadius = CornerRadius(radiusPx, radiusPx),
                 style = Stroke(width = 6.dp.toPx())
             )

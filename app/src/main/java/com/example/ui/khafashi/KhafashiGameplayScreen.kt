@@ -319,7 +319,8 @@ fun KhafashiGameplayScreen(
                                             text = if (isLocal) "${participant.displayName} (شما)" else participant.displayName,
                                             style = MaterialTheme.typography.labelLarge,
                                             maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis
+                                            overflow = TextOverflow.Ellipsis,
+                                            modifier = Modifier.weight(1f, fill = false)
                                         )
                                     }
                                     Row(

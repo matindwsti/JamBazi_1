@@ -6,6 +6,10 @@ on:
   pull_request:
     branches: [ main ]
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
 jobs:
   build-and-test:
     runs-on: ubuntu-latest
@@ -39,6 +43,30 @@ jobs:
 
       - name: Run unit tests and assemble debug APK
         run: ./gradlew :app:testDebugUnitTest :app:assembleDebug --console=plain
+
+      - name: Print failing unit test details
+        if: failure()
+        run: |
+          python3 - <<'PY'
+          import glob, xml.etree.ElementTree as ET
+          for path in sorted(glob.glob("app/build/test-results/testDebugUnitTest/*.xml")):
+              root = ET.parse(path).getroot()
+              for tc in root.findall("testcase"):
+                  for tag in ("failure", "error"):
+                      node = tc.find(tag)
+                      if node is not None:
+                          print(f"=== {tc.attrib.get('classname')} > {tc.attrib.get('name')} ===")
+                          print(node.attrib.get("message", ""))
+                          if node.text:
+                              print(node.text.strip())
+          PY
+
+      - name: Upload unit test report on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: jambazi-unit-test-report
+          path: app/build/reports/tests/testDebugUnitTest
 
       - name: Upload debug APK artifact
         uses: actions/upload-artifact@v4

@@ -567,7 +567,7 @@ fun UnoGameplayScreen(
                                     isUnoStyle = true,
                                     isDarkFlipSide = isFlipDark
                                 )
-                                Column {
+                                Column(modifier = Modifier.weight(1f, fill = false)) {
                                     Text(
                                         text = oppName,
                                         style = MaterialTheme.typography.labelMedium,

@@ -458,7 +458,7 @@ fun DotsAndBoxesGameplayScreen(
                                             CircleShape
                                         )
                                 )
-                                Column {
+                                Column(modifier = Modifier.weight(1f, fill = false)) {
                                     Text(
                                         text = if (playerId == snapshot.localPlayerId) "$displayName (شما)" else displayName,
                                         style = MaterialTheme.typography.labelMedium,

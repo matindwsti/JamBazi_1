@@ -485,7 +485,7 @@ fun HaftKhabisGameplayScreen(
                                     cardCount = count,
                                     isUnoStyle = false
                                 )
-                                Column {
+                                Column(modifier = Modifier.weight(1f, fill = false)) {
                                     Text(
                                         text = oppName,
                                         style = MaterialTheme.typography.labelMedium,

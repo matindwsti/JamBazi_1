@@ -475,37 +475,41 @@ fun ChaharBargGameplayScreen(
                             .semantics(mergeDescendants = true) {}
                             .testTag("cb_opponent_chip_${pid.value}")
                     ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        Column(
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
                         ) {
-                            PlayerAvatarBadge(
-                                avatarToken = snapshot.participantAvatars[pid],
-                                displayName = pName,
-                                fallbackSeed = pid.value,
-                                size = 24.dp,
-                                isTurn = isTurn
-                            )
-                            FannedMiniatureCardBacks(
-                                cardCount = count,
-                                isUnoStyle = false
-                            )
-                            Column {
-                                Text(
-                                    text = if (teamTag != null) "$pName ($teamTag)" else pName,
-                                    style = MaterialTheme.typography.labelMedium,
-                                    fontWeight = FontWeight.Bold,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                PlayerAvatarBadge(
+                                    avatarToken = snapshot.participantAvatars[pid],
+                                    displayName = pName,
+                                    fallbackSeed = pid.value,
+                                    size = 24.dp,
+                                    isTurn = isTurn
                                 )
-                                Text(
-                                    text = if (isTurn) "نوبت • ${PersianDigits.format(count)} برگ" else "${PersianDigits.format(count)} برگ",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = if (isTurn) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                                    fontWeight = if (isTurn) FontWeight.Bold else FontWeight.Normal,
-                                    maxLines = 1
+                                FannedMiniatureCardBacks(
+                                    cardCount = count,
+                                    isUnoStyle = false
                                 )
+                                Column(modifier = Modifier.weight(1f, fill = false)) {
+                                    Text(
+                                        text = if (teamTag != null) "$pName ($teamTag)" else pName,
+                                        style = MaterialTheme.typography.labelMedium,
+                                        fontWeight = FontWeight.Bold,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    Text(
+                                        text = if (isTurn) "نوبت • ${PersianDigits.format(count)} برگ" else "${PersianDigits.format(count)} برگ",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = if (isTurn) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                        fontWeight = if (isTurn) FontWeight.Bold else FontWeight.Normal,
+                                        maxLines = 1
+                                    )
+                                }
                             }
                             if (roubaz != null) {
                                 val suitColor = if (roubaz.card.suit.isRed) PlayingCardRedSuit else PlayingCardBlackSuit
