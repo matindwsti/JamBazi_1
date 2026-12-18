@@ -255,6 +255,7 @@ class LiveSessionRuntimeController(
     private val chaharBargDealerSecretEntries = LinkedHashMap<String, MutableMap<DeckSlotRef, SecretCardSlotEntry>>()
     private var cachedLocalChaharBargHandKey: String? = null
     private var cachedLocalChaharBargHand: List<ChaharBargLocalCardEntry> = emptyList()
+    private val anchoredTimerStartClockMs = LinkedHashMap<String, Long>()
     private var extraSecurityRejectionsCount: Long = 0L
 
     private var eventCollectorJob: Job? = null
@@ -1684,6 +1685,7 @@ class LiveSessionRuntimeController(
                 chaharBargDealerSecretEntries.clear()
                 cachedLocalChaharBargHand = emptyList()
                 cachedLocalChaharBargHandKey = null
+                anchoredTimerStartClockMs.clear()
                 securityManager.closeAllAndZeroize()
                 publishSnapshot()
             }
@@ -2377,23 +2379,254 @@ class LiveSessionRuntimeController(
         }
     }
 
+    private fun localAnchoredRemainingMs(
+        instanceKey: String,
+        remoteStartedAtMs: Long,
+        durationMs: Long,
+        nowMs: Long
+    ): Long {
+        val safeDuration = durationMs.coerceAtLeast(0L)
+        val anchorMs = anchoredTimerStartClockMs.getOrPut(instanceKey) {
+            if (anchoredTimerStartClockMs.size >= 48) {
+                anchoredTimerStartClockMs.keys.firstOrNull()?.let { anchoredTimerStartClockMs.remove(it) }
+            }
+            if (nowMs >= remoteStartedAtMs && (nowMs - remoteStartedAtMs) <= 250L) {
+                remoteStartedAtMs
+            } else {
+                nowMs
+            }
+        }
+        val elapsed = (nowMs - anchorMs).coerceAtLeast(0L)
+        return (safeDuration - elapsed).coerceAtLeast(0L)
+    }
+
+    private fun computeSyncedTimersSnapshotOnActor(nowMs: Long): Map<String, Long> {
+        val sm = stateMachine ?: return emptyMap()
+        val room = sm.roomState
+        val result = LinkedHashMap<String, Long>()
+
+        val activeVote = room.activeVote
+        if (activeVote != null && activeVote.isOpen) {
+            val duration = (activeVote.expiresAtLogicalMs - activeVote.startedAtLogicalMs).coerceAtLeast(0L)
+            result[SyncedTimerKeys.EARLY_TERMINATION_VOTE] = localAnchoredRemainingMs(
+                instanceKey = "vote:${activeRoomId?.value}:${activeVote.voteId}",
+                remoteStartedAtMs = activeVote.startedAtLogicalMs,
+                durationMs = duration,
+                nowMs = nowMs
+            )
+        } else {
+            val lastVote = room.lastCompletedVote
+            if (lastVote != null &&
+                (lastVote.resolution == com.example.governance.VoteResolution.FAILED_REJECTED ||
+                    lastVote.resolution == com.example.governance.VoteResolution.EXPIRED_TIMEOUT)
+            ) {
+                val cooldownStart = (room.nextEarlyTerminationAllowedAtMs - 30_000L).coerceAtLeast(0L)
+                val rem = localAnchoredRemainingMs(
+                    instanceKey = "vote_cd:${activeRoomId?.value}:${lastVote.voteId}:${room.nextEarlyTerminationAllowedAtMs}",
+                    remoteStartedAtMs = cooldownStart,
+                    durationMs = 30_000L,
+                    nowMs = nowMs
+                )
+                if (rem > 0L) {
+                    result[SyncedTimerKeys.EARLY_TERMINATION_COOLDOWN] = rem
+                }
+            }
+        }
+
+        val esm = currentEsmFamilState()
+        val esmRound = esm?.currentRound
+        if (esm != null && esmRound != null) {
+            if (esm.phase == EsmFamilRoundPhase.WRITING) {
+                val limitMs = esm.config.roundTimeLimitMs
+                if (limitMs != null) {
+                    result[SyncedTimerKeys.ESMFAMIL_ROUND] = localAnchoredRemainingMs(
+                        instanceKey = "ef_write:${activeRoomId?.value}:${room.completedMatchCount}:${esmRound.roundIndex}:${esmRound.startedAtLogicalMs}",
+                        remoteStartedAtMs = esmRound.startedAtLogicalMs,
+                        durationMs = limitMs,
+                        nowMs = nowMs
+                    )
+                }
+            } else if (esm.phase == EsmFamilRoundPhase.LOCKED_COLLECTING) {
+                val graceDeadline = esmRound.lockFlushDeadlineLogicalMs
+                if (graceDeadline != null) {
+                    val graceStart = graceDeadline - esm.config.lockFlushGraceMs
+                    result[SyncedTimerKeys.ESMFAMIL_LOCK_GRACE] = localAnchoredRemainingMs(
+                        instanceKey = "ef_grace:${activeRoomId?.value}:${room.completedMatchCount}:${esmRound.roundIndex}:$graceDeadline",
+                        remoteStartedAtMs = graceStart,
+                        durationMs = esm.config.lockFlushGraceMs,
+                        nowMs = nowMs
+                    )
+                }
+            }
+        }
+
+        val db = currentDotsAndBoxesState()
+        if (db != null && db.phase == DotsAndBoxesPhase.PLAYING) {
+            val turnLimitMs = db.config.turnTimeLimitMs
+            val startedMs = db.turnStartedAtLogicalMs
+            if (turnLimitMs != null && startedMs != null) {
+                result[SyncedTimerKeys.DOTS_AND_BOXES_TURN] = localAnchoredRemainingMs(
+                    instanceKey = "db:${activeRoomId?.value}:${room.completedMatchCount}:${db.turnSequenceNumber}:$startedMs",
+                    remoteStartedAtMs = startedMs,
+                    durationMs = turnLimitMs,
+                    nowMs = nowMs
+                )
+            }
+        }
+
+        val spy = currentSpyState()
+        val spyRound = spy?.currentRound
+        if (spy != null && spyRound != null) {
+            if (spy.phase == SpyRoundPhase.DISCUSSION && !spyRound.awaitingReveal) {
+                val resumed = spyRound.discussionResumedAtLogicalMs
+                if (resumed != null) {
+                    result[SyncedTimerKeys.SPY_DISCUSSION] = localAnchoredRemainingMs(
+                        instanceKey = "spy_disc:${spy.matchId}:${spyRound.roundIndex}:$resumed:${spyRound.discussionRemainingMs}",
+                        remoteStartedAtMs = resumed,
+                        durationMs = spyRound.discussionRemainingMs,
+                        nowMs = nowMs
+                    )
+                } else {
+                    result[SyncedTimerKeys.SPY_DISCUSSION] = spyRound.discussionRemainingMs
+                }
+            }
+            val spyVote = spyRound.activeVote
+            if ((spy.phase == SpyRoundPhase.VOTING || spy.phase == SpyRoundPhase.FINAL_VOTING) && spyVote != null) {
+                val duration = (spyVote.expiresAtLogicalMs - spyVote.startedAtLogicalMs).coerceAtLeast(0L)
+                result[SyncedTimerKeys.SPY_VOTE] = localAnchoredRemainingMs(
+                    instanceKey = "spy_vote:${spy.matchId}:${spyRound.roundIndex}:${spyVote.voteSeq}",
+                    remoteStartedAtMs = spyVote.startedAtLogicalMs,
+                    durationMs = duration,
+                    nowMs = nowMs
+                )
+            }
+        }
+
+        val cn = currentCodenamesState()
+        val cnTimerMs = cn?.config?.turnTimerMs
+        val cnStarted = cn?.turnPhaseStartedAtLogicalMs
+        if (cn != null &&
+            cnTimerMs != null &&
+            cnStarted != null &&
+            (cn.phase == CodenamesPhase.SPYMASTER_CLUE || cn.phase == CodenamesPhase.OPERATIVE_GUESS)
+        ) {
+            result[SyncedTimerKeys.CODENAMES_TURN] = localAnchoredRemainingMs(
+                instanceKey = "cn:${cn.matchId}:${cn.turnCounter}:${cn.phase}:$cnStarted",
+                remoteStartedAtMs = cnStarted,
+                durationMs = cnTimerMs,
+                nowMs = nowMs
+            )
+        }
+
+        val uno = currentUnoState()
+        val unoTimerMs = uno?.config?.turnTimerMs
+        if (uno != null &&
+            unoTimerMs != null &&
+            (uno.phase == UnoPhase.OPENING_WILD_COLOR || uno.phase == UnoPhase.PLAYING)
+        ) {
+            result[SyncedTimerKeys.UNO_TURN] = localAnchoredRemainingMs(
+                instanceKey = "uno:${uno.matchId}:${uno.roundIndex}:${uno.turnCounter}:${uno.phase}:${uno.turnStartedAtLogicalMs}",
+                remoteStartedAtMs = uno.turnStartedAtLogicalMs,
+                durationMs = unoTimerMs,
+                nowMs = nowMs
+            )
+        }
+
+        val hk = currentHaftKhabisState()
+        val hkTimerMs = hk?.config?.turnTimerMs
+        if (hk != null &&
+            hkTimerMs != null &&
+            (hk.phase == HaftKhabisPhase.OPENING_SUIT_PICK || hk.phase == HaftKhabisPhase.PLAYING)
+        ) {
+            result[SyncedTimerKeys.HAFT_KHABIS_TURN] = localAnchoredRemainingMs(
+                instanceKey = "hk:${hk.matchId}:${hk.roundIndex}:${hk.turnCounter}:${hk.phase}:${hk.turnStartedAtLogicalMs}",
+                remoteStartedAtMs = hk.turnStartedAtLogicalMs,
+                durationMs = hkTimerMs,
+                nowMs = nowMs
+            )
+        }
+
+        val cb = currentChaharBargState()
+        val cbTimerMs = cb?.config?.turnTimerMs
+        if (cb != null &&
+            cbTimerMs != null &&
+            (cb.phase == ChaharBargPhase.WAVE_ROUBAZ_EXPOSE || cb.phase == ChaharBargPhase.PLAYING)
+        ) {
+            val started = if (cb.phase == ChaharBargPhase.WAVE_ROUBAZ_EXPOSE) {
+                cb.phaseStartedAtLogicalMs
+            } else {
+                cb.turnStartedAtLogicalMs
+            }
+            result[SyncedTimerKeys.CHAHAR_BARG_TURN] = localAnchoredRemainingMs(
+                instanceKey = "cb:${cb.matchId}:${cb.handIndex}:${cb.currentWaveIndex}:${cb.turnCounter}:${cb.phase}:$started",
+                remoteStartedAtMs = started,
+                durationMs = cbTimerMs,
+                nowMs = nowMs
+            )
+        }
+
+        val kh = currentKhafashiState()
+        val khLimitMs = kh?.config?.turnTimerMs
+        val khStarted = kh?.turnStartedAtLogicalMs
+        if (kh != null &&
+            kh.phase == KhafashiPhase.COUNTING &&
+            khLimitMs != null &&
+            khStarted != null
+        ) {
+            result[SyncedTimerKeys.KHAFASHI_TURN] = localAnchoredRemainingMs(
+                instanceKey = "kh:${kh.matchId}:${kh.completedRunsCount}:${kh.roundAttemptSeq}:${kh.currentStep}:${kh.turnSequenceNumber}:$khStarted",
+                remoteStartedAtMs = khStarted,
+                durationMs = khLimitMs,
+                nowMs = nowMs
+            )
+        }
+
+        val yg = currentYogiState()
+        val ygLimitMs = yg?.config?.poseAdoptTimerMs
+        val ygStarted = yg?.phaseStartedAtLogicalMs
+        if (yg != null &&
+            yg.phase == YogiPhase.POSE_ADOPT &&
+            ygLimitMs != null &&
+            ygStarted != null
+        ) {
+            result[SyncedTimerKeys.YOGI_POSE] = localAnchoredRemainingMs(
+                instanceKey = "yg:${yg.matchId}:${yg.turnSequenceNumber}:$ygStarted",
+                remoteStartedAtMs = ygStarted,
+                durationMs = ygLimitMs,
+                nowMs = nowMs
+            )
+        }
+
+        return result
+    }
+
     private fun driveLogicalTimeoutsOnActor(node: RaftNode) {
         if (node.role != RaftRole.LEADER || !node.noOpCommittedInCurrentTerm) return
         val nowMs = clock.nowMs()
         val room = stateMachine?.roomState
         val activeVote = room?.activeVote
-        if (activeVote != null && activeVote.isOpen && nowMs >= activeVote.expiresAtLogicalMs) {
-            val timeoutActionId = ActionId("vote-timeout-${activeRoomId?.value}-${activeVote.voteId}")
-            if (!node.stateMachine.isActionApplied(timeoutActionId)) {
-                node.proposeCommand(
-                    actionId = timeoutActionId,
-                    envelope = RoomGovernanceCodec.encodeToEnvelope(
-                        RoomGovernanceCommand.ResolveEarlyTerminationTimeout(
-                            voteId = activeVote.voteId,
-                            nowLogicalMs = nowMs
+        if (activeVote != null && activeVote.isOpen) {
+            val voteDurationMs = (activeVote.expiresAtLogicalMs - activeVote.startedAtLogicalMs).coerceAtLeast(0L)
+            val voteRemaining = localAnchoredRemainingMs(
+                instanceKey = "vote:${activeRoomId?.value}:${activeVote.voteId}",
+                remoteStartedAtMs = activeVote.startedAtLogicalMs,
+                durationMs = voteDurationMs,
+                nowMs = nowMs
+            )
+            if (voteRemaining == 0L) {
+                val timeoutActionId = ActionId("vote-timeout-${activeRoomId?.value}-${activeVote.voteId}")
+                if (!node.stateMachine.isActionApplied(timeoutActionId)) {
+                    val effectiveNow = maxOf(nowMs, activeVote.expiresAtLogicalMs)
+                    node.proposeCommand(
+                        actionId = timeoutActionId,
+                        envelope = RoomGovernanceCodec.encodeToEnvelope(
+                            RoomGovernanceCommand.ResolveEarlyTerminationTimeout(
+                                voteId = activeVote.voteId,
+                                nowLogicalMs = effectiveNow
+                            )
                         )
                     )
-                )
+                }
             }
         }
 
@@ -2402,15 +2635,23 @@ class LiveSessionRuntimeController(
         if (esm != null && round != null) {
             if (esm.phase == EsmFamilRoundPhase.WRITING) {
                 val limitMs = esm.config.roundTimeLimitMs
-                if (limitMs != null && nowMs >= round.startedAtLogicalMs + limitMs) {
+                if (limitMs != null &&
+                    localAnchoredRemainingMs(
+                        instanceKey = "ef_write:${activeRoomId?.value}:${room?.completedMatchCount ?: 0}:${round.roundIndex}:${round.startedAtLogicalMs}",
+                        remoteStartedAtMs = round.startedAtLogicalMs,
+                        durationMs = limitMs,
+                        nowMs = nowMs
+                    ) == 0L
+                ) {
                     val expireActionId = ActionId("round-timer-${activeRoomId?.value}-m${room?.completedMatchCount ?: 0}-r${round.roundIndex}")
                     if (!node.stateMachine.isActionApplied(expireActionId)) {
+                        val effectiveNow = maxOf(nowMs, round.startedAtLogicalMs + limitMs)
                         node.proposeCommand(
                             actionId = expireActionId,
                             envelope = EsmFamilBinaryCodec.encodeToEnvelope(
                                 EsmFamilCommand.ExpireRoundTimer(
                                     roundIndex = round.roundIndex,
-                                    nowLogicalMs = nowMs
+                                    nowLogicalMs = effectiveNow
                                 )
                             )
                         )
@@ -2418,15 +2659,23 @@ class LiveSessionRuntimeController(
                 }
             } else if (esm.phase == EsmFamilRoundPhase.LOCKED_COLLECTING) {
                 val graceDeadline = round.lockFlushDeadlineLogicalMs
-                if (graceDeadline != null && nowMs >= graceDeadline) {
+                if (graceDeadline != null &&
+                    localAnchoredRemainingMs(
+                        instanceKey = "ef_grace:${activeRoomId?.value}:${room?.completedMatchCount ?: 0}:${round.roundIndex}:$graceDeadline",
+                        remoteStartedAtMs = graceDeadline - esm.config.lockFlushGraceMs,
+                        durationMs = esm.config.lockFlushGraceMs,
+                        nowMs = nowMs
+                    ) == 0L
+                ) {
                     val graceActionId = ActionId("lock-grace-${activeRoomId?.value}-m${room?.completedMatchCount ?: 0}-r${round.roundIndex}")
                     if (!node.stateMachine.isActionApplied(graceActionId)) {
+                        val effectiveNow = maxOf(nowMs, graceDeadline)
                         node.proposeCommand(
                             actionId = graceActionId,
                             envelope = EsmFamilBinaryCodec.encodeToEnvelope(
                                 EsmFamilCommand.ExpireLockFlushGrace(
                                     roundIndex = round.roundIndex,
-                                    nowLogicalMs = nowMs
+                                    nowLogicalMs = effectiveNow
                                 )
                             )
                         )
@@ -2451,15 +2700,23 @@ class LiveSessionRuntimeController(
                             )
                         )
                     }
-                } else if (nowMs >= startedMs + turnLimitMs) {
+                } else if (
+                    localAnchoredRemainingMs(
+                        instanceKey = "db:${activeRoomId?.value}:$matchNo:${db.turnSequenceNumber}:$startedMs",
+                        remoteStartedAtMs = startedMs,
+                        durationMs = turnLimitMs,
+                        nowMs = nowMs
+                    ) == 0L
+                ) {
                     val expireTurnActionId = ActionId("db-timeout-${activeRoomId?.value}-m$matchNo-t${db.turnSequenceNumber}")
                     if (!node.stateMachine.isActionApplied(expireTurnActionId)) {
+                        val effectiveNow = maxOf(nowMs, startedMs + turnLimitMs)
                         node.proposeCommand(
                             actionId = expireTurnActionId,
                             envelope = DotsAndBoxesBinaryCodec.encodeToEnvelope(
                                 DotsAndBoxesCommand.ExpireTurnTimer(
                                     expectedTurnSeq = db.turnSequenceNumber,
-                                    nowLogicalMs = nowMs
+                                    nowLogicalMs = effectiveNow
                                 )
                             )
                         )
@@ -2473,26 +2730,52 @@ class LiveSessionRuntimeController(
         if (spy != null && spyRound != null) {
             when (spy.phase) {
                 SpyRoundPhase.ROLE_REVEAL -> {
-                    if (nowMs >= spyRound.roleRevealGraceDeadlineLogicalMs) {
+                    val graceDuration = (spyRound.roleRevealGraceDeadlineLogicalMs - spyRound.roleRevealStartedAtLogicalMs).coerceAtLeast(0L)
+                    if (
+                        localAnchoredRemainingMs(
+                            instanceKey = "spy_role:${spy.matchId}:${spyRound.roundIndex}:${spyRound.roleRevealStartedAtLogicalMs}",
+                            remoteStartedAtMs = spyRound.roleRevealStartedAtLogicalMs,
+                            durationMs = graceDuration,
+                            nowMs = nowMs
+                        ) == 0L
+                    ) {
                         val actionId = ActionId("spy-role-grace-${spy.matchId}-r${spyRound.roundIndex}")
                         if (!node.stateMachine.isActionApplied(actionId)) {
+                            val effectiveNow = maxOf(nowMs, spyRound.roleRevealGraceDeadlineLogicalMs)
                             node.proposeCommand(
                                 actionId = actionId,
                                 envelope = SpyBinaryCodec.encodeToEnvelope(
-                                    SpyCommand.ExpireRoleRevealGrace(spyRound.roundIndex, nowMs)
+                                    SpyCommand.ExpireRoleRevealGrace(spyRound.roundIndex, effectiveNow)
                                 )
                             )
                         }
                     }
                 }
                 SpyRoundPhase.DISCUSSION -> {
-                    if (!spyRound.awaitingReveal && spyRound.currentDiscussionRemainingMs(nowMs) <= 0L) {
+                    val resumedAt = spyRound.discussionResumedAtLogicalMs
+                    val discExpired = if (!spyRound.awaitingReveal) {
+                        if (resumedAt == null) {
+                            spyRound.discussionRemainingMs <= 0L
+                        } else {
+                            localAnchoredRemainingMs(
+                                instanceKey = "spy_disc:${spy.matchId}:${spyRound.roundIndex}:$resumedAt:${spyRound.discussionRemainingMs}",
+                                remoteStartedAtMs = resumedAt,
+                                durationMs = spyRound.discussionRemainingMs,
+                                nowMs = nowMs
+                            ) == 0L
+                        }
+                    } else {
+                        false
+                    }
+                    if (discExpired) {
                         val actionId = ActionId("spy-disc-timeout-${spy.matchId}-r${spyRound.roundIndex}")
                         if (!node.stateMachine.isActionApplied(actionId)) {
+                            val baseResumed = resumedAt ?: spyRound.roleRevealStartedAtLogicalMs
+                            val effectiveNow = maxOf(nowMs, baseResumed + spyRound.discussionRemainingMs)
                             node.proposeCommand(
                                 actionId = actionId,
                                 envelope = SpyBinaryCodec.encodeToEnvelope(
-                                    SpyCommand.ExpireDiscussionTimer(spyRound.roundIndex, nowMs)
+                                    SpyCommand.ExpireDiscussionTimer(spyRound.roundIndex, effectiveNow)
                                 )
                             )
                         }
@@ -2500,18 +2783,24 @@ class LiveSessionRuntimeController(
                 }
                 SpyRoundPhase.VOTING,
                 SpyRoundPhase.FINAL_VOTING -> {
-                    val activeVote = spyRound.activeVote
-                    if (activeVote != null &&
+                    val activeSpyVote = spyRound.activeVote
+                    if (activeSpyVote != null &&
                         !spyRound.awaitingIndictmentResolution &&
                         !spyRound.awaitingReveal &&
-                        nowMs >= activeVote.expiresAtLogicalMs
+                        localAnchoredRemainingMs(
+                            instanceKey = "spy_vote:${spy.matchId}:${spyRound.roundIndex}:${activeSpyVote.voteSeq}",
+                            remoteStartedAtMs = activeSpyVote.startedAtLogicalMs,
+                            durationMs = (activeSpyVote.expiresAtLogicalMs - activeSpyVote.startedAtLogicalMs).coerceAtLeast(0L),
+                            nowMs = nowMs
+                        ) == 0L
                     ) {
-                        val actionId = ActionId("spy-vote-timeout-${spy.matchId}-r${spyRound.roundIndex}-v${activeVote.voteSeq}")
+                        val actionId = ActionId("spy-vote-timeout-${spy.matchId}-r${spyRound.roundIndex}-v${activeSpyVote.voteSeq}")
                         if (!node.stateMachine.isActionApplied(actionId)) {
+                            val effectiveNow = maxOf(nowMs, activeSpyVote.expiresAtLogicalMs)
                             node.proposeCommand(
                                 actionId = actionId,
                                 envelope = SpyBinaryCodec.encodeToEnvelope(
-                                    SpyCommand.ExpireVoteTimer(spyRound.roundIndex, activeVote.voteSeq, nowMs)
+                                    SpyCommand.ExpireVoteTimer(spyRound.roundIndex, activeSpyVote.voteSeq, effectiveNow)
                                 )
                             )
                         }
@@ -2519,13 +2808,22 @@ class LiveSessionRuntimeController(
                 }
                 SpyRoundPhase.SPY_GUESS -> {
                     val deadline = spyRound.spyGuessDeadlineLogicalMs
-                    if (!spyRound.awaitingReveal && deadline != null && nowMs >= deadline) {
+                    if (!spyRound.awaitingReveal &&
+                        deadline != null &&
+                        localAnchoredRemainingMs(
+                            instanceKey = "spy_guess:${spy.matchId}:${spyRound.roundIndex}:$deadline",
+                            remoteStartedAtMs = deadline - spy.config.spyGuessDurationMs,
+                            durationMs = spy.config.spyGuessDurationMs,
+                            nowMs = nowMs
+                        ) == 0L
+                    ) {
                         val actionId = ActionId("spy-guess-timeout-${spy.matchId}-r${spyRound.roundIndex}")
                         if (!node.stateMachine.isActionApplied(actionId)) {
+                            val effectiveNow = maxOf(nowMs, deadline)
                             node.proposeCommand(
                                 actionId = actionId,
                                 envelope = SpyBinaryCodec.encodeToEnvelope(
-                                    SpyCommand.ExpireSpyGuessTimer(spyRound.roundIndex, nowMs)
+                                    SpyCommand.ExpireSpyGuessTimer(spyRound.roundIndex, effectiveNow)
                                 )
                             )
                         }
@@ -2538,7 +2836,18 @@ class LiveSessionRuntimeController(
         val cn = stateMachine?.activeGameStateAs(CodenamesMatchState::class.java)
         val cnTimerMs = cn?.config?.turnTimerMs
         val cnStarted = cn?.turnPhaseStartedAtLogicalMs
-        if (cn != null && cnTimerMs != null && cnStarted != null && nowMs >= cnStarted + cnTimerMs) {
+        if (cn != null &&
+            cnTimerMs != null &&
+            cnStarted != null &&
+            (cn.phase == CodenamesPhase.SPYMASTER_CLUE || cn.phase == CodenamesPhase.OPERATIVE_GUESS) &&
+            localAnchoredRemainingMs(
+                instanceKey = "cn:${cn.matchId}:${cn.turnCounter}:${cn.phase}:$cnStarted",
+                remoteStartedAtMs = cnStarted,
+                durationMs = cnTimerMs,
+                nowMs = nowMs
+            ) == 0L
+        ) {
+            val effectiveNow = maxOf(nowMs, cnStarted + cnTimerMs)
             when (cn.phase) {
                 CodenamesPhase.SPYMASTER_CLUE -> {
                     val actionId = ActionId("cn-clue-timeout-${cn.matchId}-t${cn.turnCounter}")
@@ -2546,7 +2855,7 @@ class LiveSessionRuntimeController(
                         node.proposeCommand(
                             actionId = actionId,
                             envelope = CodenamesBinaryCodec.encodeToEnvelope(
-                                CodenamesCommand.ExpireClueTimer(cn.turnCounter, nowMs)
+                                CodenamesCommand.ExpireClueTimer(cn.turnCounter, effectiveNow)
                             )
                         )
                     }
@@ -2558,13 +2867,12 @@ class LiveSessionRuntimeController(
                             node.proposeCommand(
                                 actionId = actionId,
                                 envelope = CodenamesBinaryCodec.encodeToEnvelope(
-                                    CodenamesCommand.ExpireGuessTimer(cn.turnCounter, nowMs)
+                                    CodenamesCommand.ExpireGuessTimer(cn.turnCounter, effectiveNow)
                                 )
                             )
                         }
                     }
                 }
-                else -> Unit
             }
         }
 
@@ -2576,16 +2884,22 @@ class LiveSessionRuntimeController(
             uno.pendingDrawRequest == null &&
             uno.pendingHandTransfer == null &&
             uno.pendingWildDrawFourChallenge?.challengeRequested != true &&
-            nowMs >= uno.turnStartedAtLogicalMs + unoTimerMs
+            localAnchoredRemainingMs(
+                instanceKey = "uno:${uno.matchId}:${uno.roundIndex}:${uno.turnCounter}:${uno.phase}:${uno.turnStartedAtLogicalMs}",
+                remoteStartedAtMs = uno.turnStartedAtLogicalMs,
+                durationMs = unoTimerMs,
+                nowMs = nowMs
+            ) == 0L
         ) {
             val actionId = ActionId("uno-timeout-${uno.matchId}-r${uno.roundIndex}-t${uno.turnCounter}")
             if (!node.stateMachine.isActionApplied(actionId)) {
+                val effectiveNow = maxOf(nowMs, uno.turnStartedAtLogicalMs + unoTimerMs)
                 node.proposeCommand(
                     actionId = actionId,
                     envelope = UnoBinaryCodec.encodeToEnvelope(
                         UnoCommand.ExpireTurnTimer(
                             expectedTurnCounter = uno.turnCounter,
-                            nowLogicalMs = nowMs
+                            nowLogicalMs = effectiveNow
                         )
                     )
                 )
@@ -2598,16 +2912,22 @@ class LiveSessionRuntimeController(
             hkTimerMs != null &&
             (hk.phase == HaftKhabisPhase.OPENING_SUIT_PICK || hk.phase == HaftKhabisPhase.PLAYING) &&
             hk.pendingDrawRequest == null &&
-            nowMs >= hk.turnStartedAtLogicalMs + hkTimerMs
+            localAnchoredRemainingMs(
+                instanceKey = "hk:${hk.matchId}:${hk.roundIndex}:${hk.turnCounter}:${hk.phase}:${hk.turnStartedAtLogicalMs}",
+                remoteStartedAtMs = hk.turnStartedAtLogicalMs,
+                durationMs = hkTimerMs,
+                nowMs = nowMs
+            ) == 0L
         ) {
             val actionId = ActionId("hk-timeout-${hk.matchId}-r${hk.roundIndex}-t${hk.turnCounter}")
             if (!node.stateMachine.isActionApplied(actionId)) {
+                val effectiveNow = maxOf(nowMs, hk.turnStartedAtLogicalMs + hkTimerMs)
                 node.proposeCommand(
                     actionId = actionId,
                     envelope = HaftKhabisBinaryCodec.encodeToEnvelope(
                         HaftKhabisCommand.ExpireTurnTimer(
                             expectedTurnCounter = hk.turnCounter,
-                            nowLogicalMs = nowMs
+                            nowLogicalMs = effectiveNow
                         )
                     )
                 )
@@ -2628,7 +2948,14 @@ class LiveSessionRuntimeController(
             } else {
                 cb.turnStartedAtLogicalMs
             }
-            if (nowMs >= startedAt + cbTimerMs) {
+            if (
+                localAnchoredRemainingMs(
+                    instanceKey = "cb:${cb.matchId}:${cb.handIndex}:${cb.currentWaveIndex}:${cb.turnCounter}:${cb.phase}:$startedAt",
+                    remoteStartedAtMs = startedAt,
+                    durationMs = cbTimerMs,
+                    nowMs = nowMs
+                ) == 0L
+            ) {
                 val actionId = ActionId(
                     "cb-timeout-${cb.matchId}-h${cb.handIndex}-w${cb.currentWaveIndex}-t${cb.turnCounter}"
                 )
@@ -2645,10 +2972,11 @@ class LiveSessionRuntimeController(
                             chaharBargDealerSecretEntries[bundleKey] = it
                         }
                     if (entries != null) {
+                        val effectiveNow = maxOf(nowMs, startedAt + cbTimerMs)
                         ChaharBargDealGenerator.buildAutoTimeoutCommand(
                             matchState = cb,
                             entriesBySlotRef = entries,
-                            nowLogicalMs = nowMs
+                            nowLogicalMs = effectiveNow
                         ).onSuccess { timeoutCmd ->
                             node.proposeCommand(
                                 actionId = actionId,
@@ -2661,21 +2989,31 @@ class LiveSessionRuntimeController(
         }
 
         val kh = stateMachine?.activeGameStateAs(KhafashiMatchState::class.java)
+        val khLimitMs = kh?.config?.turnTimerMs
+        val khStarted = kh?.turnStartedAtLogicalMs
         if (kh != null &&
             kh.phase == KhafashiPhase.COUNTING &&
-            kh.remainingTurnTimeMs(nowMs) == 0L
+            khLimitMs != null &&
+            khStarted != null &&
+            localAnchoredRemainingMs(
+                instanceKey = "kh:${kh.matchId}:${kh.completedRunsCount}:${kh.roundAttemptSeq}:${kh.currentStep}:${kh.turnSequenceNumber}:$khStarted",
+                remoteStartedAtMs = khStarted,
+                durationMs = khLimitMs,
+                nowMs = nowMs
+            ) == 0L
         ) {
             val actionId = ActionId(
                 "kh-timeout-${kh.matchId}-r${kh.completedRunsCount}-a${kh.roundAttemptSeq}-s${kh.currentStep}-t${kh.turnSequenceNumber}"
             )
             if (!node.stateMachine.isActionApplied(actionId)) {
+                val effectiveNow = maxOf(nowMs, khStarted + khLimitMs)
                 node.proposeCommand(
                     actionId = actionId,
                     envelope = KhafashiBinaryCodec.encodeToEnvelope(
                         KhafashiCommand.ExpireStepTimer(
                             expectedStep = kh.currentStep,
                             expectedTurnSeq = kh.turnSequenceNumber,
-                            nowLogicalMs = nowMs
+                            nowLogicalMs = effectiveNow
                         )
                     )
                 )
@@ -2683,18 +3021,28 @@ class LiveSessionRuntimeController(
         }
 
         val yg = stateMachine?.activeGameStateAs(YogiMatchState::class.java)
+        val ygLimitMs = yg?.config?.poseAdoptTimerMs
+        val ygStarted = yg?.phaseStartedAtLogicalMs
         if (yg != null &&
             yg.phase == YogiPhase.POSE_ADOPT &&
-            yg.remainingPoseAdoptTimeMs(nowMs) == 0L
+            ygLimitMs != null &&
+            ygStarted != null &&
+            localAnchoredRemainingMs(
+                instanceKey = "yg:${yg.matchId}:${yg.turnSequenceNumber}:$ygStarted",
+                remoteStartedAtMs = ygStarted,
+                durationMs = ygLimitMs,
+                nowMs = nowMs
+            ) == 0L
         ) {
             val actionId = ActionId("yg-timeout-${yg.matchId}-t${yg.turnSequenceNumber}")
             if (!node.stateMachine.isActionApplied(actionId)) {
+                val effectiveNow = maxOf(nowMs, ygStarted + ygLimitMs)
                 node.proposeCommand(
                     actionId = actionId,
                     envelope = YogiBinaryCodec.encodeToEnvelope(
                         YogiCommand.ExpirePoseTimer(
                             expectedTurnSeq = yg.turnSequenceNumber,
-                            nowLogicalMs = nowMs
+                            nowLogicalMs = effectiveNow
                         )
                     )
                 )
@@ -3975,6 +4323,7 @@ class LiveSessionRuntimeController(
                 listeningPort = knownTcp?.port
             )
         }
+        val nowMs = clock.nowMs()
         return LiveSessionUiSnapshot(
             phase = phase,
             transportKind = transport.kind,
@@ -4014,7 +4363,8 @@ class LiveSessionRuntimeController(
             localRaftRoleName = raftNode?.role?.name ?: "NONE",
             lastErrorFa = lastErrorFa,
             lastSecurityAlert = lastSecurityAlert,
-            currentMonotonicMs = clock.nowMs(),
+            currentMonotonicMs = nowMs,
+            syncedTimerRemainingMsByKey = computeSyncedTimersSnapshotOnActor(nowMs),
             securityRejectionsCount = securityManager.securityRejectionsCount + extraSecurityRejectionsCount,
             successfulReconnectionsCount = successfulReconnections
         )

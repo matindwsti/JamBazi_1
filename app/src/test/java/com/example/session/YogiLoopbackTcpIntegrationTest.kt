@@ -299,4 +299,99 @@ class YogiLoopbackTcpIntegrationTest {
             allNodes.forEach { it.shutdown() }
         }
     }
+
+    @Test
+    fun skewedDeviceClocksOverTcp_synchronizeYogiPoseCountdownWithoutPrematureTimeout() = runBlocking {
+        // شبیه‌سازی دو گوشی فیزیکی با ۱ ساعت اختلاف ساعت یکنواخت/دیواری
+        val clock1 = OffsettableSessionClock()
+        val clock2 = OffsettableSessionClock().apply { advanceBy(3_600_000L) }
+        val node1 = createLiveNode("yg-skew-1", clock1)
+        val node2 = createLiveNode("yg-skew-2", clock2)
+        val allNodes = listOf(node1, node2)
+
+        try {
+            val roomId = RoomId("room-yg-skew-p17c")
+            val lobby = LobbySettings(
+                selectedGameId = YogiConstants.GAME_ID,
+                maxPlayers = 4,
+                minPlayersToStart = 2,
+                customOptions = YogiConfig(
+                    mode = YogiMode.CLASSIC_ELIMINATION,
+                    includePhysicalCardChallenges = false,
+                    livesPerPlayer = 1,
+                    poseAdoptTimerSeconds = 15
+                ).toRawConfigMap()
+            )
+            node1.createRoom(
+                roomId = roomId,
+                displayName = "علی",
+                mode = RoomGovernanceMode.HOSTLESS_READY_LOCK,
+                settings = lobby
+            ).getOrThrow()
+
+            awaitCondition(description = "node1 becomes Raft leader") {
+                val st = node1.uiState.value
+                st.roomState.phase == RoomPhase.LOBBY && st.technicalRaftLeaderId == node1.localNodeId
+            }
+            val joinCode = requireNotNull(node1.uiState.value.compactJoinCode)
+            node2.joinByAddressOrCode(joinCode, "سارا").getOrThrow()
+            confirmPairwiseSas(node1, node2)
+
+            awaitCondition(description = "both nodes see 2 active participants in lobby") {
+                allNodes.all { n ->
+                    n.uiState.value.roomState.phase == RoomPhase.LOBBY &&
+                        n.uiState.value.roomState.activeParticipants.size == 2
+                }
+            }
+
+            allNodes.forEach { it.setReady(true).getOrThrow() }
+            awaitCondition(description = "both nodes ready") {
+                allNodes.all { n -> n.uiState.value.roomState.activeParticipants.all { it.isReady } }
+            }
+            node1.startGame().getOrThrow()
+            awaitCondition(description = "both nodes reach TURN_DRAW") {
+                allNodes.all { it.uiState.value.activeYogiState?.phase == YogiPhase.TURN_DRAW }
+            }
+
+            val actorId = requireNotNull(node1.uiState.value.activeYogiState?.currentTurnPlayerId)
+            val actorNode = if (node1.localPlayerId == actorId) node1 else node2
+            actorNode.drawYogiCard().getOrThrow()
+
+            awaitCondition(description = "both skewed nodes reach POSE_ADOPT with full ~15s synced countdown") {
+                allNodes.all { n ->
+                    val yg = n.uiState.value.activeYogiState
+                    val rem = n.uiState.value.syncedTimerRemainingMsByKey[SyncedTimerKeys.YOGI_POSE]
+                    yg?.phase == YogiPhase.POSE_ADOPT && rem != null && rem in 12_500L..15_000L
+                }
+            }
+
+            // با گذشت ۳۰۰ میلی‌ثانیه واقعی هیچ انقضای زودهنگامی به‌علت اختلاف ساعت رخ نمی‌دهد
+            delay(300L)
+            assertTrue(allNodes.all { it.uiState.value.activeYogiState?.phase == YogiPhase.POSE_ADOPT })
+
+            // با گذر هم‌زمان ۵ ثانیه روی ساعت‌های داخلی، هر دو گوشی به حدود ۱۰ ثانیه می‌رسند
+            clock1.advanceBy(5_000L)
+            clock2.advanceBy(5_000L)
+            awaitCondition(description = "both skewed nodes count down to ~10s") {
+                allNodes.all { n ->
+                    val yg = n.uiState.value.activeYogiState
+                    val rem = n.uiState.value.syncedTimerRemainingMsByKey[SyncedTimerKeys.YOGI_POSE]
+                    yg?.phase == YogiPhase.POSE_ADOPT && rem != null && rem in 7_500L..10_500L
+                }
+            }
+
+            // گذر ۱۱ ثانیه دیگر -> اتمام قطعی تایمر ۱۵ ثانیه‌ای و ورود هر دو دستگاه به VIOLATION_REVIEW
+            clock1.advanceBy(11_000L)
+            clock2.advanceBy(11_000L)
+            awaitCondition(description = "timer expires deterministically across both skewed nodes") {
+                allNodes.all { n ->
+                    val yg = n.uiState.value.activeYogiState
+                    yg?.phase == YogiPhase.VIOLATION_REVIEW &&
+                        yg.pendingViolation?.reason == YogiViolationReason.TIMER_EXPIRED
+                }
+            }
+        } finally {
+            allNodes.forEach { it.shutdown() }
+        }
+    }
 }

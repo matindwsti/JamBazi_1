@@ -3,6 +3,7 @@ package com.example.ui.yogi
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -20,7 +21,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
@@ -33,8 +33,8 @@ import androidx.compose.material.icons.filled.Flag
 import androidx.compose.material.icons.filled.Gavel
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.PanTool
+import androidx.compose.material.icons.filled.ReportProblem
 import androidx.compose.material.icons.filled.Style
-import androidx.compose.material.icons.filled.Timer
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -46,7 +46,6 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedCard
@@ -72,9 +71,15 @@ import com.example.game.yogi.YogiMatchState
 import com.example.game.yogi.YogiPhase
 import com.example.governance.PlayerId
 import com.example.session.LiveSessionUiSnapshot
+import com.example.session.SyncedTimerKeys
+import com.example.ui.components.SyncedCountdownPill
+import com.example.ui.components.SyncedCountdownProgressBar
+import com.example.ui.components.rememberSyncedCountdownRemainingMs
 import com.example.ui.esmfamil.EarlyTerminationVoteBanner
 import com.example.ui.session.ErrorMessageCard
 import com.example.ui.theme.YogiCardOnVivid
+import com.example.ui.theme.YogiGreenBorderDark
+import com.example.ui.theme.YogiGreenDeep
 import com.example.ui.theme.YogiGreenVivid
 import com.example.ui.theme.YogiOrangeVivid
 import com.example.ui.theme.YogiPhysicalBadgeIndigo
@@ -111,9 +116,19 @@ fun YogiGameplayScreen(
 
     BackHandler { showLeaveDialog = true }
 
-    val remainingMs = ygState.remainingPoseAdoptTimeMs(snapshot.currentMonotonicMs)
-    val remainingSec = remainingMs?.let { ((it + 999L) / 1_000L).toInt() }
+    val isPoseTimerActive = ygState.phase == YogiPhase.POSE_ADOPT && ygState.config.poseAdoptTimerMs != null
     val totalTimerMs = ygState.config.poseAdoptTimerMs
+    val baseRemainingMs = if (isPoseTimerActive) {
+        snapshot.syncedTimerRemainingMsByKey[SyncedTimerKeys.YOGI_POSE]
+            ?: ygState.remainingPoseAdoptTimeMs(snapshot.currentMonotonicMs)
+    } else {
+        null
+    }
+    val liveRemainingMs = rememberSyncedCountdownRemainingMs(
+        phaseInstanceKey = "yg:${ygState.matchId}:${ygState.turnSequenceNumber}:${ygState.phaseStartedAtLogicalMs}",
+        baseRemainingMs = baseRemainingMs,
+        isActive = isPoseTimerActive
+    )
 
     Scaffold(
         modifier = modifier
@@ -141,45 +156,17 @@ fun YogiGameplayScreen(
                     }
                 },
                 actions = {
-                    if (remainingSec != null && ygState.phase == YogiPhase.POSE_ADOPT) {
-                        val urgent = remainingSec <= 3
-                        Surface(
-                            shape = CircleShape,
-                            color = if (urgent) {
-                                MaterialTheme.colorScheme.errorContainer
-                            } else {
-                                MaterialTheme.colorScheme.primaryContainer
-                            },
-                            modifier = Modifier
-                                .padding(end = 4.dp)
-                                .testTag("yg_pose_timer_chip")
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(4.dp)
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Filled.Timer,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(16.dp),
-                                    tint = if (urgent) {
-                                        MaterialTheme.colorScheme.onErrorContainer
-                                    } else {
-                                        MaterialTheme.colorScheme.onPrimaryContainer
-                                    }
-                                )
-                                Text(
-                                    text = "${PersianDigits.format(remainingSec)} ث",
-                                    style = MaterialTheme.typography.labelLarge,
-                                    color = if (urgent) {
-                                        MaterialTheme.colorScheme.onErrorContainer
-                                    } else {
-                                        MaterialTheme.colorScheme.onPrimaryContainer
-                                    }
-                                )
-                            }
-                        }
+                    if (liveRemainingMs != null && ygState.phase == YogiPhase.POSE_ADOPT) {
+                        SyncedCountdownPill(
+                            remainingMs = liveRemainingMs,
+                            urgentThresholdSec = 3,
+                            normalContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                            normalContentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                            unitSuffix = " ث",
+                            textStyle = MaterialTheme.typography.labelLarge,
+                            testTag = "yg_pose_timer_chip",
+                            modifier = Modifier.padding(end = 4.dp)
+                        )
                     }
 
                     Box {
@@ -243,7 +230,9 @@ fun YogiGameplayScreen(
                             roomState = room,
                             localPlayerId = localId,
                             nowMonotonicMs = snapshot.currentMonotonicMs,
-                            onCastVote = onCastEarlyTerminationVote
+                            onCastVote = onCastEarlyTerminationVote,
+                            syncedVoteRemainingMs = snapshot.syncedTimerRemainingMsByKey[SyncedTimerKeys.EARLY_TERMINATION_VOTE],
+                            syncedCooldownRemainingMs = snapshot.syncedTimerRemainingMsByKey[SyncedTimerKeys.EARLY_TERMINATION_COOLDOWN]
                         )
                     }
                 }
@@ -257,121 +246,13 @@ fun YogiGameplayScreen(
                     }
                 }
 
-                // نوار بالای وضعیت بازیکنان، جان‌ها و تعداد محدودیت‌های فعال
+                // نوار بالای وضعیت بازیکنان بدون اسکرول افقی (۱ ردیف ۲–۳ نفره، شبکه ۲×۲ برای ۴ نفر، ردیف‌های ۳تایی برای ۵+ نفر)
                 item(key = "yg_players_strip_item") {
-                    LazyRow(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("yg_players_strip"),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        items(ygState.turnOrder, key = { it.value }) { pid ->
-                            val participant = ygState.participants[pid]
-                            val name = participant?.displayName ?: pid.value
-                            val lives = ygState.livesRemainingByPlayer[pid] ?: 0
-                            val eliminated = ygState.isPlayerEliminated(pid)
-                            val constraints = ygState.constraintsFor(pid)
-                            val isTurn = ygState.currentTurnPlayerId == pid &&
-                                (ygState.phase == YogiPhase.TURN_DRAW || ygState.phase == YogiPhase.POSE_ADOPT)
-                            val canReport = ygState.hasAnyReportableConstraint(pid) &&
-                                ygState.phase != YogiPhase.VIOLATION_REVIEW
-
-                            Surface(
-                                shape = MaterialTheme.shapes.large,
-                                color = when {
-                                    eliminated -> MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
-                                    isTurn -> MaterialTheme.colorScheme.primaryContainer
-                                    else -> MaterialTheme.colorScheme.surface
-                                },
-                                border = BorderStroke(
-                                    width = if (isTurn) 2.dp else 1.dp,
-                                    color = when {
-                                        eliminated -> MaterialTheme.colorScheme.outlineVariant
-                                        isTurn -> MaterialTheme.colorScheme.primary
-                                        else -> MaterialTheme.colorScheme.outlineVariant
-                                    }
-                                ),
-                                modifier = Modifier
-                                    .widthIn(min = 128.dp, max = 180.dp)
-                                    .clickable(enabled = !eliminated) {
-                                        inspectedPlayerId = pid
-                                    }
-                                    .testTag("yg_player_card_${pid.value}")
-                            ) {
-                                Column(
-                                    modifier = Modifier.padding(10.dp),
-                                    verticalArrangement = Arrangement.spacedBy(4.dp)
-                                ) {
-                                    Row(
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.SpaceBetween,
-                                        modifier = Modifier.fillMaxWidth()
-                                    ) {
-                                        Text(
-                                            text = if (pid == localId) "$name (شما)" else name,
-                                            style = MaterialTheme.typography.labelLarge,
-                                            fontWeight = if (isTurn) FontWeight.Bold else FontWeight.Medium,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis,
-                                            modifier = Modifier.weight(1f)
-                                        )
-                                        if (!eliminated && ygState.config.livesPerPlayer > 1) {
-                                            Row(
-                                                verticalAlignment = Alignment.CenterVertically,
-                                                horizontalArrangement = Arrangement.spacedBy(2.dp)
-                                            ) {
-                                                Icon(
-                                                    imageVector = Icons.Filled.Favorite,
-                                                    contentDescription = null,
-                                                    tint = YogiViolationCrimson,
-                                                    modifier = Modifier.size(13.dp)
-                                                )
-                                                Text(
-                                                    text = PersianDigits.format(lives),
-                                                    style = MaterialTheme.typography.labelSmall,
-                                                    fontWeight = FontWeight.Bold
-                                                )
-                                            }
-                                        }
-                                    }
-                                    if (eliminated) {
-                                        Text(
-                                            text = "حذف‌شده",
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = MaterialTheme.colorScheme.error
-                                        )
-                                    } else {
-                                        Surface(
-                                            shape = CircleShape,
-                                            color = if (constraints.isEmpty()) {
-                                                MaterialTheme.colorScheme.surfaceVariant
-                                            } else {
-                                                YogiGreenVivid.copy(alpha = 0.16f)
-                                            }
-                                        ) {
-                                            Text(
-                                                text = "${PersianDigits.format(constraints.size)} محدودیت فعال",
-                                                style = MaterialTheme.typography.labelSmall,
-                                                color = if (constraints.isEmpty()) {
-                                                    MaterialTheme.colorScheme.onSurfaceVariant
-                                                } else {
-                                                    YogiGreenVivid
-                                                },
-                                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
-                                            )
-                                        }
-                                        if (canReport) {
-                                            Text(
-                                                text = "لمس برای بررسی / خطا",
-                                                style = MaterialTheme.typography.labelSmall,
-                                                color = MaterialTheme.colorScheme.primary
-                                            )
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
+                    YogiPlayersStripGrid(
+                        ygState = ygState,
+                        localPlayerId = localId,
+                        onInspectPlayer = { pid -> inspectedPlayerId = pid }
+                    )
                 }
 
                 // کارت‌های وضعیت فعلی مرکز صفحه بر اساس فاز بازی
@@ -494,12 +375,13 @@ fun YogiGameplayScreen(
                                         style = MaterialTheme.typography.titleMedium,
                                         fontWeight = FontWeight.Bold
                                     )
-                                    if (remainingMs != null && totalTimerMs != null && totalTimerMs > 0L) {
-                                        LinearProgressIndicator(
-                                            progress = {
-                                                (remainingMs.toFloat() / totalTimerMs.toFloat()).coerceIn(0f, 1f)
-                                            },
-                                            modifier = Modifier.fillMaxWidth()
+                                    if (liveRemainingMs != null && totalTimerMs != null && totalTimerMs > 0L) {
+                                        SyncedCountdownProgressBar(
+                                            remainingMs = liveRemainingMs,
+                                            totalDurationMs = totalTimerMs,
+                                            urgentThresholdSec = 3,
+                                            normalColor = MaterialTheme.colorScheme.primary,
+                                            modifier = Modifier.testTag("yg_pose_timer_progress_bar")
                                         )
                                     }
                                 }
@@ -830,5 +712,213 @@ fun YogiGameplayScreen(
             },
             onDismiss = { showLeaveDialog = false }
         )
+    }
+}
+
+/**
+ * نوار وضعیت بازیکنان یوگی بدون نیاز به اسکرول افقی:
+ * - ۲ یا ۳ بازیکن: یک ردیف هم‌عرض
+ * - ۴ بازیکن: شبکه ۲×۲ متوازن
+ * - ۵ بازیکن به بالا: ردیف‌های ۳تایی فشرده
+ */
+@Composable
+private fun YogiPlayersStripGrid(
+    ygState: YogiMatchState,
+    localPlayerId: PlayerId,
+    onInspectPlayer: (PlayerId) -> Unit
+) {
+    val players = ygState.turnOrder
+    if (players.isEmpty()) return
+
+    val columns = when {
+        players.size <= 3 -> players.size
+        players.size == 4 -> 2
+        else -> 3
+    }
+    val compactGrid = players.size >= 4
+    val rows = remember(players, columns) { players.chunked(columns) }
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("yg_players_strip"),
+        verticalArrangement = Arrangement.spacedBy(if (compactGrid) 6.dp else 8.dp)
+    ) {
+        rows.forEach { rowPlayers ->
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(if (compactGrid) 6.dp else 8.dp)
+            ) {
+                rowPlayers.forEach { pid ->
+                    YogiPlayerStripPill(
+                        ygState = ygState,
+                        pid = pid,
+                        localPlayerId = localPlayerId,
+                        compact = compactGrid,
+                        onInspect = { onInspectPlayer(pid) },
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+                val emptySlots = columns - rowPlayers.size
+                repeat(emptySlots) {
+                    Spacer(modifier = Modifier.weight(1f))
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun YogiPlayerStripPill(
+    ygState: YogiMatchState,
+    pid: PlayerId,
+    localPlayerId: PlayerId,
+    compact: Boolean,
+    onInspect: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val isDark = isSystemInDarkTheme()
+    val participant = ygState.participants[pid]
+    val name = participant?.displayName ?: pid.value
+    val lives = ygState.livesRemainingByPlayer[pid] ?: 0
+    val eliminated = ygState.isPlayerEliminated(pid)
+    val constraints = ygState.constraintsFor(pid)
+    val isTurn = ygState.currentTurnPlayerId == pid &&
+        (ygState.phase == YogiPhase.TURN_DRAW || ygState.phase == YogiPhase.POSE_ADOPT)
+    val canReport = ygState.hasAnyReportableConstraint(pid) &&
+        ygState.phase != YogiPhase.VIOLATION_REVIEW
+
+    val activeConstraintContainer = if (isDark) {
+        YogiGreenVivid.copy(alpha = 0.24f)
+    } else {
+        YogiGreenVivid.copy(alpha = 0.14f)
+    }
+    val activeConstraintContent = if (isDark) YogiGreenBorderDark else YogiGreenDeep
+
+    Surface(
+        shape = MaterialTheme.shapes.large,
+        color = when {
+            eliminated -> MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f)
+            isTurn -> MaterialTheme.colorScheme.primaryContainer
+            else -> MaterialTheme.colorScheme.surface
+        },
+        border = BorderStroke(
+            width = if (isTurn) 2.dp else 1.dp,
+            color = when {
+                eliminated -> MaterialTheme.colorScheme.outlineVariant
+                isTurn -> MaterialTheme.colorScheme.primary
+                else -> MaterialTheme.colorScheme.outlineVariant
+            }
+        ),
+        modifier = modifier
+            .heightIn(min = 48.dp)
+            .clickable(enabled = !eliminated, onClick = onInspect)
+            .testTag("yg_player_card_${pid.value}")
+    ) {
+        Column(
+            modifier = Modifier.padding(
+                horizontal = if (compact) 8.dp else 10.dp,
+                vertical = if (compact) 6.dp else 8.dp
+            ),
+            verticalArrangement = Arrangement.spacedBy(if (compact) 2.dp else 4.dp)
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text(
+                    text = if (pid == localPlayerId) "$name (شما)" else name,
+                    style = if (compact) MaterialTheme.typography.labelMedium else MaterialTheme.typography.labelLarge,
+                    fontWeight = if (isTurn) FontWeight.Bold else FontWeight.Medium,
+                    color = if (isTurn) {
+                        MaterialTheme.colorScheme.onPrimaryContainer
+                    } else {
+                        MaterialTheme.colorScheme.onSurface
+                    },
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f)
+                )
+                if (!eliminated && ygState.config.livesPerPlayer > 1) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(2.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.Favorite,
+                            contentDescription = null,
+                            tint = YogiViolationCrimson,
+                            modifier = Modifier.size(12.dp)
+                        )
+                        Text(
+                            text = PersianDigits.format(lives),
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                }
+            }
+            if (eliminated) {
+                Text(
+                    text = "حذف‌شده",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.error,
+                    maxLines = 1
+                )
+            } else {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Surface(
+                        shape = CircleShape,
+                        color = if (constraints.isEmpty()) {
+                            MaterialTheme.colorScheme.surfaceVariant
+                        } else {
+                            activeConstraintContainer
+                        },
+                        modifier = Modifier.weight(1f, fill = false)
+                    ) {
+                        Text(
+                            text = if (compact) {
+                                "${PersianDigits.format(constraints.size)} محدودیت"
+                            } else {
+                                "${PersianDigits.format(constraints.size)} محدودیت فعال"
+                            },
+                            style = MaterialTheme.typography.labelSmall,
+                            color = if (constraints.isEmpty()) {
+                                MaterialTheme.colorScheme.onSurfaceVariant
+                            } else {
+                                activeConstraintContent
+                            },
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                        )
+                    }
+                    if (canReport && compact) {
+                        Icon(
+                            imageVector = Icons.Filled.ReportProblem,
+                            contentDescription = "گزارش خطا",
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier
+                                .padding(start = 4.dp)
+                                .size(14.dp)
+                        )
+                    }
+                }
+                if (canReport && !compact) {
+                    Text(
+                        text = "لمس برای بررسی / خطا",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.primary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+        }
     }
 }

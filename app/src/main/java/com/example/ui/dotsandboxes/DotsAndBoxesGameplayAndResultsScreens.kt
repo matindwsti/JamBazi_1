@@ -40,7 +40,6 @@ import androidx.compose.material.icons.filled.Flag
 import androidx.compose.material.icons.filled.GridOn
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Replay
-import androidx.compose.material.icons.filled.Timer
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.Button
 import androidx.compose.material3.CardDefaults
@@ -91,9 +90,13 @@ import com.example.core.util.PersianDigits
 import com.example.game.dotsandboxes.BoardEdge
 import com.example.game.dotsandboxes.DotsAndBoxesFinishReason
 import com.example.game.dotsandboxes.DotsAndBoxesMatchState
+import com.example.game.dotsandboxes.DotsAndBoxesPhase
 import com.example.game.dotsandboxes.EdgeOrientation
 import com.example.governance.PlayerId
 import com.example.session.LiveSessionUiSnapshot
+import com.example.session.SyncedTimerKeys
+import com.example.ui.components.SyncedCountdownPill
+import com.example.ui.components.rememberSyncedCountdownRemainingMs
 import com.example.ui.esmfamil.EarlyTerminationVoteBanner
 import kotlin.math.hypot
 import kotlin.math.roundToInt
@@ -105,7 +108,7 @@ private val DotsAndBoxesPlayerPalette: List<Color> = listOf(
     Color(0xFF0E7C7B), // فیروزه‌ای ایرانی
     Color(0xFFD64550), // سرخ اناری
     Color(0xFF2D8A4E), // سبز زمردی
-    Color(0xFFD9820B), // زعفرانی طلایی
+    Color(0xFFB45309), // زعفرانی طلایی با کنتراست بالا
     Color(0xFF7B4BB7), // بنفش لاجوردی
     Color(0xFF1F6FD5)  // آبی آسمانی
 )
@@ -145,15 +148,26 @@ fun DotsAndBoxesGameplayScreen(
         playerAccentColor(dbState.turnOrder, id)
     } ?: MaterialTheme.colorScheme.primary
 
-    val remainingTimerSec: Int? = dbState.config.turnTimeLimitMs?.let { limitMs ->
+    val turnTimeLimitMs = dbState.config.turnTimeLimitMs
+    val fallbackRemainingMs = turnTimeLimitMs?.let { limitMs ->
         val startedAt = dbState.turnStartedAtLogicalMs
         if (startedAt == null) {
-            (limitMs / 1_000L).toInt()
+            limitMs
         } else {
             val elapsed = (snapshot.currentMonotonicMs - startedAt).coerceAtLeast(0L)
-            ((limitMs - elapsed).coerceAtLeast(0L) / 1_000L).toInt()
+            (limitMs - elapsed).coerceAtLeast(0L)
         }
     }
+    val baseRemainingMs = if (turnTimeLimitMs != null) {
+        snapshot.syncedTimerRemainingMsByKey[SyncedTimerKeys.DOTS_AND_BOXES_TURN] ?: fallbackRemainingMs
+    } else {
+        null
+    }
+    val liveRemainingMs = rememberSyncedCountdownRemainingMs(
+        phaseInstanceKey = "db:${snapshot.roomState.roomId?.value}:${snapshot.roomState.completedMatchCount}:${dbState.turnSequenceNumber}:${dbState.turnStartedAtLogicalMs}",
+        baseRemainingMs = baseRemainingMs,
+        isActive = turnTimeLimitMs != null && dbState.phase == DotsAndBoxesPhase.PLAYING
+    )
 
     Scaffold(
         modifier = modifier
@@ -181,44 +195,17 @@ fun DotsAndBoxesGameplayScreen(
                     }
                 },
                 actions = {
-                    if (remainingTimerSec != null) {
-                        Surface(
-                            shape = CircleShape,
-                            color = if (remainingTimerSec <= 5) {
-                                MaterialTheme.colorScheme.errorContainer
-                            } else {
-                                MaterialTheme.colorScheme.secondaryContainer
-                            },
-                            modifier = Modifier
-                                .padding(end = 4.dp)
-                                .testTag("db_turn_timer_chip")
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(4.dp)
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Filled.Timer,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(16.dp),
-                                    tint = if (remainingTimerSec <= 5) {
-                                        MaterialTheme.colorScheme.onErrorContainer
-                                    } else {
-                                        MaterialTheme.colorScheme.onSecondaryContainer
-                                    }
-                                )
-                                Text(
-                                    text = "${PersianDigits.format(remainingTimerSec)} ث",
-                                    style = MaterialTheme.typography.labelLarge,
-                                    color = if (remainingTimerSec <= 5) {
-                                        MaterialTheme.colorScheme.onErrorContainer
-                                    } else {
-                                        MaterialTheme.colorScheme.onSecondaryContainer
-                                    }
-                                )
-                            }
-                        }
+                    if (liveRemainingMs != null) {
+                        SyncedCountdownPill(
+                            remainingMs = liveRemainingMs,
+                            urgentThresholdSec = 3,
+                            normalContainerColor = MaterialTheme.colorScheme.secondaryContainer,
+                            normalContentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                            unitSuffix = " ث",
+                            textStyle = MaterialTheme.typography.labelLarge,
+                            testTag = "db_turn_timer_chip",
+                            modifier = Modifier.padding(end = 4.dp)
+                        )
                     }
 
                     Box {
@@ -284,7 +271,9 @@ fun DotsAndBoxesGameplayScreen(
                     roomState = snapshot.roomState,
                     localPlayerId = snapshot.localPlayerId,
                     nowMonotonicMs = snapshot.currentMonotonicMs,
-                    onCastVote = onCastEarlyTerminationVote
+                    onCastVote = onCastEarlyTerminationVote,
+                    syncedVoteRemainingMs = snapshot.syncedTimerRemainingMsByKey[SyncedTimerKeys.EARLY_TERMINATION_VOTE],
+                    syncedCooldownRemainingMs = snapshot.syncedTimerRemainingMsByKey[SyncedTimerKeys.EARLY_TERMINATION_COOLDOWN]
                 )
 
                 // بنر نوبت و جایزه تکمیل خانه
@@ -453,7 +442,7 @@ fun DotsAndBoxesGameplayScreen(
                                     modifier = Modifier
                                         .size(28.dp)
                                         .background(
-                                            if (isActive) color else color.copy(alpha = 0.4f),
+                                            if (isActive) color else MaterialTheme.colorScheme.surfaceVariant,
                                             CircleShape
                                         ),
                                     contentAlignment = Alignment.Center
@@ -461,7 +450,7 @@ fun DotsAndBoxesGameplayScreen(
                                     Text(
                                         text = shortPlayerInitial(displayName),
                                         style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                                        color = Color.White,
+                                        color = if (isActive) Color.White else MaterialTheme.colorScheme.onSurfaceVariant,
                                         maxLines = 1
                                     )
                                 }

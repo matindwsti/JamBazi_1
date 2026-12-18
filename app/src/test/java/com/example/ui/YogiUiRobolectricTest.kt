@@ -1,9 +1,14 @@
 package com.example.ui
 
 import android.content.Context
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.hasTestTag
@@ -54,6 +59,7 @@ import com.example.security.PeerId
 import com.example.session.LiveSessionPhase
 import com.example.session.LiveSessionUiSnapshot
 import com.example.session.SessionGateway
+import com.example.session.SyncedTimerKeys
 import com.example.transport.DiscoveredRoom
 import com.example.transport.ListeningEndpoint
 import com.example.transport.LocalNetworkStatus
@@ -65,6 +71,7 @@ import com.example.ui.session.LiveSessionScreen
 import com.example.ui.session.SessionScreenUiState
 import com.example.ui.theme.AppThemeMode
 import com.example.ui.theme.JamBaziTheme
+import com.example.ui.yogi.YogiIllustratedCard
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -429,6 +436,198 @@ class YogiUiRobolectricTest {
             .performScrollToNode(hasTestTag("yg_return_to_lobby_button"))
         composeRule.onNodeWithTag("yg_return_to_lobby_button").performClick()
         assertTrue(returnedLobby)
+    }
+
+    @Test
+    fun poseCountdownTimer_ticksSmoothlyOnBothObserverAndActivePlayer_downToUrgentRange() {
+        val p1 = PlayerId("p1")
+        val p2 = PlayerId("p2")
+        val poseState = buildYogiMatchState(
+            phase = YogiPhase.POSE_ADOPT,
+            turnPlayer = p1,
+            pendingDrawn = listOf(YogiCardCatalog.GREEN_CARDS[0]),
+            constraintsByPlayer = emptyMap()
+        ).copy(
+            config = YogiConfig(poseAdoptTimerSeconds = 10),
+            phaseStartedAtLogicalMs = 1_000_000L // عمداً ناهم‌تراز با currentMonotonicMs برای آزمون هم‌ترازی با syncedTimerRemainingMsByKey
+        )
+
+        var localViewer by mutableStateOf(p2) // شروع از نقش ناظر (غیرفعال)
+        composeRule.mainClock.autoAdvance = false
+        composeRule.setContent {
+            JamBaziTheme {
+                val snap = buildInMatchSnapshot(localViewer, poseState).copy(
+                    currentMonotonicMs = 5_000L,
+                    syncedTimerRemainingMsByKey = mapOf(SyncedTimerKeys.YOGI_POSE to 10_000L)
+                )
+                LiveSessionScreen(
+                    uiState = SessionScreenUiState(liveSnapshot = snap),
+                    onConfirmPeerSas = {},
+                    onRejectPeerSas = {},
+                    onDismissSecurityAlert = {},
+                    onToggleReady = {},
+                    onOpenEsmFamilSettings = {},
+                    onCloseEsmFamilSettings = {},
+                    onSaveEsmFamilConfig = {},
+                    onStartMatch = {},
+                    onKickPlayer = {},
+                    onTransferHost = {},
+                    onDraftChanged = { _, _ -> },
+                    onPressStop = {},
+                    onSetWordScore = { _, _, _ -> },
+                    onApproveScores = {},
+                    onNextRound = {},
+                    onReturnToLobby = {},
+                    onProposeEarlyTermination = {},
+                    onCastEarlyTerminationVote = {},
+                    onLeaveRoomGracefully = {}
+                )
+            }
+        }
+        composeRule.mainClock.advanceTimeByFrame()
+        composeRule.onNodeWithTag("yg_pose_timer_chip").assertIsDisplayed().assertTextContains("۱۰ ث", substring = true)
+
+        // گذر ~۳ ثانیه در نقش ناظر بدون هیچ تغییر snapshot خارجی
+        repeat(18) {
+            composeRule.mainClock.advanceTimeBy(200L)
+        }
+        composeRule.mainClock.advanceTimeByFrame()
+        composeRule.onNodeWithTag("yg_pose_timer_chip").assertTextContains("۷ ث", substring = true)
+
+        // ورود به ۳ ثانیه پایانی (هشدار قرمز) + بررسی نوار پیشرفت
+        repeat(23) {
+            composeRule.mainClock.advanceTimeBy(200L)
+        }
+        composeRule.mainClock.advanceTimeByFrame()
+        composeRule.onNodeWithTag("yg_pose_timer_chip").assertTextContains("۳ ث", substring = true)
+        composeRule.onNodeWithTag("yogi_gameplay_list")
+            .performScrollToNode(hasTestTag("yg_pose_timer_progress_bar"))
+        composeRule.onNodeWithTag("yg_pose_timer_progress_bar").assertIsDisplayed()
+
+        // تغییر نقش به بازیکن فعال روی همان وضعیت — تایمر بدون توقف در حال شمارش است
+        composeRule.runOnIdle { localViewer = p1 }
+        repeat(7) {
+            composeRule.mainClock.advanceTimeBy(200L)
+        }
+        composeRule.mainClock.advanceTimeByFrame()
+        composeRule.onNodeWithTag("yg_pose_timer_chip").assertTextContains("۱ ث", substring = true)
+    }
+
+    @Test
+    fun multiPlayerStrip_rendersFourAndSixPlayersWithoutHorizontalScrolling_andKeepsCardsVisible() {
+        val playerIds = (1..6).map { PlayerId("p$it") }
+        val names = listOf("علی", "سارا", "رضا", "مینا", "پویا", "نگین")
+
+        fun stateForCount(count: Int): YogiMatchState {
+            val activeIds = playerIds.take(count)
+            val participants = linkedMapOf<PlayerId, GameParticipantSnapshot>()
+            activeIds.forEachIndexed { idx, pid ->
+                participants[pid] = GameParticipantSnapshot(pid, names[idx], idx.toLong(), ParticipantStatus.ACTIVE)
+            }
+            return YogiMatchState(
+                matchId = "yg-grid-$count",
+                config = YogiConfig(livesPerPlayer = 3, includePhysicalCardChallenges = false),
+                phase = YogiPhase.TURN_DRAW,
+                participants = participants,
+                turnOrder = activeIds,
+                currentTurnPlayerId = activeIds.first(),
+                deckRemaining = YogiCardCatalog.GREEN_CARDS,
+                pendingDrawnCards = emptyList(),
+                activeConstraintsByPlayer = mapOf(activeIds[1] to listOf(YogiCardCatalog.GREEN_CARDS[0])),
+                livesRemainingByPlayer = activeIds.associateWith { 3 },
+                maxConstraintsHeldByPlayer = activeIds.associateWith { 1 },
+                turnsSurvivedByPlayer = activeIds.associateWith { 1 }
+            )
+        }
+
+        var matchState by mutableStateOf(stateForCount(4))
+        composeRule.setContent {
+            JamBaziTheme {
+                LiveSessionScreen(
+                    uiState = SessionScreenUiState(
+                        liveSnapshot = buildInMatchSnapshot(playerIds.first(), matchState)
+                    ),
+                    onConfirmPeerSas = {},
+                    onRejectPeerSas = {},
+                    onDismissSecurityAlert = {},
+                    onToggleReady = {},
+                    onOpenEsmFamilSettings = {},
+                    onCloseEsmFamilSettings = {},
+                    onSaveEsmFamilConfig = {},
+                    onStartMatch = {},
+                    onKickPlayer = {},
+                    onTransferHost = {},
+                    onDraftChanged = { _, _ -> },
+                    onPressStop = {},
+                    onSetWordScore = { _, _, _ -> },
+                    onApproveScores = {},
+                    onNextRound = {},
+                    onReturnToLobby = {},
+                    onProposeEarlyTermination = {},
+                    onCastEarlyTerminationVote = {},
+                    onLeaveRoomGracefully = {}
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        // حالت ۴ نفره (شبکه ۲×۲): هر ۴ کارت هم‌زمان بدون نیاز به اسکرول افقی نمایان هستند
+        composeRule.onNodeWithTag("yg_players_strip").assertIsDisplayed()
+        (1..4).forEach { idx ->
+            composeRule.onNodeWithTag("yg_player_card_p$idx").assertIsDisplayed()
+        }
+        composeRule.onNodeWithTag("yogi_gameplay_list")
+            .performScrollToNode(hasTestTag("yg_draw_card_button"))
+        composeRule.onNodeWithTag("yg_draw_card_button").assertIsDisplayed()
+
+        // حالت ۶ نفره (۲ ردیف ۳تایی فشرده): هر ۶ کارت بازیکن هم‌زمان روی عرض ۳۲۰dp دیده می‌شوند
+        composeRule.runOnIdle {
+            matchState = stateForCount(6)
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("yogi_gameplay_list")
+            .performScrollToNode(hasTestTag("yg_players_strip"))
+        (1..6).forEach { idx ->
+            composeRule.onNodeWithTag("yg_player_card_p$idx").assertIsDisplayed()
+        }
+    }
+
+    @Test
+    fun allFiftyFourCuratedYogiCards_haveUniquePoseGraphics_andRenderCleanlyInLightAndDarkThemes() {
+        val allCards = YogiCardCatalog.ALL_CURATED_CARDS
+        assertEquals(54, allCards.size)
+        assertEquals(54, allCards.map { it.poseIconType }.distinct().size)
+
+        var themeMode by mutableStateOf(AppThemeMode.LIGHT)
+        composeRule.setContent {
+            JamBaziTheme(themeMode = themeMode) {
+                LazyColumn(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .testTag("yogi_catalog_render_list")
+                ) {
+                    items(allCards, key = { it.id }) { card ->
+                        YogiIllustratedCard(card = card)
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        allCards.forEach { card ->
+            composeRule.onNodeWithTag("yogi_catalog_render_list")
+                .performScrollToNode(hasTestTag("yogi_card_${card.id}"))
+            composeRule.onNodeWithTag("yogi_card_${card.id}").assertIsDisplayed()
+        }
+
+        composeRule.runOnIdle { themeMode = AppThemeMode.DARK }
+        composeRule.waitForIdle()
+
+        allCards.forEach { card ->
+            composeRule.onNodeWithTag("yogi_catalog_render_list")
+                .performScrollToNode(hasTestTag("yogi_card_${card.id}"))
+            composeRule.onNodeWithTag("yogi_card_${card.id}").assertIsDisplayed()
+        }
     }
 
     private fun buildLobbySnapshot(

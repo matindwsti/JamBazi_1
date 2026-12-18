@@ -41,7 +41,6 @@ import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.PanTool
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.SwapHoriz
-import androidx.compose.material.icons.filled.Timer
 import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -53,7 +52,6 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedCard
@@ -80,6 +78,10 @@ import com.example.game.khafashi.KhafashiPhase
 import com.example.game.khafashi.KhafashiStepExpectation
 import com.example.governance.PlayerId
 import com.example.session.LiveSessionUiSnapshot
+import com.example.session.SyncedTimerKeys
+import com.example.ui.components.SyncedCountdownPill
+import com.example.ui.components.SyncedCountdownProgressBar
+import com.example.ui.components.rememberSyncedCountdownRemainingMs
 import com.example.ui.esmfamil.EarlyTerminationVoteBanner
 import com.example.ui.session.ErrorMessageCard
 import com.example.ui.theme.KhafashiAmberAccent
@@ -90,6 +92,8 @@ import com.example.ui.theme.KhafashiNightBorderDark
 import com.example.ui.theme.KhafashiNightBorderLight
 import com.example.ui.theme.KhafashiNightSurfaceDark
 import com.example.ui.theme.KhafashiNightSurfaceLight
+import com.example.ui.theme.SaffronGoldDarkContainer
+import com.example.ui.theme.SaffronGoldLight
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
@@ -119,6 +123,7 @@ fun KhafashiGameplayScreen(
     val arenaSurface = if (isDark) KhafashiNightSurfaceDark else KhafashiNightSurfaceLight
     val arenaBorder = if (isDark) KhafashiNightBorderDark else KhafashiNightBorderLight
     val amberContainer = if (isDark) KhafashiAmberContainerDark else KhafashiAmberContainerLight
+    val amberTextAccent = if (isDark) SaffronGoldLight else SaffronGoldDarkContainer
 
     var showMenu by remember { mutableStateOf(false) }
     var showLeaveDialog by remember { mutableStateOf(false) }
@@ -128,8 +133,19 @@ fun KhafashiGameplayScreen(
 
     BackHandler { showLeaveDialog = true }
 
-    val remainingMs = khState.remainingTurnTimeMs(snapshot.currentMonotonicMs)
-    val remainingSec = remainingMs?.let { ((it + 999L) / 1_000L).toInt() }
+    val totalTurnTimerMs = khState.config.turnTimerMs
+    val baseTurnRemainingMs = if (khState.phase == KhafashiPhase.COUNTING && totalTurnTimerMs != null) {
+        snapshot.syncedTimerRemainingMsByKey[SyncedTimerKeys.KHAFASHI_TURN]
+            ?: khState.remainingTurnTimeMs(snapshot.currentMonotonicMs)
+    } else {
+        null
+    }
+    val liveRemainingMs = rememberSyncedCountdownRemainingMs(
+        phaseInstanceKey = "kh:${khState.matchId}:${khState.completedRunsCount}:${khState.roundAttemptSeq}:${khState.currentStep}:${khState.turnSequenceNumber}:${khState.turnStartedAtLogicalMs}",
+        baseRemainingMs = baseTurnRemainingMs,
+        isActive = khState.phase == KhafashiPhase.COUNTING && totalTurnTimerMs != null
+    )
+    val urgentThresholdSec = if ((totalTurnTimerMs ?: 0L) <= 5_000L) 1 else 3
 
     Scaffold(
         modifier = modifier
@@ -157,45 +173,17 @@ fun KhafashiGameplayScreen(
                     }
                 },
                 actions = {
-                    if (remainingSec != null && khState.phase == KhafashiPhase.COUNTING) {
-                        val urgent = remainingSec <= 1
-                        Surface(
-                            shape = CircleShape,
-                            color = if (urgent) {
-                                MaterialTheme.colorScheme.errorContainer
-                            } else {
-                                amberContainer
-                            },
-                            modifier = Modifier
-                                .padding(end = 4.dp)
-                                .testTag("kh_turn_timer_chip")
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(4.dp)
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Filled.Timer,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(16.dp),
-                                    tint = if (urgent) {
-                                        MaterialTheme.colorScheme.onErrorContainer
-                                    } else {
-                                        KhafashiAmberAccent
-                                    }
-                                )
-                                Text(
-                                    text = "${PersianDigits.format(remainingSec)} ث",
-                                    style = MaterialTheme.typography.labelLarge,
-                                    color = if (urgent) {
-                                        MaterialTheme.colorScheme.onErrorContainer
-                                    } else {
-                                        MaterialTheme.colorScheme.onSurface
-                                    }
-                                )
-                            }
-                        }
+                    if (liveRemainingMs != null && khState.phase == KhafashiPhase.COUNTING) {
+                        SyncedCountdownPill(
+                            remainingMs = liveRemainingMs,
+                            urgentThresholdSec = urgentThresholdSec,
+                            normalContainerColor = amberContainer,
+                            normalContentColor = MaterialTheme.colorScheme.onSurface,
+                            unitSuffix = " ث",
+                            textStyle = MaterialTheme.typography.labelLarge,
+                            testTag = "kh_turn_timer_chip",
+                            modifier = Modifier.padding(end = 4.dp)
+                        )
                     }
 
                     Box {
@@ -261,7 +249,9 @@ fun KhafashiGameplayScreen(
                             roomState = room,
                             localPlayerId = localId,
                             nowMonotonicMs = snapshot.currentMonotonicMs,
-                            onCastVote = onCastEarlyTerminationVote
+                            onCastVote = onCastEarlyTerminationVote,
+                            syncedVoteRemainingMs = snapshot.syncedTimerRemainingMsByKey[SyncedTimerKeys.EARLY_TERMINATION_VOTE],
+                            syncedCooldownRemainingMs = snapshot.syncedTimerRemainingMsByKey[SyncedTimerKeys.EARLY_TERMINATION_COOLDOWN]
                         )
                     }
                 }
@@ -465,7 +455,7 @@ fun KhafashiGameplayScreen(
                                                 Text(
                                                     text = "روی عدد ${PersianDigits.format(newestMission.targetNumber)}:",
                                                     style = MaterialTheme.typography.labelLarge,
-                                                    color = KhafashiAmberAccent
+                                                    color = amberTextAccent
                                                 )
                                                 Text(
                                                     text = newestMission.mission?.titleFa.orEmpty(),
@@ -530,7 +520,7 @@ fun KhafashiGameplayScreen(
                                                 "نوبت $turnPlayerName — حواست باشه!"
                                             },
                                             style = MaterialTheme.typography.titleSmall,
-                                            color = if (isMyTurn) KhafashiAmberAccent else MaterialTheme.colorScheme.onSurface,
+                                            color = if (isMyTurn) amberTextAccent else MaterialTheme.colorScheme.onSurface,
                                             fontWeight = FontWeight.Bold,
                                             modifier = Modifier.testTag("kh_turn_banner")
                                         )
@@ -568,20 +558,13 @@ fun KhafashiGameplayScreen(
                                             }
                                         }
 
-                                        val totalTimerMs = khState.config.turnTimerMs
-                                        if (totalTimerMs != null && remainingMs != null) {
-                                            val fraction = (remainingMs.toFloat() / totalTimerMs.toFloat())
-                                                .coerceIn(0f, 1f)
-                                            LinearProgressIndicator(
-                                                progress = { fraction },
-                                                modifier = Modifier
-                                                    .fillMaxWidth()
-                                                    .testTag("kh_timer_progress_bar"),
-                                                color = if (fraction <= 0.35f) {
-                                                    KhafashiCrimsonMistake
-                                                } else {
-                                                    KhafashiAmberAccent
-                                                }
+                                        if (totalTurnTimerMs != null && liveRemainingMs != null) {
+                                            SyncedCountdownProgressBar(
+                                                remainingMs = liveRemainingMs,
+                                                totalDurationMs = totalTurnTimerMs,
+                                                urgentThresholdSec = urgentThresholdSec,
+                                                normalColor = KhafashiAmberAccent,
+                                                modifier = Modifier.testTag("kh_timer_progress_bar")
                                             )
                                         }
 

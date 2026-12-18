@@ -54,7 +54,9 @@ import com.example.core.util.PersianDigits
 import com.example.game.yogi.YogiMatchState
 import com.example.governance.RoomGovernanceMode
 import com.example.session.LiveSessionUiSnapshot
+import com.example.session.SyncedTimerKeys
 import com.example.ui.esmfamil.EarlyTerminationVoteBanner
+import com.example.ui.theme.YogiCardOnVivid
 import com.example.ui.theme.YogiGreenVivid
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -127,7 +129,9 @@ fun YogiResultsScreen(
                             roomState = room,
                             localPlayerId = snapshot.localPlayerId,
                             nowMonotonicMs = snapshot.currentMonotonicMs,
-                            onCastVote = onCastEarlyTerminationVote
+                            onCastVote = onCastEarlyTerminationVote,
+                            syncedVoteRemainingMs = snapshot.syncedTimerRemainingMsByKey[SyncedTimerKeys.EARLY_TERMINATION_VOTE],
+                            syncedCooldownRemainingMs = snapshot.syncedTimerRemainingMsByKey[SyncedTimerKeys.EARLY_TERMINATION_COOLDOWN]
                         )
                     }
                 }
@@ -234,7 +238,7 @@ fun YogiResultsScreen(
                                         ) {
                                             Surface(
                                                 shape = CircleShape,
-                                                color = if (isWinner) YogiGreenVivid else MaterialTheme.colorScheme.outlineVariant,
+                                                color = if (isWinner) YogiGreenVivid else MaterialTheme.colorScheme.surfaceVariant,
                                                 modifier = Modifier.size(32.dp)
                                             ) {
                                                 Box(contentAlignment = Alignment.Center) {
@@ -242,7 +246,11 @@ fun YogiResultsScreen(
                                                         text = PersianDigits.format(st.rank),
                                                         style = MaterialTheme.typography.labelLarge,
                                                         fontWeight = FontWeight.Bold,
-                                                        color = MaterialTheme.colorScheme.surface
+                                                        color = if (isWinner) {
+                                                            YogiCardOnVivid
+                                                        } else {
+                                                            MaterialTheme.colorScheme.onSurfaceVariant
+                                                        }
                                                     )
                                                 }
                                             }

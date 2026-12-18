@@ -27,7 +27,6 @@ import androidx.compose.material.icons.automirrored.filled.ExitToApp
 import androidx.compose.material.icons.filled.Campaign
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Flag
-import androidx.compose.material.icons.filled.Timer
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -68,6 +67,7 @@ import com.example.game.haftkhabis.HaftKhabisMatchState
 import com.example.game.haftkhabis.HaftKhabisPhase
 import com.example.governance.PlayerId
 import com.example.session.LiveSessionUiSnapshot
+import com.example.session.SyncedTimerKeys
 import com.example.ui.carddeck.FannedCardsRow
 import com.example.ui.carddeck.FannedMiniatureCardBacks
 import com.example.ui.carddeck.PersianCarpetTableSurface
@@ -75,8 +75,11 @@ import com.example.ui.carddeck.PlayingSuitChipBadge
 import com.example.ui.carddeck.StandardPlayingCardBack
 import com.example.ui.carddeck.StandardPlayingCardFace
 import com.example.ui.carddeck.TabletopOpponentsPerimeter
+import com.example.ui.components.SyncedCountdownPill
+import com.example.ui.components.rememberSyncedCountdownRemainingMs
 import com.example.ui.session.ErrorMessageCard
 import com.example.ui.theme.CardSelectionEmerald
+import com.example.ui.theme.ChaharBargSurEmerald
 import com.example.ui.theme.HaftKhabisPenaltyRed
 import com.example.ui.theme.PlayingCardBlackSuit
 import com.example.ui.theme.PlayingCardIvoryFace
@@ -199,12 +202,21 @@ fun HaftKhabisGameplayScreen(
     }
 
     val turnTimerMs = hkState.config.turnTimerMs
-    val remainingSec = if (turnTimerMs != null &&
-        (hkState.phase == HaftKhabisPhase.PLAYING || hkState.phase == HaftKhabisPhase.OPENING_SUIT_PICK)
-    ) {
-        val elapsed = (snapshot.currentMonotonicMs - hkState.turnStartedAtLogicalMs).coerceAtLeast(0L)
-        ((turnTimerMs - elapsed).coerceAtLeast(0L) / 1000L).toInt()
-    } else null
+    val isTimerPhase = hkState.phase == HaftKhabisPhase.PLAYING || hkState.phase == HaftKhabisPhase.OPENING_SUIT_PICK
+    val isTimerActive = turnTimerMs != null && isTimerPhase
+    val baseRemainingMs = if (turnTimerMs != null && isTimerPhase) {
+        snapshot.syncedTimerRemainingMsByKey[SyncedTimerKeys.HAFT_KHABIS_TURN] ?: run {
+            val elapsed = (snapshot.currentMonotonicMs - hkState.turnStartedAtLogicalMs).coerceAtLeast(0L)
+            (turnTimerMs - elapsed).coerceAtLeast(0L)
+        }
+    } else {
+        null
+    }
+    val liveRemainingMs = rememberSyncedCountdownRemainingMs(
+        phaseInstanceKey = "hk:${hkState.matchId}:${hkState.roundIndex}:${hkState.turnCounter}:${hkState.phase}:${hkState.turnStartedAtLogicalMs}",
+        baseRemainingMs = baseRemainingMs,
+        isActive = isTimerActive
+    )
 
     val opponents = remember(hkState.seatOrder, localId) {
         hkState.seatOrder.filter { it != localId }
@@ -295,34 +307,19 @@ fun HaftKhabisGameplayScreen(
                     }
                 },
                 actions = {
-                    if (remainingSec != null) {
-                        Surface(
+                    if (liveRemainingMs != null) {
+                        SyncedCountdownPill(
+                            remainingMs = liveRemainingMs,
+                            urgentThresholdSec = 3,
+                            normalContainerColor = MaterialTheme.colorScheme.secondaryContainer,
+                            normalContentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                            unitSuffix = "ث",
                             shape = MaterialTheme.shapes.small,
-                            color = if (remainingSec <= 5) {
-                                MaterialTheme.colorScheme.errorContainer
-                            } else {
-                                MaterialTheme.colorScheme.secondaryContainer
-                            },
-                            modifier = Modifier
-                                .padding(end = 4.dp)
-                                .testTag("hk_turn_timer_chip")
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(4.dp)
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Filled.Timer,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(14.dp)
-                                )
-                                Text(
-                                    text = "${PersianDigits.format(remainingSec)}ث",
-                                    style = MaterialTheme.typography.labelMedium
-                                )
-                            }
-                        }
+                            textStyle = MaterialTheme.typography.labelMedium,
+                            iconSizeDp = 14,
+                            testTag = "hk_turn_timer_chip",
+                            modifier = Modifier.padding(end = 4.dp)
+                        )
                     }
                     IconButton(
                         onClick = onProposeEarlyTermination,
@@ -942,7 +939,7 @@ fun HaftKhabisGameplayScreen(
                             Button(
                                 onClick = { triggerPlayEntry(selectedHandEntry, false) },
                                 colors = ButtonDefaults.buttonColors(
-                                    containerColor = CardSelectionEmerald,
+                                    containerColor = ChaharBargSurEmerald,
                                     contentColor = Color.White
                                 ),
                                 contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),

@@ -72,6 +72,9 @@ import com.example.governance.RoomGovernanceMode
 import com.example.governance.RoomState
 import com.example.governance.VoteResolution
 import com.example.session.LiveSessionUiSnapshot
+import com.example.session.SyncedTimerKeys
+import com.example.ui.components.SyncedCountdownPill
+import com.example.ui.components.rememberSyncedCountdownRemainingMs
 
 private val ALLOWED_SCORE_OPTIONS = listOf(
     EsmFamilConstants.SCORE_INVALID,
@@ -236,7 +239,9 @@ fun EsmFamilReviewAndScoringScreen(
                         roomState = snapshot.roomState,
                         localPlayerId = snapshot.localPlayerId,
                         nowMonotonicMs = snapshot.currentMonotonicMs,
-                        onCastVote = onCastEarlyTerminationVote
+                        onCastVote = onCastEarlyTerminationVote,
+                        syncedVoteRemainingMs = snapshot.syncedTimerRemainingMsByKey[SyncedTimerKeys.EARLY_TERMINATION_VOTE],
+                        syncedCooldownRemainingMs = snapshot.syncedTimerRemainingMsByKey[SyncedTimerKeys.EARLY_TERMINATION_COOLDOWN]
                     )
                 }
 
@@ -478,7 +483,9 @@ fun EsmFamilScoreboardScreen(
                         roomState = snapshot.roomState,
                         localPlayerId = snapshot.localPlayerId,
                         nowMonotonicMs = snapshot.currentMonotonicMs,
-                        onCastVote = onCastEarlyTerminationVote
+                        onCastVote = onCastEarlyTerminationVote,
+                        syncedVoteRemainingMs = snapshot.syncedTimerRemainingMsByKey[SyncedTimerKeys.EARLY_TERMINATION_VOTE],
+                        syncedCooldownRemainingMs = snapshot.syncedTimerRemainingMsByKey[SyncedTimerKeys.EARLY_TERMINATION_COOLDOWN]
                     )
                 }
 
@@ -612,11 +619,19 @@ fun EarlyTerminationVoteBanner(
     localPlayerId: PlayerId,
     nowMonotonicMs: Long,
     onCastVote: (Boolean) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    syncedVoteRemainingMs: Long? = null,
+    syncedCooldownRemainingMs: Long? = null
 ) {
     val activeVote = roomState.activeVote
     if (activeVote != null && activeVote.isOpen) {
-        val remainingSec = ((activeVote.expiresAtLogicalMs - nowMonotonicMs).coerceAtLeast(0L) / 1_000L).toInt()
+        val rawVoteRemainMs = syncedVoteRemainingMs
+            ?: (activeVote.expiresAtLogicalMs - nowMonotonicMs).coerceAtLeast(0L)
+        val liveVoteRemainMs = rememberSyncedCountdownRemainingMs(
+            phaseInstanceKey = "early_vote:${activeVote.voteId}:${activeVote.startedAtLogicalMs}",
+            baseRemainingMs = rawVoteRemainMs,
+            isActive = true
+        ) ?: rawVoteRemainMs
         val myVote = activeVote.votes[localPlayerId]
         val proposerName = roomState.participants[activeVote.proposedBy]?.displayName ?: "بازیکن"
 
@@ -644,11 +659,14 @@ fun EarlyTerminationVoteBanner(
                         style = MaterialTheme.typography.titleSmall,
                         color = MaterialTheme.colorScheme.onErrorContainer
                     )
-                    Text(
-                        text = "${PersianDigits.format(remainingSec)} ثانیه",
-                        style = MaterialTheme.typography.labelLarge,
-                        color = MaterialTheme.colorScheme.error,
-                        modifier = Modifier.testTag("early_term_countdown")
+                    SyncedCountdownPill(
+                        remainingMs = liveVoteRemainMs,
+                        urgentThresholdSec = 3,
+                        normalContainerColor = MaterialTheme.colorScheme.errorContainer,
+                        normalContentColor = MaterialTheme.colorScheme.onErrorContainer,
+                        unitSuffix = " ثانیه",
+                        textStyle = MaterialTheme.typography.labelLarge,
+                        testTag = "early_term_countdown"
                     )
                 }
                 Text(
@@ -698,12 +716,18 @@ fun EarlyTerminationVoteBanner(
 
     // نمایش بازخورد دوره انتظار ۳۰ ثانیه‌ای پس از رد یا انقضای رأی‌گیری قبلی
     val lastVote = roomState.lastCompletedVote
-    val cooldownRemainingMs = roomState.nextEarlyTerminationAllowedAtMs - nowMonotonicMs
-    if (lastVote != null &&
-        cooldownRemainingMs > 0L &&
+    val rawCooldownRemainingMs = syncedCooldownRemainingMs
+        ?: (roomState.nextEarlyTerminationAllowedAtMs - nowMonotonicMs)
+    val isCooldownActive = lastVote != null &&
+        rawCooldownRemainingMs > 0L &&
         (lastVote.resolution == VoteResolution.FAILED_REJECTED || lastVote.resolution == VoteResolution.EXPIRED_TIMEOUT)
-    ) {
-        val cooldownSec = (cooldownRemainingMs / 1_000L).toInt().coerceAtLeast(1)
+    val liveCooldownMs = rememberSyncedCountdownRemainingMs(
+        phaseInstanceKey = "early_cooldown:${lastVote?.voteId}:${roomState.nextEarlyTerminationAllowedAtMs}",
+        baseRemainingMs = rawCooldownRemainingMs.coerceAtLeast(0L),
+        isActive = isCooldownActive
+    )
+    if (isCooldownActive && liveCooldownMs != null && liveCooldownMs > 0L) {
+        val cooldownSec = ((liveCooldownMs + 999L) / 1_000L).toInt().coerceAtLeast(1)
         Surface(
             modifier = modifier
                 .fillMaxWidth()

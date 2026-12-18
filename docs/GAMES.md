@@ -304,7 +304,7 @@
   - رتبه‌بندی بر پایه ترتیب حذف و در تساوی بر مبنای بیشترین تعداد محدودیت هم‌زمان (`maxConstraintsHeld`) و نوبت‌های دوام (`turnsSurvived`).
 - **کدگذار باینری `JBYG` (`0x4A425947`, نسخه ۱ درون `JGM1`) و رابط کاربری فارسی RTL (`com.example.ui.yogi.*`):**
   - ۸ فرمان باینری Big-Endian (`DrawConstraintCard`، `ConfirmPoseAdopted`، `ForfeitPose`، `ExpirePoseTimer`، `ReportViolation`، `ConfirmViolation`، `DismissViolation`، `DeclareSharedTieVictory`).
-  - اتصال به `LiveSessionRuntimeController` (`autoExpireYogiTimerIfNeeded` و ۷ اکشن بازیکن) به‌همراه `YogiCardVisuals` (تصویرسازی بومی `Canvas` برای هر `YogiPoseGraphic` و نشان `yogi_physical_badge_<id>`)، `YogiSettingsSheet`، `YogiGameplayScreen` (نوار وضعیت با کلیک روی بازیکن برای مشاهده تمام کارت‌های فعال او، دکمه کشیدن/انجام‌دادن/انصراف و بخش کارت‌های فعال خود بازیکن) و `YogiResultsAndDialogs`.
+  - اتصال به `LiveSessionRuntimeController` (`autoExpireYogiTimerIfNeeded`، همگام‌سازی تایمر `localAnchoredRemainingMs` با ساعت یکنواخت بدون وابستگی به اختلاف ساعت دستگاه‌ها و ۷ اکشن بازیکن) به‌همراه `YogiCardVisuals` + `YogiPoseCanvasDrawers` (۵۴ تصویرسازی بومی `Canvas` یکتا و ۱ به ۱ برای هر ۵۴ کارت `YogiCardCatalog` با کنتراست پوسته روشن/تاریک و نشان `yogi_physical_badge_<id>`)، `YogiSettingsSheet`، `YogiGameplayScreen` (چیدمان شبکه‌ای غیرپیمایشی `YogiPlayersStripGrid` برای ۲ تا ۱۲ بازیکن + مشاهده کارت‌های فعال بازیکن دیگر، شمارش‌گر نرم `SyncedCountdownPill` با هشدار قرمز ۳ ثانیه پایانی و بخش کارت‌های فعال خود بازیکن) و `YogiResultsAndDialogs`؛ همچنین در نسخه `1.1.0` بازی‌های کارتی «چهاربرگ»، «هفت خبیث» و «اونو» با میز فرش ایرانی/دایره‌ای پارتی، دست بادبزنی بدون اسکرول افقی، انتخاب دومرحله‌ای کارت و چیپ‌های ترکیب جمع ۱۱ ارتقا یافتند.
 
 ---
 

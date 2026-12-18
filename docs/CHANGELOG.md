@@ -1,5 +1,22 @@
 # تاریخچه تغییرات (CHANGELOG)
 
+## [1.1.0-phase17c] — فاز ۱۷ (A تا C — نسخه ۱.۱.۰): اصلاحات دستگاه فیزیکی، بازطراحی بصری بازی‌های کارتی و یوگی، و همگام‌سازی تایمرها
+
+### افزوده‌شده و بهبودیافته
+- **فاز ۱۷C — همگام‌سازی تایمر بین دستگاه‌ها با ساعت یکنواخت، بازطراحی ۵۴ تصویر اختصاصی یوگی و نوار چندبازیکنه غیرپیمایشی (`LiveSessionRuntimeController.kt`, `SessionModelsAndWire.kt`, `SyncedCountdown.kt`, `YogiCardCatalog.kt`, `YogiPoseCanvasDrawers.kt`, `YogiCardVisuals.kt`, `YogiGameplayScreen.kt`, `YogiResultsAndDialogs.kt`):**
+  - حذف مقایسه مستقیم مهر زمانی دوردست رهبر با `System.currentTimeMillis()` محلی در پیروها و افزودن لنگرزنی محلی `localAnchoredRemainingMs` مبتنی بر ساعت یکنواخت (`SystemClock.elapsedRealtime()`) به‌همراه نقشه `syncedTimerRemainingMsByKey` و قطعه Compose تیکر `rememberSyncedCountdownRemainingMs` + `SyncedCountdownPill` + `SyncedCountdownProgressBar` روی تمام تایمرهای فعال («یوگی»، «اسم فامیل»، «خفاشی»، «نقطه و خط»، «جاسوس»، «کدنیمز»، «اونو»، «هفت خبیث»، «چهاربرگ» و بنر رأی‌گیری پایان زودهنگام) با تغییر رنگ نرم به سرخ و پالس ملایم در ۳ ثانیه پایانی.
+  - جایگزینی نوار افقی پیمایشی بازیکنان در `YogiGameplayScreen` با چیدمان شبکه‌ای غیرپیمایشی `YogiPlayersStripGrid` (`۲–۳` نفر یک ردیف، `۴` نفر شبکه ۲×۲ و `۵+` نفر ردیف‌های ۳تایی فشرده).
+  - بازطراحی کامل و اختصاصی ۱ به ۱ تمام ۵۴ کارت `YogiCardCatalog` (`yg_01..yg_28`, `yo_01..yo_15`, `yp_01..yp_11`) در `YogiPoseCanvasDrawers` با پیکره خطی خوانا در هر دو پوسته روشن و تاریک، برجسته‌سازی اندام فعال، نقاط تماس طلایی، فلش‌های راهنما و نشان کارت واقعی، همراه با ممیزی کنتراست روشن/تاریک در «یوگی»، «چهاربرگ»، «هفت خبیث»، «اونو»، «خفاشی» و «نقطه و خط».
+- **فاز ۱۷B — بازطراحی میز بازی‌های کارتی و دست بادبزنی (`PersianCarpetTableSurface`, `UnoRadialPartyTable`, `FannedCardsRow`, `PlayingCardVisuals.kt`, `UnoCardVisuals.kt`, `ChaharBargGameplayScreen.kt`, `HaftKhabisGameplayScreen.kt`, `UnoGameplayAndResultsScreens.kt`):**
+  - بازطراحی میز «چهاربرگ» و «هفت خبیث» با بافت فرش ایرانی لاکی و لاجوردی ترنج، میز دایره‌ای پارتی «اونو»، دست بادبزنی بدون اسکرول افقی، انتخاب دومرحله‌ای با جهش عمودی کارت، حاشیه طلایی/زمردی و چیپ‌های جمع ۱۱ در «چهاربرگ».
+- **فاز ۱۷A — رفع باگ ورودی فارسی RTL، اصلاح مختصات «نقطه و خط»، بانک واژگان اصیل «کدنیمز» و پاک‌سازی سرتاسری UI:**
+  - حذف بازنویسی ناهم‌زمان مکان‌نما (`TextFieldValue` / وضعیت هم‌زمان محلی) در `EsmFamilWritingScreen` و ممیزی تمام ورودی‌های فارسی برای جلوگیری از جابه‌جایی حرف اول هنگام تایپ روی دستگاه فیزیکی؛ رفع تراز لمس «نقطه و خط» و جایگزینی واژگان اصیل فارسی در `CodenamesWordBank`.
+- **نسخه‌گذاری نسخه ۱.۱.۰ (`app/build.gradle.kts`):**
+  - ارتقای `versionCode` به `2` و `versionName` به `"1.1.0"` بدون تغییر `applicationId`، `signingConfigs`، `secrets` یا افزونه `google.services`.
+- **آزمون‌های جدید و دو بار راستی‌آزمایی متوالی آفلاین (مجموع ۳۰۹ آزمون موفق در ۷۶ مجموعه، ۰ خطا، ۰ ناموفق، ۰ ردشده، ۰ هشدار کامپایل Kotlin، حجم `app-debug.apk` برابر `29,974,684` بایت):**
+  - افزودن آزمون یکپارچه TCP ناهم‌ترازی ساعت دستگاه‌ها (`skewedDeviceClocksOverTcp_synchronizeYogiPoseCountdownWithoutPrematureTimeout`) در `YogiLoopbackTcpIntegrationTest` و ۳ آزمون UI در `YogiUiRobolectricTest` (تیکر هم‌زمان ناظر/بازیکن تا ۳ ثانیه پایانی، نوار غیرپیمایشی ۴ و ۶ نفره در `320×470dp`، و رندر تمام ۵۴ تصویر اختصاصی یوگی در هر دو پوسته روشن و تاریک).
+  - به‌روزرسانی مستندات `CHANGELOG.md`، `BUGS.md`، `GAMES.md` و `TEST_PLAN.md`.
+
 ## [1.0.0-phase16] — فاز ۱۶ (نسخه ۱.۰.۰): سخت‌سازی پیش از دستگاه و یکدست‌سازی بصری
 
 ### افزوده‌شده و بهبودیافته

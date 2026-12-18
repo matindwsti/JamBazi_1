@@ -29,7 +29,6 @@ import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Flag
 import androidx.compose.material.icons.filled.Groups
-import androidx.compose.material.icons.filled.Timer
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -66,11 +65,14 @@ import com.example.game.chaharbarg.ChaharBargMatchState
 import com.example.game.chaharbarg.ChaharBargPhase
 import com.example.game.chaharbarg.ChaharBargTeamId
 import com.example.session.LiveSessionUiSnapshot
+import com.example.session.SyncedTimerKeys
 import com.example.ui.carddeck.FannedCardsRow
 import com.example.ui.carddeck.FannedMiniatureCardBacks
 import com.example.ui.carddeck.PersianCarpetTableSurface
 import com.example.ui.carddeck.StandardPlayingCardFace
 import com.example.ui.carddeck.TabletopOpponentsPerimeter
+import com.example.ui.components.SyncedCountdownPill
+import com.example.ui.components.rememberSyncedCountdownRemainingMs
 import com.example.ui.session.ErrorMessageCard
 import com.example.ui.theme.CardSelectionEmerald
 import com.example.ui.theme.ChaharBargCaptureTeal
@@ -203,11 +205,22 @@ fun ChaharBargGameplayScreen(
     }
 
     val turnTimerMs = cbState.config.turnTimerMs
-    val remainingSec = if (turnTimerMs != null && (cbState.phase == ChaharBargPhase.PLAYING || isRoubazPhase)) {
-        val started = if (isRoubazPhase) cbState.phaseStartedAtLogicalMs else cbState.turnStartedAtLogicalMs
-        val elapsed = (snapshot.currentMonotonicMs - started).coerceAtLeast(0L)
-        ((turnTimerMs - elapsed).coerceAtLeast(0L) / 1000L).toInt()
-    } else null
+    val timerStarted = if (isRoubazPhase) cbState.phaseStartedAtLogicalMs else cbState.turnStartedAtLogicalMs
+    val isTimerPhase = cbState.phase == ChaharBargPhase.PLAYING || isRoubazPhase
+    val isTimerActive = turnTimerMs != null && isTimerPhase
+    val baseRemainingMs = if (turnTimerMs != null && isTimerPhase) {
+        snapshot.syncedTimerRemainingMsByKey[SyncedTimerKeys.CHAHAR_BARG_TURN] ?: run {
+            val elapsed = (snapshot.currentMonotonicMs - timerStarted).coerceAtLeast(0L)
+            (turnTimerMs - elapsed).coerceAtLeast(0L)
+        }
+    } else {
+        null
+    }
+    val liveRemainingMs = rememberSyncedCountdownRemainingMs(
+        phaseInstanceKey = "cb:${cbState.matchId}:${cbState.handIndex}:${cbState.currentWaveIndex}:${cbState.turnCounter}:${cbState.phase}:$timerStarted",
+        baseRemainingMs = baseRemainingMs,
+        isActive = isTimerActive
+    )
 
     val opponents = remember(cbState.seatOrder, localId) {
         cbState.seatOrder.filter { it != localId }
@@ -247,31 +260,21 @@ fun ChaharBargGameplayScreen(
                     }
                 },
                 actions = {
-                    if (remainingSec != null) {
-                        Surface(
+                    if (liveRemainingMs != null) {
+                        SyncedCountdownPill(
+                            remainingMs = liveRemainingMs,
+                            urgentThresholdSec = 3,
+                            normalContainerColor = MaterialTheme.colorScheme.secondaryContainer,
+                            normalContentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                            unitSuffix = "ث",
                             shape = MaterialTheme.shapes.small,
-                            color = if (remainingSec <= 5) {
-                                MaterialTheme.colorScheme.errorContainer
-                            } else {
-                                MaterialTheme.colorScheme.secondaryContainer
-                            },
+                            textStyle = MaterialTheme.typography.labelMedium,
+                            iconSizeDp = 14,
+                            testTag = "cb_turn_timer_chip",
                             modifier = Modifier
                                 .padding(end = 4.dp)
                                 .semantics(mergeDescendants = true) {}
-                                .testTag("cb_turn_timer_chip")
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(4.dp)
-                            ) {
-                                Icon(Icons.Filled.Timer, contentDescription = null, modifier = Modifier.size(14.dp))
-                                Text(
-                                    text = "${PersianDigits.format(remainingSec)}ث",
-                                    style = MaterialTheme.typography.labelMedium
-                                )
-                            }
-                        }
+                        )
                     }
                     if (room.activeVote == null) {
                         IconButton(
@@ -489,7 +492,7 @@ fun ChaharBargGameplayScreen(
                                 Text(
                                     text = if (isTurn) "نوبت • ${PersianDigits.format(count)} برگ" else "${PersianDigits.format(count)} برگ",
                                     style = MaterialTheme.typography.labelSmall,
-                                    color = if (isTurn) SaffronGold else MaterialTheme.colorScheme.onSurfaceVariant,
+                                    color = if (isTurn) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
                                     fontWeight = if (isTurn) FontWeight.Bold else FontWeight.Normal,
                                     maxLines = 1
                                 )
@@ -856,7 +859,7 @@ fun ChaharBargGameplayScreen(
                                                     },
                                                     shape = RoundedCornerShape(12.dp),
                                                     color = if (isComboActive) {
-                                                        CardSelectionEmerald
+                                                        ChaharBargSurEmerald
                                                     } else {
                                                         MaterialTheme.colorScheme.secondaryContainer
                                                     },

@@ -57,6 +57,7 @@ import com.example.game.khafashi.KhafashiMatchState
 import com.example.game.khafashi.KhafashiScoringMode
 import com.example.governance.RoomGovernanceMode
 import com.example.session.LiveSessionUiSnapshot
+import com.example.session.SyncedTimerKeys
 import com.example.ui.esmfamil.EarlyTerminationVoteBanner
 import com.example.ui.theme.KhafashiCrimsonMistake
 
@@ -130,7 +131,9 @@ fun KhafashiResultsScreen(
                             roomState = room,
                             localPlayerId = snapshot.localPlayerId,
                             nowMonotonicMs = snapshot.currentMonotonicMs,
-                            onCastVote = onCastEarlyTerminationVote
+                            onCastVote = onCastEarlyTerminationVote,
+                            syncedVoteRemainingMs = snapshot.syncedTimerRemainingMsByKey[SyncedTimerKeys.EARLY_TERMINATION_VOTE],
+                            syncedCooldownRemainingMs = snapshot.syncedTimerRemainingMsByKey[SyncedTimerKeys.EARLY_TERMINATION_COOLDOWN]
                         )
                     }
                 }

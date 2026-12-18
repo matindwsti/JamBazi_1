@@ -95,6 +95,8 @@ import com.example.game.spy.SpySecretRole
 import com.example.game.spy.SpyVariantMode
 import com.example.governance.PlayerId
 import com.example.session.LiveSessionUiSnapshot
+import com.example.session.SyncedTimerKeys
+import com.example.ui.components.rememberSyncedCountdownRemainingMs
 import com.example.ui.esmfamil.EarlyTerminationVoteBanner
 
 /**
@@ -222,7 +224,9 @@ fun SpyRoleRevealScreen(
                         roomState = snapshot.roomState,
                         localPlayerId = snapshot.localPlayerId,
                         nowMonotonicMs = snapshot.currentMonotonicMs,
-                        onCastVote = onCastEarlyTerminationVote
+                        onCastVote = onCastEarlyTerminationVote,
+                        syncedVoteRemainingMs = snapshot.syncedTimerRemainingMsByKey[SyncedTimerKeys.EARLY_TERMINATION_VOTE],
+                        syncedCooldownRemainingMs = snapshot.syncedTimerRemainingMsByKey[SyncedTimerKeys.EARLY_TERMINATION_COOLDOWN]
                     )
                 }
 
@@ -357,8 +361,14 @@ fun SpyDiscussionScreen(
 
     BackHandler { showLeaveConfirm = true }
 
-    val remainingMs = round.currentDiscussionRemainingMs(snapshot.currentMonotonicMs)
-    val totalSec = (remainingMs / 1_000L).toInt().coerceAtLeast(0)
+    val baseRemainingMs = snapshot.syncedTimerRemainingMsByKey[SyncedTimerKeys.SPY_DISCUSSION]
+        ?: round.currentDiscussionRemainingMs(snapshot.currentMonotonicMs)
+    val liveRemainingMs = rememberSyncedCountdownRemainingMs(
+        phaseInstanceKey = "spy_disc:${spyState.matchId}:${round.roundIndex}:${round.discussionResumedAtLogicalMs}:${round.discussionRemainingMs}",
+        baseRemainingMs = baseRemainingMs,
+        isActive = spyState.phase == SpyRoundPhase.DISCUSSION && !round.awaitingReveal && round.discussionResumedAtLogicalMs != null
+    ) ?: baseRemainingMs
+    val totalSec = ((liveRemainingMs + 999L) / 1_000L).toInt().coerceAtLeast(0)
     val mins = totalSec / 60
     val secs = totalSec % 60
     val formattedTimer = "${PersianDigits.format(mins)}:${PersianDigits.format(secs).padStart(2, '۰')}"
@@ -409,7 +419,9 @@ fun SpyDiscussionScreen(
                         roomState = snapshot.roomState,
                         localPlayerId = snapshot.localPlayerId,
                         nowMonotonicMs = snapshot.currentMonotonicMs,
-                        onCastVote = onCastEarlyTerminationVote
+                        onCastVote = onCastEarlyTerminationVote,
+                        syncedVoteRemainingMs = snapshot.syncedTimerRemainingMsByKey[SyncedTimerKeys.EARLY_TERMINATION_VOTE],
+                        syncedCooldownRemainingMs = snapshot.syncedTimerRemainingMsByKey[SyncedTimerKeys.EARLY_TERMINATION_COOLDOWN]
                     )
                 }
 
@@ -846,7 +858,9 @@ fun SpyVotingAndGuessScreen(
                         roomState = snapshot.roomState,
                         localPlayerId = snapshot.localPlayerId,
                         nowMonotonicMs = snapshot.currentMonotonicMs,
-                        onCastVote = onCastEarlyTerminationVote
+                        onCastVote = onCastEarlyTerminationVote,
+                        syncedVoteRemainingMs = snapshot.syncedTimerRemainingMsByKey[SyncedTimerKeys.EARLY_TERMINATION_VOTE],
+                        syncedCooldownRemainingMs = snapshot.syncedTimerRemainingMsByKey[SyncedTimerKeys.EARLY_TERMINATION_COOLDOWN]
                     )
                 }
 
@@ -1281,7 +1295,9 @@ fun SpyRoundRevealAndResultsScreen(
                         roomState = snapshot.roomState,
                         localPlayerId = snapshot.localPlayerId,
                         nowMonotonicMs = snapshot.currentMonotonicMs,
-                        onCastVote = onCastEarlyTerminationVote
+                        onCastVote = onCastEarlyTerminationVote,
+                        syncedVoteRemainingMs = snapshot.syncedTimerRemainingMsByKey[SyncedTimerKeys.EARLY_TERMINATION_VOTE],
+                        syncedCooldownRemainingMs = snapshot.syncedTimerRemainingMsByKey[SyncedTimerKeys.EARLY_TERMINATION_COOLDOWN]
                     )
                 }
 

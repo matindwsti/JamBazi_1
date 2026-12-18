@@ -26,7 +26,6 @@ import androidx.compose.material.icons.filled.Flag
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.PanTool
-import androidx.compose.material.icons.filled.Timer
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CardDefaults
@@ -64,6 +63,9 @@ import com.example.core.util.PersianDigits
 import com.example.game.esmfamil.EsmFamilMatchState
 import com.example.game.esmfamil.EsmFamilRoundPhase
 import com.example.session.LiveSessionUiSnapshot
+import com.example.session.SyncedTimerKeys
+import com.example.ui.components.SyncedCountdownPill
+import com.example.ui.components.rememberSyncedCountdownRemainingMs
 
 /**
  * صفحه نوشتن پاسخ‌ها (`WRITING`) و حالت قفل هم‌زمان و جمع‌آوری (`LOCKED_COLLECTING`) بازی «اسم فامیل».
@@ -89,10 +91,21 @@ fun EsmFamilWritingScreen(
     val draftEntries = snapshot.localDraftSnapshot?.entries.orEmpty()
     var showMenu by remember { mutableStateOf(false) }
 
-    val remainingTimerSec: Int? = esmState.config.roundTimeLimitMs?.let { limitMs ->
+    val roundTimeLimitMs = esmState.config.roundTimeLimitMs
+    val fallbackRemainingMs = roundTimeLimitMs?.let { limitMs ->
         val elapsed = (snapshot.currentMonotonicMs - round.startedAtLogicalMs).coerceAtLeast(0L)
-        ((limitMs - elapsed).coerceAtLeast(0L) / 1_000L).toInt()
+        (limitMs - elapsed).coerceAtLeast(0L)
     }
+    val baseRoundRemainingMs = if (esmState.phase == EsmFamilRoundPhase.WRITING && roundTimeLimitMs != null) {
+        snapshot.syncedTimerRemainingMsByKey[SyncedTimerKeys.ESMFAMIL_ROUND] ?: fallbackRemainingMs
+    } else {
+        null
+    }
+    val liveRemainingMs = rememberSyncedCountdownRemainingMs(
+        phaseInstanceKey = "esm:${snapshot.roomState.roomId?.value}:${snapshot.roomState.completedMatchCount}:${round.roundIndex}:${round.startedAtLogicalMs}",
+        baseRemainingMs = baseRoundRemainingMs,
+        isActive = esmState.phase == EsmFamilRoundPhase.WRITING && roundTimeLimitMs != null
+    )
 
     Scaffold(
         modifier = modifier
@@ -120,32 +133,17 @@ fun EsmFamilWritingScreen(
                     }
                 },
                 actions = {
-                    if (remainingTimerSec != null) {
-                        Surface(
-                            shape = CircleShape,
-                            color = MaterialTheme.colorScheme.tertiaryContainer,
-                            modifier = Modifier
-                                .padding(end = 4.dp)
-                                .testTag("round_timer_chip")
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(4.dp)
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Filled.Timer,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(16.dp),
-                                    tint = MaterialTheme.colorScheme.onTertiaryContainer
-                                )
-                                Text(
-                                    text = "${PersianDigits.format(remainingTimerSec)} ثانیه",
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = MaterialTheme.colorScheme.onTertiaryContainer
-                                )
-                            }
-                        }
+                    if (liveRemainingMs != null) {
+                        SyncedCountdownPill(
+                            remainingMs = liveRemainingMs,
+                            urgentThresholdSec = 3,
+                            normalContainerColor = MaterialTheme.colorScheme.tertiaryContainer,
+                            normalContentColor = MaterialTheme.colorScheme.onTertiaryContainer,
+                            unitSuffix = " ثانیه",
+                            textStyle = MaterialTheme.typography.labelMedium,
+                            testTag = "round_timer_chip",
+                            modifier = Modifier.padding(end = 4.dp)
+                        )
                     }
 
                     Box {
@@ -252,7 +250,9 @@ fun EsmFamilWritingScreen(
                         roomState = snapshot.roomState,
                         localPlayerId = snapshot.localPlayerId,
                         nowMonotonicMs = snapshot.currentMonotonicMs,
-                        onCastVote = onCastEarlyTerminationVote
+                        onCastVote = onCastEarlyTerminationVote,
+                        syncedVoteRemainingMs = snapshot.syncedTimerRemainingMsByKey[SyncedTimerKeys.EARLY_TERMINATION_VOTE],
+                        syncedCooldownRemainingMs = snapshot.syncedTimerRemainingMsByKey[SyncedTimerKeys.EARLY_TERMINATION_COOLDOWN]
                     )
                 }
 

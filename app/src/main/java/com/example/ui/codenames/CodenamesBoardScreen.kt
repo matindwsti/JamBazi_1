@@ -37,7 +37,6 @@ import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Lock
-import androidx.compose.material.icons.filled.Timer
 import androidx.compose.material.icons.filled.TouchApp
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
@@ -92,6 +91,9 @@ import com.example.game.codenames.CodenamesTeam
 import com.example.governance.EarlyTerminationVoteState
 import com.example.governance.PlayerId
 import com.example.session.LiveSessionUiSnapshot
+import com.example.session.SyncedTimerKeys
+import com.example.ui.components.SyncedCountdownPill
+import com.example.ui.components.rememberSyncedCountdownRemainingMs
 import com.example.ui.session.ErrorMessageCard
 import com.example.ui.theme.CodenamesAssassinDarkFill
 import com.example.ui.theme.CodenamesAssassinDarkOnFill
@@ -417,6 +419,7 @@ fun CodenamesBoardScreen(
                     CodenamesScoreboardBar(
                         cnState = cnState,
                         nowLogicalMs = snapshot.currentMonotonicMs,
+                        syncedTurnRemainingMs = snapshot.syncedTimerRemainingMsByKey[SyncedTimerKeys.CODENAMES_TURN],
                         palette = palette
                     )
                 }
@@ -649,6 +652,7 @@ fun CodenamesBoardScreen(
 private fun CodenamesScoreboardBar(
     cnState: CodenamesMatchState,
     nowLogicalMs: Long,
+    syncedTurnRemainingMs: Long?,
     palette: CodenamesCardPalette
 ) {
     ElevatedCard(
@@ -699,32 +703,22 @@ private fun CodenamesScoreboardBar(
                 }
             }
 
-            val remainingMs = cnState.turnTimeRemainingMs(nowLogicalMs)
-            if (remainingMs != null && cnState.phase != CodenamesPhase.MATCH_FINISHED) {
-                val secs = ((remainingMs + 999L) / 1_000L).toInt()
-                Surface(
-                    shape = CircleShape,
-                    color = MaterialTheme.colorScheme.tertiaryContainer,
-                    modifier = Modifier.testTag("codenames_timer_chip")
-                ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(4.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Filled.Timer,
-                            contentDescription = "تایمر نوبت",
-                            modifier = Modifier.size(16.dp),
-                            tint = MaterialTheme.colorScheme.onTertiaryContainer
-                        )
-                        Text(
-                            text = "${PersianDigits.format(secs)} ثانیه",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.onTertiaryContainer
-                        )
-                    }
-                }
+            val baseRemainingMs = syncedTurnRemainingMs ?: cnState.turnTimeRemainingMs(nowLogicalMs)
+            val liveRemainingMs = rememberSyncedCountdownRemainingMs(
+                phaseInstanceKey = "cn:${cnState.matchId}:${cnState.turnCounter}:${cnState.phase}:${cnState.turnPhaseStartedAtLogicalMs}",
+                baseRemainingMs = baseRemainingMs,
+                isActive = baseRemainingMs != null && cnState.phase != CodenamesPhase.MATCH_FINISHED
+            )
+            if (liveRemainingMs != null && cnState.phase != CodenamesPhase.MATCH_FINISHED) {
+                SyncedCountdownPill(
+                    remainingMs = liveRemainingMs,
+                    urgentThresholdSec = 3,
+                    normalContainerColor = MaterialTheme.colorScheme.tertiaryContainer,
+                    normalContentColor = MaterialTheme.colorScheme.onTertiaryContainer,
+                    unitSuffix = " ثانیه",
+                    textStyle = MaterialTheme.typography.labelMedium,
+                    testTag = "codenames_timer_chip"
+                )
             }
         }
     }

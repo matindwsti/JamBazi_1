@@ -37,7 +37,6 @@ import androidx.compose.material.icons.filled.Flag
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.SwapHoriz
-import androidx.compose.material.icons.filled.Timer
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -85,12 +84,16 @@ import com.example.game.uno.UnoPlayDirection
 import com.example.governance.EarlyTerminationVoteState
 import com.example.governance.PlayerId
 import com.example.session.LiveSessionUiSnapshot
+import com.example.session.SyncedTimerKeys
 import com.example.ui.carddeck.FannedCardsRow
 import com.example.ui.carddeck.FannedMiniatureCardBacks
 import com.example.ui.carddeck.TabletopOpponentsPerimeter
 import com.example.ui.carddeck.UnoRadialPartyTable
+import com.example.ui.components.SyncedCountdownPill
+import com.example.ui.components.rememberSyncedCountdownRemainingMs
 import com.example.ui.session.ErrorMessageCard
 import com.example.ui.theme.CardSelectionEmerald
+import com.example.ui.theme.ChaharBargSurEmerald
 import com.example.ui.theme.SaffronGold
 import com.example.ui.theme.UnoCardOnColor
 import com.example.ui.theme.UnoFlipDarkArenaBack
@@ -252,12 +255,21 @@ fun UnoGameplayScreen(
     )
 
     val turnTimerMs = unoState.config.turnTimerMs
-    val remainingSec = if (turnTimerMs != null &&
-        (unoState.phase == UnoPhase.PLAYING || unoState.phase == UnoPhase.OPENING_WILD_COLOR)
-    ) {
-        val elapsed = (snapshot.currentMonotonicMs - unoState.turnStartedAtLogicalMs).coerceAtLeast(0L)
-        ((turnTimerMs - elapsed).coerceAtLeast(0L) / 1000L).toInt()
-    } else null
+    val isTimerPhase = unoState.phase == UnoPhase.PLAYING || unoState.phase == UnoPhase.OPENING_WILD_COLOR
+    val isTimerActive = turnTimerMs != null && isTimerPhase
+    val baseRemainingMs = if (turnTimerMs != null && isTimerPhase) {
+        snapshot.syncedTimerRemainingMsByKey[SyncedTimerKeys.UNO_TURN] ?: run {
+            val elapsed = (snapshot.currentMonotonicMs - unoState.turnStartedAtLogicalMs).coerceAtLeast(0L)
+            (turnTimerMs - elapsed).coerceAtLeast(0L)
+        }
+    } else {
+        null
+    }
+    val liveRemainingMs = rememberSyncedCountdownRemainingMs(
+        phaseInstanceKey = "uno:${unoState.matchId}:${unoState.roundIndex}:${unoState.turnCounter}:${unoState.phase}:${unoState.turnStartedAtLogicalMs}",
+        baseRemainingMs = baseRemainingMs,
+        isActive = isTimerActive
+    )
 
     val opponents = remember(unoState.seatOrder, localId) {
         unoState.seatOrder.filter { it != localId }
@@ -347,34 +359,19 @@ fun UnoGameplayScreen(
                     }
                 },
                 actions = {
-                    if (remainingSec != null) {
-                        Surface(
+                    if (liveRemainingMs != null) {
+                        SyncedCountdownPill(
+                            remainingMs = liveRemainingMs,
+                            urgentThresholdSec = 3,
+                            normalContainerColor = MaterialTheme.colorScheme.secondaryContainer,
+                            normalContentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                            unitSuffix = "ث",
                             shape = MaterialTheme.shapes.small,
-                            color = if (remainingSec <= 5) {
-                                MaterialTheme.colorScheme.errorContainer
-                            } else {
-                                MaterialTheme.colorScheme.secondaryContainer
-                            },
-                            modifier = Modifier
-                                .padding(end = 4.dp)
-                                .testTag("uno_turn_timer_chip")
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(4.dp)
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Filled.Timer,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(14.dp)
-                                )
-                                Text(
-                                    text = "${PersianDigits.format(remainingSec)}ث",
-                                    style = MaterialTheme.typography.labelMedium
-                                )
-                            }
-                        }
+                            textStyle = MaterialTheme.typography.labelMedium,
+                            iconSizeDp = 14,
+                            testTag = "uno_turn_timer_chip",
+                            modifier = Modifier.padding(end = 4.dp)
+                        )
                     }
                     IconButton(
                         onClick = onProposeEarlyTermination,
@@ -1038,7 +1035,7 @@ fun UnoGameplayScreen(
                             Button(
                                 onClick = { triggerPlayUnoEntry(selectedHandEntry, false) },
                                 colors = ButtonDefaults.buttonColors(
-                                    containerColor = CardSelectionEmerald,
+                                    containerColor = ChaharBargSurEmerald,
                                     contentColor = Color.White
                                 ),
                                 contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),

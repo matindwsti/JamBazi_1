@@ -102,6 +102,25 @@ data class ConnectedPeerSummary(
 )
 
 /**
+ * کلیدهای یکتای تایمرهای فعال نشست برای همگام‌سازی بدون انحراف ساعت (Clock-Skew-Free) بین دستگاه‌های فیزیکی.
+ */
+object SyncedTimerKeys {
+    const val EARLY_TERMINATION_VOTE = "early_term_vote"
+    const val EARLY_TERMINATION_COOLDOWN = "early_term_cooldown"
+    const val YOGI_POSE = "yogi_pose"
+    const val ESMFAMIL_ROUND = "esmfamil_round"
+    const val ESMFAMIL_LOCK_GRACE = "esmfamil_lock_grace"
+    const val KHAFASHI_TURN = "khafashi_turn"
+    const val DOTS_AND_BOXES_TURN = "dots_and_boxes_turn"
+    const val CODENAMES_TURN = "codenames_turn"
+    const val UNO_TURN = "uno_turn"
+    const val HAFT_KHABIS_TURN = "haft_khabis_turn"
+    const val CHAHAR_BARG_TURN = "chahar_barg_turn"
+    const val SPY_DISCUSSION = "spy_discussion"
+    const val SPY_VOTE = "spy_vote"
+}
+
+/**
  * تصویر واکنش‌گرا و ایمن‌نخ (Immutable Snapshot) از وضعیت کامل نشست زنده برای فاز ۷B (Compose UI) و آزمون‌ها.
  */
 data class LiveSessionUiSnapshot(
@@ -139,6 +158,7 @@ data class LiveSessionUiSnapshot(
     val lastErrorFa: String? = null,
     val lastSecurityAlert: SecurityAlertInfo? = null,
     val currentMonotonicMs: Long = 0L,
+    val syncedTimerRemainingMsByKey: Map<String, Long> = emptyMap(),
     val securityRejectionsCount: Long = 0L,
     val successfulReconnectionsCount: Long = 0L
 )
