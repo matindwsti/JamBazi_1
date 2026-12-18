@@ -237,6 +237,10 @@ interface SessionGateway {
         proposeIfNone: Boolean
     ): Result<Unit>
 
+    suspend fun sendReaction(emoji: String): Result<Unit> =
+        Result.failure(UnsupportedOperationException("sendReaction not implemented"))
+    suspend fun sendChatMessage(text: String): Result<Unit> =
+        Result.failure(UnsupportedOperationException("sendChatMessage not implemented"))
     suspend fun leaveRoomGracefully(): Result<Unit>
 }
 
@@ -727,6 +731,14 @@ class JamBaziSessionManager(
             approve = approve,
             proposeIfNone = proposeIfNone
         )?.map {}
+            ?: Result.failure(IllegalStateException("نشست فعالی وجود ندارد."))
+
+    override suspend fun sendReaction(emoji: String): Result<Unit> =
+        activeController?.sendReaction(emoji)
+            ?: Result.failure(IllegalStateException("نشست فعالی وجود ندارد."))
+
+    override suspend fun sendChatMessage(text: String): Result<Unit> =
+        activeController?.sendChatMessage(text)
             ?: Result.failure(IllegalStateException("نشست فعالی وجود ندارد."))
 
     override suspend fun leaveRoomGracefully(): Result<Unit> = lifecycleMutex.withLock {

@@ -278,7 +278,13 @@ fun AppRoot(
                     onDismissYogiViolation = resolvedSessionViewModel::dismissYogiViolation,
                     onDeclareYogiSharedVictory = resolvedSessionViewModel::declareYogiSharedVictory,
                     onSaveGamePreset = resolvedSessionViewModel::saveGameConfigPreset,
-                    onDeleteGamePreset = resolvedSessionViewModel::deleteGameConfigPreset
+                    onDeleteGamePreset = resolvedSessionViewModel::deleteGameConfigPreset,
+                    isChatSheetOpen = sessionState.isChatSheetOpen,
+                    unreadChatCount = sessionState.unreadChatCount,
+                    onOpenChatSheet = resolvedSessionViewModel::openChatSheet,
+                    onCloseChatSheet = resolvedSessionViewModel::closeChatSheet,
+                    onSendReaction = resolvedSessionViewModel::sendQuickReaction,
+                    onSendChatMessage = resolvedSessionViewModel::sendChatMessage
                 )
             }
         }

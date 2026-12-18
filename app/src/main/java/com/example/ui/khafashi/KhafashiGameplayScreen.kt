@@ -74,6 +74,7 @@ import androidx.compose.ui.unit.dp
 import com.example.core.util.PersianDigits
 import com.example.game.khafashi.KhafashiConstants
 import com.example.ui.components.PlayerAvatarBadge
+import com.example.ui.components.activeTurnGlow
 import com.example.game.khafashi.KhafashiMatchState
 import com.example.game.khafashi.KhafashiPhase
 import com.example.game.khafashi.KhafashiStepExpectation
@@ -294,7 +295,9 @@ fun KhafashiGameplayScreen(
                                         MaterialTheme.colorScheme.outlineVariant
                                     }
                                 ),
-                                modifier = Modifier.testTag("kh_player_pill_${pid.value}")
+                                modifier = Modifier
+                                    .activeTurnGlow(isTurn = isTurn, glowColor = KhafashiAmberAccent, cornerRadius = 12.dp)
+                                    .testTag("kh_player_pill_${pid.value}")
                             ) {
                                 Column(
                                     modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),

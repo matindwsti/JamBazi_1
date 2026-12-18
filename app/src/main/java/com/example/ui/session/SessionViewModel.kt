@@ -89,6 +89,8 @@ data class SessionScreenUiState(
     val showChaharBargSettingsSheet: Boolean = false,
     val showKhafashiSettingsSheet: Boolean = false,
     val showYogiSettingsSheet: Boolean = false,
+    val isChatSheetOpen: Boolean = false,
+    val unreadChatCount: Int = 0,
     val liveSnapshot: LiveSessionUiSnapshot? = null
 ) {
     val isInActiveSession: Boolean
@@ -117,6 +119,7 @@ class SessionViewModel(
     private val voteSeq = AtomicLong(0L)
     private var presetsObserverJob: kotlinx.coroutines.Job? = null
     private var observedPresetGameId: String? = null
+    private var lastSeenChatMessageId: String? = null
 
     private val _uiState = MutableStateFlow(
         SessionScreenUiState(
@@ -151,9 +154,31 @@ class SessionViewModel(
                 val activeOrLobbyGameId = snap?.roomState?.settings?.selectedGameId ?: _uiState.value.selectedGameId
                 observePresetsForGame(activeOrLobbyGameId)
                 _uiState.update { state ->
+                    val latestChat = snap?.chatMessages?.lastOrNull()
+                    val newUnread = when {
+                        snap == null -> {
+                            lastSeenChatMessageId = null
+                            0
+                        }
+                        state.isChatSheetOpen -> {
+                            lastSeenChatMessageId = latestChat?.id
+                            0
+                        }
+                        latestChat != null && latestChat.id != lastSeenChatMessageId && !latestChat.isLocal -> {
+                            val lastSeenIdx = snap.chatMessages.indexOfLast { it.id == lastSeenChatMessageId }
+                            val delta = if (lastSeenIdx >= 0) {
+                                snap.chatMessages.drop(lastSeenIdx + 1).count { !it.isLocal }
+                            } else {
+                                snap.chatMessages.count { !it.isLocal }
+                            }
+                            maxOf(state.unreadChatCount, delta)
+                        }
+                        else -> state.unreadChatCount
+                    }
                     state.copy(
                         liveSnapshot = snap,
-                        isDiscovering = snap?.phase == LiveSessionPhase.DISCOVERING
+                        isDiscovering = snap?.phase == LiveSessionPhase.DISCOVERING,
+                        unreadChatCount = newUnread
                     )
                 }
             }
@@ -1353,12 +1378,39 @@ class SessionViewModel(
                     showHaftKhabisSettingsSheet = false,
                     showChaharBargSettingsSheet = false,
                     showKhafashiSettingsSheet = false,
-                    showYogiSettingsSheet = false
+                    showYogiSettingsSheet = false,
+                    isChatSheetOpen = false,
+                    unreadChatCount = 0
                 )
             }
+            lastSeenChatMessageId = null
             sessionGateway.leaveRoomGracefully()
             _uiState.update { it.copy(isBusy = false, localErrorFa = null, statusMessageFa = null) }
             onLeftRoom()
+        }
+    }
+
+    fun openChatSheet() {
+        val latestId = _uiState.value.liveSnapshot?.chatMessages?.lastOrNull()?.id
+        lastSeenChatMessageId = latestId
+        _uiState.update { it.copy(isChatSheetOpen = true, unreadChatCount = 0) }
+    }
+
+    fun closeChatSheet() {
+        val latestId = _uiState.value.liveSnapshot?.chatMessages?.lastOrNull()?.id
+        lastSeenChatMessageId = latestId
+        _uiState.update { it.copy(isChatSheetOpen = false, unreadChatCount = 0) }
+    }
+
+    fun sendQuickReaction(emoji: String) {
+        viewModelScope.launch {
+            sessionGateway.sendReaction(emoji)
+        }
+    }
+
+    fun sendChatMessage(text: String) {
+        viewModelScope.launch {
+            sessionGateway.sendChatMessage(text)
         }
     }
 

@@ -91,6 +91,7 @@ import com.example.ui.carddeck.TabletopOpponentsPerimeter
 import com.example.ui.carddeck.UnoRadialPartyTable
 import com.example.ui.components.PlayerAvatarBadge
 import com.example.ui.components.SyncedCountdownPill
+import com.example.ui.components.activeTurnGlow
 import com.example.ui.components.rememberSyncedCountdownRemainingMs
 import com.example.ui.session.ErrorMessageCard
 import com.example.ui.theme.CardSelectionEmerald
@@ -542,7 +543,9 @@ fun UnoGameplayScreen(
                             color = if (isTurn) SaffronGold else MaterialTheme.colorScheme.outlineVariant
                         ),
                         shadowElevation = if (isTurn) 4.dp else 1.dp,
-                        modifier = seatMod.testTag("uno_opponent_badge_${oppId.value}")
+                        modifier = seatMod
+                            .activeTurnGlow(isTurn = isTurn, glowColor = SaffronGold, cornerRadius = 14.dp)
+                            .testTag("uno_opponent_badge_${oppId.value}")
                     ) {
                         Column(
                             modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),

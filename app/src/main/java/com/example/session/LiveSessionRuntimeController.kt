@@ -225,6 +225,14 @@ class LiveSessionRuntimeController(
     private val knownPeerEndpoints = LinkedHashMap<PeerId, PeerEndpointAddress.TcpAddress>()
     private val peerNames = LinkedHashMap<PeerId, String>()
     private val peerAvatarTokens = LinkedHashMap<PlayerId, String>()
+    private val socialChatHistory = ArrayDeque<RoomChatMessage>()
+    private val activeSocialReactions = ArrayDeque<FloatingRoomReaction>()
+    private val seenSocialEventIds = HashSet<String>()
+    private val socialSeq = AtomicLong(0L)
+    private var lastOutboundReactionMs: Long = Long.MIN_VALUE
+    private var lastOutboundChatMs: Long = Long.MIN_VALUE
+    private val lastInboundReactionMsByPeer = HashMap<PeerId, Long>()
+    private val lastInboundChatMsByPeer = HashMap<PeerId, Long>()
     private val pendingAdmissions = LinkedHashMap<PeerId, PendingJoinerAdmission>()
     private val pendingForwards = LinkedHashMap<ActionId, PendingOutboundForward>()
     private val reconnectJobs = LinkedHashMap<PeerId, Job>()
@@ -1847,6 +1855,7 @@ class LiveSessionRuntimeController(
             maybeGossipPeerDirectoryOnActor(node)
         }
         maybeResendJoinClusterRequestOnActor()
+        pruneExpiredSocialReactions(clock.nowMs())
         publishSnapshot()
     }
 
@@ -2081,6 +2090,9 @@ class LiveSessionRuntimeController(
                     knownPeerEndpoints[entry.peerId] = addr
                     maybeInitiateMeshConnectionOnActor(entry.peerId, addr)
                 }
+            }
+            is EncryptedSessionMessage.RoomSocialEvent -> {
+                handleInboundSocialEventOnActor(senderPeerId, message)
             }
         }
     }
@@ -4096,6 +4108,188 @@ class LiveSessionRuntimeController(
         }
     }
 
+    suspend fun sendReaction(emoji: String): Result<Unit> = onActor {
+        if (isShutDown.get() || phase != LiveSessionPhase.ACTIVE) {
+            return@onActor Result.failure(IllegalStateException("نشست فعال نیست."))
+        }
+        val clean = emoji.trim()
+        if (clean !in RoomSocialLimits.QUICK_REACTIONS) {
+            return@onActor Result.failure(IllegalArgumentException("واکنش انتخاب‌شده معتبر نیست."))
+        }
+        val nowMs = clock.nowMs()
+        if (lastOutboundReactionMs != Long.MIN_VALUE &&
+            nowMs - lastOutboundReactionMs < RoomSocialLimits.MIN_OUTBOUND_REACTION_INTERVAL_MS
+        ) {
+            return@onActor Result.failure(IllegalStateException("لطفاً کمی صبر کنید."))
+        }
+        lastOutboundReactionMs = nowMs
+        val msgId = "rx-${localPeerId.value.take(12)}-${socialSeq.incrementAndGet()}"
+        val event = EncryptedSessionMessage.RoomSocialEvent(
+            messageId = msgId,
+            senderPlayerId = localPlayerId,
+            kind = RoomSocialKind.REACTION,
+            payloadText = clean
+        )
+        broadcastSocialEventOnActor(event)
+        recordFloatingReactionOnActor(
+            id = msgId,
+            senderPlayerId = localPlayerId,
+            displayName = localDisplayName.ifBlank { "شما" },
+            emoji = clean,
+            nowMs = nowMs
+        )
+        publishSnapshot()
+        Result.success(Unit)
+    }
+
+    suspend fun sendChatMessage(rawText: String): Result<Unit> = onActor {
+        if (isShutDown.get() || phase != LiveSessionPhase.ACTIVE) {
+            return@onActor Result.failure(IllegalStateException("نشست فعال نیست."))
+        }
+        val clean = rawText.trim().take(RoomSocialLimits.MAX_CHAT_TEXT_CHARS)
+        if (clean.isEmpty()) {
+            return@onActor Result.failure(IllegalArgumentException("متن پیام خالی است."))
+        }
+        val nowMs = clock.nowMs()
+        if (lastOutboundChatMs != Long.MIN_VALUE &&
+            nowMs - lastOutboundChatMs < RoomSocialLimits.MIN_OUTBOUND_CHAT_INTERVAL_MS
+        ) {
+            return@onActor Result.failure(IllegalStateException("ارسال پیام خیلی سریع است؛ لحظه‌ای صبر کنید."))
+        }
+        lastOutboundChatMs = nowMs
+        val msgId = "ch-${localPeerId.value.take(12)}-${socialSeq.incrementAndGet()}"
+        val event = EncryptedSessionMessage.RoomSocialEvent(
+            messageId = msgId,
+            senderPlayerId = localPlayerId,
+            kind = RoomSocialKind.CHAT,
+            payloadText = clean
+        )
+        broadcastSocialEventOnActor(event)
+        recordChatMessageOnActor(
+            id = msgId,
+            senderPlayerId = localPlayerId,
+            displayName = localDisplayName.ifBlank { "شما" },
+            avatarToken = localAvatarToken,
+            text = clean,
+            nowMs = nowMs,
+            isLocal = true
+        )
+        publishSnapshot()
+        Result.success(Unit)
+    }
+
+    private fun broadcastSocialEventOnActor(event: EncryptedSessionMessage.RoomSocialEvent) {
+        seenSocialEventIds += event.messageId
+        if (seenSocialEventIds.size > 256) {
+            seenSocialEventIds.clear()
+        }
+        for (peerId in securityManager.verifiedPeerConnections().keys) {
+            sendEncryptedToPeer(peerId, event)
+        }
+    }
+
+    private fun handleInboundSocialEventOnActor(
+        senderPeerId: PeerId,
+        event: EncryptedSessionMessage.RoomSocialEvent
+    ) {
+        if (event.senderPlayerId.value != senderPeerId.value) return
+        if (!seenSocialEventIds.add(event.messageId)) return
+        if (seenSocialEventIds.size > 256) {
+            seenSocialEventIds.clear()
+        }
+        val nowMs = clock.nowMs()
+        val displayName = stateMachine?.roomState?.participants?.get(event.senderPlayerId)?.displayName
+            ?: peerNames[senderPeerId]
+            ?: "بازیکن"
+        when (event.kind) {
+            RoomSocialKind.REACTION -> {
+                val emoji = event.payloadText.trim()
+                if (emoji !in RoomSocialLimits.QUICK_REACTIONS) return
+                val prev = lastInboundReactionMsByPeer[senderPeerId]
+                if (prev != null && nowMs - prev < RoomSocialLimits.MIN_INBOUND_REACTION_INTERVAL_MS) return
+                lastInboundReactionMsByPeer[senderPeerId] = nowMs
+                recordFloatingReactionOnActor(
+                    id = event.messageId,
+                    senderPlayerId = event.senderPlayerId,
+                    displayName = displayName,
+                    emoji = emoji,
+                    nowMs = nowMs
+                )
+            }
+            RoomSocialKind.CHAT -> {
+                val text = event.payloadText.trim().take(RoomSocialLimits.MAX_CHAT_TEXT_CHARS)
+                if (text.isEmpty()) return
+                val prev = lastInboundChatMsByPeer[senderPeerId]
+                if (prev != null && nowMs - prev < RoomSocialLimits.MIN_INBOUND_CHAT_INTERVAL_MS) return
+                lastInboundChatMsByPeer[senderPeerId] = nowMs
+                recordChatMessageOnActor(
+                    id = event.messageId,
+                    senderPlayerId = event.senderPlayerId,
+                    displayName = displayName,
+                    avatarToken = peerAvatarTokens[event.senderPlayerId].orEmpty(),
+                    text = text,
+                    nowMs = nowMs,
+                    isLocal = false
+                )
+            }
+        }
+    }
+
+    private fun recordChatMessageOnActor(
+        id: String,
+        senderPlayerId: PlayerId,
+        displayName: String,
+        avatarToken: String,
+        text: String,
+        nowMs: Long,
+        isLocal: Boolean
+    ) {
+        while (socialChatHistory.size >= RoomSocialLimits.MAX_CHAT_HISTORY) {
+            socialChatHistory.removeFirst()
+        }
+        socialChatHistory.addLast(
+            RoomChatMessage(
+                id = id,
+                senderPlayerId = senderPlayerId,
+                senderDisplayName = displayName,
+                senderAvatarToken = avatarToken,
+                text = text,
+                sentAtMonotonicMs = nowMs,
+                isLocal = isLocal
+            )
+        )
+    }
+
+    private fun recordFloatingReactionOnActor(
+        id: String,
+        senderPlayerId: PlayerId,
+        displayName: String,
+        emoji: String,
+        nowMs: Long
+    ) {
+        pruneExpiredSocialReactions(nowMs)
+        while (activeSocialReactions.size >= RoomSocialLimits.MAX_FLOATING_REACTIONS) {
+            activeSocialReactions.removeFirst()
+        }
+        activeSocialReactions.addLast(
+            FloatingRoomReaction(
+                id = id,
+                senderPlayerId = senderPlayerId,
+                senderDisplayName = displayName,
+                emoji = emoji,
+                receivedAtMonotonicMs = nowMs
+            )
+        )
+    }
+
+    private fun pruneExpiredSocialReactions(nowMs: Long) {
+        while (activeSocialReactions.isNotEmpty() &&
+            nowMs - activeSocialReactions.first().receivedAtMonotonicMs >= RoomSocialLimits.REACTION_TTL_MS
+        ) {
+            activeSocialReactions.removeFirst()
+        }
+    }
+
     private fun sendEncryptedToPeer(peerId: PeerId, message: EncryptedSessionMessage) {
         val sealed = securityManager.sealForPeer(peerId, message) ?: return
         val (connId, wireBytes) = sealed
@@ -4348,6 +4542,7 @@ class LiveSessionRuntimeController(
             )
         }
         val nowMs = clock.nowMs()
+        pruneExpiredSocialReactions(nowMs)
         return LiveSessionUiSnapshot(
             phase = phase,
             transportKind = transport.kind,
@@ -4357,6 +4552,8 @@ class LiveSessionRuntimeController(
             localDisplayName = localDisplayName,
             localAvatarToken = localAvatarToken,
             participantAvatars = peerAvatarTokens.toMap(),
+            chatMessages = socialChatHistory.toList(),
+            activeReactions = activeSocialReactions.toList(),
             listeningEndpoint = listeningEndpoint,
             compactJoinCode = compactJoinCode,
             discoveredRooms = discoveredRoomsMap.values.toList(),

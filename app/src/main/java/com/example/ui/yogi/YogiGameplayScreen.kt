@@ -74,6 +74,7 @@ import com.example.session.LiveSessionUiSnapshot
 import com.example.session.SyncedTimerKeys
 import com.example.ui.components.PlayerAvatarBadge
 import com.example.ui.components.SyncedCountdownPill
+import com.example.ui.components.activeTurnGlow
 import com.example.ui.components.SyncedCountdownProgressBar
 import com.example.ui.components.rememberSyncedCountdownRemainingMs
 import com.example.ui.esmfamil.EarlyTerminationVoteBanner
@@ -817,6 +818,7 @@ private fun YogiPlayerStripPill(
         ),
         modifier = modifier
             .heightIn(min = 48.dp)
+            .activeTurnGlow(isTurn = isTurn, glowColor = MaterialTheme.colorScheme.primary, cornerRadius = 16.dp)
             .clickable(enabled = !eliminated, onClick = onInspect)
             .testTag("yg_player_card_${pid.value}")
     ) {

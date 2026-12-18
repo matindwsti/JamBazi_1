@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -61,6 +62,7 @@ import com.example.ui.codenames.CodenamesDealingPendingScreen
 import com.example.ui.codenames.CodenamesSettingsSheet
 import com.example.ui.codenames.CodenamesTeamSetupScreen
 import com.example.ui.components.GameConfigPresetsCard
+import com.example.ui.components.VictoryCelebrationOverlay
 import com.example.ui.dotsandboxes.DotsAndBoxesGameplayScreen
 import com.example.ui.dotsandboxes.DotsAndBoxesResultsScreen
 import com.example.ui.dotsandboxes.DotsAndBoxesSettingsSheet
@@ -182,7 +184,13 @@ fun LiveSessionScreen(
     onDismissYogiViolation: () -> Unit = {},
     onDeclareYogiSharedVictory: () -> Unit = {},
     onSaveGamePreset: ((gameId: String, presetNameFa: String, schemaVersion: Int, entries: Map<String, String>) -> Unit)? = null,
-    onDeleteGamePreset: ((Long) -> Unit)? = null
+    onDeleteGamePreset: ((Long) -> Unit)? = null,
+    isChatSheetOpen: Boolean = false,
+    unreadChatCount: Int = 0,
+    onOpenChatSheet: () -> Unit = {},
+    onCloseChatSheet: () -> Unit = {},
+    onSendReaction: (String) -> Unit = {},
+    onSendChatMessage: (String) -> Unit = {}
 ) {
     val snapshot = uiState.liveSnapshot
 
@@ -247,6 +255,30 @@ fun LiveSessionScreen(
             null
         }
 
+    val anySettingsSheetOpen = room.phase == RoomPhase.LOBBY && (
+        uiState.showYogiSettingsSheet ||
+            uiState.showKhafashiSettingsSheet ||
+            uiState.showChaharBargSettingsSheet ||
+            uiState.showHaftKhabisSettingsSheet ||
+            uiState.showUnoSettingsSheet ||
+            uiState.showCodenamesSettingsSheet ||
+            uiState.showSpySettingsSheet ||
+            uiState.showDotsAndBoxesSettingsSheet ||
+            uiState.showEsmFamilSettingsSheet
+        )
+    val isMatchFinishedNow = room.phase == RoomPhase.IN_MATCH && (
+        esmState?.phase == EsmFamilRoundPhase.MATCH_FINISHED ||
+            dotsState?.phase == DotsAndBoxesPhase.MATCH_FINISHED ||
+            spyState?.phase == SpyRoundPhase.MATCH_FINISHED ||
+            codenamesState?.phase == CodenamesPhase.MATCH_FINISHED ||
+            unoState?.phase == UnoPhase.MATCH_FINISHED ||
+            hkState?.phase == HaftKhabisPhase.MATCH_FINISHED ||
+            cbState?.phase == ChaharBargPhase.MATCH_FINISHED ||
+            khState?.phase == KhafashiPhase.MATCH_FINISHED ||
+            ygState?.phase == YogiPhase.MATCH_FINISHED
+        )
+
+    Box(modifier = Modifier.fillMaxSize()) {
     if (uiState.showYogiSettingsSheet && room.phase == RoomPhase.LOBBY) {
         val currentConfig = remember(room.settings?.customOptions) {
             YogiConfig.fromRawConfigMap(room.settings?.customOptions.orEmpty())
@@ -748,6 +780,37 @@ fun LiveSessionScreen(
         )
     }
 
+    if ((room.phase == RoomPhase.LOBBY || room.phase == RoomPhase.IN_MATCH) && !anySettingsSheetOpen) {
+        FloatingReactionsOverlay(
+            reactions = snapshot.activeReactions,
+            modifier = Modifier
+                .align(Alignment.TopCenter)
+                .statusBarsPadding()
+                .padding(top = 60.dp)
+        )
+        SessionChatTriggerPill(
+            unreadCount = unreadChatCount,
+            onClick = onOpenChatSheet,
+            modifier = Modifier
+                .align(Alignment.TopEnd)
+                .statusBarsPadding()
+                .padding(top = 64.dp, end = 10.dp)
+        )
+    }
+
+    VictoryCelebrationOverlay(visible = isMatchFinishedNow)
+    }
+
+    if (isChatSheetOpen) {
+        SessionChatAndReactionsSheet(
+            chatMessages = snapshot.chatMessages,
+            localPlayerId = snapshot.localPlayerId,
+            onSendReaction = onSendReaction,
+            onSendChatMessage = onSendChatMessage,
+            onDismiss = onCloseChatSheet
+        )
+    }
+
     // دیالوگ امنیتی SAS ۶ رقمی فارسی (بالاتر از همه صفحات نشست نمایش داده می‌شود)
     val firstPendingSas = snapshot.pendingSasVerifications.firstOrNull()
     if (firstPendingSas != null) {
@@ -822,14 +885,22 @@ private fun LiveGameplayFeedbackEffect(
     var prevPenalty by remember { mutableStateOf(isPenaltyActive) }
     var prevLocalTurn by remember { mutableStateOf(isLocalTurn) }
     var prevMoveStamp by remember { mutableStateOf(moveStamp) }
+    var prevLastSocialId by remember {
+        mutableStateOf(snapshot.activeReactions.lastOrNull()?.id ?: snapshot.chatMessages.lastOrNull()?.id)
+    }
+    val latestSocialId = snapshot.activeReactions.lastOrNull()?.id ?: snapshot.chatMessages.lastOrNull()?.id
+    val latestSocialIsRemote = snapshot.activeReactions.lastOrNull()?.let { it.senderPlayerId != localId }
+        ?: snapshot.chatMessages.lastOrNull()?.let { !it.isLocal && it.senderPlayerId != localId }
+        ?: false
 
-    LaunchedEffect(isMatchFinished, isPenaltyActive, isLocalTurn, moveStamp, roomPhase) {
+    LaunchedEffect(isMatchFinished, isPenaltyActive, isLocalTurn, moveStamp, roomPhase, latestSocialId) {
         if (!initialized) {
             initialized = true
             prevFinished = isMatchFinished
             prevPenalty = isPenaltyActive
             prevLocalTurn = isLocalTurn
             prevMoveStamp = moveStamp
+            prevLastSocialId = latestSocialId
             return@LaunchedEffect
         }
         when {
@@ -845,11 +916,15 @@ private fun LiveGameplayFeedbackEffect(
             moveStamp > prevMoveStamp && moveStamp > 0L -> {
                 feedback.playCue(JamBaziSoundEffect.CARD_PLAY, view = view, strongHaptic = false)
             }
+            latestSocialId != null && latestSocialId != prevLastSocialId && latestSocialIsRemote -> {
+                feedback.playCue(JamBaziSoundEffect.CARD_PLAY, view = view, strongHaptic = false)
+            }
         }
         prevFinished = isMatchFinished
         prevPenalty = isPenaltyActive
         prevLocalTurn = isLocalTurn
         prevMoveStamp = moveStamp
+        prevLastSocialId = latestSocialId
     }
 }
 

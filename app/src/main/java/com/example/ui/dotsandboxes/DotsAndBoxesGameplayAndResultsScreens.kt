@@ -89,6 +89,7 @@ import androidx.compose.ui.unit.sp
 import com.example.core.util.PersianDigits
 import com.example.game.dotsandboxes.BoardEdge
 import com.example.ui.components.PlayerAvatarBadge
+import com.example.ui.components.activeTurnGlow
 import com.example.game.dotsandboxes.DotsAndBoxesFinishReason
 import com.example.game.dotsandboxes.DotsAndBoxesMatchState
 import com.example.game.dotsandboxes.DotsAndBoxesPhase
@@ -432,7 +433,9 @@ fun DotsAndBoxesGameplayScreen(
                                 width = if (isTurn) 2.dp else 1.dp,
                                 color = if (isTurn) color else MaterialTheme.colorScheme.outlineVariant
                             ),
-                            modifier = Modifier.testTag("db_player_score_${playerId.value}")
+                            modifier = Modifier
+                                .activeTurnGlow(isTurn = isTurn, glowColor = color, cornerRadius = 12.dp)
+                                .testTag("db_player_score_${playerId.value}")
                         ) {
                             Row(
                                 modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),

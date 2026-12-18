@@ -73,6 +73,7 @@ import com.example.ui.carddeck.StandardPlayingCardFace
 import com.example.ui.carddeck.TabletopOpponentsPerimeter
 import com.example.ui.components.PlayerAvatarBadge
 import com.example.ui.components.SyncedCountdownPill
+import com.example.ui.components.activeTurnGlow
 import com.example.ui.components.rememberSyncedCountdownRemainingMs
 import com.example.ui.session.ErrorMessageCard
 import com.example.ui.theme.CardSelectionEmerald
@@ -470,6 +471,7 @@ fun ChaharBargGameplayScreen(
                         ),
                         shadowElevation = if (isTurn) 4.dp else 1.dp,
                         modifier = seatMod
+                            .activeTurnGlow(isTurn = isTurn, glowColor = SaffronGold, cornerRadius = 14.dp)
                             .semantics(mergeDescendants = true) {}
                             .testTag("cb_opponent_chip_${pid.value}")
                     ) {
