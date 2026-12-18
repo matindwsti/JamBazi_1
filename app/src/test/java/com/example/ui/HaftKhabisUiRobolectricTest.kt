@@ -13,6 +13,7 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
 import androidx.test.core.app.ApplicationProvider
 import com.example.AppRoot
@@ -224,6 +225,7 @@ class HaftKhabisUiRobolectricTest {
         var calledSingle = false
         var caughtPlayer: PlayerId? = null
         var passedAfterDraw = false
+        var drawCalled = false
         var returnedToLobby = false
 
         val p1 = PlayerId("p1")
@@ -273,6 +275,7 @@ class HaftKhabisUiRobolectricTest {
                     onCastEarlyTerminationVote = {},
                     onLeaveRoomGracefully = {},
                     onPlayHaftKhabisCard = { slot, suit, target -> playedArgs = Triple(slot, suit, target) },
+                    onDrawHaftKhabisCard = { drawCalled = true },
                     onPassAfterHaftKhabisDraw = { passedAfterDraw = true },
                     onCallHaftKhabisSingleCard = { calledSingle = true },
                     onCatchForgotHaftKhabisSingleCard = { caughtPlayer = it }
@@ -288,27 +291,57 @@ class HaftKhabisUiRobolectricTest {
         composeRule.waitForIdle()
         assertEquals(p2, caughtPlayer)
 
+        // With 2 cards + my turn + playable card -> Tek Kart FAB is visible; also drawing from deck is blocked!
+        composeRule.onNodeWithTag("hk_draw_blocked_hint").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("hk_draw_pile_button").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        assertFalse(drawCalled)
+
         composeRule.onNodeWithTag("hk_call_single_card_button").performClick()
         composeRule.waitForIdle()
         assertTrue(calledSingle)
 
-        // Tap Jack -> opens suit picker dialog -> choose SPADES
-        composeRule.onNodeWithTag("hk_hand_card_0").performClick()
+        // Two-step tap on Jack -> 1st tap selects/lifts without opening dialog -> 2nd tap opens suit picker -> choose SPADES
+        composeRule.onNodeWithTag("hk_hand_card_0").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("hk_selected_card_bar").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("hk_suit_picker_dialog").assertDoesNotExist()
+        composeRule.onNodeWithTag("hk_hand_card_0").performScrollTo().performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("hk_suit_picker_dialog").assertIsDisplayed()
         composeRule.onNodeWithTag("hk_pick_suit_S").performClick()
         composeRule.waitForIdle()
         assertEquals(Triple(slotJack, PlayingSuit.SPADES, null), playedArgs)
 
-        // Tap 2 -> opens target picker dialog -> choose P3
-        composeRule.onNodeWithTag("hk_hand_card_1").performClick()
+        // Two-step tap on 2 -> 1st tap selects -> tap hk_play_selected_button -> opens target picker -> choose P3
+        composeRule.onNodeWithTag("hk_hand_card_1").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("hk_two_target_dialog").assertDoesNotExist()
+        composeRule.onNodeWithTag("hk_play_selected_button").performScrollTo().performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("hk_two_target_dialog").assertIsDisplayed()
         composeRule.onNodeWithTag("hk_pick_two_target_${p3.value}").performClick()
         composeRule.waitForIdle()
         assertEquals(Triple(slotTwo, null, p3), playedArgs)
 
-        // 2. Drawn-card quick-choice bar
+        // 1b. Unplayable 1-card hand -> draw pile IS clickable and Tek Kart FAB is hidden!
+        uiState = uiState.copy(
+            liveSnapshot = buildHaftKhabisSnapshot(
+                localPlayerId = p1,
+                phase = HaftKhabisPhase.PLAYING,
+                localHand = listOf(
+                    HaftKhabisLocalCardEntry(DeckSlotRef(1, 5), StandardPlayingCard(PlayingSuit.CLUBS, PlayingRank.THREE), ByteArray(16) { 7 })
+                )
+            )
+        )
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("hk_call_single_card_button").assertDoesNotExist()
+        composeRule.onNodeWithTag("hk_draw_blocked_hint").assertDoesNotExist()
+        composeRule.onNodeWithTag("hk_draw_pile_button").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        assertTrue(drawCalled)
+
+        // 2. Drawn-card quick-choice bar sits below center arena while top discard remains visible
         uiState = uiState.copy(
             liveSnapshot = buildHaftKhabisSnapshot(
                 localPlayerId = p1,
@@ -322,8 +355,10 @@ class HaftKhabisUiRobolectricTest {
             )
         )
         composeRule.waitForIdle()
-        composeRule.onNodeWithTag("hk_drawn_choice_bar").assertIsDisplayed()
-        composeRule.onNodeWithTag("hk_pass_after_draw_button").performClick()
+        composeRule.onNodeWithTag("hk_top_discard_card").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("hk_drawn_choice_bar").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("hk_call_single_card_button").assertDoesNotExist()
+        composeRule.onNodeWithTag("hk_pass_after_draw_button").performScrollTo().performClick()
         composeRule.waitForIdle()
         assertTrue(passedAfterDraw)
 

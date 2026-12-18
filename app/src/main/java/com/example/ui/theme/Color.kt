@@ -141,6 +141,16 @@ val HaftKhabisFeltSurfaceDark = Color(0xFF0D2D2E)
 val HaftKhabisFeltBorderDark = Color(0xFF4FD1CD)
 val HaftKhabisPenaltyRed = Color(0xFFD32F2F)
 
+// پالت فرش ایرانی لاکی و لاجوردی با طرح ترنج و انتخاب درخشان کارت‌ها
+val PersianCarpetCrimsonLight = Color(0xFF7B1822)
+val PersianCarpetCrimsonDeep = Color(0xFF531018)
+val PersianCarpetIndigoToranj = Color(0xFF172547)
+val PersianCarpetIndigoSpandrel = Color(0xFF1F325E)
+val PersianCarpetGoldThread = Color(0xFFD9A648)
+val PersianCarpetIvoryThread = Color(0xFFF6EBD4)
+val CardSelectionEmerald = Color(0xFF10B981)
+val CardSelectionGold = Color(0xFFFFCA3A)
+
 // پالت میز زمردی بازی «چهاربرگ / پاسور»
 val ChaharBargFeltSurfaceLight = Color(0xFFE2F3EA)
 val ChaharBargFeltBorderLight = Color(0xFF147A53)

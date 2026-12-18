@@ -2,20 +2,16 @@ package com.example.ui.haftkhabis
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
@@ -23,22 +19,18 @@ import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ExitToApp
 import androidx.compose.material.icons.filled.Campaign
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Flag
-import androidx.compose.material.icons.filled.Security
 import androidx.compose.material.icons.filled.Timer
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ElevatedCard
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -53,12 +45,15 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -73,17 +68,16 @@ import com.example.game.haftkhabis.HaftKhabisMatchState
 import com.example.game.haftkhabis.HaftKhabisPhase
 import com.example.governance.PlayerId
 import com.example.session.LiveSessionUiSnapshot
+import com.example.ui.carddeck.FannedCardsRow
+import com.example.ui.carddeck.FannedMiniatureCardBacks
+import com.example.ui.carddeck.PersianCarpetTableSurface
 import com.example.ui.carddeck.PlayingSuitChipBadge
 import com.example.ui.carddeck.StandardPlayingCardBack
 import com.example.ui.carddeck.StandardPlayingCardFace
+import com.example.ui.carddeck.TabletopOpponentsPerimeter
 import com.example.ui.session.ErrorMessageCard
-import com.example.ui.theme.HaftKhabisFeltBorderDark
-import com.example.ui.theme.HaftKhabisFeltBorderLight
-import com.example.ui.theme.HaftKhabisFeltSurfaceDark
-import com.example.ui.theme.HaftKhabisFeltSurfaceLight
+import com.example.ui.theme.CardSelectionEmerald
 import com.example.ui.theme.HaftKhabisPenaltyRed
-import com.example.ui.theme.PlayingCardBackGoldTrim
-import com.example.ui.theme.PlayingCardBackIndigo
 import com.example.ui.theme.PlayingCardBlackSuit
 import com.example.ui.theme.PlayingCardIvoryFace
 import com.example.ui.theme.PlayingCardRedSuit
@@ -157,7 +151,7 @@ fun HaftKhabisDealingPendingScreen(
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun HaftKhabisGameplayScreen(
     snapshot: LiveSessionUiSnapshot,
@@ -181,17 +175,28 @@ fun HaftKhabisGameplayScreen(
     val localHand = snapshot.localHaftKhabisHand
     val isMyTurn = hkState.currentTurnPlayerId == localId
     val hasPendingDealOp = hkState.pendingDrawRequest != null
-    val isDark = isSystemInDarkTheme()
-    val feltSurface = if (isDark) HaftKhabisFeltSurfaceDark else HaftKhabisFeltSurfaceLight
-    val feltBorder = if (isDark) HaftKhabisFeltBorderDark else HaftKhabisFeltBorderLight
 
     var showLeaveDialog by remember { mutableStateOf(false) }
+    var selectedHandSlotRef by remember { mutableStateOf<DeckSlotRef?>(null) }
     var pendingJackEntry by remember { mutableStateOf<HaftKhabisLocalCardEntry?>(null) }
     var pendingJackIsDrawn by remember { mutableStateOf(false) }
     var pendingTwoEntry by remember { mutableStateOf<HaftKhabisLocalCardEntry?>(null) }
     var pendingTwoIsDrawn by remember { mutableStateOf(false) }
 
     BackHandler { showLeaveDialog = true }
+
+    val drawnChoice = hkState.drawnPlayableChoice?.takeIf { it.playerId == localId }
+    val drawnEntry = remember(drawnChoice, localHand) {
+        drawnChoice?.let { ch -> localHand.firstOrNull { it.slotRef == ch.drawnSlotRef } }
+    }
+
+    LaunchedEffect(hkState.phase, hkState.roundIndex, hkState.turnCounter, localHand, isMyTurn, drawnChoice) {
+        if (selectedHandSlotRef != null &&
+            (localHand.none { it.slotRef == selectedHandSlotRef } || !isMyTurn || drawnChoice != null)
+        ) {
+            selectedHandSlotRef = null
+        }
+    }
 
     val turnTimerMs = hkState.config.turnTimerMs
     val remainingSec = if (turnTimerMs != null &&
@@ -204,14 +209,56 @@ fun HaftKhabisGameplayScreen(
     val opponents = remember(hkState.seatOrder, localId) {
         hkState.seatOrder.filter { it != localId }
     }
-    val drawnChoice = hkState.drawnPlayableChoice?.takeIf { it.playerId == localId }
-    val drawnEntry = remember(drawnChoice, localHand) {
-        drawnChoice?.let { ch -> localHand.firstOrNull { it.slotRef == ch.drawnSlotRef } }
+
+    val hasPlayableInHand = remember(
+        localHand,
+        hkState.phase,
+        hkState.topDiscardCard,
+        hkState.activeSuit,
+        hkState.pendingDrawCount,
+        hkState.eightBonusActiveForPlayerId,
+        hkState.config
+    ) {
+        localHand.any { hkState.isCardPlayable(it.card) }
+    }
+
+    val selectedHandEntry = remember(selectedHandSlotRef, localHand) {
+        selectedHandSlotRef?.let { ref -> localHand.firstOrNull { it.slotRef == ref } }
+    }
+    val canPlaySelectedEntry = selectedHandEntry != null &&
+        isMyTurn &&
+        hkState.phase == HaftKhabisPhase.PLAYING &&
+        !hasPendingDealOp &&
+        drawnChoice == null &&
+        hkState.isCardPlayable(selectedHandEntry.card)
+
+    val triggerPlayEntry: (HaftKhabisLocalCardEntry, Boolean) -> Unit = { entry, isDrawn ->
+        selectedHandSlotRef = null
+        val isWinningCard = localHand.size <= 1
+        when {
+            !isWinningCard && entry.card.rank == PlayingRank.JACK -> {
+                pendingJackEntry = entry
+                pendingJackIsDrawn = isDrawn
+            }
+            !isWinningCard && entry.card.rank == PlayingRank.TWO &&
+                hkState.config.enableTwoTargetPenalty &&
+                opponents.isNotEmpty() -> {
+                pendingTwoEntry = entry
+                pendingTwoIsDrawn = isDrawn
+            }
+            isDrawn -> onPlayDrawnCard(null, null)
+            else -> onPlayCard(entry.slotRef, null, null)
+        }
     }
 
     val showCallSingleFab = hkState.phase == HaftKhabisPhase.PLAYING &&
         hkState.config.enforceSingleCardCallout &&
-        localHand.size in 1..2 &&
+        isMyTurn &&
+        !hasPendingDealOp &&
+        drawnChoice == null &&
+        hkState.pendingDrawCount == 0 &&
+        localHand.size == 2 &&
+        hasPlayableInHand &&
         localId !in hkState.singleCardCalledPlayers
 
     Scaffold(
@@ -331,17 +378,24 @@ fun HaftKhabisGameplayScreen(
         BoxWithConstraints(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(innerPadding)
-                .navigationBarsPadding(),
+                .padding(innerPadding),
             contentAlignment = Alignment.TopCenter
         ) {
             val isCompactViewport = maxHeight < 500.dp
+            val centerCardWidth = if (isCompactViewport) 62.dp else 84.dp
+            val centerCardHeight = if (isCompactViewport) 90.dp else 120.dp
+            val handCardWidth = if (isCompactViewport) 60.dp else 72.dp
+            val handCardHeight = if (isCompactViewport) 88.dp else 106.dp
+            val sectionGap = if (isCompactViewport) 6.dp else 8.dp
+
             Column(
                 modifier = Modifier
                     .fillMaxSize()
                     .widthIn(max = 760.dp)
+                    .navigationBarsPadding()
+                    .verticalScroll(rememberScrollState())
                     .padding(horizontal = 12.dp, vertical = if (isCompactViewport) 4.dp else 6.dp),
-                verticalArrangement = Arrangement.spacedBy(if (isCompactViewport) 6.dp else 8.dp)
+                verticalArrangement = Arrangement.spacedBy(sectionGap)
             ) {
                 if (room.activeVote?.isOpen == true) {
                     HaftKhabisEarlyTerminationBanner(
@@ -380,74 +434,71 @@ fun HaftKhabisGameplayScreen(
                     ErrorMessageCard(message = errorFa, testTag = "hk_error_banner")
                 }
 
-                // نوار حریفان
-                LazyRow(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("hk_opponents_strip"),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    items(items = opponents, key = { it.value }) { oppId ->
-                        val oppName = room.participants[oppId]?.displayName ?: oppId.value.take(10)
-                        val count = hkState.handCountsByPlayer[oppId] ?: 0
-                        val cumPts = hkState.cumulativePenaltyScores[oppId] ?: 0
-                        val isTurn = hkState.currentTurnPlayerId == oppId
-                        val calledSingle = oppId in hkState.singleCardCalledPlayers
-                        val isVulnerable = hkState.singleCardVulnerablePlayerId == oppId &&
-                            count == 1 &&
-                            !calledSingle &&
-                            hkState.config.enforceSingleCardCallout &&
-                            !hasPendingDealOp
+                // چیدمان پیرامونی حریفان با پشت‌کارت‌های بادبزنی
+                TabletopOpponentsPerimeter(
+                    opponentCount = opponents.size,
+                    modifier = Modifier.testTag("hk_opponents_strip")
+                ) { idx, seatMod ->
+                    val oppId = opponents[idx]
+                    val oppName = room.participants[oppId]?.displayName ?: oppId.value.take(10)
+                    val count = hkState.handCountsByPlayer[oppId] ?: 0
+                    val cumPts = hkState.cumulativePenaltyScores[oppId] ?: 0
+                    val isTurn = hkState.currentTurnPlayerId == oppId
+                    val calledSingle = oppId in hkState.singleCardCalledPlayers
+                    val isVulnerable = hkState.singleCardVulnerablePlayerId == oppId &&
+                        count == 1 &&
+                        !calledSingle &&
+                        hkState.config.enforceSingleCardCallout &&
+                        !hasPendingDealOp
 
-                        ElevatedCard(
-                            modifier = Modifier.testTag("hk_opponent_badge_${oppId.value}"),
-                            shape = MaterialTheme.shapes.medium,
-                            colors = CardDefaults.elevatedCardColors(
-                                containerColor = if (isTurn) {
-                                    MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.72f)
-                                } else {
-                                    MaterialTheme.colorScheme.surface
-                                }
-                            )
+                    Surface(
+                        shape = RoundedCornerShape(14.dp),
+                        color = if (isTurn) {
+                            SaffronGold.copy(alpha = 0.22f)
+                        } else {
+                            MaterialTheme.colorScheme.surface
+                        },
+                        border = BorderStroke(
+                            width = if (isTurn) 2.dp else 1.dp,
+                            color = if (isTurn) SaffronGold else MaterialTheme.colorScheme.outlineVariant
+                        ),
+                        shadowElevation = if (isTurn) 4.dp else 1.dp,
+                        modifier = seatMod.testTag("hk_opponent_badge_${oppId.value}")
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
                         ) {
-                            Column(
-                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-                                verticalArrangement = Arrangement.spacedBy(4.dp)
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
                             ) {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                                ) {
-                                    Surface(
-                                        shape = RoundedCornerShape(6.dp),
-                                        color = PlayingCardBackIndigo
-                                    ) {
-                                        Text(
-                                            text = "${PersianDigits.format(count)} برگ",
-                                            style = MaterialTheme.typography.labelSmall,
-                                            fontWeight = FontWeight.Bold,
-                                            color = PlayingCardBackGoldTrim,
-                                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
-                                        )
-                                    }
+                                FannedMiniatureCardBacks(
+                                    cardCount = count,
+                                    isUnoStyle = false
+                                )
+                                Column {
                                     Text(
                                         text = oppName,
-                                        style = MaterialTheme.typography.labelLarge,
+                                        style = MaterialTheme.typography.labelMedium,
+                                        fontWeight = FontWeight.Bold,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis
                                     )
+                                    Text(
+                                        text = "${PersianDigits.format(count)} برگ" +
+                                            if (hkState.config.isMultiRound) " • ${PersianDigits.format(cumPts)} منفی" else "",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 1
+                                    )
                                 }
+                            }
+                            if (isTurn || calledSingle) {
                                 Row(
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                                 ) {
-                                    if (hkState.config.isMultiRound) {
-                                        Text(
-                                            text = "${PersianDigits.format(cumPts)} منفی",
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                                        )
-                                    }
                                     if (isTurn) {
                                         Text(
                                             text = "نوبت بازی",
@@ -470,431 +521,486 @@ fun HaftKhabisGameplayScreen(
                                         }
                                     }
                                 }
-                                if (isVulnerable) {
-                                    Button(
-                                        onClick = { onCatchForgotSingleCard(oppId) },
-                                        colors = ButtonDefaults.buttonColors(
-                                            containerColor = HaftKhabisPenaltyRed,
-                                            contentColor = PlayingCardIvoryFace
-                                        ),
-                                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
-                                        modifier = Modifier
-                                            .heightIn(min = 48.dp)
-                                            .testTag("hk_catch_single_${oppId.value}")
-                                    ) {
-                                        Text(
-                                            text = "مچ‌گیری تک‌کارت!",
-                                            style = MaterialTheme.typography.labelMedium,
-                                            fontWeight = FontWeight.Bold
-                                        )
-                                    }
-                                }
                             }
-                        }
-                    }
-                }
-
-                // میدان مرکزی میز فیروزه‌ای-نمدی
-                ElevatedCard(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .weight(1f)
-                        .testTag("hk_center_arena"),
-                    shape = MaterialTheme.shapes.extraLarge,
-                    colors = CardDefaults.elevatedCardColors(containerColor = feltSurface)
-                ) {
-                    Surface(
-                        modifier = Modifier.fillMaxSize(),
-                        color = feltSurface,
-                        shape = MaterialTheme.shapes.extraLarge,
-                        border = BorderStroke(1.5.dp, feltBorder.copy(alpha = 0.55f))
-                    ) {
-                        BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
-                            val useCompactArena = maxHeight < 250.dp ||
-                                drawnChoice != null ||
-                                hkState.phase == HaftKhabisPhase.OPENING_SUIT_PICK
-                            val centerCardWidth = if (useCompactArena) 68.dp else 88.dp
-                            val centerCardHeight = if (useCompactArena) 98.dp else 126.dp
-
-                            Column(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .verticalScroll(rememberScrollState())
-                                    .padding(if (useCompactArena) 10.dp else 14.dp),
-                                horizontalAlignment = Alignment.CenterHorizontally,
-                                verticalArrangement = Arrangement.spacedBy(if (useCompactArena) 6.dp else 10.dp)
-                            ) {
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalAlignment = Alignment.CenterVertically
+                            if (isVulnerable) {
+                                Button(
+                                    onClick = { onCatchForgotSingleCard(oppId) },
+                                    colors = ButtonDefaults.buttonColors(
+                                        containerColor = HaftKhabisPenaltyRed,
+                                        contentColor = PlayingCardIvoryFace
+                                    ),
+                                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                                    modifier = Modifier
+                                        .heightIn(min = 48.dp)
+                                        .testTag("hk_catch_single_${oppId.value}")
                                 ) {
-                                    val activeSuit = hkState.activeSuit
-                                    if (activeSuit != null) {
-                                        PlayingSuitChipBadge(
-                                            suit = activeSuit,
-                                            modifier = Modifier.testTag("hk_active_suit_badge")
-                                        )
-                                    } else {
-                                        Surface(
-                                            shape = RoundedCornerShape(50),
-                                            color = MaterialTheme.colorScheme.surface,
-                                            modifier = Modifier.testTag("hk_active_suit_badge")
-                                        ) {
-                                            Text(
-                                                text = "انتخاب خال آغازین",
-                                                style = MaterialTheme.typography.labelMedium,
-                                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
-                                            )
-                                        }
-                                    }
-
-                                    Row(
-                                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        if (hkState.pendingDrawCount > 0) {
-                                            Surface(
-                                                shape = RoundedCornerShape(10.dp),
-                                                color = HaftKhabisPenaltyRed,
-                                                modifier = Modifier.testTag("hk_pending_penalty_badge")
-                                            ) {
-                                                Text(
-                                                    text = "+${PersianDigits.format(hkState.pendingDrawCount)} کارت",
-                                                    style = MaterialTheme.typography.labelMedium,
-                                                    fontWeight = FontWeight.Bold,
-                                                    color = PlayingCardIvoryFace,
-                                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
-                                                )
-                                            }
-                                        }
-                                        Surface(
-                                            shape = RoundedCornerShape(12.dp),
-                                            color = MaterialTheme.colorScheme.surface.copy(alpha = 0.92f),
-                                            modifier = Modifier.testTag("hk_direction_badge")
-                                        ) {
-                                            Text(
-                                                text = hkState.playDirection.titleFa,
-                                                style = MaterialTheme.typography.labelLarge,
-                                                color = MaterialTheme.colorScheme.onSurface,
-                                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
-                                            )
-                                        }
-                                    }
-                                }
-
-                                if (hkState.eightBonusActiveForPlayerId != null &&
-                                    hkState.eightBonusActiveForPlayerId == hkState.currentTurnPlayerId
-                                ) {
-                                    Surface(
-                                        shape = RoundedCornerShape(10.dp),
-                                        color = SaffronGold,
-                                        modifier = Modifier.testTag("hk_eight_bonus_badge")
-                                    ) {
-                                        Text(
-                                            text = "نوبت جایزه کارت ۸ فعال است!",
-                                            style = MaterialTheme.typography.labelMedium,
-                                            fontWeight = FontWeight.Bold,
-                                            color = SaffronGoldInkFallback,
-                                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
-                                        )
-                                    }
-                                }
-
-                                val hasUrgentPrompt =
-                                    (hkState.phase == HaftKhabisPhase.OPENING_SUIT_PICK && isMyTurn) ||
-                                        (drawnChoice != null && isMyTurn)
-
-                                if (hkState.lastActionBannerFa.isNotBlank() && !hasUrgentPrompt) {
                                     Text(
-                                        text = hkState.lastActionBannerFa,
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurface,
-                                        maxLines = 2,
-                                        overflow = TextOverflow.Ellipsis,
-                                        modifier = Modifier.testTag("hk_action_banner")
+                                        text = "مچ‌گیری تک‌کارت!",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        fontWeight = FontWeight.Bold
                                     )
                                 }
-
-                                val renderCenterPiles: @Composable () -> Unit = {
-                                    Row(
-                                        horizontalArrangement = Arrangement.spacedBy(18.dp),
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        val drawClickable = isMyTurn &&
-                                            hkState.phase == HaftKhabisPhase.PLAYING &&
-                                            !hasPendingDealOp &&
-                                            drawnChoice == null
-                                        StandardPlayingCardBack(
-                                            cardWidth = centerCardWidth,
-                                            cardHeight = centerCardHeight,
-                                            remainingCount = hkState.remainingDrawPileCount(),
-                                            badgeText = if (hkState.pendingDrawCount > 0) {
-                                                "+${PersianDigits.format(hkState.pendingDrawCount)}"
-                                            } else {
-                                                "کشیدن"
-                                            },
-                                            onClick = if (drawClickable) {
-                                                {
-                                                    if (hkState.pendingDrawCount > 0) {
-                                                        onAcceptPenalty()
-                                                    } else {
-                                                        onDrawCard()
-                                                    }
-                                                }
-                                            } else null,
-                                            modifier = Modifier.testTag("hk_draw_pile_button")
-                                        )
-
-                                        val topCard = hkState.topDiscardCard
-                                        if (topCard != null) {
-                                            StandardPlayingCardFace(
-                                                card = topCard,
-                                                specialTagFa = HaftKhabisMatchState.specialCardBadgeFa(topCard, hkState.config),
-                                                cardWidth = centerCardWidth,
-                                                cardHeight = centerCardHeight,
-                                                modifier = Modifier.testTag("hk_top_discard_card")
-                                            )
-                                        }
-                                    }
-                                }
-
-                                if (!hasUrgentPrompt) {
-                                    renderCenterPiles()
-                                }
-
-                                if (hkState.phase == HaftKhabisPhase.OPENING_SUIT_PICK) {
-                                    if (isMyTurn) {
-                                        Column(
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .testTag("hk_opening_suit_picker"),
-                                            verticalArrangement = Arrangement.spacedBy(6.dp)
-                                        ) {
-                                            Text(
-                                                text = "کارت آغازین سرباز است — خال فعال میز را انتخاب کنید:",
-                                                style = MaterialTheme.typography.labelLarge
-                                            )
-                                            PlayingSuitGridSelector(
-                                                testTagPrefix = "hk_opening_suit",
-                                                onSelectSuit = onChooseOpeningSuit
-                                            )
-                                        }
-                                    } else {
-                                        Text(
-                                            text = "در انتظار انتخاب خال آغازین توسط بازیکن اول...",
-                                            style = MaterialTheme.typography.bodySmall
-                                        )
-                                    }
-                                } else if (drawnChoice != null && isMyTurn) {
-                                    val drawnCard = drawnEntry?.card
-                                    val canPlayDrawn = drawnCard != null && hkState.isCardPlayable(drawnCard)
-                                    Surface(
-                                        shape = MaterialTheme.shapes.large,
-                                        color = MaterialTheme.colorScheme.surface,
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .testTag("hk_drawn_choice_bar")
-                                    ) {
-                                        Column(
-                                            modifier = Modifier.padding(10.dp),
-                                            verticalArrangement = Arrangement.spacedBy(8.dp)
-                                        ) {
-                                            Text(
-                                                text = if (drawnCard != null) {
-                                                    "کارت کشیده‌شده: ${drawnCard.displayTitleFa()}"
-                                                } else {
-                                                    "در حال آماده‌سازی کارت کشیده‌شده..."
-                                                },
-                                                style = MaterialTheme.typography.titleSmall
-                                            )
-                                            Row(
-                                                modifier = Modifier.fillMaxWidth(),
-                                                horizontalArrangement = Arrangement.spacedBy(8.dp)
-                                            ) {
-                                                Button(
-                                                    onClick = {
-                                                        val entry = drawnEntry ?: return@Button
-                                                        val isWin = localHand.size <= 1
-                                                        when {
-                                                            !isWin && entry.card.rank == PlayingRank.JACK -> {
-                                                                pendingJackEntry = entry
-                                                                pendingJackIsDrawn = true
-                                                            }
-                                                            !isWin && entry.card.rank == PlayingRank.TWO &&
-                                                                hkState.config.enableTwoTargetPenalty &&
-                                                                opponents.isNotEmpty() -> {
-                                                                pendingTwoEntry = entry
-                                                                pendingTwoIsDrawn = true
-                                                            }
-                                                            else -> onPlayDrawnCard(null, null)
-                                                        }
-                                                    },
-                                                    enabled = canPlayDrawn,
-                                                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp),
-                                                    modifier = Modifier
-                                                        .weight(1f)
-                                                        .heightIn(min = 48.dp)
-                                                        .testTag("hk_play_drawn_button")
-                                                ) {
-                                                    Text(
-                                                        text = "بازی کردن کارت",
-                                                        maxLines = 1,
-                                                        overflow = TextOverflow.Ellipsis
-                                                    )
-                                                }
-                                                OutlinedButton(
-                                                    onClick = onPassAfterDraw,
-                                                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp),
-                                                    modifier = Modifier
-                                                        .weight(1f)
-                                                        .heightIn(min = 48.dp)
-                                                        .testTag("hk_pass_after_draw_button")
-                                                ) {
-                                                    Text(
-                                                        text = "رد کردن نوبت",
-                                                        maxLines = 1,
-                                                        overflow = TextOverflow.Ellipsis
-                                                    )
-                                                }
-                                            }
-                                        }
-                                    }
-                                } else if (isMyTurn &&
-                                    hkState.phase == HaftKhabisPhase.PLAYING &&
-                                    hkState.pendingDrawCount > 0 &&
-                                    !hasPendingDealOp
-                                ) {
-                                    Button(
-                                        onClick = onAcceptPenalty,
-                                        colors = ButtonDefaults.buttonColors(
-                                            containerColor = HaftKhabisPenaltyRed,
-                                            contentColor = PlayingCardIvoryFace
-                                        ),
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .heightIn(min = 48.dp)
-                                            .testTag("hk_accept_penalty_button")
-                                    ) {
-                                        Text(
-                                            text = "پذیرش جریمه (+${PersianDigits.format(hkState.pendingDrawCount)} کارت)",
-                                            fontWeight = FontWeight.Bold
-                                        )
-                                    }
-                                } else {
-                                    val turnOwnerName = hkState.currentTurnPlayerId?.let { pid ->
-                                        if (pid == localId) {
-                                            "نوبت شماست!"
-                                        } else {
-                                            "نوبت ${room.participants[pid]?.displayName ?: pid.value.take(8)}"
-                                        }
-                                    } ?: ""
-                                    Row(
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                                    ) {
-                                        Surface(
-                                            shape = MaterialTheme.shapes.small,
-                                            color = if (isMyTurn) {
-                                                MaterialTheme.colorScheme.primary
-                                            } else {
-                                                MaterialTheme.colorScheme.surface
-                                            },
-                                            modifier = Modifier.testTag("hk_turn_banner")
-                                        ) {
-                                            Text(
-                                                text = if (hasPendingDealOp) {
-                                                    "در حال پخش کارت..."
-                                                } else {
-                                                    turnOwnerName
-                                                },
-                                                style = MaterialTheme.typography.labelLarge,
-                                                color = if (isMyTurn) {
-                                                    MaterialTheme.colorScheme.onPrimary
-                                                } else {
-                                                    MaterialTheme.colorScheme.onSurface
-                                                },
-                                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
-                                            )
-                                        }
-                                        if (localId in hkState.singleCardCalledPlayers) {
-                                            Surface(
-                                                shape = MaterialTheme.shapes.small,
-                                                color = SaffronGold
-                                            ) {
-                                                Text(
-                                                    text = "تک کارت اعلام شد ✓",
-                                                    style = MaterialTheme.typography.labelSmall,
-                                                    color = SaffronGoldInkFallback,
-                                                    fontWeight = FontWeight.Bold,
-                                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
-                                                )
-                                            }
-                                        }
-                                    }
-                                }
-
-                                if (hasUrgentPrompt) {
-                                    renderCenterPiles()
-                                }
                             }
                         }
                     }
                 }
 
-                // بادبزن کارت‌های بازیکن در پایین
+                // میدان مرکزی با سطح فرش ایرانی (طرح ترنج لاکی و لاجوردی)
+                PersianCarpetTableSurface(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("hk_center_arena"),
+                    shape = RoundedCornerShape(24.dp)
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(if (isCompactViewport) 12.dp else 16.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(if (isCompactViewport) 6.dp else 10.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            val activeSuit = hkState.activeSuit
+                            if (activeSuit != null) {
+                                PlayingSuitChipBadge(
+                                    suit = activeSuit,
+                                    modifier = Modifier.testTag("hk_active_suit_badge")
+                                )
+                            } else {
+                                Surface(
+                                    shape = RoundedCornerShape(50),
+                                    color = MaterialTheme.colorScheme.surface,
+                                    modifier = Modifier.testTag("hk_active_suit_badge")
+                                ) {
+                                    Text(
+                                        text = "انتخاب خال آغازین",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                                    )
+                                }
+                            }
+
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                if (hkState.pendingDrawCount > 0) {
+                                    Surface(
+                                        shape = RoundedCornerShape(10.dp),
+                                        color = HaftKhabisPenaltyRed,
+                                        modifier = Modifier.testTag("hk_pending_penalty_badge")
+                                    ) {
+                                        Text(
+                                            text = "+${PersianDigits.format(hkState.pendingDrawCount)} کارت",
+                                            style = MaterialTheme.typography.labelMedium,
+                                            fontWeight = FontWeight.Bold,
+                                            color = PlayingCardIvoryFace,
+                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                                        )
+                                    }
+                                }
+                                Surface(
+                                    shape = RoundedCornerShape(12.dp),
+                                    color = MaterialTheme.colorScheme.surface.copy(alpha = 0.92f),
+                                    modifier = Modifier.testTag("hk_direction_badge")
+                                ) {
+                                    Text(
+                                        text = hkState.playDirection.titleFa,
+                                        style = MaterialTheme.typography.labelLarge,
+                                        color = MaterialTheme.colorScheme.onSurface,
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                                    )
+                                }
+                            }
+                        }
+
+                        if (hkState.eightBonusActiveForPlayerId != null &&
+                            hkState.eightBonusActiveForPlayerId == hkState.currentTurnPlayerId
+                        ) {
+                            Surface(
+                                shape = RoundedCornerShape(10.dp),
+                                color = SaffronGold,
+                                modifier = Modifier.testTag("hk_eight_bonus_badge")
+                            ) {
+                                Text(
+                                    text = "نوبت جایزه کارت ۸ فعال است!",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.Bold,
+                                    color = SaffronGoldInkFallback,
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                                )
+                            }
+                        }
+
+                        val hasOpeningPrompt = hkState.phase == HaftKhabisPhase.OPENING_SUIT_PICK && isMyTurn
+
+                        if (hkState.lastActionBannerFa.isNotBlank() && !hasOpeningPrompt) {
+                            Surface(
+                                shape = RoundedCornerShape(10.dp),
+                                color = MaterialTheme.colorScheme.surface.copy(alpha = 0.88f),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Text(
+                                    text = hkState.lastActionBannerFa,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier
+                                        .padding(horizontal = 10.dp, vertical = 5.dp)
+                                        .testTag("hk_action_banner")
+                                )
+                            }
+                        }
+
+                        val drawBlockedByPlayable = isMyTurn &&
+                            hkState.phase == HaftKhabisPhase.PLAYING &&
+                            !hasPendingDealOp &&
+                            drawnChoice == null &&
+                            hkState.pendingDrawCount == 0 &&
+                            hasPlayableInHand
+
+                        val drawClickable = isMyTurn &&
+                            hkState.phase == HaftKhabisPhase.PLAYING &&
+                            !hasPendingDealOp &&
+                            drawnChoice == null &&
+                            (hkState.pendingDrawCount > 0 || !hasPlayableInHand)
+
+                        val renderCenterPiles: @Composable () -> Unit = {
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(18.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                StandardPlayingCardBack(
+                                    cardWidth = centerCardWidth,
+                                    cardHeight = centerCardHeight,
+                                    remainingCount = hkState.remainingDrawPileCount(),
+                                    badgeText = when {
+                                        hkState.pendingDrawCount > 0 -> "+${PersianDigits.format(hkState.pendingDrawCount)}"
+                                        drawBlockedByPlayable -> "کارت دارید"
+                                        else -> "کشیدن"
+                                    },
+                                    onClick = if (drawClickable) {
+                                        {
+                                            if (hkState.pendingDrawCount > 0) {
+                                                onAcceptPenalty()
+                                            } else {
+                                                onDrawCard()
+                                            }
+                                        }
+                                    } else null,
+                                    modifier = Modifier
+                                        .alpha(if (drawBlockedByPlayable) 0.58f else 1f)
+                                        .testTag("hk_draw_pile_button")
+                                )
+
+                                val topCard = hkState.topDiscardCard
+                                if (topCard != null) {
+                                    StandardPlayingCardFace(
+                                        card = topCard,
+                                        specialTagFa = HaftKhabisMatchState.specialCardBadgeFa(topCard, hkState.config),
+                                        cardWidth = centerCardWidth,
+                                        cardHeight = centerCardHeight,
+                                        modifier = Modifier.testTag("hk_top_discard_card")
+                                    )
+                                }
+                            }
+                        }
+
+                        if (!hasOpeningPrompt) {
+                            renderCenterPiles()
+                        }
+
+                        if (drawBlockedByPlayable) {
+                            Surface(
+                                shape = RoundedCornerShape(10.dp),
+                                color = MaterialTheme.colorScheme.surface.copy(alpha = 0.9f),
+                                border = BorderStroke(1.dp, CardSelectionEmerald.copy(alpha = 0.7f)),
+                                modifier = Modifier.testTag("hk_draw_blocked_hint")
+                            ) {
+                                Text(
+                                    text = "کارت قابل بازی دارید — یکی از کارت‌های روشن را انتخاب کنید",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                                )
+                            }
+                        }
+
+                        if (hkState.phase == HaftKhabisPhase.OPENING_SUIT_PICK) {
+                            if (isMyTurn) {
+                                Surface(
+                                    shape = RoundedCornerShape(14.dp),
+                                    color = MaterialTheme.colorScheme.surface.copy(alpha = 0.94f),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .testTag("hk_opening_suit_picker")
+                                ) {
+                                    Column(
+                                        modifier = Modifier.padding(10.dp),
+                                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                                    ) {
+                                        Text(
+                                            text = "کارت آغازین سرباز است — خال فعال میز را انتخاب کنید:",
+                                            style = MaterialTheme.typography.labelLarge
+                                        )
+                                        PlayingSuitGridSelector(
+                                            testTagPrefix = "hk_opening_suit",
+                                            onSelectSuit = onChooseOpeningSuit
+                                        )
+                                    }
+                                }
+                            } else {
+                                Surface(
+                                    shape = RoundedCornerShape(10.dp),
+                                    color = MaterialTheme.colorScheme.surface.copy(alpha = 0.9f)
+                                ) {
+                                    Text(
+                                        text = "در انتظار انتخاب خال آغازین توسط بازیکن اول...",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                                    )
+                                }
+                            }
+                        } else if (isMyTurn &&
+                            hkState.phase == HaftKhabisPhase.PLAYING &&
+                            hkState.pendingDrawCount > 0 &&
+                            !hasPendingDealOp &&
+                            drawnChoice == null
+                        ) {
+                            Button(
+                                onClick = onAcceptPenalty,
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = HaftKhabisPenaltyRed,
+                                    contentColor = PlayingCardIvoryFace
+                                ),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .heightIn(min = 48.dp)
+                                    .testTag("hk_accept_penalty_button")
+                            ) {
+                                Text(
+                                    text = "پذیرش جریمه (+${PersianDigits.format(hkState.pendingDrawCount)} کارت)",
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
+                        } else {
+                            val turnOwnerName = hkState.currentTurnPlayerId?.let { pid ->
+                                if (pid == localId) {
+                                    "نوبت شماست!"
+                                } else {
+                                    "نوبت ${room.participants[pid]?.displayName ?: pid.value.take(8)}"
+                                }
+                            } ?: ""
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Surface(
+                                    shape = MaterialTheme.shapes.small,
+                                    color = if (isMyTurn) {
+                                        MaterialTheme.colorScheme.primary
+                                    } else {
+                                        MaterialTheme.colorScheme.surface
+                                    },
+                                    modifier = Modifier.testTag("hk_turn_banner")
+                                ) {
+                                    Text(
+                                        text = if (hasPendingDealOp) {
+                                            "در حال پخش کارت..."
+                                        } else {
+                                            turnOwnerName
+                                        },
+                                        style = MaterialTheme.typography.labelLarge,
+                                        color = if (isMyTurn) {
+                                            MaterialTheme.colorScheme.onPrimary
+                                        } else {
+                                            MaterialTheme.colorScheme.onSurface
+                                        },
+                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+                                    )
+                                }
+                                if (localId in hkState.singleCardCalledPlayers) {
+                                    Surface(
+                                        shape = MaterialTheme.shapes.small,
+                                        color = SaffronGold
+                                    ) {
+                                        Text(
+                                            text = "تک کارت اعلام شد ✓",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = SaffronGoldInkFallback,
+                                            fontWeight = FontWeight.Bold,
+                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                                        )
+                                    }
+                                }
+                            }
+                        }
+
+                        if (hasOpeningPrompt) {
+                            renderCenterPiles()
+                        }
+                    }
+                }
+
+                // نوار تصمیم کارت کشیده‌شده (منتقل‌شده به بالای دست شما تا میز پوشانده نشود)
+                if (drawnChoice != null && isMyTurn) {
+                    val drawnCard = drawnEntry?.card
+                    val canPlayDrawn = drawnCard != null && hkState.isCardPlayable(drawnCard)
+                    Surface(
+                        shape = MaterialTheme.shapes.large,
+                        color = MaterialTheme.colorScheme.surface,
+                        border = BorderStroke(1.5.dp, CardSelectionEmerald.copy(alpha = 0.7f)),
+                        shadowElevation = 3.dp,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("hk_drawn_choice_bar")
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(10.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Text(
+                                text = if (drawnCard != null) {
+                                    "کارت کشیده‌شده: ${drawnCard.displayTitleFa()}"
+                                } else {
+                                    "در حال آماده‌سازی کارت کشیده‌شده..."
+                                },
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Button(
+                                    onClick = {
+                                        val entry = drawnEntry ?: return@Button
+                                        triggerPlayEntry(entry, true)
+                                    },
+                                    enabled = canPlayDrawn,
+                                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp),
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .heightIn(min = 48.dp)
+                                        .testTag("hk_play_drawn_button")
+                                ) {
+                                    Text(
+                                        text = "بازی کردن کارت",
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                                OutlinedButton(
+                                    onClick = onPassAfterDraw,
+                                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp),
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .heightIn(min = 48.dp)
+                                        .testTag("hk_pass_after_draw_button")
+                                ) {
+                                    Text(
+                                        text = "رد کردن نوبت",
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                            }
+                        }
+                    }
+                } else if (selectedHandEntry != null && canPlaySelectedEntry) {
+                    // نوار تأیید لمس دوم در بالای دست برای بازی سریع یا لغو انتخاب
+                    Surface(
+                        shape = RoundedCornerShape(14.dp),
+                        color = MaterialTheme.colorScheme.surface,
+                        border = BorderStroke(1.5.dp, CardSelectionEmerald),
+                        shadowElevation = 2.dp,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("hk_selected_card_bar")
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 10.dp, vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Text(
+                                text = "انتخاب: ${selectedHandEntry.card.displayTitleFa()} (برای بازی دوباره لمس کنید)",
+                                style = MaterialTheme.typography.bodySmall,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f)
+                            )
+                            Button(
+                                onClick = { triggerPlayEntry(selectedHandEntry, false) },
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = CardSelectionEmerald,
+                                    contentColor = Color.White
+                                ),
+                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                                modifier = Modifier
+                                    .heightIn(min = 48.dp)
+                                    .testTag("hk_play_selected_button")
+                            ) {
+                                Icon(Icons.Filled.Check, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Spacer(modifier = Modifier.width(4.dp))
+                                Text("بازی کردن", maxLines = 1)
+                            }
+                        }
+                    }
+                }
+
+                // دست بادبزنی کارت‌های بازیکن در پایین بدون اسکرول افقی
                 Column(
                     modifier = Modifier.fillMaxWidth(),
-                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                    verticalArrangement = Arrangement.spacedBy(2.dp)
                 ) {
                     Text(
                         text = "دست شما (${PersianDigits.format(localHand.size)} کارت)",
-                        style = MaterialTheme.typography.labelLarge
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.Bold
                     )
-                    LazyRow(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(if (isCompactViewport) 110.dp else 132.dp)
-                            .testTag("hk_local_hand_list"),
-                        contentPadding = PaddingValues(horizontal = 4.dp, vertical = if (isCompactViewport) 4.dp else 8.dp),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalAlignment = Alignment.Bottom
-                    ) {
-                        itemsIndexed(
-                            items = localHand,
-                            key = { _, entry -> "${entry.slotRef.deckEpoch}_${entry.slotRef.slotIndex}" }
-                        ) { idx, entry ->
-                            val canPlayCard = isMyTurn &&
-                                hkState.phase == HaftKhabisPhase.PLAYING &&
-                                !hasPendingDealOp &&
-                                drawnChoice == null &&
-                                hkState.isCardPlayable(entry.card)
-                            StandardPlayingCardFace(
-                                card = entry.card,
-                                isPlayable = canPlayCard,
-                                isDimmed = isMyTurn && !canPlayCard && drawnChoice == null,
-                                specialTagFa = HaftKhabisMatchState.specialCardBadgeFa(entry.card, hkState.config),
-                                cardWidth = if (isCompactViewport) 68.dp else 76.dp,
-                                cardHeight = if (isCompactViewport) 98.dp else 112.dp,
-                                onClick = {
-                                    val isWinningCard = localHand.size <= 1
-                                    when {
-                                        !isWinningCard && entry.card.rank == PlayingRank.JACK -> {
-                                            pendingJackEntry = entry
-                                            pendingJackIsDrawn = false
-                                        }
-                                        !isWinningCard && entry.card.rank == PlayingRank.TWO &&
-                                            hkState.config.enableTwoTargetPenalty &&
-                                            opponents.isNotEmpty() -> {
-                                            pendingTwoEntry = entry
-                                            pendingTwoIsDrawn = false
-                                        }
-                                        else -> onPlayCard(entry.slotRef, null, null)
+                    FannedCardsRow(
+                        items = localHand,
+                        cardWidth = handCardWidth,
+                        cardHeight = handCardHeight,
+                        isSelected = { selectedHandSlotRef == it.slotRef },
+                        modifier = Modifier.testTag("hk_local_hand_list")
+                    ) { idx, entry ->
+                        val canPlayCard = isMyTurn &&
+                            hkState.phase == HaftKhabisPhase.PLAYING &&
+                            !hasPendingDealOp &&
+                            drawnChoice == null &&
+                            hkState.isCardPlayable(entry.card)
+                        val isSelected = selectedHandSlotRef == entry.slotRef
+                        StandardPlayingCardFace(
+                            card = entry.card,
+                            isSelected = isSelected,
+                            isPlayable = canPlayCard && !isSelected,
+                            isDimmed = (isMyTurn && !canPlayCard && drawnChoice == null) ||
+                                (selectedHandSlotRef != null && !isSelected),
+                            specialTagFa = HaftKhabisMatchState.specialCardBadgeFa(entry.card, hkState.config),
+                            cardWidth = handCardWidth,
+                            cardHeight = handCardHeight,
+                            onClick = if (canPlayCard) {
+                                {
+                                    if (isSelected) {
+                                        triggerPlayEntry(entry, false)
+                                    } else {
+                                        selectedHandSlotRef = entry.slotRef
                                     }
-                                },
-                                modifier = Modifier.testTag("hk_hand_card_$idx")
-                            )
-                        }
+                                }
+                            } else null,
+                            modifier = Modifier.testTag("hk_hand_card_$idx")
+                        )
                     }
                 }
             }

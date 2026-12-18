@@ -5,6 +5,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -334,23 +336,46 @@ class ChaharBargUiRobolectricTest {
         composeRule.onNodeWithTag("cb_roubaz_badge_${p2.value}", useUnmergedTree = true).assertIsDisplayed()
         composeRule.onNodeWithTag("cb_sur_celebration_badge").performScrollTo().assertIsDisplayed()
 
-        // Tap 7♥ -> tap 4♠ on table -> tap cb_capture_confirm_button (7 + 4 = 11!)
+        // Tap 7♥ -> multiple valid 4s exist so combo chips appear and drop is disabled!
         composeRule.onNodeWithTag("cb_local_hand_row").performScrollTo()
         composeRule.onNodeWithTag("cb_hand_card_1_0").performScrollTo().performClick()
         composeRule.waitForIdle()
-        composeRule.onNodeWithTag("cb_table_card_1_16").performScrollTo().performClick()
+        composeRule.onNodeWithTag("cb_combo_chips_row").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("cb_drop_card_button").performScrollTo().assertIsNotEnabled()
+        composeRule.onNodeWithTag("cb_combo_chip_0").performScrollTo().performClick()
         composeRule.waitForIdle()
+        composeRule.onNodeWithTag("cb_capture_sum_pill").performScrollTo().assertTextContains("۱۱ ✓", substring = true)
         composeRule.onNodeWithTag("cb_capture_confirm_button").performScrollTo().performClick()
         composeRule.waitForIdle()
         assertEquals(slotHand7 to listOf(slotTable4A), playedPair)
 
-        // Tap 3♣ -> tap cb_drop_card_button
+        // Tap 3♣ -> 3 + 4 + 4 = 11 is unique auto-selected capture -> drop MUST stay disabled!
         composeRule.onNodeWithTag("cb_local_hand_row").performScrollTo()
         composeRule.onNodeWithTag("cb_hand_card_1_1").performScrollTo().performClick()
         composeRule.waitForIdle()
-        composeRule.onNodeWithTag("cb_drop_card_button").performScrollTo().performClick()
+        composeRule.onNodeWithTag("cb_capture_sum_pill").performScrollTo().assertTextContains("۱۱ ✓", substring = true)
+        composeRule.onNodeWithTag("cb_drop_card_button").performScrollTo().assertIsNotEnabled()
+
+        // Non-capturable 2♣ on [4♠, 4♦] -> drop button is enabled and works cleanly
+        val slotHand2 = DeckSlotRef(1, 2)
+        val nonCaptureHand = listOf(
+            ChaharBargLocalCardEntry(slotHand2, StandardPlayingCard(PlayingSuit.CLUBS, PlayingRank.TWO), ByteArray(16) { 9 })
+        )
+        uiState = uiState.copy(
+            liveSnapshot = buildChaharBargSnapshot(
+                localPlayerId = p1,
+                phase = ChaharBargPhase.PLAYING,
+                localHand = nonCaptureHand,
+                tableCards = tableSlots
+            )
+        )
         composeRule.waitForIdle()
-        assertEquals(slotHand3 to emptyList<DeckSlotRef>(), playedPair)
+        composeRule.onNodeWithTag("cb_local_hand_row").performScrollTo()
+        composeRule.onNodeWithTag("cb_hand_card_1_2").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("cb_drop_card_button").performScrollTo().assertIsEnabled().performClick()
+        composeRule.waitForIdle()
+        assertEquals(slotHand2 to emptyList<DeckSlotRef>(), playedPair)
 
         // 3. HAND_RESULTS -> tap cb_next_hand_button
         uiState = uiState.copy(
@@ -391,6 +416,61 @@ class ChaharBargUiRobolectricTest {
         composeRule.onNodeWithTag("cb_return_to_lobby_button").performClick()
         composeRule.waitForIdle()
         assertTrue(returnedToLobby)
+    }
+
+    @Test
+    @Config(sdk = [36], qualifiers = "w320dp-h470dp")
+    fun compactViewport_displaysCarpetTable_comboChips_andFannedHandWithoutClipping() {
+        val p1 = PlayerId("p1")
+        val slotHand7 = DeckSlotRef(1, 0)
+        val slotTable4A = DeckSlotRef(1, 16)
+        val slotTable4B = DeckSlotRef(1, 17)
+        val handEntries = listOf(
+            ChaharBargLocalCardEntry(slotHand7, StandardPlayingCard(PlayingSuit.HEARTS, PlayingRank.SEVEN), ByteArray(16) { 1 })
+        )
+        val tableSlots = listOf(
+            ChaharBargSlotCard(slotTable4A, StandardPlayingCard(PlayingSuit.SPADES, PlayingRank.FOUR)),
+            ChaharBargSlotCard(slotTable4B, StandardPlayingCard(PlayingSuit.DIAMONDS, PlayingRank.FOUR))
+        )
+        composeRule.setContent {
+            JamBaziTheme {
+                LiveSessionScreen(
+                    uiState = SessionScreenUiState(
+                        liveSnapshot = buildChaharBargSnapshot(
+                            localPlayerId = p1,
+                            phase = ChaharBargPhase.PLAYING,
+                            localHand = handEntries,
+                            tableCards = tableSlots
+                        )
+                    ),
+                    onConfirmPeerSas = {},
+                    onRejectPeerSas = {},
+                    onDismissSecurityAlert = {},
+                    onToggleReady = {},
+                    onOpenEsmFamilSettings = {},
+                    onCloseEsmFamilSettings = {},
+                    onSaveEsmFamilConfig = {},
+                    onStartMatch = {},
+                    onKickPlayer = {},
+                    onTransferHost = {},
+                    onDraftChanged = { _, _ -> },
+                    onPressStop = {},
+                    onSetWordScore = { _, _, _ -> },
+                    onApproveScores = {},
+                    onNextRound = {},
+                    onReturnToLobby = {},
+                    onProposeEarlyTermination = {},
+                    onCastEarlyTerminationVote = {},
+                    onLeaveRoomGracefully = {}
+                )
+            }
+        }
+        composeRule.onNodeWithTag("cb_table_arena").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("cb_local_hand_row").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("cb_hand_card_1_0").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("cb_combo_chips_row").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("cb_capture_confirm_button").performScrollTo().assertIsDisplayed()
     }
 
     private fun buildLobbySnapshot(selectedGameId: String, cbConfig: ChaharBargConfig): LiveSessionUiSnapshot {

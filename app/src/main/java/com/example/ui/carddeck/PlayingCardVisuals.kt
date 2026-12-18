@@ -1,5 +1,7 @@
 package com.example.ui.carddeck
 
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -11,16 +13,22 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ElevatedCard
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -33,6 +41,8 @@ import com.example.core.util.PersianDigits
 import com.example.game.carddeck.PlayingRank
 import com.example.game.carddeck.PlayingSuit
 import com.example.game.carddeck.StandardPlayingCard
+import com.example.ui.theme.CardSelectionEmerald
+import com.example.ui.theme.CardSelectionGold
 import com.example.ui.theme.PlayingCardBackGoldTrim
 import com.example.ui.theme.PlayingCardBackIndigo
 import com.example.ui.theme.PlayingCardBackIndigoInner
@@ -58,10 +68,20 @@ fun StandardPlayingCardFace(
     onClick: (() -> Unit)? = null
 ) {
     val suitColor = if (card.suit.isRed) PlayingCardRedSuit else PlayingCardBlackSuit
-    val liftOffset = if (isPlayable || isSelected) (-8).dp else 0.dp
-    val cardAlpha = if (isDimmed) 0.54f else 1f
+    val targetLift = when {
+        isSelected -> (-16).dp
+        isPlayable -> (-4).dp
+        else -> 0.dp
+    }
+    val liftOffset by animateDpAsState(
+        targetValue = targetLift,
+        animationSpec = spring(),
+        label = "playingCardLift"
+    )
+    val cardAlpha = if (isDimmed) 0.52f else 1f
     val borderStroke = when {
-        isSelected || isPlayable -> BorderStroke(2.5.dp, PlayingCardGoldHighlight)
+        isSelected -> BorderStroke(3.dp, CardSelectionGold)
+        isPlayable -> BorderStroke(2.dp, PlayingCardGoldHighlight.copy(alpha = 0.88f))
         else -> BorderStroke(1.5.dp, PlayingCardIvoryRim)
     }
 
@@ -77,6 +97,15 @@ fun StandardPlayingCardFace(
             modifier = Modifier
                 .fillMaxSize()
                 .background(PlayingCardIvoryFace)
+                .then(
+                    if (isSelected) {
+                        Modifier.border(
+                            width = 1.5.dp,
+                            color = CardSelectionEmerald.copy(alpha = 0.85f),
+                            shape = RoundedCornerShape(12.dp)
+                        )
+                    } else Modifier
+                )
                 .padding(5.dp)
         ) {
             // شاخص گوشه بالا
@@ -100,12 +129,34 @@ fun StandardPlayingCardFace(
                 )
             }
 
-            // برچسب کارت ویژه (مانند «خبیث» یا «تغییر خال» در صورت نیاز)
+            // نشان تیک واضح در زمان انتخاب کارت
+            if (isSelected) {
+                Surface(
+                    shape = CircleShape,
+                    color = CardSelectionEmerald,
+                    border = BorderStroke(1.5.dp, PlayingCardIvoryFace),
+                    shadowElevation = 2.dp,
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .size(18.dp)
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            imageVector = Icons.Filled.Check,
+                            contentDescription = "انتخاب‌شده",
+                            tint = Color.White,
+                            modifier = Modifier.size(12.dp)
+                        )
+                    }
+                }
+            }
+
+            // برچسب کارت ویژه (مانند «خبیث» یا «جمع!») — در صورت انتخاب شدن کارت به پایین-چپ منتقل می‌شود تا با تیک هم‌پوشانی نداشته باشد
             if (specialTagFa != null) {
                 Surface(
                     shape = RoundedCornerShape(6.dp),
-                    color = suitColor.copy(alpha = 0.12f),
-                    modifier = Modifier.align(Alignment.TopEnd)
+                    color = suitColor.copy(alpha = 0.14f),
+                    modifier = Modifier.align(if (isSelected) Alignment.BottomStart else Alignment.TopEnd)
                 ) {
                     Text(
                         text = specialTagFa,
@@ -180,7 +231,11 @@ fun StandardPlayingCardFace(
             shape = RoundedCornerShape(14.dp),
             color = PlayingCardIvoryFace,
             border = borderStroke,
-            shadowElevation = if (isPlayable || isSelected) 8.dp else 3.dp,
+            shadowElevation = when {
+                isSelected -> 12.dp
+                isPlayable -> 6.dp
+                else -> 3.dp
+            },
             modifier = cardModifier
         ) {
             innerContent()
@@ -188,7 +243,13 @@ fun StandardPlayingCardFace(
     } else {
         ElevatedCard(
             shape = RoundedCornerShape(14.dp),
-            elevation = CardDefaults.elevatedCardElevation(defaultElevation = if (isPlayable) 6.dp else 3.dp),
+            elevation = CardDefaults.elevatedCardElevation(
+                defaultElevation = when {
+                    isSelected -> 12.dp
+                    isPlayable -> 6.dp
+                    else -> 3.dp
+                }
+            ),
             modifier = cardModifier.border(borderStroke, RoundedCornerShape(14.dp))
         ) {
             innerContent()

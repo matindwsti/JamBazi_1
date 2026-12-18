@@ -1,5 +1,7 @@
 package com.example.ui.uno
 
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -8,22 +10,30 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Gavel
+import androidx.compose.material.icons.filled.Layers
 import androidx.compose.material.icons.filled.SwapHoriz
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ElevatedCard
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -31,6 +41,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -46,6 +57,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
 import com.example.core.util.PersianDigits
 import com.example.game.uno.UnoCard
 import com.example.game.uno.UnoCardColor
@@ -53,6 +65,8 @@ import com.example.game.uno.UnoCardValue
 import com.example.game.uno.UnoWildDrawFourChallengeState
 import com.example.governance.PlayerId
 import com.example.governance.RoomParticipant
+import com.example.ui.theme.CardSelectionEmerald
+import com.example.ui.theme.CardSelectionGold
 import com.example.ui.theme.UnoBlueDeep
 import com.example.ui.theme.UnoBlueTintDark
 import com.example.ui.theme.UnoBlueTintLight
@@ -168,6 +182,7 @@ internal fun unoColorStyle(color: UnoCardColor?): UnoVisualStyle {
 internal fun MattelUnoCardFace(
     card: UnoCard,
     isPlayable: Boolean = false,
+    isSelected: Boolean = false,
     isDimmed: Boolean = false,
     cardWidth: Dp = 78.dp,
     cardHeight: Dp = 114.dp,
@@ -177,14 +192,22 @@ internal fun MattelUnoCardFace(
     modifier: Modifier = Modifier
 ) {
     val style = unoColorStyle(card.color)
-    val liftOffset = if (isPlayable) (-8).dp else 0.dp
-    val cardAlpha = if (isDimmed) 0.56f else 1f
-    val outerBorder = if (isPlayable) {
-        BorderStroke(2.5.dp, UnoCardIvoryRim)
-    } else if (isDarkFlipSide) {
-        BorderStroke(1.5.dp, UnoFlipDarkArenaRim.copy(alpha = 0.7f))
-    } else {
-        BorderStroke(1.5.dp, style.deepBorder)
+    val targetLift = when {
+        isSelected -> (-16).dp
+        isPlayable -> (-5).dp
+        else -> 0.dp
+    }
+    val liftOffset by animateDpAsState(
+        targetValue = targetLift,
+        animationSpec = spring(),
+        label = "unoCardLift"
+    )
+    val cardAlpha = if (isDimmed) 0.52f else 1f
+    val outerBorder = when {
+        isSelected -> BorderStroke(3.dp, CardSelectionGold)
+        isPlayable -> BorderStroke(2.5.dp, UnoCardIvoryRim)
+        isDarkFlipSide -> BorderStroke(1.5.dp, UnoFlipDarkArenaRim.copy(alpha = 0.7f))
+        else -> BorderStroke(1.5.dp, style.deepBorder)
     }
 
     val badgeText = card.value.shortBadge
@@ -203,8 +226,12 @@ internal fun MattelUnoCardFace(
                 .background(style.fill)
                 .padding(5.dp)
                 .border(
-                    width = 1.5.dp,
-                    color = if (isDarkFlipSide) UnoFlipDarkArenaRim.copy(alpha = 0.85f) else UnoCardIvoryRim.copy(alpha = 0.85f),
+                    width = if (isSelected) 2.dp else 1.5.dp,
+                    color = when {
+                        isSelected -> CardSelectionEmerald
+                        isDarkFlipSide -> UnoFlipDarkArenaRim.copy(alpha = 0.85f)
+                        else -> UnoCardIvoryRim.copy(alpha = 0.85f)
+                    },
                     shape = RoundedCornerShape(12.dp)
                 )
                 .padding(5.dp)
@@ -219,6 +246,28 @@ internal fun MattelUnoCardFace(
                 maxLines = 1,
                 modifier = Modifier.align(Alignment.TopStart)
             )
+
+            // نشان تیک واضح در صورت انتخاب کارت
+            if (isSelected) {
+                Surface(
+                    shape = CircleShape,
+                    color = CardSelectionEmerald,
+                    border = BorderStroke(1.5.dp, UnoCardIvoryRim),
+                    shadowElevation = 2.dp,
+                    modifier = Modifier
+                        .align(if (oppositeSideCard != null) Alignment.BottomStart else Alignment.TopEnd)
+                        .size(18.dp)
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            imageVector = Icons.Filled.Check,
+                            contentDescription = "انتخاب‌شده",
+                            tint = Color.White,
+                            modifier = Modifier.size(12.dp)
+                        )
+                    }
+                }
+            }
 
             // پیش‌نمایش سمت مقابل کارت در حالت فلیپ (فقط برای دست خود بازیکن)
             if (oppositeSideCard != null) {
@@ -314,11 +363,14 @@ internal fun MattelUnoCardFace(
     if (onClick != null) {
         Surface(
             onClick = onClick,
-            enabled = isPlayable,
             shape = RoundedCornerShape(16.dp),
             color = style.fill,
             border = outerBorder,
-            shadowElevation = if (isPlayable) 8.dp else 2.dp,
+            shadowElevation = when {
+                isSelected -> 12.dp
+                isPlayable -> 7.dp
+                else -> 2.dp
+            },
             modifier = modifier
                 .offset(y = liftOffset)
                 .size(width = cardWidth, height = cardHeight)
@@ -493,7 +545,10 @@ internal fun UnoWildColorPickerDialog(
         modifier = Modifier.testTag("uno_wild_color_dialog"),
         title = { Text(title, style = MaterialTheme.typography.titleMedium) },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
                 Text(subtitle, style = MaterialTheme.typography.bodySmall)
                 UnoColorGridSelector(
                     testTagPrefix = "uno_wild_color",
@@ -571,7 +626,10 @@ internal fun UnoTargetPlayerDialog(
         icon = { Icon(icon, contentDescription = null) },
         title = { Text(title, style = MaterialTheme.typography.titleMedium) },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
                 Text(
                     text = subtitle,
                     style = MaterialTheme.typography.bodySmall
@@ -652,66 +710,125 @@ internal fun UnoWildDrawFourChallengeDialog(
     onDismissToStack: () -> Unit
 ) {
     val offenderPenalty = if (strictPartyPenalty) 6 else 4
-    AlertDialog(
-        onDismissRequest = { if (canStackPlus4) onDismissToStack() else onDecline() },
-        modifier = Modifier.testTag("uno_wd4_challenge_dialog"),
-        icon = {
-            Icon(
-                imageVector = Icons.Filled.Gavel,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.primary
-            )
-        },
-        title = {
-            Text(
-                text = "چالش بلوف +۴ وحشی",
-                style = MaterialTheme.typography.titleMedium
-            )
-        },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    Dialog(
+        onDismissRequest = { if (canStackPlus4) onDismissToStack() else onDecline() }
+    ) {
+        Surface(
+            shape = RoundedCornerShape(24.dp),
+            color = MaterialTheme.colorScheme.surface,
+            tonalElevation = 8.dp,
+            shadowElevation = 10.dp,
+            border = BorderStroke(1.5.dp, MaterialTheme.colorScheme.outlineVariant),
+            modifier = Modifier
+                .fillMaxWidth()
+                .widthIn(max = 420.dp)
+                .heightIn(max = 520.dp)
+                .testTag("uno_wd4_challenge_dialog")
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
+                    .padding(20.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Surface(
+                        shape = CircleShape,
+                        color = MaterialTheme.colorScheme.primaryContainer,
+                        modifier = Modifier.size(40.dp)
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                imageVector = Icons.Filled.Gavel,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onPrimaryContainer
+                            )
+                        }
+                    }
+                    Text(
+                        text = "چالش بلوف +۴ وحشی",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                }
+
                 Text(
                     text = "بازیکن «$offenderName» کارت +۴ وحشی بازی کرد (رنگ قبلی میز: ${challenge.priorActiveColor.titleFa}).",
-                    style = MaterialTheme.typography.bodyMedium
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurface
                 )
                 Text(
                     text = "اگر کارت هم‌رنگ ${challenge.priorActiveColor.titleFa} در دست داشت (بلوف)، او +${PersianDigits.format(offenderPenalty)} کارت جریمه می‌کشد؛ در غیر این صورت شما +۶ کارت می‌کشید!",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
-            }
-        },
-        confirmButton = {
-            Button(
-                onClick = onChallenge,
-                modifier = Modifier
-                    .heightIn(min = 48.dp)
-                    .testTag("uno_wd4_challenge_button")
-            ) {
-                Text("به چالش کشیدن (+۴ بلوف!)")
-            }
-        },
-        dismissButton = {
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                OutlinedButton(
-                    onClick = onDecline,
-                    modifier = Modifier
-                        .heightIn(min = 48.dp)
-                        .testTag("uno_wd4_decline_button")
+
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    Text("پذیرش جریمه (+۴)")
-                }
-                if (canStackPlus4) {
-                    TextButton(
-                        onClick = onDismissToStack,
+                    Button(
+                        onClick = onChallenge,
                         modifier = Modifier
+                            .fillMaxWidth()
                             .heightIn(min = 48.dp)
-                            .testTag("uno_wd4_dismiss_to_stack_button")
+                            .testTag("uno_wd4_challenge_button")
                     ) {
-                        Text("یا انباشتن +۴ از دست")
+                        Text(
+                            text = "به چالش کشیدن (+۴ بلوف!)",
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+
+                    OutlinedButton(
+                        onClick = onDecline,
+                        colors = ButtonDefaults.outlinedButtonColors(
+                            containerColor = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.45f),
+                            contentColor = MaterialTheme.colorScheme.onErrorContainer
+                        ),
+                        border = BorderStroke(1.5.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.7f)),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 48.dp)
+                            .testTag("uno_wd4_decline_button")
+                    ) {
+                        Text(
+                            text = "پذیرش جریمه (+۴)",
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+
+                    if (canStackPlus4) {
+                        FilledTonalButton(
+                            onClick = onDismissToStack,
+                            colors = ButtonDefaults.filledTonalButtonColors(
+                                containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                                contentColor = MaterialTheme.colorScheme.onSecondaryContainer
+                            ),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = 48.dp)
+                                .testTag("uno_wd4_dismiss_to_stack_button")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.Layers,
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(
+                                text = "یا انباشتن +۴ از دست",
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
                     }
                 }
             }
         }
-    )
+    }
 }

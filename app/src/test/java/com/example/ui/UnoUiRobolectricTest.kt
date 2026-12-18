@@ -13,6 +13,7 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
 import androidx.test.core.app.ApplicationProvider
 import com.example.AppRoot
@@ -285,23 +286,44 @@ class UnoUiRobolectricTest {
         composeRule.waitForIdle()
         assertTrue(calledUno)
 
-        // Click Wild card -> opens 4-color dialog -> pick BLUE
-        composeRule.onNodeWithTag("uno_hand_card_0").performClick()
+        // Two-step tap on Wild card -> 1st tap selects/lifts -> 2nd tap opens 4-color dialog -> pick BLUE
+        composeRule.onNodeWithTag("uno_hand_card_0").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("uno_selected_card_bar").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("uno_wild_color_dialog").assertDoesNotExist()
+        composeRule.onNodeWithTag("uno_hand_card_0").performScrollTo().performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("uno_wild_color_dialog").assertIsDisplayed()
         composeRule.onNodeWithTag("uno_wild_color_B").performClick()
         composeRule.waitForIdle()
         assertEquals(Triple(slotWild, UnoCardColor.BLUE, null), playedArgs)
 
-        // Click 7 card (with sevenZero enabled) -> opens swap target dialog -> pick P3
-        composeRule.onNodeWithTag("uno_hand_card_1").performClick()
+        // Two-step tap on 7 card -> 1st tap selects -> tap uno_play_selected_button -> opens swap target dialog -> pick P3
+        composeRule.onNodeWithTag("uno_hand_card_1").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("uno_seven_swap_dialog").assertDoesNotExist()
+        composeRule.onNodeWithTag("uno_play_selected_button").performScrollTo().performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("uno_seven_swap_dialog").assertIsDisplayed()
         composeRule.onNodeWithTag("uno_swap_target_${p3.value}").performClick()
         composeRule.waitForIdle()
         assertEquals(Triple(slotSeven, null, p3), playedArgs)
 
-        // 2. Drawn-card choice bar
+        // 1b. Two unplayable cards -> Tek Kart FAB MUST remain hidden!
+        uiState = uiState.copy(
+            liveSnapshot = buildUnoMatchSnapshot(
+                localPlayerId = p1,
+                phase = UnoPhase.PLAYING,
+                localHand = listOf(
+                    UnoLocalCardEntry(DeckSlotRef(1, 20), UnoCard(UnoCardColor.BLUE, UnoCardValue.TWO), ByteArray(16) { 5 }),
+                    UnoLocalCardEntry(DeckSlotRef(1, 21), UnoCard(UnoCardColor.GREEN, UnoCardValue.NINE), ByteArray(16) { 6 })
+                )
+            )
+        )
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("uno_call_uno_button").assertDoesNotExist()
+
+        // 2. Drawn-card choice bar (hides Tek Kart FAB)
         uiState = uiState.copy(
             liveSnapshot = buildUnoMatchSnapshot(
                 localPlayerId = p1,
@@ -311,8 +333,9 @@ class UnoUiRobolectricTest {
             )
         )
         composeRule.waitForIdle()
-        composeRule.onNodeWithTag("uno_drawn_choice_bar").assertIsDisplayed()
-        composeRule.onNodeWithTag("uno_pass_after_draw_button").performClick()
+        composeRule.onNodeWithTag("uno_drawn_choice_bar").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("uno_call_uno_button").assertDoesNotExist()
+        composeRule.onNodeWithTag("uno_pass_after_draw_button").performScrollTo().performClick()
         composeRule.waitForIdle()
         assertTrue(passedAfterDraw)
 
@@ -358,6 +381,65 @@ class UnoUiRobolectricTest {
         composeRule.onNodeWithTag("uno_return_to_lobby_button").performClick()
         composeRule.waitForIdle()
         assertTrue(returnedToLobby)
+    }
+
+    @Test
+    @Config(sdk = [36], qualifiers = "w320dp-h470dp")
+    fun compactViewport_wd4ChallengeDialog_rendersAllThreeStackedButtonsWithoutClipping() {
+        var declined = false
+        val p1 = PlayerId("p1")
+        val p3 = PlayerId("p3")
+        val handEntries = listOf(
+            UnoLocalCardEntry(DeckSlotRef(1, 0), UnoCard(UnoCardColor.WILD, UnoCardValue.WILD_DRAW_FOUR), ByteArray(16) { 1 }),
+            UnoLocalCardEntry(DeckSlotRef(1, 1), UnoCard(UnoCardColor.RED, UnoCardValue.SEVEN), ByteArray(16) { 2 })
+        )
+        composeRule.setContent {
+            JamBaziTheme {
+                LiveSessionScreen(
+                    uiState = SessionScreenUiState(
+                        liveSnapshot = buildUnoMatchSnapshot(
+                            localPlayerId = p1,
+                            phase = UnoPhase.PLAYING,
+                            localHand = handEntries,
+                            pendingDrawCount = 4,
+                            wd4Challenge = UnoWildDrawFourChallengeState(
+                                challengeSeq = 1,
+                                offenderPlayerId = p3,
+                                challengerPlayerId = p1,
+                                priorActiveColor = UnoCardColor.RED,
+                                offenderHandSlotsAtPlay = listOf(DeckSlotRef(1, 8))
+                            )
+                        )
+                    ),
+                    onConfirmPeerSas = {},
+                    onRejectPeerSas = {},
+                    onDismissSecurityAlert = {},
+                    onToggleReady = {},
+                    onOpenEsmFamilSettings = {},
+                    onCloseEsmFamilSettings = {},
+                    onSaveEsmFamilConfig = {},
+                    onStartMatch = {},
+                    onKickPlayer = {},
+                    onTransferHost = {},
+                    onDraftChanged = { _, _ -> },
+                    onPressStop = {},
+                    onSetWordScore = { _, _, _ -> },
+                    onApproveScores = {},
+                    onNextRound = {},
+                    onReturnToLobby = {},
+                    onProposeEarlyTermination = {},
+                    onCastEarlyTerminationVote = {},
+                    onLeaveRoomGracefully = {},
+                    onDeclineWildDrawFourChallenge = { declined = true }
+                )
+            }
+        }
+        composeRule.onNodeWithTag("uno_wd4_challenge_dialog").assertIsDisplayed()
+        composeRule.onNodeWithTag("uno_wd4_challenge_button").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("uno_wd4_dismiss_to_stack_button").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("uno_wd4_decline_button").performScrollTo().assertIsDisplayed().performClick()
+        composeRule.waitForIdle()
+        assertTrue(declined)
     }
 
     private fun buildLobbySnapshot(selectedGameId: String, unoConfig: UnoConfig): LiveSessionUiSnapshot {

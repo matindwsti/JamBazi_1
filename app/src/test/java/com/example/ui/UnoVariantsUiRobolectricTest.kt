@@ -170,7 +170,10 @@ class UnoVariantsUiRobolectricTest {
         }
 
         composeRule.onNodeWithTag("uno_flip_side_badge").assertIsDisplayed().assertTextContains("سمت تاریک")
-        composeRule.onNodeWithTag("uno_hand_card_0").performClick()
+        composeRule.onNodeWithTag("uno_hand_card_0").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("uno_wild_color_dialog").assertDoesNotExist()
+        composeRule.onNodeWithTag("uno_hand_card_0").performScrollTo().performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("uno_wild_color_dialog").assertIsDisplayed()
         composeRule.onNodeWithTag("uno_wild_color_R").assertDoesNotExist()
@@ -240,7 +243,9 @@ class UnoVariantsUiRobolectricTest {
         composeRule.onNodeWithTag("uno_eliminated_badge_${p2.value}")
             .assertIsDisplayed()
             .assertTextContains("حذف شد", substring = true)
-        composeRule.onNodeWithTag("uno_hand_card_0").performClick()
+        composeRule.onNodeWithTag("uno_hand_card_0").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("uno_hand_card_0").performScrollTo().performClick()
         composeRule.waitForIdle()
         assertEquals(slotDall, discardAllSlot)
 
@@ -315,27 +320,85 @@ class UnoVariantsUiRobolectricTest {
 
         composeRule.onNodeWithTag("uno_active_color_badge").assertTextContains("آزاد", substring = true)
 
-        // 1. WILD_SKIP plays directly without opening color picker!
-        composeRule.onNodeWithTag("uno_hand_card_0").performClick()
+        // 1. WILD_SKIP two-step tap plays directly without opening color picker!
+        composeRule.onNodeWithTag("uno_hand_card_0").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("uno_hand_card_0").performScrollTo().performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("uno_wild_color_dialog").assertDoesNotExist()
         assertEquals(Triple(slotSkip, null, null), played)
 
-        // 2. WILD_TARGETED_DRAW_TWO opens target dialog -> pick P2
-        composeRule.onNodeWithTag("uno_hand_card_1").performClick()
+        // 2. WILD_TARGETED_DRAW_TWO two-step tap opens target dialog -> pick P2
+        composeRule.onNodeWithTag("uno_hand_card_1").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("uno_hand_card_1").performScrollTo().performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("uno_targeted_draw_dialog").assertIsDisplayed()
         composeRule.onNodeWithTag("uno_targeted_draw_target_${p2.value}").performClick()
         composeRule.waitForIdle()
         assertEquals(Triple(slotTarget2, null, p2), played)
 
-        // 3. WILD_FORCED_SWAP opens forced swap dialog -> pick P3
-        composeRule.onNodeWithTag("uno_hand_card_2").performClick()
+        // 3. WILD_FORCED_SWAP two-step tap opens forced swap dialog -> pick P3
+        composeRule.onNodeWithTag("uno_hand_card_2").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("uno_hand_card_2").performScrollTo().performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("uno_forced_swap_dialog").assertIsDisplayed()
         composeRule.onNodeWithTag("uno_forced_swap_target_${p3.value}").performClick()
         composeRule.waitForIdle()
         assertEquals(Triple(slotSwap, null, p3), played)
+    }
+
+    @Test
+    @Config(sdk = [36], qualifiers = "w320dp-h470dp")
+    fun unoNoMercyUi_overTwelveCards_splitsIntoTwoFannedRowsWithoutClipping() {
+        val p1 = PlayerId("p1")
+        val largeHand = (0 until 14).map { idx ->
+            UnoLocalCardEntry(
+                slotRef = DeckSlotRef(1, idx),
+                card = UnoCard(
+                    color = if (idx % 2 == 0) UnoCardColor.GREEN else UnoCardColor.BLUE,
+                    value = UnoCardValue.SEVEN
+                ),
+                salt = ByteArray(16) { idx.toByte() }
+            )
+        }
+        val snapshot = buildMatchSnapshot(
+            localId = p1,
+            config = UnoConfig(mode = UnoMode.NO_MERCY, mercyHandLimit = 25),
+            localHand = largeHand,
+            topCard = UnoCard(UnoCardColor.GREEN, UnoCardValue.TWO),
+            activeColor = UnoCardColor.GREEN
+        )
+        composeRule.setContent {
+            JamBaziTheme {
+                LiveSessionScreen(
+                    uiState = SessionScreenUiState(liveSnapshot = snapshot),
+                    onConfirmPeerSas = {},
+                    onRejectPeerSas = {},
+                    onDismissSecurityAlert = {},
+                    onToggleReady = {},
+                    onOpenEsmFamilSettings = {},
+                    onCloseEsmFamilSettings = {},
+                    onSaveEsmFamilConfig = {},
+                    onStartMatch = {},
+                    onKickPlayer = {},
+                    onTransferHost = {},
+                    onDraftChanged = { _, _ -> },
+                    onPressStop = {},
+                    onSetWordScore = { _, _, _ -> },
+                    onApproveScores = {},
+                    onNextRound = {},
+                    onReturnToLobby = {},
+                    onProposeEarlyTermination = {},
+                    onCastEarlyTerminationVote = {},
+                    onLeaveRoomGracefully = {}
+                )
+            }
+        }
+        composeRule.onNodeWithTag("uno_local_hand_list").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("uno_hand_card_0").assertIsDisplayed()
+        composeRule.onNodeWithTag("uno_hand_card_13").assertIsDisplayed()
     }
 
     private fun buildLobbySnapshot(config: UnoConfig): LiveSessionUiSnapshot {
