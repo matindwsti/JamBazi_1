@@ -36,6 +36,7 @@ import androidx.compose.material3.ElevatedCard
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
@@ -44,6 +45,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -51,8 +53,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.core.util.PersianDigits
@@ -355,17 +360,52 @@ fun EsmFamilWritingScreen(
                     }
                 }
 
-                // فیلدهای ورودی هر ستون (کاملاً RTL)
+                // فیلدهای ورودی هر ستون (کاملاً RTL با وضعیت هم‌زمان محلی برای جلوگیری از پرش مکان‌نما)
                 itemsIndexed(
                     items = esmState.config.categories,
-                    key = { index, category -> "$index-$category" }
+                    key = { index, category -> "${snapshot.roomState.roomId?.value}-${round.roundIndex}-${round.startedAtLogicalMs}-$index-$category" }
                 ) { index, category ->
-                    val currentValue = draftEntries[category].orEmpty()
+                    val draftValue = draftEntries[category].orEmpty()
+                    var localFieldValue by remember(snapshot.roomState.roomId?.value, round.roundIndex, round.startedAtLogicalMs, category) {
+                        mutableStateOf(
+                            TextFieldValue(
+                                text = draftValue,
+                                selection = TextRange(draftValue.length)
+                            )
+                        )
+                    }
+                    var hasEditedLocally by remember(snapshot.roomState.roomId?.value, round.roundIndex, round.startedAtLogicalMs, category) {
+                        mutableStateOf(draftValue.isNotEmpty())
+                    }
+
+                    // فقط هنگام بازیابی اولیه یا پس از قفل‌شدن دور همگام‌سازی کن؛ هرگز وسط تایپ فعال بازیکن بازنویسی نکن
+                    LaunchedEffect(draftValue, inputsEnabled) {
+                        if (!inputsEnabled) {
+                            if (draftValue != localFieldValue.text) {
+                                localFieldValue = TextFieldValue(
+                                    text = draftValue,
+                                    selection = TextRange(draftValue.length)
+                                )
+                            }
+                        } else if (!hasEditedLocally && draftValue.isNotEmpty()) {
+                            localFieldValue = TextFieldValue(
+                                text = draftValue,
+                                selection = TextRange(draftValue.length)
+                            )
+                            hasEditedLocally = true
+                        }
+                    }
+
                     OutlinedTextField(
-                        value = currentValue,
-                        onValueChange = { onDraftChanged(category, it) },
+                        value = localFieldValue,
+                        onValueChange = { nextValue ->
+                            hasEditedLocally = true
+                            localFieldValue = nextValue
+                            onDraftChanged(category, nextValue.text)
+                        },
                         enabled = inputsEnabled,
                         singleLine = true,
+                        textStyle = LocalTextStyle.current.copy(textDirection = TextDirection.Rtl),
                         label = { Text("${PersianDigits.format(index + 1)}. $category") },
                         placeholder = { Text("واژه‌ای با حرف «${round.letter}»...") },
                         modifier = Modifier

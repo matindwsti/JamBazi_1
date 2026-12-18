@@ -135,11 +135,11 @@ fun UnoDealingPendingScreen(
                 ) {
                     CircularProgressIndicator()
                     Text(
-                        text = "بُر زدن و رمزنگاری دسته‌کارت اونو",
+                        text = "بُر زدن دسته‌کارت اونو",
                         style = MaterialTheme.typography.titleMedium
                     )
                     Text(
-                        text = "در حال مهروموم کردن دست ۷ کارتی راند ${PersianDigits.format(unoState.roundIndex)} با کلیدهای HPKE بازیکنان...",
+                        text = "در حال پخش دست ۷ کارتی راند ${PersianDigits.format(unoState.roundIndex)}...",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -795,7 +795,7 @@ fun UnoGameplayScreen(
                                             text = if (drawnCard != null) {
                                                 "کارت کشیده‌شده: ${drawnCard.displayTitleFa()}"
                                             } else {
-                                                "در حال رمزگشایی کارت کشیده‌شده..."
+                                                "در حال آماده‌سازی کارت کشیده‌شده..."
                                             },
                                             style = MaterialTheme.typography.titleSmall
                                         )
@@ -883,7 +883,7 @@ fun UnoGameplayScreen(
                                         modifier = Modifier.testTag("uno_turn_banner")
                                     ) {
                                         Text(
-                                            text = if (hasPendingDealOp) "در حال عملیات رمزنگاری دسته..." else turnOwnerName,
+                                            text = if (hasPendingDealOp) "در حال پخش کارت..." else turnOwnerName,
                                             style = MaterialTheme.typography.labelLarge,
                                             color = if (isMyTurn) {
                                                 MaterialTheme.colorScheme.onPrimary
@@ -917,37 +917,15 @@ fun UnoGameplayScreen(
                     }
                 }
 
-                // ۳. بادبزن کارت‌های رمزگشایی‌شده HPKE در پایین (فقط در RAM دستگاه خودی)
+                // ۳. بادبزن کارت‌های بازیکن در پایین
                 Column(
                     modifier = Modifier.fillMaxWidth(),
                     verticalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(
-                            text = "دست شما (${PersianDigits.format(localHand.size)} کارت)",
-                            style = MaterialTheme.typography.labelLarge
-                        )
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(4.dp)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Filled.Security,
-                                contentDescription = null,
-                                modifier = Modifier.size(14.dp),
-                                tint = MaterialTheme.colorScheme.primary
-                            )
-                            Text(
-                                text = "محرمانه HPKE",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.primary
-                            )
-                        }
-                    }
+                    Text(
+                        text = "دست شما (${PersianDigits.format(localHand.size)} کارت)",
+                        style = MaterialTheme.typography.labelLarge
+                    )
                     LazyRow(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -1243,29 +1221,6 @@ fun UnoResultsScreen(
                                     text = "${lastRound.finishReasonFa} • +${PersianDigits.format(lastRound.pointsAwarded)} امتیاز از کارت‌های باقی‌مانده",
                                     style = MaterialTheme.typography.bodyMedium
                                 )
-                            }
-                            Surface(
-                                shape = MaterialTheme.shapes.small,
-                                color = MaterialTheme.colorScheme.secondaryContainer,
-                                modifier = Modifier.testTag("uno_reveal_verified_badge")
-                            ) {
-                                Row(
-                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Filled.VerifiedUser,
-                                        contentDescription = null,
-                                        modifier = Modifier.size(16.dp),
-                                        tint = MaterialTheme.colorScheme.secondary
-                                    )
-                                    Text(
-                                        text = "دست‌های باقی‌مانده با تعهد رمزنگاری SHA-256 تأیید و افشا شدند ✓",
-                                        style = MaterialTheme.typography.labelMedium,
-                                        color = MaterialTheme.colorScheme.onSecondaryContainer
-                                    )
-                                }
                             }
                         }
                     }

@@ -7,9 +7,13 @@ import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.platform.LocalLayoutDirection
 import com.example.game.core.GameParticipantSnapshot
 import com.example.game.core.LocalPrivateDraftSnapshot
 import com.example.game.core.LocalPrivateDraftStage
@@ -276,6 +280,97 @@ class LiveEsmFamilGameplayUiRobolectricTest {
         composeRule.onNodeWithTag("confirm_leave_room_button").performClick()
         composeRule.waitForIdle()
         assertTrue(leaveConfirmed)
+    }
+
+    @Test
+    fun persianTextInput_typingCharByCharWithDraftEcho_preservesExactOrderInWritingAndReview() {
+        val currentEntries = mutableMapOf("اسم" to "", "شهر" to "")
+        val writingSnap = buildMatchSnapshot(roundPhase = EsmFamilRoundPhase.WRITING)
+        val uiState = androidx.compose.runtime.mutableStateOf(
+            SessionScreenUiState(liveSnapshot = writingSnap)
+        )
+
+        composeRule.setContent {
+            JamBaziTheme {
+                CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+                    LiveSessionScreen(
+                        uiState = uiState.value,
+                        onConfirmPeerSas = {},
+                        onRejectPeerSas = {},
+                        onDismissSecurityAlert = {},
+                        onToggleReady = {},
+                        onOpenEsmFamilSettings = {},
+                        onCloseEsmFamilSettings = {},
+                        onSaveEsmFamilConfig = {},
+                        onStartMatch = {},
+                        onKickPlayer = {},
+                        onTransferHost = {},
+                        onDraftChanged = { cat, value ->
+                            currentEntries[cat] = value
+                            // Simulate async StateFlow / persistence draft snapshot echoing back on every keystroke
+                            uiState.value = uiState.value.copy(
+                                liveSnapshot = uiState.value.liveSnapshot?.copy(
+                                    localDraftSnapshot = LocalPrivateDraftSnapshot(
+                                        playerId = p1,
+                                        roundIndex = 1,
+                                        stage = LocalPrivateDraftStage.LOCAL_TYPING,
+                                        entries = currentEntries.toMap()
+                                    )
+                                )
+                            )
+                        },
+                        onPressStop = {},
+                        onSetWordScore = { _, _, _ -> },
+                        onApproveScores = {},
+                        onNextRound = {},
+                        onReturnToLobby = {},
+                        onProposeEarlyTermination = {},
+                        onCastEarlyTerminationVote = {},
+                        onLeaveRoomGracefully = {}
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        // Type "جواد" character-by-character and verify order isn't scrambled to "وادج"
+        listOf("ج", "و", "ا", "د").forEach { ch ->
+            composeRule.onNodeWithTag("draft_input_0").performTextInput(ch)
+            composeRule.waitForIdle()
+        }
+        assertEquals("جواد", currentEntries["اسم"])
+        composeRule.onNodeWithTag("draft_input_0").assertTextContains("جواد")
+
+        // Type multi-word "جوجه کباب" in second field
+        "جوجه کباب".forEach { ch ->
+            composeRule.onNodeWithTag("draft_input_1").performTextInput(ch.toString())
+            composeRule.waitForIdle()
+        }
+        assertEquals("جوجه کباب", currentEntries["شهر"])
+
+        // Transition to REVIEW_AND_SCORING with those exact Persian strings
+        val reviewBase = buildMatchSnapshot(roundPhase = EsmFamilRoundPhase.REVIEW_AND_SCORING)
+        val reviewEsmState = reviewBase.activeEsmFamilState!!
+        val reviewRound = reviewEsmState.currentRound!!.copy(
+            answersByPlayer = mapOf(
+                p1 to mapOf("اسم" to "جواد", "شهر" to "جوجه کباب"),
+                p2 to mapOf("اسم" to "جاوید", "شهر" to "جیرفت")
+            )
+        )
+        composeRule.runOnIdle {
+            uiState.value = SessionScreenUiState(
+                liveSnapshot = reviewBase.copy(
+                    activeEsmFamilState = reviewEsmState.copy(currentRound = reviewRound)
+                )
+            )
+        }
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("esm_famil_review_screen").assertIsDisplayed()
+        composeRule.onNodeWithText("جواد", substring = true).assertIsDisplayed()
+        composeRule.onNodeWithTag("review_category_tab_1").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("جوجه کباب", substring = true).assertIsDisplayed()
     }
 
     private fun buildMatchSnapshot(

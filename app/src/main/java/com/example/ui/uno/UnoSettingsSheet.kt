@@ -535,7 +535,7 @@ fun UnoSettingsSheet(
 
                                 UnoToggleRow(
                                     title = "چالش بلوف +۴ وحشی",
-                                    subtitle = "راستی‌آزمایی رمزنگاری دست زننده +۴؛ در صورت بلوف +۴/+۶ جریمه می‌گیرد وگرنه چالش‌گر +۶ می‌کشد.",
+                                    subtitle = "بررسی قانونی بودن بازی +۴؛ در صورت بلوف +۴/+۶ جریمه می‌گیرد وگرنه چالش‌گر +۶ می‌کشد.",
                                     checked = config.allowWildDrawFourChallenge,
                                     enabled = true,
                                     onCheckedChange = { config = config.copy(allowWildDrawFourChallenge = it) },

@@ -41,6 +41,7 @@ import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedCard
 import androidx.compose.material3.OutlinedTextField
@@ -51,9 +52,17 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.input.TextFieldValue
+import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.unit.dp
 import com.example.core.gameapi.DefaultGameRegistry
 import com.example.core.util.PersianDigits
@@ -180,10 +189,41 @@ fun CreateRoomScreen(
                                 text = "نام نمایشی شما در اتاق",
                                 style = MaterialTheme.typography.titleMedium
                             )
+                            var nameFieldValue by remember {
+                                mutableStateOf(
+                                    TextFieldValue(
+                                        text = uiState.displayNameInput,
+                                        selection = TextRange(uiState.displayNameInput.length)
+                                    )
+                                )
+                            }
+                            LaunchedEffect(uiState.displayNameInput) {
+                                if (uiState.displayNameInput != nameFieldValue.text) {
+                                    nameFieldValue = TextFieldValue(
+                                        text = uiState.displayNameInput,
+                                        selection = TextRange(uiState.displayNameInput.length)
+                                    )
+                                }
+                            }
                             OutlinedTextField(
-                                value = uiState.displayNameInput,
-                                onValueChange = onDisplayNameChange,
+                                value = nameFieldValue,
+                                onValueChange = { next ->
+                                    val clippedText = next.text.take(28)
+                                    nameFieldValue = if (clippedText == next.text) {
+                                        next
+                                    } else {
+                                        next.copy(
+                                            text = clippedText,
+                                            selection = TextRange(
+                                                next.selection.start.coerceAtMost(clippedText.length),
+                                                next.selection.end.coerceAtMost(clippedText.length)
+                                            )
+                                        )
+                                    }
+                                    onDisplayNameChange(clippedText)
+                                },
                                 singleLine = true,
+                                textStyle = LocalTextStyle.current.copy(textDirection = TextDirection.Rtl),
                                 label = { Text("نام بازیکن (مثلاً سارا یا علی)") },
                                 leadingIcon = {
                                     Icon(imageVector = Icons.Filled.Person, contentDescription = null)
@@ -509,10 +549,41 @@ fun JoinRoomScreen(
                                 text = "نام نمایشی شما",
                                 style = MaterialTheme.typography.titleMedium
                             )
+                            var joinNameFieldValue by remember {
+                                mutableStateOf(
+                                    TextFieldValue(
+                                        text = uiState.displayNameInput,
+                                        selection = TextRange(uiState.displayNameInput.length)
+                                    )
+                                )
+                            }
+                            LaunchedEffect(uiState.displayNameInput) {
+                                if (uiState.displayNameInput != joinNameFieldValue.text) {
+                                    joinNameFieldValue = TextFieldValue(
+                                        text = uiState.displayNameInput,
+                                        selection = TextRange(uiState.displayNameInput.length)
+                                    )
+                                }
+                            }
                             OutlinedTextField(
-                                value = uiState.displayNameInput,
-                                onValueChange = onDisplayNameChange,
+                                value = joinNameFieldValue,
+                                onValueChange = { next ->
+                                    val clippedText = next.text.take(28)
+                                    joinNameFieldValue = if (clippedText == next.text) {
+                                        next
+                                    } else {
+                                        next.copy(
+                                            text = clippedText,
+                                            selection = TextRange(
+                                                next.selection.start.coerceAtMost(clippedText.length),
+                                                next.selection.end.coerceAtMost(clippedText.length)
+                                            )
+                                        )
+                                    }
+                                    onDisplayNameChange(clippedText)
+                                },
                                 singleLine = true,
+                                textStyle = LocalTextStyle.current.copy(textDirection = TextDirection.Rtl),
                                 label = { Text("نام بازیکن") },
                                 leadingIcon = {
                                     Icon(imageVector = Icons.Filled.Person, contentDescription = null)
@@ -666,6 +737,7 @@ fun JoinRoomScreen(
                                 value = uiState.manualJoinInput,
                                 onValueChange = onManualInputChange,
                                 singleLine = true,
+                                textStyle = LocalTextStyle.current.copy(textDirection = TextDirection.Ltr),
                                 label = { Text("کد JB1-... یا 192.168.43.1:45123") },
                                 modifier = Modifier
                                     .fillMaxWidth()

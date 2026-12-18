@@ -10,6 +10,7 @@ import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -310,7 +311,7 @@ class SpyUiRobolectricTest {
         composeRule.waitForIdle()
         assertEquals(PlayerId("p2"), votedTarget)
 
-        // 5. ROUND_REVEAL screen: displays true location, SHA-256 verified badge, and scoreboard
+        // 5. ROUND_REVEAL screen: displays true location & scoreboard without crypto jargon badges
         uiState = uiState.copy(
             liveSnapshot = buildSpyMatchSnapshot(
                 phase = SpyRoundPhase.ROUND_REVEAL,
@@ -320,7 +321,10 @@ class SpyUiRobolectricTest {
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("spy_round_reveal_screen").assertIsDisplayed()
         composeRule.onNodeWithTag("spy_reveal_true_location").assertIsDisplayed().assertTextContains("بیمارستان", substring = true)
-        composeRule.onNodeWithTag("spy_commitment_verified_badge").assertIsDisplayed()
+        assertTrue(composeRule.onAllNodesWithTag("spy_commitment_verified_badge").fetchSemanticsNodes().isEmpty())
+        assertTrue(composeRule.onAllNodesWithTag("security_badge").fetchSemanticsNodes().isEmpty())
+        assertTrue(composeRule.onAllNodesWithText("HPKE", substring = true).fetchSemanticsNodes().isEmpty())
+        assertTrue(composeRule.onAllNodesWithText("SHA-256", substring = true).fetchSemanticsNodes().isEmpty())
         composeRule.onNodeWithTag("spy_scoreboard_card").assertIsDisplayed()
     }
 

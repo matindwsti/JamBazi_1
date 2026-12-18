@@ -67,6 +67,7 @@ class AndroidKeyStoreIdentityStore(
     private val prefs: SharedPreferences =
         context.applicationContext.getSharedPreferences(prefsName, Context.MODE_PRIVATE)
 
+    @Synchronized
     override fun getOrCreateIdentity(
         alias: String,
         algorithm: IdentityKeyAlgorithm
@@ -84,6 +85,7 @@ class AndroidKeyStoreIdentityStore(
         }
     }
 
+    @Synchronized
     override fun loadIdentity(alias: String): DeviceIdentityHandle? {
         require(alias.isNotBlank()) { "Key alias must not be blank" }
         val storedAlgorithmName = prefs.getString(algKey(alias), null)
@@ -96,6 +98,7 @@ class AndroidKeyStoreIdentityStore(
         return loadHardwareBackedEcdsaP256(alias)
     }
 
+    @Synchronized
     override fun hasIdentity(alias: String): Boolean {
         if (prefs.contains(algKey(alias))) return true
         return try {
@@ -106,6 +109,7 @@ class AndroidKeyStoreIdentityStore(
         }
     }
 
+    @Synchronized
     override fun deleteIdentity(alias: String) {
         prefs.edit()
             .remove(algKey(alias))
@@ -123,6 +127,7 @@ class AndroidKeyStoreIdentityStore(
         }
     }
 
+    @Synchronized
     override fun getOrCreateHpkeKeyPair(alias: String): PrivatePayloadSealer.HpkeRecipientKeyPair {
         require(alias.isNotBlank()) { "HPKE key alias must not be blank" }
         loadHpkeKeyPair(alias)?.let { return it }
@@ -138,6 +143,7 @@ class AndroidKeyStoreIdentityStore(
         return generated
     }
 
+    @Synchronized
     override fun loadHpkeKeyPair(alias: String): PrivatePayloadSealer.HpkeRecipientKeyPair? {
         require(alias.isNotBlank()) { "HPKE key alias must not be blank" }
         val wrappedB64 = prefs.getString(hpkeWrappedKey(alias), null) ?: return null
@@ -156,6 +162,7 @@ class AndroidKeyStoreIdentityStore(
         return parsed
     }
 
+    @Synchronized
     override fun deleteHpkeKeyPair(alias: String) {
         prefs.edit()
             .remove(hpkeWrappedKey(alias))

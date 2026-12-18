@@ -11,6 +11,7 @@ import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -312,7 +313,10 @@ class CodenamesUiRobolectricTest {
         composeRule.waitForIdle()
 
         composeRule.onNodeWithTag("codenames_board_screen").assertIsDisplayed()
-        composeRule.onNodeWithTag("codenames_keycard_secret_banner").assertIsDisplayed()
+        assertTrue(composeRule.onAllNodesWithTag("codenames_keycard_secret_banner").fetchSemanticsNodes().isEmpty())
+        assertTrue(composeRule.onAllNodesWithTag("cn_duet_info_button").fetchSemanticsNodes().isEmpty())
+        assertTrue(composeRule.onAllNodesWithText("HPKE", substring = true).fetchSemanticsNodes().isEmpty())
+        assertTrue(composeRule.onAllNodesWithText("SHA-256", substring = true).fetchSemanticsNodes().isEmpty())
         composeRule.onNodeWithTag("codenames_toggle_keycard_button").performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("codenames_keycard_hidden_banner").assertIsDisplayed()
@@ -358,7 +362,7 @@ class CodenamesUiRobolectricTest {
         composeRule.waitForIdle()
         assertEquals(0, confirmedCard)
 
-        // 4. MATCH_FINISHED displays verified full commitment badge & return-to-lobby CTA
+        // 4. MATCH_FINISHED displays clean results card (no crypto jargon) & return-to-lobby CTA
         uiState = uiState.copy(
             liveSnapshot = buildMatchSnapshot(
                 phase = CodenamesPhase.MATCH_FINISHED,
@@ -370,12 +374,79 @@ class CodenamesUiRobolectricTest {
         composeRule.onNodeWithTag("codenames_board_list")
             .performScrollToNode(hasTestTag("cn_match_finished_card"))
         composeRule.onNodeWithTag("cn_match_finished_card").assertIsDisplayed()
-        composeRule.onNodeWithTag("cn_full_commitment_verified_badge").assertIsDisplayed()
+        assertTrue(composeRule.onAllNodesWithTag("cn_full_commitment_verified_badge").fetchSemanticsNodes().isEmpty())
+        assertTrue(composeRule.onAllNodesWithText("HPKE", substring = true).fetchSemanticsNodes().isEmpty())
+        assertTrue(composeRule.onAllNodesWithText("SHA-256", substring = true).fetchSemanticsNodes().isEmpty())
         composeRule.onNodeWithTag("codenames_board_list")
             .performScrollToNode(hasTestTag("cn_return_to_lobby_button"))
         composeRule.onNodeWithTag("cn_return_to_lobby_button").performClick()
         composeRule.waitForIdle()
         assertTrue(returnedToLobby)
+    }
+
+    @Test
+    fun codenamesDuetMode_showsDismissibleOneLineInfoTipAndHeaderToggle() {
+        val baseSnapshot = buildMatchSnapshot(
+            phase = CodenamesPhase.SPYMASTER_CLUE,
+            localPlayerId = PlayerId("p1"),
+            localKeycard = CodenamesPrivateKeycard(
+                mode = CodenamesMode.DUET_COOP,
+                viewerRole = CodenamesTeamRole.SIDE_A,
+                startingTeam = null,
+                colors = List(25) { i ->
+                    when {
+                        i < 9 -> CodenamesCardColor.GREEN_AGENT
+                        i < 12 -> CodenamesCardColor.ASSASSIN
+                        else -> CodenamesCardColor.NEUTRAL
+                    }
+                }
+            )
+        )
+        val duetState = baseSnapshot.activeCodenamesState!!.copy(
+            config = CodenamesConfig(mode = CodenamesMode.DUET_COOP, turnTimerSeconds = 90)
+        )
+        val duetSnapshot = baseSnapshot.copy(activeCodenamesState = duetState)
+
+        composeRule.setContent {
+            JamBaziTheme {
+                LiveSessionScreen(
+                    uiState = SessionScreenUiState(liveSnapshot = duetSnapshot),
+                    onConfirmPeerSas = {},
+                    onRejectPeerSas = {},
+                    onDismissSecurityAlert = {},
+                    onToggleReady = {},
+                    onOpenEsmFamilSettings = {},
+                    onCloseEsmFamilSettings = {},
+                    onSaveEsmFamilConfig = {},
+                    onStartMatch = {},
+                    onKickPlayer = {},
+                    onTransferHost = {},
+                    onDraftChanged = { _, _ -> },
+                    onPressStop = {},
+                    onSetWordScore = { _, _, _ -> },
+                    onApproveScores = {},
+                    onNextRound = {},
+                    onReturnToLobby = {},
+                    onProposeEarlyTermination = {},
+                    onCastEarlyTerminationVote = {},
+                    onLeaveRoomGracefully = {}
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("cn_duet_info_button").assertIsDisplayed()
+        composeRule.onNodeWithTag("cn_duet_info_tip").assertIsDisplayed()
+
+        // Dismiss the compact tip
+        composeRule.onNodeWithTag("cn_duet_info_dismiss_button").performClick()
+        composeRule.waitForIdle()
+        assertTrue(composeRule.onAllNodesWithTag("cn_duet_info_tip").fetchSemanticsNodes().isEmpty())
+
+        // Re-open via header info icon
+        composeRule.onNodeWithTag("cn_duet_info_button").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("cn_duet_info_tip").assertIsDisplayed()
     }
 
     private fun buildLobbySnapshot(

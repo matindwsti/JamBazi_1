@@ -12,7 +12,7 @@
 
 | اولویت | لایه انتقال | پیاده‌سازی | کشف و پیوستن |
 |---|---|---|---|
-| **لایه ۱ (اصلی)** | `TCP_LAN` (Wi-Fi LAN / Mobile Hotspot / Local-Only Hotspot) | `TcpLocalPeerTransport` + `LengthPrefixedFrameStream` (`JBFW`, سقف ضد OOM برابر `MAX_WIRE_FRAME_BYTES`) | کشف دوگانه `AndroidNsdDiscoveryAdapter` (`_jambazi._tcp.`) + `UdpLanDiscoveryBeacon` (`JBD1`, پورت `45991`) + `LocalOnlyHotspotAdapter` + کد پیوستن فشرده `CompactJoinCode` (`JB1-...`) و آدرس مستقیم `IP:Port` |
+| **لایه ۱ (اصلی)** | `TCP_LAN` (Wi-Fi LAN / Mobile Hotspot / Local-Only Hotspot) | `TcpLocalPeerTransport` + `LengthPrefixedFrameStream` (`JBFW`, سقف ضد OOM برابر `MAX_WIRE_FRAME_BYTES`) | کشف دوگانه `AndroidNsdDiscoveryAdapter` (`_jambazi._tcp.`) + `UdpLanDiscoveryBeacon` (`JBD1`, پورت `45991`) همراه با `WifiMulticastLockGuard` (`MulticastLock` با `setReferenceCounted(false)` و رهاسازی خودکار در `stop()`/`shutdown()`) + `LocalOnlyHotspotAdapter` + کد پیوستن فشرده `CompactJoinCode` (`JB1-...`) و آدرس مستقیم `IP:Port` |
 | **لایه ۲ (پشتیبان رادیویی بدون وای‌فای)** | `BLUETOOTH_RFCOMM` (Bluetooth Classic RFCOMM) | `BluetoothRfcommTransport` (شناسه SDP ثابت `8c5b2e40-7f1a-4c9d-9e3b-4a7d6f2c1b0e`، همان فریم‌بندی `JBFW` و امنیت `JBS1`) | دستگاه‌های جفت‌شده + اتصال RFCOMM مستقیم با شکست تمیز در صورت خاموشی/نبود مجوز |
 | **لایه ۳ (وابسته به سخت‌افزار)** | `WIFI_DIRECT` و `NEARBY_OPTIONAL` | `WifiDirectCapabilityAdapter` (`WifiP2pManager` + `FEATURE_WIFI_DIRECT`) و `OptionalNearbyAvailabilityProbe` (بررسی ایمن زمان اجرا بدون SDK اجباری) | انتخاب خودکار در `TransportSelector` (`AUTO`: `TCP_LAN -> WIFI_DIRECT -> BLUETOOTH_RFCOMM -> NEARBY_OPTIONAL`) به همراه انتخاب دستی کاربر |
 
@@ -30,7 +30,7 @@
 
 | زیرسامانه | Android 7–10 (API 24–29) | Android 11 (API 30) | Android 12 (API 31–32) | Android 13–16 (API 33–36) |
 |---|---|---|---|---|
-| `TCP_LAN` (Wi-Fi / Hotspot) | فقط install-time (`INTERNET`, `ACCESS_WIFI_STATE`, `ACCESS_NETWORK_STATE`) | بدون مجوز runtime | بدون مجوز runtime | بدون مجوز runtime |
+| `TCP_LAN` (Wi-Fi / Hotspot) | فقط install-time (`INTERNET`, `ACCESS_WIFI_STATE`, `ACCESS_NETWORK_STATE`, `CHANGE_WIFI_MULTICAST_STATE`) | بدون مجوز runtime | بدون مجوز runtime | بدون مجوز runtime |
 | `LOCAL_ONLY_HOTSPOT` / `WIFI_DIRECT` | بدون `FINE_LOCATION` جدید در مانیفست | بدون `FINE_LOCATION` | بدون `FINE_LOCATION` | `NEARBY_WIFI_DEVICES` (`neverForLocation`) |
 | `BLUETOOTH_RFCOMM` | `BLUETOOTH` + `BLUETOOTH_ADMIN` (`maxSdkVersion="30"`) | `BLUETOOTH` + `BLUETOOTH_ADMIN` | `BLUETOOTH_SCAN` (`neverForLocation`), `BLUETOOTH_CONNECT`, `BLUETOOTH_ADVERTISE` | `BLUETOOTH_SCAN` (`neverForLocation`), `BLUETOOTH_CONNECT`, `BLUETOOTH_ADVERTISE` |
 | `JamBaziSessionForegroundService` | `FOREGROUND_SERVICE` (`connectedDevice`) | `FOREGROUND_SERVICE` | `FOREGROUND_SERVICE` | `FOREGROUND_SERVICE` + `FOREGROUND_SERVICE_CONNECTED_DEVICE` + `POST_NOTIFICATIONS` |

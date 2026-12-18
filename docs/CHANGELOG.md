@@ -1,5 +1,25 @@
 # تاریخچه تغییرات (CHANGELOG)
 
+## [1.0.0-phase16] — فاز ۱۶ (نسخه ۱.۰.۰): سخت‌سازی پیش از دستگاه و یکدست‌سازی بصری
+
+### افزوده‌شده و بهبودیافته
+- **قابلیت اطمینان کشف محلی Wi-Fi در دستگاه فیزیکی (`AndroidManifest.xml`, `LanDiscoveryAdapters.kt`, `JamBaziSessionManager.kt`):**
+  - افزودن مجوز `CHANGE_WIFI_MULTICAST_STATE` در مانیفست برای دریافت پایدار بسته‌های mDNS/UDP در گوشی‌های فیزیکی.
+  - پیاده‌سازی `WifiMulticastLockGuard` با `setReferenceCounted(false)`، ردیابی توکن‌های فعال (`advertise` و `discovery`)، محافظت در برابر `WifiManager` تهی یا `SecurityException` در محیط JVM، و رهاسازی تضمینی در `stop()` و `shutdown()` برای `UdpLanDiscoveryBeacon` و `AndroidNsdDiscoveryAdapter` به‌همراه تزریق `appContext` در `JamBaziSessionManager`.
+- **هم‌روندسازی ایمن ذخیره‌ساز هویت و HPKE (`AndroidKeyStoreIdentityStore.kt`):**
+  - محافظت از متدهای `getOrCreateIdentity`، `loadIdentity`، `hasIdentity`، `deleteIdentity`، `getOrCreateHpkeKeyPair`، `loadHpkeKeyPair` و `deleteHpkeKeyPair` با `@Synchronized` جهت جلوگیری از رقابت داده بین کوروتین‌های موازی راه‌اندازی، با حفظ کامل رفتار strict fail-closed هنگام خطا یا دستکاری AEAD.
+- **یکدست‌سازی تصویر کارت‌های ۴:۳ برای «اونو» و «خفاشی» (`UnoGamePlugin.kt`, `KhafashiGamePlugin.kt`):**
+  - تولید تصویرهای مصور ۴:۳ باکیفیت در `res/drawable/img_uno_game_1797531895971.jpg` و `res/drawable/img_khafashi_game_1797531896429.jpg`، اتصال آن‌ها به پلاگین‌های مربوطه و حذف فایل‌های برداری جایگزین قبلی (`img_uno_game_1797435012738.xml` و `img_khafashi_game_1797509033334.xml`).
+- **نسخه‌گذاری نسخه ۱.۰.۰ و قواعد دفاعی R8/ProGuard (`app/build.gradle.kts`, `app/proguard-rules.pro`):**
+  - ارتقای `versionName` به `"1.0.0"` بدون دست‌زدن به `isMinifyEnabled = false`، `signingConfigs`، `applicationId` و افزونه‌ها، و افزودن قواعد دفاعی ProGuard برای Room، Google Tink، Kotlin Coroutines و DataStore Preferences.
+- **آزمون‌های جدید و دو بار راستی‌آزمایی متوالی (مجموع ۳۰۰ آزمون موفق در ۷۶ مجموعه، ۰ خطا، ۰ ناموفق، ۰ ردشده، ۰ هشدار کامپایل Kotlin، حجم `app-debug.apk` برابر `29,876,380` بایت):**
+  - افزودن آزمون چرخه دریافت/رهاسازی `MulticastLock` و بررسی مجوز `CHANGE_WIFI_MULTICAST_STATE` در `ForegroundServiceAndManifestRobolectricTest` و آزمون هم‌روندسازی ۱۶ نخی کلیدسازی در `AndroidKeyStoreIdentityStoreRobolectricTest`.
+  - اجرای دو دور متوالی کامل (عادی و `--rerun-tasks`) بدون خطا و هشدار.
+- **مستندات:** به‌روزرسانی `NETWORKING.md`، `SECURITY.md`، `TEST_PLAN.md`، `CHANGELOG.md` و `PHASES.md`.
+
+### عمداً بدون تغییر
+- تمام ۹ موتور بازی، هسته اجماع Raft، پروتکل رمزنگاری `JBS1`/`HPKE`، قوانین بازی و تنظیمات ساخت/امضای `app/build.gradle.kts` کاملاً دست‌نخورده باقی ماندند.
+
 ## [0.15.0-phase15] — فاز ۱۵: پلاگین بازی نهم و پایانی («یوگی» / Yogi — ۵۴ کارت مصور، ۳ حالت و تکمیل شبکه ۹ بازی)
 
 ### افزوده‌شده و متصل‌شده

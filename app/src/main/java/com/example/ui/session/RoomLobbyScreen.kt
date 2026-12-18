@@ -294,8 +294,8 @@ fun RoomLobbyScreen(
                                     testTag = "lobby_transport_badge"
                                 )
                                 val healthLabel = when (snapshot.phase) {
-                                    LiveSessionPhase.ACTIVE -> "متصل و رمزنگاری‌شده"
-                                    LiveSessionPhase.CONNECTING -> "در حال برقراری اتصال امن..."
+                                    LiveSessionPhase.ACTIVE -> "متصل و آماده"
+                                    LiveSessionPhase.CONNECTING -> "در حال برقراری اتصال..."
                                     else -> "آماده‌سازی اتاق..."
                                 }
                                 LobbyBadgeChip(

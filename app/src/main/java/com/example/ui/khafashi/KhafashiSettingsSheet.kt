@@ -39,6 +39,7 @@ import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
@@ -54,6 +55,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.unit.dp
 import com.example.core.gameapi.ConfigValidationResult
 import com.example.core.util.PersianDigits
@@ -410,6 +412,7 @@ fun KhafashiSettingsSheet(
                                         customMissionDraft = it.take(KhafashiConstants.MAX_CUSTOM_MISSION_CHARS)
                                     },
                                     singleLine = true,
+                                    textStyle = LocalTextStyle.current.copy(textDirection = TextDirection.Rtl),
                                     label = { Text("جنگولک دلخواه بنویسید") },
                                     modifier = Modifier
                                         .weight(1f)

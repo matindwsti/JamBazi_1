@@ -5,10 +5,14 @@ import android.app.Application
 import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
 import androidx.test.core.app.ApplicationProvider
+import com.example.governance.RoomId
+import com.example.transport.AndroidNsdDiscoveryAdapter
 import com.example.transport.BluetoothRfcommTransport
 import com.example.transport.OptionalNearbyAvailabilityProbe
 import com.example.transport.PermissionRequirementScope
+import com.example.transport.RoomAdvertisement
 import com.example.transport.TransportPermissionChecker
+import com.example.transport.UdpLanDiscoveryBeacon
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
@@ -38,6 +42,7 @@ class ForegroundServiceAndManifestRobolectricTest {
         // Required offline LAN, Bluetooth, and connectedDevice foreground service permissions
         assertTrue(Manifest.permission.INTERNET in requested)
         assertTrue(Manifest.permission.ACCESS_WIFI_STATE in requested)
+        assertTrue(Manifest.permission.CHANGE_WIFI_MULTICAST_STATE in requested)
         assertTrue(Manifest.permission.ACCESS_NETWORK_STATE in requested)
         assertTrue(Manifest.permission.NEARBY_WIFI_DEVICES in requested)
         assertTrue(Manifest.permission.BLUETOOTH_SCAN in requested)
@@ -112,5 +117,47 @@ class ForegroundServiceAndManifestRobolectricTest {
 
         val nearbyProbe = OptionalNearbyAvailabilityProbe(app)
         assertFalse("OptionalNearbyAvailabilityProbe must return false when GMS Nearby is absent", nearbyProbe.isOptionalNearbyAvailable())
+    }
+
+    @Test
+    fun lanDiscoveryAdapters_acquireAndReleaseMulticastLockCleanlyOnStopAndShutdown() = runBlocking {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        val udpBeacon = UdpLanDiscoveryBeacon(
+            discoveryPort = 0,
+            broadcastHost = "127.0.0.1",
+            context = app
+        )
+        assertFalse(udpBeacon.isMulticastLockHeldForTesting())
+
+        val discoveryResult = udpBeacon.startDiscovery { }
+        assertTrue("UDP beacon startDiscovery should succeed on loopback port 0", discoveryResult.isSuccess)
+        assertTrue("MulticastLock should be held while discovery is active", udpBeacon.isMulticastLockHeldForTesting())
+
+        val advertiseResult = udpBeacon.advertiseRoom(
+            advertisement = RoomAdvertisement(
+                roomId = RoomId("room-multicast-test"),
+                roomDisplayName = "اتاق مالتی‌کست",
+                port = 45_555
+            ),
+            boundHost = "127.0.0.1"
+        )
+        assertTrue(advertiseResult.isSuccess)
+
+        udpBeacon.stopDiscovery()
+        assertTrue("MulticastLock must remain held while advertising is still active", udpBeacon.isMulticastLockHeldForTesting())
+
+        udpBeacon.stopAdvertising()
+        assertFalse("MulticastLock must be released cleanly once both discovery and advertising stop", udpBeacon.isMulticastLockHeldForTesting())
+
+        udpBeacon.shutdown()
+        assertFalse(udpBeacon.isMulticastLockHeldForTesting())
+
+        val nsdAdapter = AndroidNsdDiscoveryAdapter(app)
+        assertFalse(nsdAdapter.isMulticastLockHeldForTesting())
+        runCatching { nsdAdapter.startDiscovery { } }
+        nsdAdapter.stopDiscovery()
+        assertFalse("NSD adapter must release MulticastLock after stopDiscovery", nsdAdapter.isMulticastLockHeldForTesting())
+        nsdAdapter.shutdown()
+        assertFalse(nsdAdapter.isMulticastLockHeldForTesting())
     }
 }

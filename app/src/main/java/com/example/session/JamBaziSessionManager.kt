@@ -755,7 +755,7 @@ class JamBaziSessionManager(
             val lanDiscovery = CompositeLanDiscoveryBackend(
                 listOf(
                     AndroidNsdDiscoveryAdapter(appContext),
-                    UdpLanDiscoveryBeacon()
+                    UdpLanDiscoveryBeacon(context = appContext)
                 )
             )
             val tcpTransport = TcpLocalPeerTransport(

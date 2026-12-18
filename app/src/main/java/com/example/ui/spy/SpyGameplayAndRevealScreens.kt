@@ -58,6 +58,7 @@ import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedCard
@@ -80,6 +81,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.unit.dp
 import com.example.core.util.PersianDigits
 import com.example.game.spy.SpyLocation
@@ -134,20 +136,15 @@ fun SpyDealingPendingScreen(
                 ) {
                     CircularProgressIndicator()
                     Text(
-                        text = "در حال مهروموم‌کردن و توزیع نقش‌های راند ${PersianDigits.format(spyState.currentRoundIndex)}...",
+                        text = "در حال آماده‌سازی نقش‌های راند ${PersianDigits.format(spyState.currentRoundIndex)}...",
                         style = MaterialTheme.typography.titleMedium,
                         textAlign = TextAlign.Center
                     )
                     Text(
-                        text = "کارت نقش هر بازیکن با کلید عمومی HPKE اختصاصی همان دستگاه رمزنگاری می‌شود.",
+                        text = "توزیع کارت نقش برای ${PersianDigits.format(spyState.activePlayerIds.size)} بازیکن حاضر...",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         textAlign = TextAlign.Center
-                    )
-                    Text(
-                        text = "کلیدهای HPKE راستی‌آزمایی‌شده: ${PersianDigits.format(snapshot.verifiedHpkeKeyCount)} از ${PersianDigits.format(spyState.activePlayerIds.size)}",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.primary
                     )
                     OutlinedButton(
                         onClick = onRequestLeaveRoom,
@@ -227,31 +224,6 @@ fun SpyRoleRevealScreen(
                         nowMonotonicMs = snapshot.currentMonotonicMs,
                         onCastVote = onCastEarlyTerminationVote
                     )
-                }
-
-                item(key = "security_badge") {
-                    Surface(
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = MaterialTheme.shapes.large,
-                        color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.55f)
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(10.dp)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Filled.Lock,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.secondary
-                            )
-                            Text(
-                                text = "کارت شما به‌صورت اختصاصی با HPKE رمزگشایی شد. مطمئن شوید کسی به صفحه گوشی شما نگاه نمی‌کند.",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSecondaryContainer
-                            )
-                        }
-                    }
                 }
 
                 // کارت نقش پنهان/آشکار
@@ -1134,6 +1106,7 @@ fun SpyVotingAndGuessScreen(
                                                 Icon(Icons.Filled.Search, contentDescription = null)
                                             },
                                             singleLine = true,
+                                            textStyle = LocalTextStyle.current.copy(textDirection = TextDirection.Rtl),
                                             modifier = Modifier
                                                 .fillMaxWidth()
                                                 .testTag("spy_last_chance_search_input")
@@ -1430,32 +1403,6 @@ fun SpyRoundRevealAndResultsScreen(
                                             modifier = Modifier.testTag("spy_reveal_sheriff_shot")
                                         )
                                     }
-
-                                    if (outcome.commitmentVerified) {
-                                        Surface(
-                                            shape = CircleShape,
-                                            color = MaterialTheme.colorScheme.surface,
-                                            modifier = Modifier.testTag("spy_commitment_verified_badge")
-                                        ) {
-                                            Row(
-                                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-                                                verticalAlignment = Alignment.CenterVertically,
-                                                horizontalArrangement = Arrangement.spacedBy(6.dp)
-                                            ) {
-                                                Icon(
-                                                    imageVector = Icons.Filled.VerifiedUser,
-                                                    contentDescription = "تعهد رمزنگاری‌شده تأیید شد",
-                                                    modifier = Modifier.size(16.dp),
-                                                    tint = MaterialTheme.colorScheme.primary
-                                                )
-                                                Text(
-                                                    text = "تعهد رمزنگاری‌شده SHA-256 مکان و نقش‌ها تأیید شد",
-                                                    style = MaterialTheme.typography.labelSmall,
-                                                    color = MaterialTheme.colorScheme.onSurface
-                                                )
-                                            }
-                                        }
-                                    }
                                 }
                             }
                         }
@@ -1734,7 +1681,7 @@ private fun SpyPrivateCardSurface(
             } else if (roleCard == null) {
                 CircularProgressIndicator()
                 Text(
-                    text = "در حال رمزگشایی کارت HPKE...",
+                    text = "در حال آماده‌سازی کارت...",
                     style = MaterialTheme.typography.bodyMedium,
                     color = contentColor
                 )
@@ -1998,6 +1945,7 @@ private fun SpyLocationPickerDialog(
                     onValueChange = { query = it },
                     label = { Text("جست‌وجوی مکان...") },
                     singleLine = true,
+                    textStyle = LocalTextStyle.current.copy(textDirection = TextDirection.Rtl),
                     modifier = Modifier.fillMaxWidth()
                 )
                 LazyColumn(

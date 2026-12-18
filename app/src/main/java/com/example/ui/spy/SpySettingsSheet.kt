@@ -41,6 +41,7 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.InputChip
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
@@ -57,6 +58,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.unit.dp
 import com.example.core.gameapi.ConfigValidationResult
 import com.example.core.util.PersianDigits
@@ -315,7 +317,7 @@ fun SpySettingsSheet(
 
                             StepperSettingRow(
                                 title = "تعداد راندهای مسابقه",
-                                subtitle = "هر راند با قرعه‌کشی جدید و رمزنگاری اختصاصی HPKE (۱ تا ۱۰)",
+                                subtitle = "هر راند با قرعه‌کشی جدید (۱ تا ۱۰)",
                                 value = config.totalRounds,
                                 minValue = SpyConstants.MIN_ROUNDS,
                                 maxValue = SpyConstants.MAX_ROUNDS,
@@ -476,7 +478,7 @@ fun SpySettingsSheet(
 
                                 ToggleSettingRow(
                                     title = "راهنمای موضوعی برای جاسوس",
-                                    subtitle = "نام دسته کلی مکان (مثلاً «پزشکی» یا «سفر») فقط روی کارت رمزنگاری‌شده جاسوس نمایش داده می‌شود.",
+                                    subtitle = "نام دسته کلی مکان (مثلاً «پزشکی» یا «سفر») فقط روی کارت جاسوس نمایش داده می‌شود.",
                                     checked = config.enableSpyHint,
                                     onCheckedChange = { config = config.copy(enableSpyHint = it) },
                                     testTag = "spy_toggle_enable_spy_hint"
@@ -561,6 +563,7 @@ fun SpySettingsSheet(
                                         },
                                         label = { Text("نام مکان جدید (مثلاً: کافه کتاب)") },
                                         singleLine = true,
+                                        textStyle = LocalTextStyle.current.copy(textDirection = TextDirection.Rtl),
                                         modifier = Modifier
                                             .weight(1f)
                                             .testTag("spy_custom_location_input")
@@ -757,6 +760,7 @@ fun SpySettingsSheet(
                                         },
                                         label = { Text("کلمه شهروند") },
                                         singleLine = true,
+                                        textStyle = LocalTextStyle.current.copy(textDirection = TextDirection.Rtl),
                                         modifier = Modifier
                                             .weight(1f)
                                             .testTag("spy_custom_citizen_word_input")
@@ -769,6 +773,7 @@ fun SpySettingsSheet(
                                         },
                                         label = { Text("کلمه مشابه") },
                                         singleLine = true,
+                                        textStyle = LocalTextStyle.current.copy(textDirection = TextDirection.Rtl),
                                         modifier = Modifier
                                             .weight(1f)
                                             .testTag("spy_custom_spy_word_input")

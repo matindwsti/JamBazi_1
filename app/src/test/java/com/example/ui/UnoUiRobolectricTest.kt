@@ -8,6 +8,8 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -271,8 +273,9 @@ class UnoUiRobolectricTest {
             }
         }
 
-        // 1. Gameplay screen: Opponents strip + Catch Forgot UNO + Call UNO FAB + Wild picker
+        // 1. Gameplay screen: Opponents strip + Catch Forgot UNO + Call UNO FAB + no HPKE jargon
         composeRule.onNodeWithTag("uno_gameplay_screen").assertIsDisplayed()
+        assertTrue(composeRule.onAllNodesWithText("HPKE", substring = true).fetchSemanticsNodes().isEmpty())
         composeRule.onNodeWithTag("uno_opponents_strip").assertIsDisplayed()
         composeRule.onNodeWithTag("uno_catch_button_${p2.value}").performClick()
         composeRule.waitForIdle()
@@ -336,7 +339,7 @@ class UnoUiRobolectricTest {
         composeRule.waitForIdle()
         assertTrue(challengedWd4)
 
-        // 4. MATCH_FINISHED results screen with verified SHA-256 reveal badge
+        // 4. MATCH_FINISHED results screen without SHA-256/HPKE badge clutter
         uiState = uiState.copy(
             liveSnapshot = buildUnoMatchSnapshot(
                 localPlayerId = p1,
@@ -347,7 +350,9 @@ class UnoUiRobolectricTest {
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("uno_results_screen").assertIsDisplayed()
         composeRule.onNodeWithTag("uno_winner_banner").assertIsDisplayed()
-        composeRule.onNodeWithTag("uno_reveal_verified_badge").assertIsDisplayed()
+        assertTrue(composeRule.onAllNodesWithTag("uno_reveal_verified_badge").fetchSemanticsNodes().isEmpty())
+        assertTrue(composeRule.onAllNodesWithText("HPKE", substring = true).fetchSemanticsNodes().isEmpty())
+        assertTrue(composeRule.onAllNodesWithText("SHA-256", substring = true).fetchSemanticsNodes().isEmpty())
         composeRule.onNodeWithTag("uno_results_list")
             .performScrollToNode(hasTestTag("uno_return_to_lobby_button"))
         composeRule.onNodeWithTag("uno_return_to_lobby_button").performClick()

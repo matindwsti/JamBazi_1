@@ -8,6 +8,8 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -292,6 +294,7 @@ class ChaharBargUiRobolectricTest {
 
         // 1. Roubaz Expose phase -> select hand card -> tap cb_confirm_roubaz_button
         composeRule.onNodeWithTag("chahar_barg_gameplay_screen").assertIsDisplayed()
+        assertTrue(composeRule.onAllNodesWithText("HPKE", substring = true).fetchSemanticsNodes().isEmpty())
         composeRule.onNodeWithTag("cb_wave_badge").assertIsDisplayed()
         composeRule.onNodeWithTag("cb_team_score_card_${ChaharBargTeamId.TEAM_A.wireCode}").assertIsDisplayed()
         composeRule.onNodeWithTag("cb_team_score_card_${ChaharBargTeamId.TEAM_B.wireCode}").assertIsDisplayed()
@@ -361,7 +364,9 @@ class ChaharBargUiRobolectricTest {
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("chahar_barg_results_screen").assertIsDisplayed()
         composeRule.onNodeWithTag("chahar_barg_winner_banner").assertIsDisplayed()
-        composeRule.onNodeWithTag("chahar_barg_verified_badge").assertIsDisplayed()
+        assertTrue(composeRule.onAllNodesWithTag("chahar_barg_verified_badge").fetchSemanticsNodes().isEmpty())
+        assertTrue(composeRule.onAllNodesWithText("HPKE", substring = true).fetchSemanticsNodes().isEmpty())
+        assertTrue(composeRule.onAllNodesWithText("SHA-256", substring = true).fetchSemanticsNodes().isEmpty())
         composeRule.onNodeWithTag("chahar_barg_results_list")
             .performScrollToNode(hasTestTag("cb_breakdown_card_${ChaharBargTeamId.TEAM_A.wireCode}"))
         composeRule.onNodeWithTag("cb_breakdown_card_${ChaharBargTeamId.TEAM_A.wireCode}").assertIsDisplayed()

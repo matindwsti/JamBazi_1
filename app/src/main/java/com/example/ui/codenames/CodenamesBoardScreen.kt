@@ -35,10 +35,10 @@ import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.Flag
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Timer
 import androidx.compose.material.icons.filled.TouchApp
-import androidx.compose.material.icons.filled.VerifiedUser
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.AlertDialog
@@ -52,6 +52,7 @@ import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedCard
@@ -75,6 +76,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.core.util.PersianDigits
@@ -225,12 +227,12 @@ fun CodenamesDealingPendingScreen(
             ) {
                 CircularProgressIndicator()
                 Text(
-                    text = "در حال مهروموم‌کردن نقشه کلید با HPKE...",
+                    text = "در حال آماده‌سازی نقشه بازی...",
                     style = MaterialTheme.typography.titleMedium,
                     textAlign = TextAlign.Center
                 )
                 Text(
-                    text = "کلیدهای تأییدشده هم‌اتاقی‌ها: ${PersianDigits.format(snapshot.verifiedHpkeKeyCount)} نفر • واژه‌های کارت: ${PersianDigits.format(CodenamesConstants.BOARD_SIZE)}",
+                    text = "بازیکنان حاضر: ${PersianDigits.format(cnState.participants.size)} نفر • واژه‌های کارت: ${PersianDigits.format(CodenamesConstants.BOARD_SIZE)}",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     textAlign = TextAlign.Center
@@ -274,6 +276,9 @@ fun CodenamesBoardScreen(
 ) {
     var showLeaveDialog by remember { mutableStateOf(false) }
     var hideKeycardOverlay by remember { mutableStateOf(false) }
+    var showDuetInfoTip by remember(cnState.matchId, cnState.config.mode) {
+        mutableStateOf(cnState.config.mode == CodenamesMode.DUET_COOP)
+    }
     var selectedCardIndex by remember { mutableStateOf<Int?>(null) }
     var clueWordInput by remember { mutableStateOf("") }
     var selectedClueCount by remember { mutableIntStateOf(2) }
@@ -325,6 +330,20 @@ fun CodenamesBoardScreen(
                     }
                 },
                 actions = {
+                    if (cnState.config.mode == CodenamesMode.DUET_COOP) {
+                        IconButton(
+                            onClick = { showDuetInfoTip = !showDuetInfoTip },
+                            modifier = Modifier
+                                .size(48.dp)
+                                .testTag("cn_duet_info_button")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.Info,
+                                contentDescription = "راهنمای حالت دوئت",
+                                tint = MaterialTheme.colorScheme.primary
+                            )
+                        }
+                    }
                     if (localKeycard != null && cnState.phase != CodenamesPhase.MATCH_FINISHED) {
                         IconButton(
                             onClick = { hideKeycardOverlay = !hideKeycardOverlay },
@@ -400,6 +419,59 @@ fun CodenamesBoardScreen(
                         nowLogicalMs = snapshot.currentMonotonicMs,
                         palette = palette
                     )
+                }
+
+                if (cnState.config.mode == CodenamesMode.DUET_COOP && showDuetInfoTip && cnState.phase != CodenamesPhase.MATCH_FINISHED) {
+                    item(key = "duet_info_tip") {
+                        Surface(
+                            shape = MaterialTheme.shapes.medium,
+                            color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.72f),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("cn_duet_info_tip")
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(start = 12.dp, end = 4.dp, top = 2.dp, bottom = 2.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Row(
+                                    modifier = Modifier.weight(1f),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Filled.Info,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(16.dp),
+                                        tint = MaterialTheme.colorScheme.onSecondaryContainer
+                                    )
+                                    Text(
+                                        text = "حالت دوئت: نقشه هر طرف متفاوت است (۹ سبز و ۳ قاتل)",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSecondaryContainer,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                                IconButton(
+                                    onClick = { showDuetInfoTip = false },
+                                    modifier = Modifier
+                                        .size(48.dp)
+                                        .testTag("cn_duet_info_dismiss_button")
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Filled.Close,
+                                        contentDescription = "بستن راهنما",
+                                        modifier = Modifier.size(16.dp),
+                                        tint = MaterialTheme.colorScheme.onSecondaryContainer
+                                    )
+                                }
+                            }
+                        }
+                    }
                 }
 
                 // ۲. بنر وضعیت نوبت و سرنخ فعال
@@ -714,7 +786,7 @@ private fun CodenamesTurnAndClueBanner(
         }
         CodenamesPhase.OPERATIVE_GUESS -> {
             if (cnState.pendingRevealCardIndex != null) {
-                "در حال راستی‌آزمایی SHA-256 و افشای کارت..."
+                "در حال افشای کارت..."
             } else if (cnState.config.mode == CodenamesMode.CLASSIC_TEAMS) {
                 val teamLabel = cnState.currentTeam?.titleFa ?: ""
                 val remText = if (cnState.guessesRemaining == CodenamesConstants.GUESSES_UNLIMITED) {
@@ -800,16 +872,13 @@ private fun CodenamesTurnAndClueBanner(
                 }
             }
 
-            if (localKeycard != null && cnState.phase != CodenamesPhase.MATCH_FINISHED) {
+            if (localKeycard != null && hideKeycardOverlay && cnState.phase != CodenamesPhase.MATCH_FINISHED) {
                 Surface(
                     shape = MaterialTheme.shapes.small,
                     color = MaterialTheme.colorScheme.surface.copy(alpha = 0.8f),
                     modifier = Modifier
                         .fillMaxWidth()
-                        .then(
-                            if (!hideKeycardOverlay) Modifier.testTag("codenames_keycard_secret_banner")
-                            else Modifier.testTag("codenames_keycard_hidden_banner")
-                        )
+                        .testTag("codenames_keycard_hidden_banner")
                 ) {
                     Row(
                         modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
@@ -823,13 +892,7 @@ private fun CodenamesTurnAndClueBanner(
                             tint = MaterialTheme.colorScheme.primary
                         )
                         Text(
-                            text = if (hideKeycardOverlay) {
-                                "نقشه کلید محرمانه موقتاً مخفی است (ضد نگاه)."
-                            } else if (cnState.config.mode == CodenamesMode.CLASSIC_TEAMS) {
-                                "نمای سرگروه فعال: رنگ‌های کلید با HPKE فقط روی گوشی شما بازگشایی شده‌اند."
-                            } else {
-                                "نقشه کلید ${localKeycard.viewerRole.titleFa} با HPKE بازگشایی شده است."
-                            },
+                            text = "نقشه کلید موقتاً مخفی است (ضد نگاه).",
                             style = MaterialTheme.typography.labelSmall
                         )
                     }
@@ -1089,6 +1152,7 @@ private fun SpymasterClueInputCard(
                 onValueChange = onClueWordChanged,
                 label = { Text("واژه سرنخ (بدون فاصله)") },
                 singleLine = true,
+                textStyle = LocalTextStyle.current.copy(textDirection = TextDirection.Rtl),
                 modifier = Modifier
                     .fillMaxWidth()
                     .testTag("cn_clue_word_input")
@@ -1268,32 +1332,6 @@ private fun CodenamesMatchFinishedCard(
                     text = reason.titleFa,
                     style = MaterialTheme.typography.bodyMedium
                 )
-            }
-
-            if (cnState.fullRevealCommitmentVerified) {
-                Surface(
-                    shape = MaterialTheme.shapes.small,
-                    color = MaterialTheme.colorScheme.secondaryContainer,
-                    modifier = Modifier.testTag("cn_full_commitment_verified_badge")
-                ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Filled.VerifiedUser,
-                            contentDescription = null,
-                            modifier = Modifier.size(16.dp),
-                            tint = MaterialTheme.colorScheme.secondary
-                        )
-                        Text(
-                            text = "تمام ۲۵ کارت کلید با تعهد SHA-256 تأیید و افشا شدند ✓",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.onSecondaryContainer
-                        )
-                    }
-                }
             }
 
             cnState.standings.forEach { st ->

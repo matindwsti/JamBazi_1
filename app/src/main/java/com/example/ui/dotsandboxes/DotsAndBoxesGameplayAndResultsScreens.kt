@@ -41,6 +41,7 @@ import androidx.compose.material.icons.filled.GridOn
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Replay
 import androidx.compose.material.icons.filled.Timer
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.Button
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.DropdownMenu
@@ -50,12 +51,14 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedCard
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -68,16 +71,20 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.core.util.PersianDigits
@@ -281,17 +288,22 @@ fun DotsAndBoxesGameplayScreen(
                 )
 
                 // بنر نوبت و جایزه تکمیل خانه
-                ElevatedCard(
+                val bannerContainerColor = lerp(
+                    MaterialTheme.colorScheme.surface,
+                    currentTurnColor,
+                    if (isLocalTurn) 0.14f else 0.06f
+                )
+                OutlinedCard(
                     modifier = Modifier
                         .fillMaxWidth()
                         .testTag("db_turn_banner"),
                     shape = MaterialTheme.shapes.large,
-                    colors = CardDefaults.elevatedCardColors(
-                        containerColor = if (isLocalTurn) {
-                            currentTurnColor.copy(alpha = 0.16f)
-                        } else {
-                            MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f)
-                        }
+                    colors = CardDefaults.outlinedCardColors(
+                        containerColor = bannerContainerColor
+                    ),
+                    border = BorderStroke(
+                        width = if (isLocalTurn) 1.5.dp else 1.dp,
+                        color = if (isLocalTurn) currentTurnColor else MaterialTheme.colorScheme.outlineVariant
                     )
                 ) {
                     Column(
@@ -306,6 +318,9 @@ fun DotsAndBoxesGameplayScreen(
                             horizontalArrangement = Arrangement.SpaceBetween
                         ) {
                             Row(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .padding(end = 10.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(10.dp)
                             ) {
@@ -320,18 +335,25 @@ fun DotsAndBoxesGameplayScreen(
                                     } else {
                                         "نوبت $currentTurnName"
                                     },
-                                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                                    color = MaterialTheme.colorScheme.onSurface
+                                    style = MaterialTheme.typography.titleMedium.copy(
+                                        fontWeight = FontWeight.Bold,
+                                        textDirection = TextDirection.Rtl
+                                    ),
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis
                                 )
                             }
                             Surface(
                                 shape = CircleShape,
-                                color = MaterialTheme.colorScheme.surface
+                                color = MaterialTheme.colorScheme.surface,
+                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                                modifier = Modifier.testTag("db_boxes_progress_pill")
                             ) {
                                 Row(
-                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
                                     verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                    horizontalArrangement = Arrangement.spacedBy(5.dp)
                                 ) {
                                     Icon(
                                         imageVector = Icons.Filled.GridOn,
@@ -341,7 +363,10 @@ fun DotsAndBoxesGameplayScreen(
                                     )
                                     Text(
                                         text = "${PersianDigits.format(dbState.claimedBoxesCount)}/${PersianDigits.format(dbState.config.totalBoxes)}",
-                                        style = MaterialTheme.typography.labelMedium
+                                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                                        color = MaterialTheme.colorScheme.onSurface,
+                                        maxLines = 1,
+                                        softWrap = false
                                     )
                                 }
                             }
@@ -498,259 +523,285 @@ private fun DotsAndBoxesInteractiveBoard(
     val dotInnerColor = MaterialTheme.colorScheme.surface
     val lastEdgeGlowColor = MaterialTheme.colorScheme.tertiary.copy(alpha = 0.38f)
 
+    val isDark = isSystemInDarkTheme()
+    val onSurfaceColor = MaterialTheme.colorScheme.onSurface
+
     ElevatedCard(
         modifier = modifier.aspectRatio(1f),
         shape = MaterialTheme.shapes.extraLarge,
         colors = CardDefaults.elevatedCardColors(containerColor = surfaceColor)
     ) {
-        BoxWithConstraints(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(12.dp)
-        ) {
-            val density = LocalDensity.current
-            val boardWidthPx = with(density) { maxWidth.toPx() }
-            val boardHeightPx = with(density) { maxHeight.toPx() }
-            val boardSidePx = minOf(boardWidthPx, boardHeightPx)
-            val edgePaddingPx = with(density) { 20.dp.toPx() }
-            val usablePx = (boardSidePx - 2f * edgePaddingPx).coerceAtLeast(1f)
-            val stepPx = usablePx / (dotsCols - 1).coerceAtLeast(1)
-
-            fun dotOffset(row: Int, col: Int): Offset = Offset(
-                x = edgePaddingPx + col * stepPx,
-                y = edgePaddingPx + row * stepPx
-            )
-
-            // بوم اصلی (با چسباندن هوشمند لمس به نزدیک‌ترین ضلع خالی)
-            Canvas(
+        // فضای مختصات بوم و لمس خطوط همواره چپ‌به‌راست (LTR) است تا کلیک‌ها و برچسب خانه‌ها آینه‌ای نشوند
+        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+            BoxWithConstraints(
                 modifier = Modifier
                     .fillMaxSize()
-                    .testTag("db_board_canvas")
-                    .pointerInput(dbState, isLocalTurn, stepPx, edgePaddingPx) {
-                        detectTapGestures { tap ->
-                            if (!isLocalTurn) return@detectTapGestures
-                            val nearest = findNearestUnclaimedEdge(
-                                tap = tap,
-                                dbState = dbState,
-                                edgePaddingPx = edgePaddingPx,
-                                stepPx = stepPx
+                    .padding(12.dp)
+            ) {
+                val density = LocalDensity.current
+                val boardWidthPx = with(density) { maxWidth.toPx() }
+                val boardHeightPx = with(density) { maxHeight.toPx() }
+                val boardSidePx = minOf(boardWidthPx, boardHeightPx)
+                val edgePaddingPx = with(density) { 20.dp.toPx() }.coerceAtMost(boardSidePx * 0.15f)
+                val usablePx = (boardSidePx - 2f * edgePaddingPx).coerceAtLeast(1f)
+                val stepPx = (usablePx / (dotsCols - 1).coerceAtLeast(1)).coerceAtLeast(1f)
+                val lineStrokePx = (stepPx * 0.14f).coerceIn(6f, 14f)
+
+                fun dotOffset(row: Int, col: Int): Offset = Offset(
+                    x = edgePaddingPx + col * stepPx,
+                    y = edgePaddingPx + row * stepPx
+                )
+
+                // بوم اصلی (با چسباندن هوشمند لمس به نزدیک‌ترین ضلع خالی)
+                Canvas(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .testTag("db_board_canvas")
+                        .pointerInput(dbState, isLocalTurn, stepPx, edgePaddingPx) {
+                            detectTapGestures { tap ->
+                                if (!isLocalTurn) return@detectTapGestures
+                                val nearest = findNearestUnclaimedEdge(
+                                    tap = tap,
+                                    dbState = dbState,
+                                    edgePaddingPx = edgePaddingPx,
+                                    stepPx = stepPx
+                                )
+                                if (nearest != null) {
+                                    onClaimEdge(nearest)
+                                }
+                            }
+                        }
+                ) {
+                    val canvasSide = minOf(size.width, size.height)
+                    val pad = edgePaddingPx.coerceAtMost(canvasSide * 0.15f)
+                    val step = ((canvasSide - 2f * pad) / (dotsCols - 1).coerceAtLeast(1)).coerceAtLeast(1f)
+                    val lineStroke = (step * 0.14f).coerceIn(6f, 14f)
+                    val unclaimedStroke = (lineStroke * 0.48f).coerceIn(3f, 6f)
+                    val dotRadius = (step * 0.14f).coerceIn(6.5f, 13f)
+                    val dashEffect = PathEffect.dashPathEffect(floatArrayOf(step * 0.12f, step * 0.12f), 0f)
+
+                    // ۱) پس‌زمینه خانه‌های کامل‌شده
+                    for (r in 0 until dbState.config.boxRows) {
+                        for (c in 0 until dbState.config.boxCols) {
+                            val owner = dbState.boxOwners[r][c] ?: continue
+                            val color = playerAccentColor(dbState.turnOrder, owner)
+                            val inset = lineStroke * 0.55f
+                            drawRoundRect(
+                                color = color.copy(alpha = if (isDark) 0.28f else 0.20f),
+                                topLeft = Offset(pad + c * step + inset, pad + r * step + inset),
+                                size = Size((step - 2f * inset).coerceAtLeast(4f), (step - 2f * inset).coerceAtLeast(4f)),
+                                cornerRadius = CornerRadius(step * 0.16f, step * 0.16f)
                             )
-                            if (nearest != null) {
-                                onClaimEdge(nearest)
+                        }
+                    }
+
+                    // ۲) خطوط افقی (خالی و پرشده)
+                    for (r in 0 until dotsRows) {
+                        for (c in 0 until dotsCols - 1) {
+                            val start = Offset(pad + c * step, pad + r * step)
+                            val end = Offset(pad + (c + 1) * step, pad + r * step)
+                            val owner = dbState.horizontalEdges[r][c]
+                            if (owner == null) {
+                                drawLine(
+                                    color = unclaimedEdgeColor,
+                                    start = start,
+                                    end = end,
+                                    strokeWidth = unclaimedStroke,
+                                    cap = StrokeCap.Round,
+                                    pathEffect = dashEffect
+                                )
+                            } else {
+                                val edgeColor = playerAccentColor(dbState.turnOrder, owner)
+                                val isLast = dbState.lastClaimedEdge == BoardEdge(EdgeOrientation.HORIZONTAL, r, c)
+                                if (isLast) {
+                                    drawLine(
+                                        color = lastEdgeGlowColor,
+                                        start = start,
+                                        end = end,
+                                        strokeWidth = lineStroke * 2.1f,
+                                        cap = StrokeCap.Round
+                                    )
+                                }
+                                drawLine(
+                                    color = edgeColor,
+                                    start = start,
+                                    end = end,
+                                    strokeWidth = lineStroke,
+                                    cap = StrokeCap.Round
+                                )
                             }
                         }
                     }
-            ) {
-                val canvasSide = minOf(size.width, size.height)
-                val pad = edgePaddingPx.coerceAtMost(canvasSide * 0.15f)
-                val step = ((canvasSide - 2f * pad) / (dotsCols - 1).coerceAtLeast(1)).coerceAtLeast(1f)
-                val lineStroke = (step * 0.14f).coerceIn(6f, 14f)
-                val unclaimedStroke = (lineStroke * 0.48f).coerceIn(3f, 6f)
-                val dotRadius = (step * 0.14f).coerceIn(6.5f, 13f)
-                val dashEffect = PathEffect.dashPathEffect(floatArrayOf(step * 0.12f, step * 0.12f), 0f)
 
-                // ۱) پس‌زمینه خانه‌های کامل‌شده
+                    // ۳) خطوط عمودی (خالی و پرشده)
+                    for (r in 0 until dotsRows - 1) {
+                        for (c in 0 until dotsCols) {
+                            val start = Offset(pad + c * step, pad + r * step)
+                            val end = Offset(pad + c * step, pad + (r + 1) * step)
+                            val owner = dbState.verticalEdges[r][c]
+                            if (owner == null) {
+                                drawLine(
+                                    color = unclaimedEdgeColor,
+                                    start = start,
+                                    end = end,
+                                    strokeWidth = unclaimedStroke,
+                                    cap = StrokeCap.Round,
+                                    pathEffect = dashEffect
+                                )
+                            } else {
+                                val edgeColor = playerAccentColor(dbState.turnOrder, owner)
+                                val isLast = dbState.lastClaimedEdge == BoardEdge(EdgeOrientation.VERTICAL, r, c)
+                                if (isLast) {
+                                    drawLine(
+                                        color = lastEdgeGlowColor,
+                                        start = start,
+                                        end = end,
+                                        strokeWidth = lineStroke * 2.1f,
+                                        cap = StrokeCap.Round
+                                    )
+                                }
+                                drawLine(
+                                    color = edgeColor,
+                                    start = start,
+                                    end = end,
+                                    strokeWidth = lineStroke,
+                                    cap = StrokeCap.Round
+                                )
+                            }
+                        }
+                    }
+
+                    // ۴) نقاط اصلی شبکه
+                    for (r in 0 until dotsRows) {
+                        for (c in 0 until dotsCols) {
+                            val center = Offset(pad + c * step, pad + r * step)
+                            drawCircle(color = dotColor, radius = dotRadius, center = center)
+                            drawCircle(color = dotInnerColor, radius = dotRadius * 0.34f, center = center)
+                        }
+                    }
+                }
+
+                // نمایش نام کامل بازیکن مالک در مرکز هر خانه کامل‌شده (حداکثر ۲ خط خوانا)
                 for (r in 0 until dbState.config.boxRows) {
                     for (c in 0 until dbState.config.boxCols) {
                         val owner = dbState.boxOwners[r][c] ?: continue
                         val color = playerAccentColor(dbState.turnOrder, owner)
-                        val inset = lineStroke * 0.55f
-                        drawRoundRect(
-                            color = color.copy(alpha = 0.22f),
-                            topLeft = Offset(pad + c * step + inset, pad + r * step + inset),
-                            size = Size((step - 2f * inset).coerceAtLeast(4f), (step - 2f * inset).coerceAtLeast(4f)),
-                            cornerRadius = CornerRadius(step * 0.16f, step * 0.16f)
-                        )
+                        val labelColor = lerp(color, onSurfaceColor, if (isDark) 0.45f else 0.32f)
+                        val displayName = (dbState.participants[owner]?.displayName ?: owner.value).trim()
+                        val centerX = edgePaddingPx + (c + 0.5f) * stepPx
+                        val centerY = edgePaddingPx + (r + 0.5f) * stepPx
+                        val boxInteriorPx = (stepPx - lineStrokePx * 1.15f).coerceAtLeast(22f)
+                        val boxInteriorDp = with(density) { boxInteriorPx.toDp() }
+                        val baseFontSp = when {
+                            dotsCols >= 7 -> 8.5f
+                            dotsCols == 6 -> 10f
+                            else -> 11.5f
+                        }
+                        val lengthScale = when {
+                            displayName.length >= 12 -> 0.80f
+                            displayName.length >= 8 -> 0.88f
+                            else -> 1.0f
+                        }
+                        val computedFontSize = (baseFontSp * lengthScale).coerceAtLeast(7.5f).sp
+                        Box(
+                            modifier = Modifier
+                                .offset {
+                                    IntOffset(
+                                        x = (centerX - boxInteriorPx / 2f).roundToInt(),
+                                        y = (centerY - boxInteriorPx / 2f).roundToInt()
+                                    )
+                                }
+                                .size(boxInteriorDp)
+                                .padding(horizontal = 2.dp, vertical = 1.dp)
+                                .testTag("db_box_${r}_${c}"),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+                                Text(
+                                    text = displayName,
+                                    style = MaterialTheme.typography.labelMedium.copy(
+                                        fontWeight = FontWeight.Bold,
+                                        fontSize = computedFontSize,
+                                        lineHeight = (computedFontSize.value * 1.15f).sp,
+                                        textDirection = TextDirection.Rtl
+                                    ),
+                                    color = labelColor,
+                                    textAlign = TextAlign.Center,
+                                    maxLines = 2,
+                                    softWrap = true,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
                     }
                 }
 
-                // ۲) خطوط افقی (خالی و پرشده)
+                // نواحی لمسی و دسترس‌پذیر دقیق برای تک‌تک اضلاع افقی و عمودی
+                val longAxisPx = (stepPx * 0.68f).coerceAtLeast(24f)
+                val shortAxisPx = (stepPx * 0.42f).coerceIn(22f, with(density) { 44.dp.toPx() })
+                val longAxisDp = with(density) { longAxisPx.toDp() }
+                val shortAxisDp = with(density) { shortAxisPx.toDp() }
+
                 for (r in 0 until dotsRows) {
                     for (c in 0 until dotsCols - 1) {
-                        val start = Offset(pad + c * step, pad + r * step)
-                        val end = Offset(pad + (c + 1) * step, pad + r * step)
-                        val owner = dbState.horizontalEdges[r][c]
-                        if (owner == null) {
-                            drawLine(
-                                color = unclaimedEdgeColor,
-                                start = start,
-                                end = end,
-                                strokeWidth = unclaimedStroke,
-                                cap = StrokeCap.Round,
-                                pathEffect = dashEffect
-                            )
-                        } else {
-                            val edgeColor = playerAccentColor(dbState.turnOrder, owner)
-                            val isLast = dbState.lastClaimedEdge == BoardEdge(EdgeOrientation.HORIZONTAL, r, c)
-                            if (isLast) {
-                                drawLine(
-                                    color = lastEdgeGlowColor,
-                                    start = start,
-                                    end = end,
-                                    strokeWidth = lineStroke * 2.1f,
-                                    cap = StrokeCap.Round
-                                )
-                            }
-                            drawLine(
-                                color = edgeColor,
-                                start = start,
-                                end = end,
-                                strokeWidth = lineStroke,
-                                cap = StrokeCap.Round
-                            )
-                        }
-                    }
-                }
-
-                // ۳) خطوط عمودی (خالی و پرشده)
-                for (r in 0 until dotsRows - 1) {
-                    for (c in 0 until dotsCols) {
-                        val start = Offset(pad + c * step, pad + r * step)
-                        val end = Offset(pad + c * step, pad + (r + 1) * step)
-                        val owner = dbState.verticalEdges[r][c]
-                        if (owner == null) {
-                            drawLine(
-                                color = unclaimedEdgeColor,
-                                start = start,
-                                end = end,
-                                strokeWidth = unclaimedStroke,
-                                cap = StrokeCap.Round,
-                                pathEffect = dashEffect
-                            )
-                        } else {
-                            val edgeColor = playerAccentColor(dbState.turnOrder, owner)
-                            val isLast = dbState.lastClaimedEdge == BoardEdge(EdgeOrientation.VERTICAL, r, c)
-                            if (isLast) {
-                                drawLine(
-                                    color = lastEdgeGlowColor,
-                                    start = start,
-                                    end = end,
-                                    strokeWidth = lineStroke * 2.1f,
-                                    cap = StrokeCap.Round
-                                )
-                            }
-                            drawLine(
-                                color = edgeColor,
-                                start = start,
-                                end = end,
-                                strokeWidth = lineStroke,
-                                cap = StrokeCap.Round
-                            )
-                        }
-                    }
-                }
-
-                // ۴) نقاط اصلی شبکه
-                for (r in 0 until dotsRows) {
-                    for (c in 0 until dotsCols) {
-                        val center = Offset(pad + c * step, pad + r * step)
-                        drawCircle(color = dotColor, radius = dotRadius, center = center)
-                        drawCircle(color = dotInnerColor, radius = dotRadius * 0.34f, center = center)
-                    }
-                }
-            }
-
-            // برچسب حروف اول بازیکن مالک در مرکز هر خانه کامل‌شده (با فونت فارسی Vazirmatn)
-            for (r in 0 until dbState.config.boxRows) {
-                for (c in 0 until dbState.config.boxCols) {
-                    val owner = dbState.boxOwners[r][c] ?: continue
-                    val color = playerAccentColor(dbState.turnOrder, owner)
-                    val displayName = dbState.participants[owner]?.displayName ?: owner.value
-                    val centerX = edgePaddingPx + (c + 0.5f) * stepPx
-                    val centerY = edgePaddingPx + (r + 0.5f) * stepPx
-                    val badgeSizePx = (stepPx * 0.62f).coerceAtLeast(18f)
-                    val badgeSizeDp = with(density) { badgeSizePx.toDp() }
-                    Box(
-                        modifier = Modifier
-                            .offset {
-                                IntOffset(
-                                    x = (centerX - badgeSizePx / 2f).roundToInt(),
-                                    y = (centerY - badgeSizePx / 2f).roundToInt()
-                                )
-                            }
-                            .size(badgeSizeDp)
-                            .testTag("db_box_${r}_${c}"),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text(
-                            text = shortPlayerInitial(displayName),
-                            style = MaterialTheme.typography.labelMedium.copy(
-                                fontWeight = FontWeight.Bold,
-                                fontSize = if (dotsRows >= 7) 10.sp else 13.sp
-                            ),
-                            color = color,
-                            textAlign = TextAlign.Center,
-                            maxLines = 1
+                        val edge = BoardEdge(EdgeOrientation.HORIZONTAL, r, c)
+                        val claimed = dbState.horizontalEdges[r][c] != null
+                        val mid = Offset(
+                            x = (dotOffset(r, c).x + dotOffset(r, c + 1).x) / 2f,
+                            y = dotOffset(r, c).y
+                        )
+                        val desc = "خط افقی سطر ${PersianDigits.format(r + 1)} ستون ${PersianDigits.format(c + 1)}"
+                        Box(
+                            modifier = Modifier
+                                .offset {
+                                    IntOffset(
+                                        x = (mid.x - longAxisPx / 2f).roundToInt(),
+                                        y = (mid.y - shortAxisPx / 2f).roundToInt()
+                                    )
+                                }
+                                .size(width = longAxisDp, height = shortAxisDp)
+                                .semantics { contentDescription = desc }
+                                .clickable(
+                                    enabled = isLocalTurn && !claimed,
+                                    role = Role.Button,
+                                    onClickLabel = "انتخاب خط"
+                                ) {
+                                    onClaimEdge(edge)
+                                }
+                                .testTag("db_edge_h_${r}_${c}")
                         )
                     }
                 }
-            }
 
-            // نواحی لمسی و دسترس‌پذیر دقیق برای تک‌تک اضلاع افقی و عمودی
-            val longAxisPx = (stepPx * 0.68f).coerceAtLeast(24f)
-            val shortAxisPx = (stepPx * 0.42f).coerceIn(22f, with(density) { 44.dp.toPx() })
-            val longAxisDp = with(density) { longAxisPx.toDp() }
-            val shortAxisDp = with(density) { shortAxisPx.toDp() }
-
-            for (r in 0 until dotsRows) {
-                for (c in 0 until dotsCols - 1) {
-                    val edge = BoardEdge(EdgeOrientation.HORIZONTAL, r, c)
-                    val claimed = dbState.horizontalEdges[r][c] != null
-                    val mid = Offset(
-                        x = (dotOffset(r, c).x + dotOffset(r, c + 1).x) / 2f,
-                        y = dotOffset(r, c).y
-                    )
-                    val desc = "خط افقی سطر ${PersianDigits.format(r + 1)} ستون ${PersianDigits.format(c + 1)}"
-                    Box(
-                        modifier = Modifier
-                            .offset {
-                                IntOffset(
-                                    x = (mid.x - longAxisPx / 2f).roundToInt(),
-                                    y = (mid.y - shortAxisPx / 2f).roundToInt()
-                                )
-                            }
-                            .size(width = longAxisDp, height = shortAxisDp)
-                            .semantics { contentDescription = desc }
-                            .clickable(
-                                enabled = isLocalTurn && !claimed,
-                                role = Role.Button,
-                                onClickLabel = "انتخاب خط"
-                            ) {
-                                onClaimEdge(edge)
-                            }
-                            .testTag("db_edge_h_${r}_${c}")
-                    )
-                }
-            }
-
-            for (r in 0 until dotsRows - 1) {
-                for (c in 0 until dotsCols) {
-                    val edge = BoardEdge(EdgeOrientation.VERTICAL, r, c)
-                    val claimed = dbState.verticalEdges[r][c] != null
-                    val mid = Offset(
-                        x = dotOffset(r, c).x,
-                        y = (dotOffset(r, c).y + dotOffset(r + 1, c).y) / 2f
-                    )
-                    val desc = "خط عمودی سطر ${PersianDigits.format(r + 1)} ستون ${PersianDigits.format(c + 1)}"
-                    Box(
-                        modifier = Modifier
-                            .offset {
-                                IntOffset(
-                                    x = (mid.x - shortAxisPx / 2f).roundToInt(),
-                                    y = (mid.y - longAxisPx / 2f).roundToInt()
-                                )
-                            }
-                            .size(width = shortAxisDp, height = longAxisDp)
-                            .semantics { contentDescription = desc }
-                            .clickable(
-                                enabled = isLocalTurn && !claimed,
-                                role = Role.Button,
-                                onClickLabel = "انتخاب خط"
-                            ) {
-                                onClaimEdge(edge)
-                            }
-                            .testTag("db_edge_v_${r}_${c}")
-                    )
+                for (r in 0 until dotsRows - 1) {
+                    for (c in 0 until dotsCols) {
+                        val edge = BoardEdge(EdgeOrientation.VERTICAL, r, c)
+                        val claimed = dbState.verticalEdges[r][c] != null
+                        val mid = Offset(
+                            x = dotOffset(r, c).x,
+                            y = (dotOffset(r, c).y + dotOffset(r + 1, c).y) / 2f
+                        )
+                        val desc = "خط عمودی سطر ${PersianDigits.format(r + 1)} ستون ${PersianDigits.format(c + 1)}"
+                        Box(
+                            modifier = Modifier
+                                .offset {
+                                    IntOffset(
+                                        x = (mid.x - shortAxisPx / 2f).roundToInt(),
+                                        y = (mid.y - longAxisPx / 2f).roundToInt()
+                                    )
+                                }
+                                .size(width = shortAxisDp, height = longAxisDp)
+                                .semantics { contentDescription = desc }
+                                .clickable(
+                                    enabled = isLocalTurn && !claimed,
+                                    role = Role.Button,
+                                    onClickLabel = "انتخاب خط"
+                                ) {
+                                    onClaimEdge(edge)
+                                }
+                                .testTag("db_edge_v_${r}_${c}")
+                        )
+                    }
                 }
             }
         }

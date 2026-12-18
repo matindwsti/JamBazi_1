@@ -1239,13 +1239,13 @@ class SessionViewModel(
     }
 
     fun updateDraftAnswer(category: String, value: String) {
-        viewModelScope.launch {
+        viewModelScope.launch(start = kotlinx.coroutines.CoroutineStart.UNDISPATCHED) {
             sessionGateway.updateLocalDraft(category, value)
         }
     }
 
     fun pressStop() {
-        viewModelScope.launch {
+        viewModelScope.launch(start = kotlinx.coroutines.CoroutineStart.UNDISPATCHED) {
             sessionGateway.pressStop()
         }
     }

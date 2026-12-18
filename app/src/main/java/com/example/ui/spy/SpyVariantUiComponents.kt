@@ -21,6 +21,7 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ElevatedCard
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedCard
@@ -37,6 +38,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.unit.dp
 import com.example.game.core.GameParticipantSnapshot
 import com.example.game.spy.SpyEliminatedRecord
@@ -308,6 +310,7 @@ internal fun MrWhiteWordGuessCard(
                 },
                 label = { Text("کلمه مخفی شهروندان چیست؟") },
                 singleLine = true,
+                textStyle = LocalTextStyle.current.copy(textDirection = TextDirection.Rtl),
                 modifier = Modifier
                     .fillMaxWidth()
                     .testTag("spy_mr_white_guess_input")

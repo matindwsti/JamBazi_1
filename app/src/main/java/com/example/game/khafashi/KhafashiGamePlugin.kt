@@ -36,7 +36,7 @@ class KhafashiGamePlugin : EngineBackedGamePlugin<KhafashiMatchState, KhafashiCo
         titleFa = "خفاشی",
         shortDescriptionFa = "شمارش سریع ۱ تا ۲۰ با قوانین مخفی‌شونده حافظه‌ای، ۳۵ جنگولک بامزه و تایمر ۳ ثانیه‌ای برای ۲ تا ۱۲ نفر.",
         category = GameCategory.PARTY_ACTION,
-        cardImageRes = R.drawable.img_khafashi_game_1797509033334,
+        cardImageRes = R.drawable.img_khafashi_game_1797531896429,
         playerLimit = PlayerLimitSpec(
             minPlayers = KhafashiConstants.MIN_PLAYERS,
             maxPlayers = KhafashiConstants.MAX_PLAYERS,

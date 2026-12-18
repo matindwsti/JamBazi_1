@@ -61,6 +61,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.unit.dp
 import com.example.core.util.PersianDigits
 import com.example.game.esmfamil.EsmFamilConstants
@@ -309,7 +310,7 @@ fun EsmFamilReviewAndScoringScreen(
 
                             Text(
                                 text = word.ifEmpty { "— (بدون پاسخ)" },
-                                style = MaterialTheme.typography.titleMedium,
+                                style = MaterialTheme.typography.titleMedium.copy(textDirection = TextDirection.Rtl),
                                 color = if (word.isEmpty()) {
                                     MaterialTheme.colorScheme.onSurfaceVariant
                                 } else {

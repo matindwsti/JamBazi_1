@@ -125,11 +125,11 @@ fun ChaharBargDealingPendingScreen(
                 ) {
                     CircularProgressIndicator()
                     Text(
-                        text = "بُر زدن و رمزنگاری دسته‌کارت چهاربرگ",
+                        text = "بُر زدن دسته‌کارت چهاربرگ",
                         style = MaterialTheme.typography.titleMedium
                     )
                     Text(
-                        text = "در حال پخش ۴ کارت زمین (بدون سرباز) و ۴ کارت موج ۱ دست ${PersianDigits.format(cbState.handIndex)} با HPKE...",
+                        text = "در حال پخش ۴ کارت زمین (بدون سرباز) و ۴ کارت موج ۱ دست ${PersianDigits.format(cbState.handIndex)}...",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -711,7 +711,7 @@ fun ChaharBargGameplayScreen(
                         when {
                             isWavePending -> {
                                 Text(
-                                    text = "در حال پخش محرمانه موج بعدی (۴ کارت HPKE برای هر بازیکن)...",
+                                    text = "در حال پخش موج بعدی (۴ کارت برای هر بازیکن)...",
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.primary,
                                     modifier = Modifier.testTag("cb_wave_dealing_notice")
@@ -826,33 +826,13 @@ fun ChaharBargGameplayScreen(
                     }
                 }
 
-                // دست محرمانه بازیکن (بازگشایی فقط در RAM با HPKE)
+                // دست بازیکن
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(
-                            text = "دست شما (${PersianDigits.format(localHand.size)} برگ)",
-                            style = MaterialTheme.typography.labelLarge,
-                            fontWeight = FontWeight.Bold
-                        )
-                        Surface(
-                            shape = RoundedCornerShape(8.dp),
-                            color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.6f),
-                            modifier = Modifier.semantics(mergeDescendants = true) {}
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(4.dp)
-                            ) {
-                                Icon(Icons.Filled.Security, contentDescription = null, modifier = Modifier.size(12.dp))
-                                Text("محرمانه HPKE", style = MaterialTheme.typography.labelSmall)
-                            }
-                        }
-                    }
+                    Text(
+                        text = "دست شما (${PersianDigits.format(localHand.size)} برگ)",
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.Bold
+                    )
 
                     if (localHand.isEmpty()) {
                         Surface(

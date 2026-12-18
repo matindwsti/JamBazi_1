@@ -127,11 +127,11 @@ fun HaftKhabisDealingPendingScreen(
                 ) {
                     CircularProgressIndicator()
                     Text(
-                        text = "بُر زدن و رمزنگاری دسته‌کارت هفت خبیث",
+                        text = "بُر زدن دسته‌کارت هفت خبیث",
                         style = MaterialTheme.typography.titleMedium
                     )
                     Text(
-                        text = "در حال مهروموم کردن دست ۷ کارتی راند ${PersianDigits.format(hkState.roundIndex)} با کلیدهای HPKE بازیکنان...",
+                        text = "در حال پخش دست ۷ کارتی راند ${PersianDigits.format(hkState.roundIndex)}...",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -704,7 +704,7 @@ fun HaftKhabisGameplayScreen(
                                                 text = if (drawnCard != null) {
                                                     "کارت کشیده‌شده: ${drawnCard.displayTitleFa()}"
                                                 } else {
-                                                    "در حال رمزگشایی کارت کشیده‌شده..."
+                                                    "در حال آماده‌سازی کارت کشیده‌شده..."
                                                 },
                                                 style = MaterialTheme.typography.titleSmall
                                             )
@@ -804,7 +804,7 @@ fun HaftKhabisGameplayScreen(
                                         ) {
                                             Text(
                                                 text = if (hasPendingDealOp) {
-                                                    "در حال عملیات رمزنگاری دسته..."
+                                                    "در حال پخش کارت..."
                                                 } else {
                                                     turnOwnerName
                                                 },
@@ -842,37 +842,15 @@ fun HaftKhabisGameplayScreen(
                     }
                 }
 
-                // بادبزن کارت‌های رمزگشایی‌شده HPKE در پایین
+                // بادبزن کارت‌های بازیکن در پایین
                 Column(
                     modifier = Modifier.fillMaxWidth(),
                     verticalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(
-                            text = "دست شما (${PersianDigits.format(localHand.size)} کارت)",
-                            style = MaterialTheme.typography.labelLarge
-                        )
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(4.dp)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Filled.Security,
-                                contentDescription = null,
-                                modifier = Modifier.size(14.dp),
-                                tint = MaterialTheme.colorScheme.primary
-                            )
-                            Text(
-                                text = "محرمانه HPKE",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.primary
-                            )
-                        }
-                    }
+                    Text(
+                        text = "دست شما (${PersianDigits.format(localHand.size)} کارت)",
+                        style = MaterialTheme.typography.labelLarge
+                    )
                     LazyRow(
                         modifier = Modifier
                             .fillMaxWidth()

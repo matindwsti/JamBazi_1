@@ -8,6 +8,8 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -278,8 +280,9 @@ class HaftKhabisUiRobolectricTest {
             }
         }
 
-        // 1. Gameplay screen + catch forgot single card + call single card
+        // 1. Gameplay screen + catch forgot single card + call single card + no HPKE jargon
         composeRule.onNodeWithTag("haft_khabis_gameplay_screen").assertIsDisplayed()
+        assertTrue(composeRule.onAllNodesWithText("HPKE", substring = true).fetchSemanticsNodes().isEmpty())
         composeRule.onNodeWithTag("hk_opponents_strip").assertIsDisplayed()
         composeRule.onNodeWithTag("hk_catch_single_${p2.value}").performClick()
         composeRule.waitForIdle()
@@ -324,7 +327,7 @@ class HaftKhabisUiRobolectricTest {
         composeRule.waitForIdle()
         assertTrue(passedAfterDraw)
 
-        // 3. MATCH_FINISHED results screen with Jack 2x multiplier banner + verified SHA-256 badge
+        // 3. MATCH_FINISHED results screen with Jack 2x multiplier banner and zero SHA-256/HPKE badge clutter
         uiState = uiState.copy(
             liveSnapshot = buildHaftKhabisSnapshot(
                 localPlayerId = p1,
@@ -336,7 +339,9 @@ class HaftKhabisUiRobolectricTest {
         composeRule.onNodeWithTag("haft_khabis_results_screen").assertIsDisplayed()
         composeRule.onNodeWithTag("haft_khabis_winner_banner").assertIsDisplayed()
         composeRule.onNodeWithTag("hk_jack_multiplier_banner").assertIsDisplayed()
-        composeRule.onNodeWithTag("haft_khabis_reveal_verified_badge").assertIsDisplayed()
+        assertTrue(composeRule.onAllNodesWithTag("haft_khabis_reveal_verified_badge").fetchSemanticsNodes().isEmpty())
+        assertTrue(composeRule.onAllNodesWithText("HPKE", substring = true).fetchSemanticsNodes().isEmpty())
+        assertTrue(composeRule.onAllNodesWithText("SHA-256", substring = true).fetchSemanticsNodes().isEmpty())
         composeRule.onNodeWithTag("haft_khabis_results_list")
             .performScrollToNode(hasTestTag("hk_return_to_lobby_button"))
         composeRule.onNodeWithTag("hk_return_to_lobby_button").performClick()

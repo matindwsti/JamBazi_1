@@ -98,15 +98,19 @@ class CodenamesStateMachineAndCryptoTest {
     }
 
     @Test
-    fun wordCatalog_hasAtLeast200UniqueSingleWords_andValidatesCustomWords() {
+    fun wordCatalog_hasAtLeast380UniqueSingleWords_andValidatesCustomWords() {
         assertTrue(
-            "Expected at least 200 curated Persian nouns",
-            CodenamesWordCatalog.BUILT_IN_WORDS_FA.size >= 200
+            "Expected at least 380 curated single-word Persian nouns, got ${CodenamesWordCatalog.BUILT_IN_WORDS_FA.size}",
+            CodenamesWordCatalog.BUILT_IN_WORDS_FA.size >= 380
         )
         assertEquals(
             CodenamesWordCatalog.BUILT_IN_WORDS_FA.size,
             CodenamesWordCatalog.buildWordPool(emptyList()).size
         )
+        CodenamesWordCatalog.BUILT_IN_WORDS_FA.forEach { word ->
+            assertNull("Catalog word '$word' must be a valid single word", CodenamesWordCatalog.validateSingleWord(word))
+            assertFalse("Catalog word '$word' must not contain whitespace", word.any { it.isWhitespace() })
+        }
         assertNull(CodenamesWordCatalog.validateSingleWord("مهتاب"))
         assertNotNull(CodenamesWordCatalog.validateSingleWord("   "))
         assertNotNull(CodenamesWordCatalog.validateSingleWord("دو کلمه"))

@@ -4,15 +4,21 @@ import android.content.Context
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertTextContains
+import androidx.compose.ui.test.getBoundsInRoot
+import androidx.compose.ui.test.hasParent
 import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.test.core.app.ApplicationProvider
 import com.example.AppRoot
 import com.example.core.gameapi.DefaultGameRegistry
@@ -226,8 +232,8 @@ class DotsAndBoxesAndGameSwitcherUiRobolectricTest {
         val p2 = PlayerId("p2")
         val config = DotsAndBoxesConfig(dotsRows = 4, dotsCols = 4)
         val participants = mapOf(
-            p1 to GameParticipantSnapshot(p1, "علی", 1L, ParticipantStatus.ACTIVE),
-            p2 to GameParticipantSnapshot(p2, "سارا", 2L, ParticipantStatus.ACTIVE)
+            p1 to GameParticipantSnapshot(p1, "سارا محمدی", 1L, ParticipantStatus.ACTIVE),
+            p2 to GameParticipantSnapshot(p2, "علی", 2L, ParticipantStatus.ACTIVE)
         )
 
         // Pre-claim 3 edges of box (0,0): H(0,0), H(1,0), V(0,0)
@@ -293,46 +299,61 @@ class DotsAndBoxesAndGameSwitcherUiRobolectricTest {
 
         composeRule.setContent {
             JamBaziTheme(themeMode = AppThemeMode.LIGHT) {
-                LiveSessionScreen(
-                    uiState = uiState,
-                    onConfirmPeerSas = {},
-                    onRejectPeerSas = {},
-                    onDismissSecurityAlert = {},
-                    onToggleReady = {},
-                    onOpenEsmFamilSettings = {},
-                    onCloseEsmFamilSettings = {},
-                    onSaveEsmFamilConfig = {},
-                    onStartMatch = {},
-                    onKickPlayer = {},
-                    onTransferHost = {},
-                    onDraftChanged = { _, _ -> },
-                    onPressStop = {},
-                    onSetWordScore = { _, _, _ -> },
-                    onApproveScores = {},
-                    onNextRound = {},
-                    onReturnToLobby = { returnedToLobby = true },
-                    onProposeEarlyTermination = {},
-                    onCastEarlyTerminationVote = {},
-                    onLeaveRoomGracefully = {},
-                    onClaimDotsAndBoxesEdge = { edge ->
-                        claimedEdge = edge
-                        uiState = uiState.copy(liveSnapshot = buildDotsMatchSnapshot(playingAfterBonus))
-                    }
-                )
+                CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+                    LiveSessionScreen(
+                        uiState = uiState,
+                        onConfirmPeerSas = {},
+                        onRejectPeerSas = {},
+                        onDismissSecurityAlert = {},
+                        onToggleReady = {},
+                        onOpenEsmFamilSettings = {},
+                        onCloseEsmFamilSettings = {},
+                        onSaveEsmFamilConfig = {},
+                        onStartMatch = {},
+                        onKickPlayer = {},
+                        onTransferHost = {},
+                        onDraftChanged = { _, _ -> },
+                        onPressStop = {},
+                        onSetWordScore = { _, _, _ -> },
+                        onApproveScores = {},
+                        onNextRound = {},
+                        onReturnToLobby = { returnedToLobby = true },
+                        onProposeEarlyTermination = {},
+                        onCastEarlyTerminationVote = {},
+                        onLeaveRoomGracefully = {},
+                        onClaimDotsAndBoxesEdge = { edge ->
+                            claimedEdge = edge
+                            uiState = uiState.copy(liveSnapshot = buildDotsMatchSnapshot(playingAfterBonus))
+                        }
+                    )
+                }
             }
         }
 
         // Gameplay board is rendered and interactive
         composeRule.onNodeWithTag("dots_and_boxes_gameplay_screen").assertIsDisplayed()
         composeRule.onNodeWithTag("db_turn_banner").assertIsDisplayed()
+        composeRule.onNodeWithTag("db_boxes_progress_pill").assertIsDisplayed()
         composeRule.onNodeWithTag("db_score_strip").assertIsDisplayed()
         composeRule.onNodeWithTag("db_board_canvas").assertIsDisplayed()
 
-        // Tap closing 4th edge V(0,1) -> completes box (0,0) and displays bonus turn badge!
+        // Even under RTL root layout, edge coordinates remain strictly LTR so Canvas and hitboxes match
+        val h00Bounds = composeRule.onNodeWithTag("db_edge_h_0_0").getBoundsInRoot()
+        val h02Bounds = composeRule.onNodeWithTag("db_edge_h_0_2").getBoundsInRoot()
+        assertTrue(h00Bounds.left < h02Bounds.left)
+        val v00Bounds = composeRule.onNodeWithTag("db_edge_v_0_0").getBoundsInRoot()
+        val v03Bounds = composeRule.onNodeWithTag("db_edge_v_0_3").getBoundsInRoot()
+        assertTrue(v00Bounds.left < v03Bounds.left)
+
+        // Tap closing 4th edge V(0,1) -> completes box (0,0), renders full owner name, and displays bonus turn badge!
         composeRule.onNodeWithTag("db_edge_v_0_1").performClick()
         assertEquals(BoardEdge(EdgeOrientation.VERTICAL, 0, 1), claimedEdge)
         composeRule.onNodeWithTag("db_bonus_turn_badge").assertIsDisplayed()
         composeRule.onNodeWithTag("db_box_0_0").assertIsDisplayed()
+        composeRule.onNode(
+            hasText("سارا محمدی") and hasParent(hasTestTag("db_box_0_0")),
+            useUnmergedTree = true
+        ).assertIsDisplayed()
 
         // Transition to MATCH_FINISHED -> ranked results screen -> click return to lobby
         uiState = uiState.copy(liveSnapshot = buildDotsMatchSnapshot(finishedState))

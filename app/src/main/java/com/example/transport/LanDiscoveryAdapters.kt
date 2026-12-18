@@ -110,6 +110,70 @@ object LanDiscoveryPacketCodec {
     }
 }
 
+internal class WifiMulticastLockGuard(
+    context: Context?,
+    private val lockTag: String
+) {
+    private val wifiManager: WifiManager? = context?.applicationContext?.let { appCtx ->
+        runCatching { appCtx.getSystemService(Context.WIFI_SERVICE) as? WifiManager }.getOrNull()
+    }
+    private val monitor = Any()
+    private var lock: WifiManager.MulticastLock? = null
+    private val activeTokens = LinkedHashSet<String>()
+
+    fun acquire(token: String) {
+        synchronized(monitor) {
+            activeTokens += token
+            val manager = wifiManager ?: return
+            val targetLock = lock ?: runCatching {
+                manager.createMulticastLock(lockTag)?.apply { setReferenceCounted(false) }
+            }.getOrNull()?.also { lock = it } ?: return
+            if (!targetLock.isHeld) {
+                try {
+                    targetLock.acquire()
+                } catch (_: SecurityException) {
+                    // Safe fallback when multicast permission/service is restricted
+                } catch (_: RuntimeException) {
+                    // Safe fallback on OEM/Robolectric WifiManager shadows
+                }
+            }
+        }
+    }
+
+    fun release(token: String) {
+        synchronized(monitor) {
+            activeTokens.remove(token)
+            if (activeTokens.isEmpty()) {
+                releaseLockIfHeld()
+            }
+        }
+    }
+
+    fun releaseAll() {
+        synchronized(monitor) {
+            activeTokens.clear()
+            releaseLockIfHeld()
+        }
+    }
+
+    internal fun isHeld(): Boolean = synchronized(monitor) {
+        runCatching { lock?.isHeld == true }.getOrDefault(false)
+    }
+
+    private fun releaseLockIfHeld() {
+        val targetLock = lock ?: return
+        try {
+            if (targetLock.isHeld) {
+                targetLock.release()
+            }
+        } catch (_: SecurityException) {
+            // Safe cleanup
+        } catch (_: RuntimeException) {
+            // Safe cleanup
+        }
+    }
+}
+
 /**
  * کشف محلی با UDP Broadcast Beacon روی Wi-Fi LAN و هات‌اسپات موبایل (پشتیبان NSD).
  * به‌صورت پیش‌فرض روی پورت `45991` کار می‌کند اما برای آزمون‌های loopback قابل پیکربندی است.
@@ -119,11 +183,13 @@ class UdpLanDiscoveryBeacon(
     private val broadcastHost: String = "255.255.255.255",
     private val advertiseIntervalMs: Long = 1_500L,
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
-    private val nowMs: () -> Long = { System.currentTimeMillis() }
+    private val nowMs: () -> Long = { System.currentTimeMillis() },
+    context: Context? = null
 ) : LanRoomDiscoveryBackend {
 
     private val scope = CoroutineScope(SupervisorJob() + ioDispatcher)
     private val shutdownFlag = AtomicBoolean(false)
+    private val multicastLock = WifiMulticastLockGuard(context, "JamBazi-UDP-Multicast")
 
     @Volatile
     private var advertiseJob: Job? = null
@@ -134,6 +200,8 @@ class UdpLanDiscoveryBeacon(
     @Volatile
     private var listenSocket: DatagramSocket? = null
 
+    internal fun isMulticastLockHeldForTesting(): Boolean = multicastLock.isHeld()
+
     override suspend fun advertiseRoom(advertisement: RoomAdvertisement, boundHost: String): Result<Unit> {
         if (shutdownFlag.get()) {
             return Result.failure(IllegalStateException("UdpLanDiscoveryBeacon is shut down"))
@@ -142,10 +210,11 @@ class UdpLanDiscoveryBeacon(
         val packetBytes = runCatching { LanDiscoveryPacketCodec.encode(advertisement) }
             .getOrElse { return Result.failure(it) }
 
+        multicastLock.acquire(TOKEN_ADVERTISE)
         advertiseJob = scope.launch {
-            val targetAddr = runCatching { InetAddress.getByName(broadcastHost) }.getOrNull() ?: return@launch
             var socket: DatagramSocket? = null
             try {
+                val targetAddr = runCatching { InetAddress.getByName(broadcastHost) }.getOrNull() ?: return@launch
                 socket = DatagramSocket().apply { broadcast = true }
                 while (isActive && !shutdownFlag.get()) {
                     val datagram = DatagramPacket(packetBytes, packetBytes.size, targetAddr, discoveryPort)
@@ -156,6 +225,7 @@ class UdpLanDiscoveryBeacon(
                 // اگر شبکه محلی broadcast را مسدود کند، کاربر از NSD یا کد پیوستن استفاده می‌کند.
             } finally {
                 runCatching { socket?.close() }
+                multicastLock.release(TOKEN_ADVERTISE)
             }
         }
         return Result.success(Unit)
@@ -164,6 +234,7 @@ class UdpLanDiscoveryBeacon(
     override suspend fun stopAdvertising() {
         advertiseJob?.cancel()
         advertiseJob = null
+        multicastLock.release(TOKEN_ADVERTISE)
     }
 
     override suspend fun startDiscovery(onEvent: suspend (TransportEvent) -> Unit): Result<Unit> {
@@ -180,36 +251,43 @@ class UdpLanDiscoveryBeacon(
                     bind(InetSocketAddress(discoveryPort))
                 }
                 listenSocket = socket
+                multicastLock.acquire(TOKEN_DISCOVERY)
                 listenJob = scope.launch {
                     val buf = ByteArray(1_024)
-                    while (isActive && !socket.isClosed && !shutdownFlag.get()) {
-                        val packet = DatagramPacket(buf, buf.size)
-                        try {
-                            socket.receive(packet)
-                            val decoded = LanDiscoveryPacketCodec.decode(packet.data, packet.length).getOrNull()
-                                ?: continue
-                            val senderHost = packet.address?.hostAddress ?: continue
-                            onEvent(
-                                TransportEvent.RoomDiscovered(
-                                    DiscoveredRoom(
-                                        roomId = decoded.roomId,
-                                        roomDisplayName = decoded.roomDisplayName,
-                                        endpointAddress = PeerEndpointAddress.TcpAddress(
-                                            host = senderHost,
-                                            port = decoded.port
-                                        ),
-                                        protocolVersion = decoded.protocolVersion,
-                                        discoveredAtMs = nowMs()
+                    try {
+                        while (isActive && !socket.isClosed && !shutdownFlag.get()) {
+                            val packet = DatagramPacket(buf, buf.size)
+                            try {
+                                socket.receive(packet)
+                                val decoded = LanDiscoveryPacketCodec.decode(packet.data, packet.length).getOrNull()
+                                    ?: continue
+                                val senderHost = packet.address?.hostAddress ?: continue
+                                onEvent(
+                                    TransportEvent.RoomDiscovered(
+                                        DiscoveredRoom(
+                                            roomId = decoded.roomId,
+                                            roomDisplayName = decoded.roomDisplayName,
+                                            endpointAddress = PeerEndpointAddress.TcpAddress(
+                                                host = senderHost,
+                                                port = decoded.port
+                                            ),
+                                            protocolVersion = decoded.protocolVersion,
+                                            discoveredAtMs = nowMs()
+                                        )
                                     )
                                 )
-                            )
-                        } catch (_: SocketTimeoutException) {
-                            // Continue loop cleanly to observe cancellation
-                        } catch (_: Exception) {
-                            if (socket.isClosed || shutdownFlag.get()) break
+                            } catch (_: SocketTimeoutException) {
+                                // Continue loop cleanly to observe cancellation
+                            } catch (_: Exception) {
+                                if (socket.isClosed || shutdownFlag.get()) break
+                            }
                         }
+                    } finally {
+                        multicastLock.release(TOKEN_DISCOVERY)
                     }
                 }
+            }.onFailure {
+                multicastLock.release(TOKEN_DISCOVERY)
             }
         }
     }
@@ -219,20 +297,33 @@ class UdpLanDiscoveryBeacon(
         listenJob = null
         val sock = listenSocket
         listenSocket = null
-        withContext(ioDispatcher) {
-            runCatching { sock?.close() }
+        try {
+            withContext(ioDispatcher) {
+                runCatching { sock?.close() }
+            }
+        } finally {
+            multicastLock.release(TOKEN_DISCOVERY)
         }
     }
 
     override suspend fun shutdown() {
-        if (!shutdownFlag.compareAndSet(false, true)) return
-        stopAdvertising()
-        stopDiscovery()
-        scope.cancel()
+        if (!shutdownFlag.compareAndSet(false, true)) {
+            multicastLock.releaseAll()
+            return
+        }
+        try {
+            stopAdvertising()
+            stopDiscovery()
+            scope.cancel()
+        } finally {
+            multicastLock.releaseAll()
+        }
     }
 
     companion object {
         const val DEFAULT_UDP_DISCOVERY_PORT: Int = 45_991
+        private const val TOKEN_ADVERTISE: String = "advertise"
+        private const val TOKEN_DISCOVERY: String = "discovery"
     }
 }
 
@@ -252,6 +343,7 @@ class AndroidNsdDiscoveryAdapter(
     private val executor = Executors.newSingleThreadExecutor { r ->
         Thread(r, "JamBazi-NSD").apply { isDaemon = true }
     }
+    private val multicastLock = WifiMulticastLockGuard(appContext, "JamBazi-NSD-Multicast")
 
     @Volatile
     private var registrationListener: NsdManager.RegistrationListener? = null
@@ -261,10 +353,13 @@ class AndroidNsdDiscoveryAdapter(
 
     private val serviceNameToRoomId = ConcurrentHashMap<String, RoomId>()
 
+    internal fun isMulticastLockHeldForTesting(): Boolean = multicastLock.isHeld()
+
     override suspend fun advertiseRoom(advertisement: RoomAdvertisement, boundHost: String): Result<Unit> {
         val manager = nsdManager
             ?: return Result.failure(IllegalStateException("NsdManager unavailable on this device"))
         stopAdvertising()
+        multicastLock.acquire(TOKEN_ADVERTISE)
         return runCatching {
             val serviceInfo = NsdServiceInfo().apply {
                 serviceName = encodeServiceName(advertisement.roomId)
@@ -276,32 +371,50 @@ class AndroidNsdDiscoveryAdapter(
             }
             val listener = object : NsdManager.RegistrationListener {
                 override fun onServiceRegistered(info: NsdServiceInfo) = Unit
-                override fun onRegistrationFailed(info: NsdServiceInfo, errorCode: Int) = Unit
-                override fun onServiceUnregistered(info: NsdServiceInfo) = Unit
+                override fun onRegistrationFailed(info: NsdServiceInfo, errorCode: Int) {
+                    multicastLock.release(TOKEN_ADVERTISE)
+                }
+                override fun onServiceUnregistered(info: NsdServiceInfo) {
+                    multicastLock.release(TOKEN_ADVERTISE)
+                }
                 override fun onUnregistrationFailed(info: NsdServiceInfo, errorCode: Int) = Unit
             }
             registrationListener = listener
             manager.registerService(serviceInfo, NsdManager.PROTOCOL_DNS_SD, listener)
+        }.onFailure {
+            registrationListener = null
+            multicastLock.release(TOKEN_ADVERTISE)
         }
     }
 
     override suspend fun stopAdvertising() {
-        val manager = nsdManager ?: return
-        val listener = registrationListener ?: return
+        val manager = nsdManager
+        val listener = registrationListener
         registrationListener = null
-        runCatching { manager.unregisterService(listener) }
+        try {
+            if (manager != null && listener != null) {
+                runCatching { manager.unregisterService(listener) }
+            }
+        } finally {
+            multicastLock.release(TOKEN_ADVERTISE)
+        }
     }
 
     override suspend fun startDiscovery(onEvent: suspend (TransportEvent) -> Unit): Result<Unit> {
         val manager = nsdManager
             ?: return Result.failure(IllegalStateException("NsdManager unavailable on this device"))
         stopDiscovery()
+        multicastLock.acquire(TOKEN_DISCOVERY)
         return runCatching {
             val listener = object : NsdManager.DiscoveryListener {
-                override fun onStartDiscoveryFailed(serviceType: String, errorCode: Int) = Unit
+                override fun onStartDiscoveryFailed(serviceType: String, errorCode: Int) {
+                    multicastLock.release(TOKEN_DISCOVERY)
+                }
                 override fun onStopDiscoveryFailed(serviceType: String, errorCode: Int) = Unit
                 override fun onDiscoveryStarted(serviceType: String) = Unit
-                override fun onDiscoveryStopped(serviceType: String) = Unit
+                override fun onDiscoveryStopped(serviceType: String) {
+                    multicastLock.release(TOKEN_DISCOVERY)
+                }
 
                 override fun onServiceFound(serviceInfo: NsdServiceInfo) {
                     if (!serviceInfo.serviceType.contains("jambazi", ignoreCase = true)) return
@@ -315,6 +428,9 @@ class AndroidNsdDiscoveryAdapter(
             }
             discoveryListener = listener
             manager.discoverServices(SERVICE_TYPE, NsdManager.PROTOCOL_DNS_SD, listener)
+        }.onFailure {
+            discoveryListener = null
+            multicastLock.release(TOKEN_DISCOVERY)
         }
     }
 
@@ -385,17 +501,27 @@ class AndroidNsdDiscoveryAdapter(
     }
 
     override suspend fun stopDiscovery() {
-        val manager = nsdManager ?: return
-        val listener = discoveryListener ?: return
+        val manager = nsdManager
+        val listener = discoveryListener
         discoveryListener = null
-        runCatching { manager.stopServiceDiscovery(listener) }
+        try {
+            if (manager != null && listener != null) {
+                runCatching { manager.stopServiceDiscovery(listener) }
+            }
+        } finally {
+            multicastLock.release(TOKEN_DISCOVERY)
+        }
     }
 
     override suspend fun shutdown() {
-        stopAdvertising()
-        stopDiscovery()
-        scope.cancel()
-        executor.shutdownNow()
+        try {
+            stopAdvertising()
+            stopDiscovery()
+            scope.cancel()
+            executor.shutdownNow()
+        } finally {
+            multicastLock.releaseAll()
+        }
     }
 
     private fun encodeServiceName(roomId: RoomId): String {
@@ -409,6 +535,8 @@ class AndroidNsdDiscoveryAdapter(
         private const val ATTR_ROOM_ID: String = "rid"
         private const val ATTR_ROOM_NAME: String = "rname"
         private const val ATTR_PROTO_VERSION: String = "pv"
+        private const val TOKEN_ADVERTISE: String = "advertise"
+        private const val TOKEN_DISCOVERY: String = "discovery"
     }
 }
 

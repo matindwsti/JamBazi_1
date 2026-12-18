@@ -36,7 +36,7 @@ class UnoGamePlugin : EngineBackedGamePlugin<UnoMatchState, UnoCommand> {
         titleFa = "اونو",
         shortDescriptionFa = "بازی کارتی پرهیجان با ۵ حالت کلاسیک، دورهمی، فلیپ (دوطرفه)، بی‌رحم (No Mercy) و آل وایلد (تمام‌وحشی) با محرمانگی کامل دست بازیکنان روی HPKE.",
         category = GameCategory.CARD,
-        cardImageRes = R.drawable.img_uno_game_1797435012738,
+        cardImageRes = R.drawable.img_uno_game_1797531895971,
         playerLimit = PlayerLimitSpec(
             minPlayers = UnoConstants.MIN_PLAYERS,
             maxPlayers = UnoConstants.MAX_PLAYERS,

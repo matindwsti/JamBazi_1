@@ -8,6 +8,11 @@ import com.example.security.IdentityKeyAlgorithm
 import com.example.security.IdentitySignatureVerifier
 import com.google.crypto.tink.subtle.AesGcmJce
 import java.security.GeneralSecurityException
+import java.security.MessageDigest
+import java.util.concurrent.Callable
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -150,6 +155,63 @@ class AndroidKeyStoreIdentityStoreRobolectricTest {
             fail("Expected GeneralSecurityException when wrapped seed is transplanted to a different alias")
         } catch (_: GeneralSecurityException) {
             // Expected AEAD AAD mismatch
+        }
+    }
+
+    @Test
+    fun concurrentGetOrCreateIdentityAndHpkeKeyPair_returnIdenticalKeypairsWithoutRace() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val prefsName = "test_jambazi_id_store_concurrent"
+        val provider = testMasterAeadProvider(9004L)
+        val store = AndroidKeyStoreIdentityStore(
+            context = context,
+            prefsName = prefsName,
+            masterAeadProvider = provider
+        )
+
+        val workerCount = 16
+        val pool = Executors.newFixedThreadPool(8)
+        val startGate = CountDownLatch(1)
+        try {
+            val identityFutures = (0 until workerCount).map {
+                pool.submit(
+                    Callable {
+                        startGate.await(5, TimeUnit.SECONDS)
+                        store.getOrCreateIdentity("parallel_id", IdentityKeyAlgorithm.ED25519).publicIdentity
+                    }
+                )
+            }
+            val hpkeFutures = (0 until workerCount).map {
+                pool.submit(
+                    Callable {
+                        startGate.await(5, TimeUnit.SECONDS)
+                        store.getOrCreateHpkeKeyPair("parallel_hpke").exportPublicKeysetBytes()
+                    }
+                )
+            }
+            startGate.countDown()
+
+            val identities = identityFutures.map { it.get(15, TimeUnit.SECONDS) }
+            val hpkePubKeys = hpkeFutures.map { it.get(15, TimeUnit.SECONDS) }
+
+            val expectedIdentity = requireNotNull(store.loadIdentity("parallel_id")).publicIdentity
+            val expectedHpkePub = requireNotNull(store.loadHpkeKeyPair("parallel_hpke")).exportPublicKeysetBytes()
+
+            identities.forEach { actual ->
+                assertEquals(
+                    "Concurrent getOrCreateIdentity calls must return identical PeerPublicIdentity",
+                    expectedIdentity,
+                    actual
+                )
+            }
+            hpkePubKeys.forEach { actualBytes ->
+                assertTrue(
+                    "Concurrent getOrCreateHpkeKeyPair calls must return identical HPKE public keyset",
+                    MessageDigest.isEqual(expectedHpkePub, actualBytes)
+                )
+            }
+        } finally {
+            pool.shutdownNow()
         }
     }
 }

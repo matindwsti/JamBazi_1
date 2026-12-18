@@ -326,8 +326,8 @@ fun HaftKhabisSettingsSheet(
 
                 item(key = "hk_toggle_two_target_card") {
                     HaftKhabisToggleCard(
-                        title = "جریمه انتخابی کارت ۲ (+۱ کارت HPKE)",
-                        subtitle = "یک حریف را انتخاب کنید تا ۱ کارت محرمانه از دسته بکشد.",
+                        title = "جریمه انتخابی کارت ۲ (+۱ کارت)",
+                        subtitle = "یک حریف را انتخاب کنید تا ۱ کارت از دسته بکشد.",
                         checked = config.enableTwoTargetPenalty,
                         onCheckedChange = { config = config.copy(enableTwoTargetPenalty = it) },
                         testTag = "hk_toggle_two_target"
