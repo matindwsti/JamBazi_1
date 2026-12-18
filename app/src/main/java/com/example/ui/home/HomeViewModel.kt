@@ -42,42 +42,26 @@ class HomeViewModel(
 
     fun onCreateRoomClicked() {
         _uiState.update {
-            it.copy(
-                activePlaceholderDialog = null,
-                destination = AppDestination.CreateRoom()
-            )
+            it.copy(destination = AppDestination.CreateRoom())
         }
     }
 
     fun onCreateRoomForGame(gameId: String) {
         _uiState.update {
-            it.copy(
-                activePlaceholderDialog = null,
-                destination = AppDestination.CreateRoom(preselectedGameId = gameId)
-            )
+            it.copy(destination = AppDestination.CreateRoom(preselectedGameId = gameId))
         }
     }
 
     fun onJoinRoomClicked() {
         _uiState.update {
-            it.copy(
-                activePlaceholderDialog = null,
-                destination = AppDestination.JoinRoom
-            )
+            it.copy(destination = AppDestination.JoinRoom)
         }
     }
 
     fun onOpenLiveSession() {
         _uiState.update {
-            it.copy(
-                activePlaceholderDialog = null,
-                destination = AppDestination.LiveSession
-            )
+            it.copy(destination = AppDestination.LiveSession)
         }
-    }
-
-    fun onDismissPlaceholderDialog() {
-        _uiState.update { it.copy(activePlaceholderDialog = null) }
     }
 
     fun onOpenSettings() {

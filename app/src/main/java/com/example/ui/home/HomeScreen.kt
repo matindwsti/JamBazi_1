@@ -62,7 +62,6 @@ import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.core.gameapi.GameMetadata
 import com.example.core.util.PersianDigits
-import com.example.ui.components.PhaseBoundaryDialog
 import com.example.ui.components.SafeGameArtworkImage
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -71,7 +70,6 @@ fun HomeScreen(
     uiState: HomeUiState,
     onCreateRoomClick: () -> Unit,
     onJoinRoomClick: () -> Unit,
-    onDismissPlaceholderDialog: () -> Unit,
     onOpenSettings: () -> Unit,
     onGameClick: (String) -> Unit,
     modifier: Modifier = Modifier
@@ -168,24 +166,6 @@ fun HomeScreen(
                 }
             }
         }
-    }
-
-    when (uiState.activePlaceholderDialog) {
-        HomePlaceholderDialog.CREATE_ROOM -> {
-            PhaseBoundaryDialog(
-                title = stringResource(R.string.phase1_create_room_title),
-                message = stringResource(R.string.phase1_create_room_body),
-                onDismiss = onDismissPlaceholderDialog
-            )
-        }
-        HomePlaceholderDialog.JOIN_ROOM -> {
-            PhaseBoundaryDialog(
-                title = stringResource(R.string.phase1_join_room_title),
-                message = stringResource(R.string.phase1_join_room_body),
-                onDismiss = onDismissPlaceholderDialog
-            )
-        }
-        null -> Unit
     }
 }
 

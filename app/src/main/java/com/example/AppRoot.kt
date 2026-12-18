@@ -85,7 +85,6 @@ fun AppRoot(
                     uiState = homeState,
                     onCreateRoomClick = resolvedHomeViewModel::onCreateRoomClicked,
                     onJoinRoomClick = resolvedHomeViewModel::onJoinRoomClicked,
-                    onDismissPlaceholderDialog = resolvedHomeViewModel::onDismissPlaceholderDialog,
                     onOpenSettings = resolvedHomeViewModel::onOpenSettings,
                     onGameClick = resolvedHomeViewModel::onOpenGameDetail
                 )
@@ -113,7 +112,6 @@ fun AppRoot(
                         uiState = homeState,
                         onCreateRoomClick = resolvedHomeViewModel::onCreateRoomClicked,
                         onJoinRoomClick = resolvedHomeViewModel::onJoinRoomClicked,
-                        onDismissPlaceholderDialog = resolvedHomeViewModel::onDismissPlaceholderDialog,
                         onOpenSettings = resolvedHomeViewModel::onOpenSettings,
                         onGameClick = resolvedHomeViewModel::onOpenGameDetail
                     )
