@@ -7,9 +7,12 @@ import com.example.core.gameapi.DefaultGameRegistry
 import com.example.core.gameapi.GameRegistry
 import com.example.core.profile.PlayerAvatarCatalog
 import com.example.core.profile.PlayerAvatarSpec
+import com.example.domain.model.PartyMatchRecord
 import com.example.domain.model.SavedGameConfigPreset
 import com.example.domain.repository.GameConfigPresetRepository
 import com.example.domain.repository.LocalPlayerProfileRepository
+import com.example.domain.repository.PartyStatsRepository
+import com.example.session.CompletedMatchRecordExtractor
 import com.example.game.codenames.CodenamesConfig
 import com.example.game.codenames.CodenamesConstants
 import com.example.game.codenames.CodenamesTeamRole
@@ -91,6 +94,8 @@ data class SessionScreenUiState(
     val showYogiSettingsSheet: Boolean = false,
     val isChatSheetOpen: Boolean = false,
     val unreadChatCount: Int = 0,
+    val partyMatches: List<PartyMatchRecord> = emptyList(),
+    val isPartyStatsSheetOpen: Boolean = false,
     val liveSnapshot: LiveSessionUiSnapshot? = null
 ) {
     val isInActiveSession: Boolean
@@ -113,13 +118,15 @@ class SessionViewModel(
     private val sessionGateway: SessionGateway,
     private val playerProfileRepository: LocalPlayerProfileRepository? = null,
     private val gameRegistry: GameRegistry = DefaultGameRegistry.create(),
-    private val gameConfigPresetRepository: GameConfigPresetRepository? = null
+    private val gameConfigPresetRepository: GameConfigPresetRepository? = null,
+    private val partyStatsRepository: PartyStatsRepository? = null
 ) : ViewModel() {
 
     private val voteSeq = AtomicLong(0L)
     private var presetsObserverJob: kotlinx.coroutines.Job? = null
     private var observedPresetGameId: String? = null
     private var lastSeenChatMessageId: String? = null
+    private var lastRecordedMatchKey: String? = null
 
     private val _uiState = MutableStateFlow(
         SessionScreenUiState(
@@ -149,10 +156,26 @@ class SessionViewModel(
             }
         }
         observePresetsForGame(_uiState.value.selectedGameId)
+        if (partyStatsRepository != null) {
+            viewModelScope.launch {
+                partyStatsRepository.observeMatchHistory().collectLatest { matches ->
+                    _uiState.update { it.copy(partyMatches = matches) }
+                }
+            }
+        }
         viewModelScope.launch {
             sessionGateway.snapshot.collectLatest { snap ->
                 val activeOrLobbyGameId = snap?.roomState?.settings?.selectedGameId ?: _uiState.value.selectedGameId
                 observePresetsForGame(activeOrLobbyGameId)
+                if (snap != null && partyStatsRepository != null) {
+                    val finishedMatch = CompletedMatchRecordExtractor.extractIfFinished(snap, gameRegistry)
+                    if (finishedMatch != null && finishedMatch.matchKey != lastRecordedMatchKey) {
+                        lastRecordedMatchKey = finishedMatch.matchKey
+                        viewModelScope.launch {
+                            runCatching { partyStatsRepository.recordCompletedMatch(finishedMatch) }
+                        }
+                    }
+                }
                 _uiState.update { state ->
                     val latestChat = snap?.chatMessages?.lastOrNull()
                     val newUnread = when {
@@ -1380,10 +1403,12 @@ class SessionViewModel(
                     showKhafashiSettingsSheet = false,
                     showYogiSettingsSheet = false,
                     isChatSheetOpen = false,
-                    unreadChatCount = 0
+                    unreadChatCount = 0,
+                    isPartyStatsSheetOpen = false
                 )
             }
             lastSeenChatMessageId = null
+            lastRecordedMatchKey = null
             sessionGateway.leaveRoomGracefully()
             _uiState.update { it.copy(isBusy = false, localErrorFa = null, statusMessageFa = null) }
             onLeftRoom()
@@ -1411,6 +1436,21 @@ class SessionViewModel(
     fun sendChatMessage(text: String) {
         viewModelScope.launch {
             sessionGateway.sendChatMessage(text)
+        }
+    }
+
+    fun openPartyStatsSheet() {
+        _uiState.update { it.copy(isPartyStatsSheetOpen = true) }
+    }
+
+    fun closePartyStatsSheet() {
+        _uiState.update { it.copy(isPartyStatsSheetOpen = false) }
+    }
+
+    fun clearPartyStats() {
+        val repo = partyStatsRepository ?: return
+        viewModelScope.launch {
+            runCatching { repo.clearAllStats() }
         }
     }
 
@@ -1505,7 +1545,8 @@ class SessionViewModel(
             sessionGateway: SessionGateway,
             playerProfileRepository: LocalPlayerProfileRepository? = null,
             gameRegistry: GameRegistry = DefaultGameRegistry.create(),
-            gameConfigPresetRepository: GameConfigPresetRepository? = null
+            gameConfigPresetRepository: GameConfigPresetRepository? = null,
+            partyStatsRepository: PartyStatsRepository? = null
         ): ViewModelProvider.Factory {
             return object : ViewModelProvider.Factory {
                 @Suppress("UNCHECKED_CAST")
@@ -1514,7 +1555,8 @@ class SessionViewModel(
                         sessionGateway = sessionGateway,
                         playerProfileRepository = playerProfileRepository,
                         gameRegistry = gameRegistry,
-                        gameConfigPresetRepository = gameConfigPresetRepository
+                        gameConfigPresetRepository = gameConfigPresetRepository,
+                        partyStatsRepository = partyStatsRepository
                     ) as T
                 }
             }

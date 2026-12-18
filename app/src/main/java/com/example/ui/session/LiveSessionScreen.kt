@@ -5,14 +5,18 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -72,6 +76,7 @@ import com.example.ui.esmfamil.EsmFamilSettingsSheet
 import com.example.ui.esmfamil.EsmFamilWritingScreen
 import com.example.ui.feedback.JamBaziSoundEffect
 import com.example.ui.feedback.LocalJamBaziFeedback
+import com.example.ui.stats.PartyStatsBody
 import com.example.ui.haftkhabis.HaftKhabisDealingPendingScreen
 import com.example.ui.haftkhabis.HaftKhabisGameplayScreen
 import com.example.ui.haftkhabis.HaftKhabisResultsScreen
@@ -190,7 +195,9 @@ fun LiveSessionScreen(
     onOpenChatSheet: () -> Unit = {},
     onCloseChatSheet: () -> Unit = {},
     onSendReaction: (String) -> Unit = {},
-    onSendChatMessage: (String) -> Unit = {}
+    onSendChatMessage: (String) -> Unit = {},
+    onOpenPartyStatsSheet: (() -> Unit)? = null,
+    onClosePartyStatsSheet: () -> Unit = {}
 ) {
     val snapshot = uiState.liveSnapshot
 
@@ -776,6 +783,7 @@ fun LiveSessionScreen(
             onRequestLeaveRoom = onLeaveRoomGracefully,
             availableGames = availableGames,
             onSelectGame = onSelectLobbyGame,
+            onOpenPartyStats = onOpenPartyStatsSheet,
             modifier = modifier
         )
     }
@@ -808,6 +816,13 @@ fun LiveSessionScreen(
             onSendReaction = onSendReaction,
             onSendChatMessage = onSendChatMessage,
             onDismiss = onCloseChatSheet
+        )
+    }
+
+    if (uiState.isPartyStatsSheetOpen) {
+        LobbyPartyStatsModalSheet(
+            matches = uiState.partyMatches,
+            onDismiss = onClosePartyStatsSheet
         )
     }
 
@@ -925,6 +940,36 @@ private fun LiveGameplayFeedbackEffect(
         prevLocalTurn = isLocalTurn
         prevMoveStamp = moveStamp
         prevLastSocialId = latestSocialId
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun LobbyPartyStatsModalSheet(
+    matches: List<com.example.domain.model.PartyMatchRecord>,
+    onDismiss: () -> Unit
+) {
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+        modifier = Modifier.testTag("lobby_party_stats_sheet")
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(bottom = 12.dp)
+        ) {
+            Text(
+                text = "جام دورهمی و برترین‌های امشب",
+                style = MaterialTheme.typography.titleMedium,
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)
+            )
+            PartyStatsBody(
+                matches = matches,
+                modifier = Modifier.fillMaxWidth()
+            )
+        }
     }
 }
 

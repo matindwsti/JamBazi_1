@@ -7,7 +7,9 @@ import com.example.core.gameapi.DefaultGameRegistry
 import com.example.core.gameapi.GameMetadata
 import com.example.core.gameapi.GameRegistry
 import com.example.data.repository.InMemoryAppPreferencesRepository
+import com.example.data.repository.InMemoryPartyStatsRepository
 import com.example.domain.repository.AppPreferencesRepository
+import com.example.domain.repository.PartyStatsRepository
 import com.example.ui.navigation.AppDestination
 import com.example.ui.theme.AppThemeMode
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -24,7 +26,8 @@ import kotlinx.coroutines.launch
  */
 class HomeViewModel(
     private val gameRegistry: GameRegistry = DefaultGameRegistry.create(),
-    private val appPreferencesRepository: AppPreferencesRepository = InMemoryAppPreferencesRepository()
+    private val appPreferencesRepository: AppPreferencesRepository = InMemoryAppPreferencesRepository(),
+    private val partyStatsRepository: PartyStatsRepository = InMemoryPartyStatsRepository()
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(
@@ -42,6 +45,11 @@ class HomeViewModel(
                         hapticsEnabled = prefs.hapticsEnabled
                     )
                 }
+            }
+        }
+        viewModelScope.launch {
+            partyStatsRepository.observeMatchHistory().collectLatest { matches ->
+                _uiState.update { it.copy(partyMatches = matches) }
             }
         }
     }
@@ -72,6 +80,16 @@ class HomeViewModel(
 
     fun onOpenSettings() {
         _uiState.update { it.copy(destination = AppDestination.Settings) }
+    }
+
+    fun onOpenPartyStats() {
+        _uiState.update { it.copy(destination = AppDestination.PartyStats) }
+    }
+
+    fun onClearPartyStats() {
+        viewModelScope.launch {
+            partyStatsRepository.clearAllStats()
+        }
     }
 
     fun onOpenGameDetail(gameId: String) {
@@ -112,14 +130,16 @@ class HomeViewModel(
     companion object {
         fun factory(
             gameRegistry: GameRegistry,
-            appPreferencesRepository: AppPreferencesRepository = InMemoryAppPreferencesRepository()
+            appPreferencesRepository: AppPreferencesRepository = InMemoryAppPreferencesRepository(),
+            partyStatsRepository: PartyStatsRepository = InMemoryPartyStatsRepository()
         ): ViewModelProvider.Factory {
             return object : ViewModelProvider.Factory {
                 @Suppress("UNCHECKED_CAST")
                 override fun <T : ViewModel> create(modelClass: Class<T>): T {
                     return HomeViewModel(
                         gameRegistry = gameRegistry,
-                        appPreferencesRepository = appPreferencesRepository
+                        appPreferencesRepository = appPreferencesRepository,
+                        partyStatsRepository = partyStatsRepository
                     ) as T
                 }
             }

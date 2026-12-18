@@ -31,6 +31,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ExitToApp
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.ContentCopy
+import androidx.compose.material.icons.filled.EmojiEvents
 import androidx.compose.material.icons.filled.Gavel
 import androidx.compose.material.icons.filled.Hub
 import androidx.compose.material.icons.filled.Lock
@@ -121,7 +122,8 @@ fun RoomLobbyScreen(
     onRequestLeaveRoom: () -> Unit,
     modifier: Modifier = Modifier,
     availableGames: List<GameMetadata> = DefaultGameRegistry.create().catalogGames(),
-    onSelectGame: (String) -> Unit = {}
+    onSelectGame: (String) -> Unit = {},
+    onOpenPartyStats: (() -> Unit)? = null
 ) {
     val context = LocalContext.current
     val snackbarHostState = remember { SnackbarHostState() }
@@ -239,6 +241,20 @@ fun RoomLobbyScreen(
                     }
                 },
                 actions = {
+                    if (onOpenPartyStats != null) {
+                        IconButton(
+                            onClick = onOpenPartyStats,
+                            modifier = Modifier
+                                .size(48.dp)
+                                .testTag("lobby_party_stats_button")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.EmojiEvents,
+                                contentDescription = "جام دورهمی و آمار",
+                                tint = MaterialTheme.colorScheme.secondary
+                            )
+                        }
+                    }
                     IconButton(
                         onClick = { showLeaveConfirm = true },
                         modifier = Modifier

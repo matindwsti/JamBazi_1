@@ -9,9 +9,11 @@ import com.example.data.local.preferences.jamBaziPreferencesDataStore
 import com.example.data.repository.DataStoreAppPreferencesRepository
 import com.example.data.repository.RoomGameConfigPresetRepository
 import com.example.data.repository.RoomLocalPlayerProfileRepository
+import com.example.data.repository.RoomPartyStatsRepository
 import com.example.domain.repository.AppPreferencesRepository
 import com.example.domain.repository.GameConfigPresetRepository
 import com.example.domain.repository.LocalPlayerProfileRepository
+import com.example.domain.repository.PartyStatsRepository
 import com.example.session.JamBaziSessionManager
 import com.example.session.SessionGateway
 
@@ -25,6 +27,7 @@ interface AppContainer {
     val localPlayerProfileRepository: LocalPlayerProfileRepository
     val gameConfigPresetRepository: GameConfigPresetRepository
     val appPreferencesRepository: AppPreferencesRepository
+    val partyStatsRepository: PartyStatsRepository
     val sessionGateway: SessionGateway
 }
 
@@ -52,6 +55,10 @@ class DefaultAppContainer(context: Context) : AppContainer {
 
     override val appPreferencesRepository: AppPreferencesRepository by lazy {
         DataStoreAppPreferencesRepository(appContext.jamBaziPreferencesDataStore)
+    }
+
+    override val partyStatsRepository: PartyStatsRepository by lazy {
+        RoomPartyStatsRepository(database.partyStatsDao())
     }
 
     override val sessionGateway: SessionGateway by lazy {

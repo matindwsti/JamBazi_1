@@ -28,6 +28,7 @@ import com.example.ui.session.JoinRoomScreen
 import com.example.ui.session.LiveSessionScreen
 import com.example.ui.session.SessionViewModel
 import com.example.ui.settings.SettingsScreen
+import com.example.ui.stats.PartyStatsScreen
 import com.example.ui.theme.JamBaziTheme
 
 /**
@@ -68,7 +69,8 @@ fun AppRoot(
     val resolvedHomeViewModel = homeViewModel ?: viewModel(
         factory = HomeViewModel.factory(
             gameRegistry = resolvedRegistry,
-            appPreferencesRepository = resolvedPreferencesRepository
+            appPreferencesRepository = resolvedPreferencesRepository,
+            partyStatsRepository = appContainer?.partyStatsRepository ?: com.example.data.repository.InMemoryPartyStatsRepository()
         )
     )
     val resolvedSessionViewModel = sessionViewModel ?: viewModel(
@@ -76,7 +78,8 @@ fun AppRoot(
             sessionGateway = resolvedSessionGateway,
             playerProfileRepository = appContainer?.localPlayerProfileRepository,
             gameRegistry = resolvedRegistry,
-            gameConfigPresetRepository = appContainer?.gameConfigPresetRepository
+            gameConfigPresetRepository = appContainer?.gameConfigPresetRepository,
+            partyStatsRepository = appContainer?.partyStatsRepository
         )
     )
 
@@ -101,7 +104,15 @@ fun AppRoot(
                     onCreateRoomClick = resolvedHomeViewModel::onCreateRoomClicked,
                     onJoinRoomClick = resolvedHomeViewModel::onJoinRoomClicked,
                     onOpenSettings = resolvedHomeViewModel::onOpenSettings,
-                    onGameClick = resolvedHomeViewModel::onOpenGameDetail
+                    onGameClick = resolvedHomeViewModel::onOpenGameDetail,
+                    onOpenPartyStats = resolvedHomeViewModel::onOpenPartyStats
+                )
+            }
+            AppDestination.PartyStats -> {
+                PartyStatsScreen(
+                    matches = homeState.partyMatches,
+                    onClearStats = resolvedHomeViewModel::onClearPartyStats,
+                    onNavigateBack = resolvedHomeViewModel::onNavigateHome
                 )
             }
             AppDestination.Settings -> {
@@ -132,7 +143,8 @@ fun AppRoot(
                         onCreateRoomClick = resolvedHomeViewModel::onCreateRoomClicked,
                         onJoinRoomClick = resolvedHomeViewModel::onJoinRoomClicked,
                         onOpenSettings = resolvedHomeViewModel::onOpenSettings,
-                        onGameClick = resolvedHomeViewModel::onOpenGameDetail
+                        onGameClick = resolvedHomeViewModel::onOpenGameDetail,
+                        onOpenPartyStats = resolvedHomeViewModel::onOpenPartyStats
                     )
                 }
             }
@@ -284,7 +296,9 @@ fun AppRoot(
                     onOpenChatSheet = resolvedSessionViewModel::openChatSheet,
                     onCloseChatSheet = resolvedSessionViewModel::closeChatSheet,
                     onSendReaction = resolvedSessionViewModel::sendQuickReaction,
-                    onSendChatMessage = resolvedSessionViewModel::sendChatMessage
+                    onSendChatMessage = resolvedSessionViewModel::sendChatMessage,
+                    onOpenPartyStatsSheet = resolvedSessionViewModel::openPartyStatsSheet,
+                    onClosePartyStatsSheet = resolvedSessionViewModel::closePartyStatsSheet
                 )
             }
         }

@@ -1,6 +1,7 @@
 package com.example.ui.home
 
 import com.example.core.gameapi.GameMetadata
+import com.example.domain.model.PartyMatchRecord
 import com.example.ui.navigation.AppDestination
 import com.example.ui.theme.AppThemeMode
 
@@ -12,5 +13,6 @@ data class HomeUiState(
     val themeMode: AppThemeMode = AppThemeMode.SYSTEM,
     val soundEffectsEnabled: Boolean = true,
     val hapticsEnabled: Boolean = true,
+    val partyMatches: List<PartyMatchRecord> = emptyList(),
     val destination: AppDestination = AppDestination.Home
 )
