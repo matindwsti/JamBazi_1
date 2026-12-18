@@ -218,7 +218,7 @@ class JamBaziMigrationTest {
                 """.trimIndent()
             )
             // شبیه‌سازی ناسازگاری نسخه بدون وجود Migration ثبت‌شده
-            db.version = 2
+            db.version = JamBaziDatabaseMigrations.CURRENT_SCHEMA_VERSION + 1
         }
 
         val mismatchedRoomDb = JamBaziDatabase.create(context, dbName)
@@ -235,7 +235,7 @@ class JamBaziMigrationTest {
         val verifyHelper = DurableWalSQLiteOpenHelperFactory().create(
             SupportSQLiteOpenHelper.Configuration.builder(context)
                 .name(dbName)
-                .callback(object : SupportSQLiteOpenHelper.Callback(2) {
+                .callback(object : SupportSQLiteOpenHelper.Callback(JamBaziDatabaseMigrations.CURRENT_SCHEMA_VERSION + 1) {
                     override fun onCreate(db: SupportSQLiteDatabase) = Unit
                     override fun onUpgrade(db: SupportSQLiteDatabase, oldVersion: Int, newVersion: Int) = Unit
                 })
