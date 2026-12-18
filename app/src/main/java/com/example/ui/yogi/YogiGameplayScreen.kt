@@ -72,6 +72,7 @@ import com.example.game.yogi.YogiPhase
 import com.example.governance.PlayerId
 import com.example.session.LiveSessionUiSnapshot
 import com.example.session.SyncedTimerKeys
+import com.example.ui.components.PlayerAvatarBadge
 import com.example.ui.components.SyncedCountdownPill
 import com.example.ui.components.SyncedCountdownProgressBar
 import com.example.ui.components.rememberSyncedCountdownRemainingMs
@@ -251,6 +252,7 @@ fun YogiGameplayScreen(
                     YogiPlayersStripGrid(
                         ygState = ygState,
                         localPlayerId = localId,
+                        participantAvatars = snapshot.participantAvatars,
                         onInspectPlayer = { pid -> inspectedPlayerId = pid }
                     )
                 }
@@ -725,6 +727,7 @@ fun YogiGameplayScreen(
 private fun YogiPlayersStripGrid(
     ygState: YogiMatchState,
     localPlayerId: PlayerId,
+    participantAvatars: Map<PlayerId, String>,
     onInspectPlayer: (PlayerId) -> Unit
 ) {
     val players = ygState.turnOrder
@@ -754,6 +757,7 @@ private fun YogiPlayersStripGrid(
                         ygState = ygState,
                         pid = pid,
                         localPlayerId = localPlayerId,
+                        avatarToken = participantAvatars[pid],
                         compact = compactGrid,
                         onInspect = { onInspectPlayer(pid) },
                         modifier = Modifier.weight(1f)
@@ -773,6 +777,7 @@ private fun YogiPlayerStripPill(
     ygState: YogiMatchState,
     pid: PlayerId,
     localPlayerId: PlayerId,
+    avatarToken: String?,
     compact: Boolean,
     onInspect: () -> Unit,
     modifier: Modifier = Modifier
@@ -824,9 +829,16 @@ private fun YogiPlayerStripPill(
         ) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
                 modifier = Modifier.fillMaxWidth()
             ) {
+                PlayerAvatarBadge(
+                    avatarToken = avatarToken,
+                    displayName = name,
+                    fallbackSeed = pid.value,
+                    size = if (compact) 20.dp else 24.dp,
+                    isTurn = isTurn
+                )
                 Text(
                     text = if (pid == localPlayerId) "$name (شما)" else name,
                     style = if (compact) MaterialTheme.typography.labelMedium else MaterialTheme.typography.labelLarge,

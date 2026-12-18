@@ -178,6 +178,7 @@ class LiveSessionRuntimeController(
     private var phase: LiveSessionPhase = LiveSessionPhase.IDLE
     private var activeRoomId: RoomId? = null
     private var localDisplayName: String = ""
+    private var localAvatarToken: String = ""
     private var listeningEndpoint: ListeningEndpoint? = null
     private var compactJoinCode: String? = null
     private var lastErrorFa: String? = null
@@ -223,6 +224,7 @@ class LiveSessionRuntimeController(
     private val discoveredRoomsMap = LinkedHashMap<RoomId, DiscoveredRoom>()
     private val knownPeerEndpoints = LinkedHashMap<PeerId, PeerEndpointAddress.TcpAddress>()
     private val peerNames = LinkedHashMap<PeerId, String>()
+    private val peerAvatarTokens = LinkedHashMap<PlayerId, String>()
     private val pendingAdmissions = LinkedHashMap<PeerId, PendingJoinerAdmission>()
     private val pendingForwards = LinkedHashMap<ActionId, PendingOutboundForward>()
     private val reconnectJobs = LinkedHashMap<PeerId, Job>()
@@ -299,12 +301,17 @@ class LiveSessionRuntimeController(
         roomId: RoomId,
         displayName: String,
         mode: RoomGovernanceMode,
-        settings: LobbySettings
+        settings: LobbySettings,
+        avatarToken: String = ""
     ): Result<ListeningEndpoint> = onActor {
         check(!isShutDown.get()) { "LiveSessionRuntimeController is shut down" }
         phase = LiveSessionPhase.STARTING_ROOM
         activeRoomId = roomId
         localDisplayName = displayName.trim().ifEmpty { "بازیکن" }
+        localAvatarToken = avatarToken.trim()
+        if (localAvatarToken.isNotEmpty()) {
+            peerAvatarTokens[localPlayerId] = localAvatarToken
+        }
         joiningAsGuest = false
         securityManager.setActiveRoom(roomId)
 
@@ -359,17 +366,20 @@ class LiveSessionRuntimeController(
 
     suspend fun joinDiscoveredRoom(
         room: DiscoveredRoom,
-        displayName: String
+        displayName: String,
+        avatarToken: String = ""
     ): Result<TransportConnectionId> = joinEndpointInternal(
         roomId = room.roomId,
         endpointAddress = room.endpointAddress,
-        displayName = displayName
+        displayName = displayName,
+        avatarToken = avatarToken
     )
 
     suspend fun joinByAddressOrCode(
         rawInput: String,
         displayName: String,
-        fallbackRoomId: RoomId? = null
+        fallbackRoomId: RoomId? = null,
+        avatarToken: String = ""
     ): Result<TransportConnectionId> {
         val parsed = CompactJoinCode.decode(rawInput).getOrElse { return Result.failure(it) }
         val targetRoomId = parsed.roomId ?: fallbackRoomId
@@ -377,7 +387,8 @@ class LiveSessionRuntimeController(
         return joinEndpointInternal(
             roomId = targetRoomId,
             endpointAddress = PeerEndpointAddress.TcpAddress(parsed.host, parsed.port),
-            displayName = displayName
+            displayName = displayName,
+            avatarToken = avatarToken
         )
     }
 
@@ -1721,12 +1732,17 @@ class LiveSessionRuntimeController(
     private suspend fun joinEndpointInternal(
         roomId: RoomId,
         endpointAddress: PeerEndpointAddress,
-        displayName: String
+        displayName: String,
+        avatarToken: String = ""
     ): Result<TransportConnectionId> = onActor {
         check(!isShutDown.get()) { "LiveSessionRuntimeController is shut down" }
         phase = LiveSessionPhase.CONNECTING
         activeRoomId = roomId
         localDisplayName = displayName.trim().ifEmpty { "بازیکن" }
+        localAvatarToken = avatarToken.trim()
+        if (localAvatarToken.isNotEmpty()) {
+            peerAvatarTokens[localPlayerId] = localAvatarToken
+        }
         joiningAsGuest = true
         joinRequestActionId = ActionId("join-${roomId.value}-${localPlayerId.value}")
         joinTargetAddress = endpointAddress
@@ -1942,7 +1958,8 @@ class LiveSessionRuntimeController(
                 listeningHost = ep?.advertisedHost ?: "127.0.0.1",
                 listeningPort = ep?.port ?: 0,
                 hpkePublicKeysetBytes = localHpkePublicKey.keysetBytes,
-                hpkeKeyBindingSignature = bindingSig
+                hpkeKeyBindingSignature = bindingSig,
+                avatarToken = localAvatarToken
             )
         )
     }
@@ -2005,6 +2022,9 @@ class LiveSessionRuntimeController(
                 if (message.peerId != senderPeerId) return
                 val isFirstHelloOnChannel = helloReceivedFromPeers.add(senderPeerId)
                 peerNames[senderPeerId] = message.displayName
+                if (message.avatarToken.isNotBlank()) {
+                    peerAvatarTokens[PlayerId(senderPeerId.value)] = message.avatarToken
+                }
                 if (message.listeningPort in 1..65_535) {
                     knownPeerEndpoints[senderPeerId] = PeerEndpointAddress.TcpAddress(
                         host = message.listeningHost,
@@ -2024,6 +2044,9 @@ class LiveSessionRuntimeController(
             is EncryptedSessionMessage.JoinClusterRequest -> {
                 if (message.peerId != senderPeerId) return
                 peerNames[senderPeerId] = message.displayName
+                if (message.avatarToken.isNotBlank()) {
+                    peerAvatarTokens[message.playerId] = message.avatarToken
+                }
                 if (message.listeningPort in 1..65_535) {
                     knownPeerEndpoints[senderPeerId] = PeerEndpointAddress.TcpAddress(
                         host = message.listeningHost,
@@ -2219,7 +2242,8 @@ class LiveSessionRuntimeController(
                 listeningHost = ep?.advertisedHost ?: "127.0.0.1",
                 listeningPort = ep?.port ?: 0,
                 hpkePublicKeysetBytes = localHpkePublicKey.keysetBytes,
-                hpkeKeyBindingSignature = bindingSig
+                hpkeKeyBindingSignature = bindingSig,
+                avatarToken = localAvatarToken
             )
         )
     }
@@ -4331,6 +4355,8 @@ class LiveSessionRuntimeController(
             localPeerId = localPeerId,
             localPlayerId = localPlayerId,
             localDisplayName = localDisplayName,
+            localAvatarToken = localAvatarToken,
+            participantAvatars = peerAvatarTokens.toMap(),
             listeningEndpoint = listeningEndpoint,
             compactJoinCode = compactJoinCode,
             discoveredRooms = discoveredRoomsMap.values.toList(),

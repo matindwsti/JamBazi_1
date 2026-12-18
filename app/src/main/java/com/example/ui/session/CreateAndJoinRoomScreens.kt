@@ -71,6 +71,7 @@ import com.example.governance.RoomGovernanceMode
 import com.example.transport.DiscoveredRoom
 import com.example.transport.PeerEndpointAddress
 import com.example.transport.TransportMode
+import com.example.ui.components.PlayerAvatarPickerCard
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -84,7 +85,9 @@ fun CreateRoomScreen(
     onRefreshNetwork: () -> Unit,
     onCreateRoomClick: () -> Unit,
     onNavigateBack: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    onAvatarSelected: (String) -> Unit = {},
+    onFrameSelected: (String) -> Unit = {}
 ) {
     BackHandler(onBack = onNavigateBack)
 
@@ -236,6 +239,16 @@ fun CreateRoomScreen(
                     }
                 }
 
+                item(key = "avatar_picker") {
+                    PlayerAvatarPickerCard(
+                        selectedAvatarId = uiState.selectedAvatarId,
+                        selectedFrameId = uiState.selectedFrameId,
+                        displayName = uiState.displayNameInput,
+                        onSelectAvatar = onAvatarSelected,
+                        onSelectFrame = onFrameSelected
+                    )
+                }
+
                 item(key = "governance_mode") {
                     ElevatedCard(
                         modifier = Modifier.fillMaxWidth(),
@@ -331,6 +344,16 @@ fun CreateRoomScreen(
                             }
                         }
                     }
+                }
+
+                item(key = "join_avatar_picker") {
+                    PlayerAvatarPickerCard(
+                        selectedAvatarId = uiState.selectedAvatarId,
+                        selectedFrameId = uiState.selectedFrameId,
+                        displayName = uiState.displayNameInput,
+                        onSelectAvatar = onAvatarSelected,
+                        onSelectFrame = onFrameSelected
+                    )
                 }
 
                 item(key = "transport_mode") {
@@ -470,7 +493,9 @@ fun JoinRoomScreen(
     onManualInputChange: (String) -> Unit,
     onJoinManualClick: () -> Unit,
     onNavigateBack: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    onAvatarSelected: (String) -> Unit = {},
+    onFrameSelected: (String) -> Unit = {}
 ) {
     BackHandler(onBack = onNavigateBack)
 
@@ -594,6 +619,16 @@ fun JoinRoomScreen(
                             )
                         }
                     }
+                }
+
+                item(key = "join_avatar_picker") {
+                    PlayerAvatarPickerCard(
+                        selectedAvatarId = uiState.selectedAvatarId,
+                        selectedFrameId = uiState.selectedFrameId,
+                        displayName = uiState.displayNameInput,
+                        onSelectAvatar = onAvatarSelected,
+                        onSelectFrame = onFrameSelected
+                    )
                 }
 
                 item(key = "transport_mode") {

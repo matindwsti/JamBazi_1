@@ -72,7 +72,8 @@ fun KhafashiSettingsSheet(
     playerCountForValidation: Int,
     onSave: (KhafashiConfig) -> Unit,
     onDismiss: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    presetsSection: (@Composable (Map<String, String>, (Map<String, String>) -> Unit) -> Unit)? = null
 ) {
     BackHandler(onBack = onDismiss)
 
@@ -134,6 +135,13 @@ fun KhafashiSettingsSheet(
                 contentPadding = PaddingValues(16.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
+                if (presetsSection != null) {
+                    item(key = "presets_section") {
+                        presetsSection(config.toRawConfigMap()) { entries ->
+                            KhafashiConfig.fromRawConfigMap(entries).onSuccess { config = it }
+                        }
+                    }
+                }
                 item(key = "kh_difficulty_card") {
                     ElevatedCard(
                         modifier = Modifier.fillMaxWidth(),

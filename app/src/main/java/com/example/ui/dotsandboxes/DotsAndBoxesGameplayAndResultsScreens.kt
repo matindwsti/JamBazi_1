@@ -88,6 +88,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.core.util.PersianDigits
 import com.example.game.dotsandboxes.BoardEdge
+import com.example.ui.components.PlayerAvatarBadge
 import com.example.game.dotsandboxes.DotsAndBoxesFinishReason
 import com.example.game.dotsandboxes.DotsAndBoxesMatchState
 import com.example.game.dotsandboxes.DotsAndBoxesPhase
@@ -438,22 +439,22 @@ fun DotsAndBoxesGameplayScreen(
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
+                                PlayerAvatarBadge(
+                                    avatarToken = snapshot.participantAvatars[playerId]
+                                        ?: if (playerId == snapshot.localPlayerId) snapshot.localAvatarToken else null,
+                                    displayName = displayName,
+                                    fallbackSeed = playerId.value,
+                                    size = 28.dp,
+                                    isTurn = isTurn
+                                )
                                 Box(
                                     modifier = Modifier
-                                        .size(28.dp)
+                                        .size(10.dp)
                                         .background(
                                             if (isActive) color else MaterialTheme.colorScheme.surfaceVariant,
                                             CircleShape
-                                        ),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Text(
-                                        text = shortPlayerInitial(displayName),
-                                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                                        color = if (isActive) Color.White else MaterialTheme.colorScheme.onSurfaceVariant,
-                                        maxLines = 1
-                                    )
-                                }
+                                        )
+                                )
                                 Column {
                                     Text(
                                         text = if (playerId == snapshot.localPlayerId) "$displayName (شما)" else displayName,

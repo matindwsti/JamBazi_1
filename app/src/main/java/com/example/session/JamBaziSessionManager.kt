@@ -76,7 +76,8 @@ interface SessionGateway {
     suspend fun createRoom(
         displayName: String,
         mode: RoomGovernanceMode,
-        settings: LobbySettings
+        settings: LobbySettings,
+        avatarToken: String = ""
     ): Result<ListeningEndpoint>
 
     suspend fun startDiscovery(): Result<Unit>
@@ -84,12 +85,14 @@ interface SessionGateway {
 
     suspend fun joinDiscoveredRoom(
         room: DiscoveredRoom,
-        displayName: String
+        displayName: String,
+        avatarToken: String = ""
     ): Result<TransportConnectionId>
 
     suspend fun joinByAddressOrCode(
         rawInput: String,
-        displayName: String
+        displayName: String,
+        avatarToken: String = ""
     ): Result<TransportConnectionId>
 
     suspend fun confirmPeerSas(peerId: PeerId): Result<Unit>
@@ -332,7 +335,8 @@ class JamBaziSessionManager(
     override suspend fun createRoom(
         displayName: String,
         mode: RoomGovernanceMode,
-        settings: LobbySettings
+        settings: LobbySettings,
+        avatarToken: String
     ): Result<ListeningEndpoint> = lifecycleMutex.withLock {
         refreshCapabilitiesAndNetwork()
         val selectedKind = resolveKindOrFailure(_transportSelection.value).getOrElse { err ->
@@ -346,7 +350,8 @@ class JamBaziSessionManager(
             roomId = roomId,
             displayName = displayName,
             mode = mode,
-            settings = settings
+            settings = settings,
+            avatarToken = avatarToken
         )
         if (result.isSuccess) {
             startSessionForegroundService("اتاق ${displayName.trim().ifEmpty { "جمع‌بازی" }}", peerCount = 1)
@@ -384,14 +389,15 @@ class JamBaziSessionManager(
 
     override suspend fun joinDiscoveredRoom(
         room: DiscoveredRoom,
-        displayName: String
+        displayName: String,
+        avatarToken: String
     ): Result<TransportConnectionId> = lifecycleMutex.withLock {
         refreshCapabilitiesAndNetwork()
         val targetKind = room.endpointAddress.kind
         val controller = ensureJoinControllerLocked(targetKind).getOrElse { err ->
             return@withLock Result.failure(err)
         }
-        val result = controller.joinDiscoveredRoom(room, displayName)
+        val result = controller.joinDiscoveredRoom(room, displayName, avatarToken)
         if (result.isSuccess) {
             startSessionForegroundService(room.roomDisplayName, peerCount = 2)
         }
@@ -400,7 +406,8 @@ class JamBaziSessionManager(
 
     override suspend fun joinByAddressOrCode(
         rawInput: String,
-        displayName: String
+        displayName: String,
+        avatarToken: String
     ): Result<TransportConnectionId> = lifecycleMutex.withLock {
         refreshCapabilitiesAndNetwork()
         val controller = ensureJoinControllerLocked(TransportKind.TCP_LAN).getOrElse { err ->
@@ -409,7 +416,8 @@ class JamBaziSessionManager(
         val result = controller.joinByAddressOrCode(
             rawInput = rawInput,
             displayName = displayName,
-            fallbackRoomId = null
+            fallbackRoomId = null,
+            avatarToken = avatarToken
         )
         if (result.isSuccess) {
             startSessionForegroundService("نشست جمع‌بازی", peerCount = 2)

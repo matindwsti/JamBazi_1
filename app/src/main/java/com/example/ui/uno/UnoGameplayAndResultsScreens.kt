@@ -89,6 +89,7 @@ import com.example.ui.carddeck.FannedCardsRow
 import com.example.ui.carddeck.FannedMiniatureCardBacks
 import com.example.ui.carddeck.TabletopOpponentsPerimeter
 import com.example.ui.carddeck.UnoRadialPartyTable
+import com.example.ui.components.PlayerAvatarBadge
 import com.example.ui.components.SyncedCountdownPill
 import com.example.ui.components.rememberSyncedCountdownRemainingMs
 import com.example.ui.session.ErrorMessageCard
@@ -551,6 +552,13 @@ fun UnoGameplayScreen(
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(6.dp)
                             ) {
+                                PlayerAvatarBadge(
+                                    avatarToken = snapshot.participantAvatars[oppId],
+                                    displayName = oppName,
+                                    fallbackSeed = oppId.value,
+                                    size = 24.dp,
+                                    isTurn = isTurn
+                                )
                                 FannedMiniatureCardBacks(
                                     cardCount = if (isEliminated) 0 else count,
                                     isUnoStyle = true,

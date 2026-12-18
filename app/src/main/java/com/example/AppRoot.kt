@@ -1,6 +1,8 @@
 package com.example
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -15,6 +17,8 @@ import com.example.data.repository.DataStoreAppPreferencesRepository
 import com.example.domain.repository.AppPreferencesRepository
 import com.example.session.JamBaziSessionManager
 import com.example.session.SessionGateway
+import com.example.ui.feedback.JamBaziFeedbackController
+import com.example.ui.feedback.LocalJamBaziFeedback
 import com.example.ui.gamedetail.GameDetailScreen
 import com.example.ui.home.HomeScreen
 import com.example.ui.home.HomeViewModel
@@ -71,13 +75,24 @@ fun AppRoot(
         factory = SessionViewModel.factory(
             sessionGateway = resolvedSessionGateway,
             playerProfileRepository = appContainer?.localPlayerProfileRepository,
-            gameRegistry = resolvedRegistry
+            gameRegistry = resolvedRegistry,
+            gameConfigPresetRepository = appContainer?.gameConfigPresetRepository
         )
     )
 
     val homeState by resolvedHomeViewModel.uiState.collectAsStateWithLifecycle()
     val sessionState by resolvedSessionViewModel.uiState.collectAsStateWithLifecycle()
 
+    val feedbackController = remember(context) { JamBaziFeedbackController(context) }
+    LaunchedEffect(homeState.soundEffectsEnabled, homeState.hapticsEnabled) {
+        feedbackController.soundEnabled = homeState.soundEffectsEnabled
+        feedbackController.hapticsEnabled = homeState.hapticsEnabled
+    }
+    DisposableEffect(feedbackController) {
+        onDispose { feedbackController.release() }
+    }
+
+    CompositionLocalProvider(LocalJamBaziFeedback provides feedbackController) {
     JamBaziTheme(themeMode = homeState.themeMode) {
         when (val destination = homeState.destination) {
             AppDestination.Home -> {
@@ -93,7 +108,11 @@ fun AppRoot(
                 SettingsScreen(
                     themeMode = homeState.themeMode,
                     onThemeModeSelected = resolvedHomeViewModel::onThemeModeSelected,
-                    onNavigateBack = resolvedHomeViewModel::onNavigateHome
+                    onNavigateBack = resolvedHomeViewModel::onNavigateHome,
+                    soundEffectsEnabled = homeState.soundEffectsEnabled,
+                    onSoundEffectsToggled = resolvedHomeViewModel::onSoundEffectsToggled,
+                    hapticsEnabled = homeState.hapticsEnabled,
+                    onHapticsToggled = resolvedHomeViewModel::onHapticsToggled
                 )
             }
             is AppDestination.GameDetail -> {
@@ -135,7 +154,9 @@ fun AppRoot(
                             onEnteredSession = resolvedHomeViewModel::onOpenLiveSession
                         )
                     },
-                    onNavigateBack = resolvedHomeViewModel::onNavigateHome
+                    onNavigateBack = resolvedHomeViewModel::onNavigateHome,
+                    onAvatarSelected = resolvedSessionViewModel::onAvatarSelected,
+                    onFrameSelected = resolvedSessionViewModel::onFrameSelected
                 )
             }
             AppDestination.JoinRoom -> {
@@ -162,7 +183,9 @@ fun AppRoot(
                             onEnteredSession = resolvedHomeViewModel::onOpenLiveSession
                         )
                     },
-                    onNavigateBack = resolvedHomeViewModel::onNavigateHome
+                    onNavigateBack = resolvedHomeViewModel::onNavigateHome,
+                    onAvatarSelected = resolvedSessionViewModel::onAvatarSelected,
+                    onFrameSelected = resolvedSessionViewModel::onFrameSelected
                 )
             }
             AppDestination.LiveSession -> {
@@ -253,9 +276,12 @@ fun AppRoot(
                     onReportYogiViolation = resolvedSessionViewModel::reportYogiViolation,
                     onConfirmYogiViolation = resolvedSessionViewModel::confirmYogiViolation,
                     onDismissYogiViolation = resolvedSessionViewModel::dismissYogiViolation,
-                    onDeclareYogiSharedVictory = resolvedSessionViewModel::declareYogiSharedVictory
+                    onDeclareYogiSharedVictory = resolvedSessionViewModel::declareYogiSharedVictory,
+                    onSaveGamePreset = resolvedSessionViewModel::saveGameConfigPreset,
+                    onDeleteGamePreset = resolvedSessionViewModel::deleteGameConfigPreset
                 )
             }
         }
+    }
     }
 }

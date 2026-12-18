@@ -71,6 +71,7 @@ import com.example.ui.carddeck.FannedMiniatureCardBacks
 import com.example.ui.carddeck.PersianCarpetTableSurface
 import com.example.ui.carddeck.StandardPlayingCardFace
 import com.example.ui.carddeck.TabletopOpponentsPerimeter
+import com.example.ui.components.PlayerAvatarBadge
 import com.example.ui.components.SyncedCountdownPill
 import com.example.ui.components.rememberSyncedCountdownRemainingMs
 import com.example.ui.session.ErrorMessageCard
@@ -477,6 +478,13 @@ fun ChaharBargGameplayScreen(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
+                            PlayerAvatarBadge(
+                                avatarToken = snapshot.participantAvatars[pid],
+                                displayName = pName,
+                                fallbackSeed = pid.value,
+                                size = 24.dp,
+                                isTurn = isTurn
+                            )
                             FannedMiniatureCardBacks(
                                 cardCount = count,
                                 isUnoStyle = false

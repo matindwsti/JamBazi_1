@@ -64,7 +64,8 @@ fun ChaharBargSettingsSheet(
     playerCountForValidation: Int,
     onSave: (ChaharBargConfig) -> Unit,
     onDismiss: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    presetsSection: (@Composable (Map<String, String>, (Map<String, String>) -> Unit) -> Unit)? = null
 ) {
     BackHandler(onBack = onDismiss)
 
@@ -125,6 +126,13 @@ fun ChaharBargSettingsSheet(
                 contentPadding = PaddingValues(16.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
+                if (presetsSection != null) {
+                    item(key = "presets_section") {
+                        presetsSection(config.toRawConfigMap()) { entries ->
+                            ChaharBargConfig.fromRawConfigMap(entries).onSuccess { config = it }
+                        }
+                    }
+                }
                 item(key = "cb_mode_card") {
                     ElevatedCard(
                         modifier = Modifier.fillMaxWidth(),

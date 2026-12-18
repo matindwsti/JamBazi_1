@@ -5,6 +5,10 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.example.core.gameapi.DefaultGameRegistry
 import com.example.core.gameapi.GameRegistry
+import com.example.core.profile.PlayerAvatarCatalog
+import com.example.core.profile.PlayerAvatarSpec
+import com.example.domain.model.SavedGameConfigPreset
+import com.example.domain.repository.GameConfigPresetRepository
 import com.example.domain.repository.LocalPlayerProfileRepository
 import com.example.game.codenames.CodenamesConfig
 import com.example.game.codenames.CodenamesConstants
@@ -55,6 +59,9 @@ import kotlinx.coroutines.launch
  */
 data class SessionScreenUiState(
     val displayNameInput: String = "",
+    val selectedAvatarId: String = PlayerAvatarCatalog.DEFAULT_AVATAR_ID,
+    val selectedFrameId: String = PlayerAvatarCatalog.DEFAULT_FRAME_ID,
+    val activeGamePresets: List<SavedGameConfigPreset> = emptyList(),
     val selectedGameId: String = EsmFamilConstants.GAME_ID,
     val selectedGovernanceMode: RoomGovernanceMode = RoomGovernanceMode.HOSTLESS_READY_LOCK,
     val selectedMaxPlayers: Int = 8,
@@ -103,10 +110,13 @@ data class SessionScreenUiState(
 class SessionViewModel(
     private val sessionGateway: SessionGateway,
     private val playerProfileRepository: LocalPlayerProfileRepository? = null,
-    private val gameRegistry: GameRegistry = DefaultGameRegistry.create()
+    private val gameRegistry: GameRegistry = DefaultGameRegistry.create(),
+    private val gameConfigPresetRepository: GameConfigPresetRepository? = null
 ) : ViewModel() {
 
     private val voteSeq = AtomicLong(0L)
+    private var presetsObserverJob: kotlinx.coroutines.Job? = null
+    private var observedPresetGameId: String? = null
 
     private val _uiState = MutableStateFlow(
         SessionScreenUiState(
@@ -123,13 +133,23 @@ class SessionViewModel(
         if (playerProfileRepository != null) {
             viewModelScope.launch {
                 val saved = runCatching { playerProfileRepository.getProfile() }.getOrNull()
-                if (saved != null && _uiState.value.displayNameInput.isBlank()) {
-                    _uiState.update { it.copy(displayNameInput = saved.displayNameFa) }
+                if (saved != null) {
+                    val spec = PlayerAvatarSpec.fromAvatarToken(saved.avatarToken, fallbackSeed = saved.displayNameFa)
+                    _uiState.update { state ->
+                        state.copy(
+                            displayNameInput = if (state.displayNameInput.isBlank()) saved.displayNameFa else state.displayNameInput,
+                            selectedAvatarId = spec.avatarId,
+                            selectedFrameId = spec.frameId
+                        )
+                    }
                 }
             }
         }
+        observePresetsForGame(_uiState.value.selectedGameId)
         viewModelScope.launch {
             sessionGateway.snapshot.collectLatest { snap ->
+                val activeOrLobbyGameId = snap?.roomState?.settings?.selectedGameId ?: _uiState.value.selectedGameId
+                observePresetsForGame(activeOrLobbyGameId)
                 _uiState.update { state ->
                     state.copy(
                         liveSnapshot = snap,
@@ -164,8 +184,26 @@ class SessionViewModel(
         _uiState.update { it.copy(displayNameInput = value.take(28), localErrorFa = null) }
     }
 
+    fun onAvatarSelected(avatarId: String) {
+        val valid = PlayerAvatarCatalog.findAvatarOrNull(avatarId)?.id ?: return
+        _uiState.update { it.copy(selectedAvatarId = valid) }
+        persistAvatarIfProfileExists()
+    }
+
+    fun onFrameSelected(frameId: String) {
+        val valid = PlayerAvatarCatalog.findFrameOrNull(frameId)?.id ?: return
+        _uiState.update { it.copy(selectedFrameId = valid) }
+        persistAvatarIfProfileExists()
+    }
+
+    private fun currentAvatarToken(): String {
+        val state = _uiState.value
+        return PlayerAvatarSpec(state.selectedAvatarId, state.selectedFrameId).toAvatarToken()
+    }
+
     fun onPreselectGame(gameId: String) {
         _uiState.update { it.copy(selectedGameId = gameId) }
+        observePresetsForGame(gameId)
     }
 
     fun onGovernanceModeSelected(mode: RoomGovernanceMode) {
@@ -213,7 +251,8 @@ class SessionViewModel(
         }
         viewModelScope.launch {
             _uiState.update { it.copy(isBusy = true, localErrorFa = null) }
-            persistDisplayName(name)
+            val avatarToken = currentAvatarToken()
+            persistProfile(name, avatarToken)
             val defaultConfig = gameRegistry.findById(current.selectedGameId)?.defaultConfig()
                 ?: EsmFamilConfig().toRawConfigMap()
             val settings = LobbySettings(
@@ -225,7 +264,8 @@ class SessionViewModel(
             val result = sessionGateway.createRoom(
                 displayName = name,
                 mode = current.selectedGovernanceMode,
-                settings = settings
+                settings = settings,
+                avatarToken = avatarToken
             )
             if (result.isSuccess) {
                 _uiState.update { it.copy(isBusy = false, localErrorFa = null) }
@@ -271,8 +311,9 @@ class SessionViewModel(
         }
         viewModelScope.launch {
             _uiState.update { it.copy(isBusy = true, localErrorFa = null) }
-            persistDisplayName(name)
-            val result = sessionGateway.joinDiscoveredRoom(room, name)
+            val avatarToken = currentAvatarToken()
+            persistProfile(name, avatarToken)
+            val result = sessionGateway.joinDiscoveredRoom(room, name, avatarToken = avatarToken)
             if (result.isSuccess) {
                 _uiState.update { it.copy(isBusy = false, localErrorFa = null) }
                 onEnteredSession()
@@ -301,8 +342,9 @@ class SessionViewModel(
         }
         viewModelScope.launch {
             _uiState.update { it.copy(isBusy = true, localErrorFa = null) }
-            persistDisplayName(name)
-            val result = sessionGateway.joinByAddressOrCode(raw, name)
+            val avatarToken = currentAvatarToken()
+            persistProfile(name, avatarToken)
+            val result = sessionGateway.joinByAddressOrCode(raw, name, avatarToken = avatarToken)
             if (result.isSuccess) {
                 _uiState.update { it.copy(isBusy = false, localErrorFa = null) }
                 onEnteredSession()
@@ -1320,13 +1362,74 @@ class SessionViewModel(
         }
     }
 
-    private suspend fun persistDisplayName(name: String) {
+    fun saveGameConfigPreset(
+        gameId: String,
+        presetNameFa: String,
+        configSchemaVersion: Int,
+        entries: Map<String, String>
+    ) {
+        val repo = gameConfigPresetRepository ?: return
+        val trimmed = presetNameFa.trim()
+        if (trimmed.isEmpty()) return
+        viewModelScope.launch {
+            runCatching {
+                repo.savePreset(
+                    SavedGameConfigPreset(
+                        id = 0L,
+                        gameId = gameId,
+                        presetNameFa = trimmed,
+                        configSchemaVersion = configSchemaVersion.coerceAtLeast(1),
+                        isDefault = false,
+                        entries = entries,
+                        createdAtEpochMs = System.currentTimeMillis(),
+                        updatedAtEpochMs = System.currentTimeMillis()
+                    )
+                )
+            }.onSuccess {
+                _uiState.update { it.copy(statusMessageFa = "پیش‌تنظیم «$trimmed» ذخیره شد.") }
+            }.onFailure { err ->
+                _uiState.update { it.copy(localErrorFa = "خطا در ذخیره پیش‌تنظیم: ${err.message}") }
+            }
+        }
+    }
+
+    fun deleteGameConfigPreset(presetId: Long) {
+        val repo = gameConfigPresetRepository ?: return
+        viewModelScope.launch {
+            runCatching { repo.deletePreset(presetId) }
+        }
+    }
+
+    private fun observePresetsForGame(gameId: String) {
+        val repo = gameConfigPresetRepository ?: return
+        if (observedPresetGameId == gameId && presetsObserverJob != null) return
+        observedPresetGameId = gameId
+        presetsObserverJob?.cancel()
+        presetsObserverJob = viewModelScope.launch {
+            repo.observePresetsForGame(gameId).collectLatest { list ->
+                _uiState.update { it.copy(activeGamePresets = list) }
+            }
+        }
+    }
+
+    private fun persistAvatarIfProfileExists() {
+        val repo = playerProfileRepository ?: return
+        val name = _uiState.value.displayNameInput.trim()
+        if (name.isEmpty()) return
+        val token = currentAvatarToken()
+        viewModelScope.launch {
+            runCatching {
+                repo.saveProfile(displayNameFa = name, avatarToken = token)
+            }
+        }
+    }
+
+    private suspend fun persistProfile(name: String, avatarToken: String) {
         val repo = playerProfileRepository ?: return
         runCatching {
-            val existing = repo.getProfile()
             repo.saveProfile(
                 displayNameFa = name,
-                avatarToken = existing?.avatarToken ?: "avatar_default"
+                avatarToken = avatarToken
             )
         }
     }
@@ -1349,7 +1452,8 @@ class SessionViewModel(
         fun factory(
             sessionGateway: SessionGateway,
             playerProfileRepository: LocalPlayerProfileRepository? = null,
-            gameRegistry: GameRegistry = DefaultGameRegistry.create()
+            gameRegistry: GameRegistry = DefaultGameRegistry.create(),
+            gameConfigPresetRepository: GameConfigPresetRepository? = null
         ): ViewModelProvider.Factory {
             return object : ViewModelProvider.Factory {
                 @Suppress("UNCHECKED_CAST")
@@ -1357,7 +1461,8 @@ class SessionViewModel(
                     return SessionViewModel(
                         sessionGateway = sessionGateway,
                         playerProfileRepository = playerProfileRepository,
-                        gameRegistry = gameRegistry
+                        gameRegistry = gameRegistry,
+                        gameConfigPresetRepository = gameConfigPresetRepository
                     ) as T
                 }
             }

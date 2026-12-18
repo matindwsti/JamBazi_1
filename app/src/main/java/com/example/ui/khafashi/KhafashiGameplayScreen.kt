@@ -73,6 +73,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.core.util.PersianDigits
 import com.example.game.khafashi.KhafashiConstants
+import com.example.ui.components.PlayerAvatarBadge
 import com.example.game.khafashi.KhafashiMatchState
 import com.example.game.khafashi.KhafashiPhase
 import com.example.game.khafashi.KhafashiStepExpectation
@@ -299,12 +300,25 @@ fun KhafashiGameplayScreen(
                                     modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
                                     verticalArrangement = Arrangement.spacedBy(3.dp)
                                 ) {
-                                    Text(
-                                        text = if (isLocal) "${participant.displayName} (شما)" else participant.displayName,
-                                        style = MaterialTheme.typography.labelLarge,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                    ) {
+                                        PlayerAvatarBadge(
+                                            avatarToken = snapshot.participantAvatars[pid]
+                                                ?: if (isLocal) snapshot.localAvatarToken else null,
+                                            displayName = participant.displayName,
+                                            fallbackSeed = pid.value,
+                                            size = 24.dp,
+                                            isTurn = isTurn
+                                        )
+                                        Text(
+                                            text = if (isLocal) "${participant.displayName} (شما)" else participant.displayName,
+                                            style = MaterialTheme.typography.labelLarge,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
                                     Row(
                                         verticalAlignment = Alignment.CenterVertically,
                                         horizontalArrangement = Arrangement.spacedBy(2.dp)

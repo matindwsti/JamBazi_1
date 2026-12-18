@@ -10,5 +10,7 @@ import com.example.ui.theme.AppThemeMode
 data class HomeUiState(
     val catalogGames: List<GameMetadata> = emptyList(),
     val themeMode: AppThemeMode = AppThemeMode.SYSTEM,
+    val soundEffectsEnabled: Boolean = true,
+    val hapticsEnabled: Boolean = true,
     val destination: AppDestination = AppDestination.Home
 )

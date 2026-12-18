@@ -75,6 +75,7 @@ import com.example.ui.carddeck.PlayingSuitChipBadge
 import com.example.ui.carddeck.StandardPlayingCardBack
 import com.example.ui.carddeck.StandardPlayingCardFace
 import com.example.ui.carddeck.TabletopOpponentsPerimeter
+import com.example.ui.components.PlayerAvatarBadge
 import com.example.ui.components.SyncedCountdownPill
 import com.example.ui.components.rememberSyncedCountdownRemainingMs
 import com.example.ui.session.ErrorMessageCard
@@ -470,6 +471,13 @@ fun HaftKhabisGameplayScreen(
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(6.dp)
                             ) {
+                                PlayerAvatarBadge(
+                                    avatarToken = snapshot.participantAvatars[oppId],
+                                    displayName = oppName,
+                                    fallbackSeed = oppId.value,
+                                    size = 24.dp,
+                                    isTurn = isTurn
+                                )
                                 FannedMiniatureCardBacks(
                                     cardCount = count,
                                     isUnoStyle = false

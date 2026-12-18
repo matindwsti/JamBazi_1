@@ -13,13 +13,19 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import com.example.core.gameapi.DefaultGameRegistry
 import com.example.core.gameapi.GameMetadata
+import com.example.domain.model.SavedGameConfigPreset
 import com.example.game.codenames.CodenamesConfig
 import com.example.game.codenames.CodenamesPhase
 import com.example.game.codenames.CodenamesTeamRole
@@ -54,6 +60,7 @@ import com.example.ui.codenames.CodenamesBoardScreen
 import com.example.ui.codenames.CodenamesDealingPendingScreen
 import com.example.ui.codenames.CodenamesSettingsSheet
 import com.example.ui.codenames.CodenamesTeamSetupScreen
+import com.example.ui.components.GameConfigPresetsCard
 import com.example.ui.dotsandboxes.DotsAndBoxesGameplayScreen
 import com.example.ui.dotsandboxes.DotsAndBoxesResultsScreen
 import com.example.ui.dotsandboxes.DotsAndBoxesSettingsSheet
@@ -61,6 +68,8 @@ import com.example.ui.esmfamil.EsmFamilReviewAndScoringScreen
 import com.example.ui.esmfamil.EsmFamilScoreboardScreen
 import com.example.ui.esmfamil.EsmFamilSettingsSheet
 import com.example.ui.esmfamil.EsmFamilWritingScreen
+import com.example.ui.feedback.JamBaziSoundEffect
+import com.example.ui.feedback.LocalJamBaziFeedback
 import com.example.ui.haftkhabis.HaftKhabisDealingPendingScreen
 import com.example.ui.haftkhabis.HaftKhabisGameplayScreen
 import com.example.ui.haftkhabis.HaftKhabisResultsScreen
@@ -171,7 +180,9 @@ fun LiveSessionScreen(
     onReportYogiViolation: (PlayerId) -> Unit = {},
     onConfirmYogiViolation: () -> Unit = {},
     onDismissYogiViolation: () -> Unit = {},
-    onDeclareYogiSharedVictory: () -> Unit = {}
+    onDeclareYogiSharedVictory: () -> Unit = {},
+    onSaveGamePreset: ((gameId: String, presetNameFa: String, schemaVersion: Int, entries: Map<String, String>) -> Unit)? = null,
+    onDeleteGamePreset: ((Long) -> Unit)? = null
 ) {
     val snapshot = uiState.liveSnapshot
 
@@ -213,6 +224,29 @@ fun LiveSessionScreen(
     val khState = snapshot.activeKhafashiState
     val ygState = snapshot.activeYogiState
 
+    LiveGameplayFeedbackEffect(
+        snapshot = snapshot,
+        errorFa = uiState.effectiveErrorFa
+    )
+
+    val presetsSlot: (@Composable (Map<String, String>, (Map<String, String>) -> Unit) -> Unit)? =
+        if (onSaveGamePreset != null && onDeleteGamePreset != null) {
+            { currentEntries, onApplyEntries ->
+                val targetGameId = room.settings?.selectedGameId ?: uiState.selectedGameId
+                val schemaVersion = availableGames.firstOrNull { it.id == targetGameId }?.configSchemaVersion ?: 1
+                GameConfigPresetsCard(
+                    presets = uiState.activeGamePresets,
+                    onApplyPreset = { preset: SavedGameConfigPreset -> onApplyEntries(preset.entries) },
+                    onSavePreset = { presetName ->
+                        onSaveGamePreset(targetGameId, presetName, schemaVersion, currentEntries)
+                    },
+                    onDeletePreset = onDeleteGamePreset
+                )
+            }
+        } else {
+            null
+        }
+
     if (uiState.showYogiSettingsSheet && room.phase == RoomPhase.LOBBY) {
         val currentConfig = remember(room.settings?.customOptions) {
             YogiConfig.fromRawConfigMap(room.settings?.customOptions.orEmpty())
@@ -223,7 +257,8 @@ fun LiveSessionScreen(
             playerCountForValidation = room.activeParticipants.size.coerceAtLeast(2),
             onSave = onSaveYogiConfig,
             onDismiss = onCloseEsmFamilSettings,
-            modifier = modifier
+            modifier = modifier,
+            presetsSection = presetsSlot
         )
     } else if (uiState.showKhafashiSettingsSheet && room.phase == RoomPhase.LOBBY) {
         val currentConfig = remember(room.settings?.customOptions) {
@@ -235,7 +270,8 @@ fun LiveSessionScreen(
             playerCountForValidation = room.activeParticipants.size.coerceAtLeast(2),
             onSave = onSaveKhafashiConfig,
             onDismiss = onCloseEsmFamilSettings,
-            modifier = modifier
+            modifier = modifier,
+            presetsSection = presetsSlot
         )
     } else if (uiState.showChaharBargSettingsSheet && room.phase == RoomPhase.LOBBY) {
         val currentConfig = remember(room.settings?.customOptions) {
@@ -247,7 +283,8 @@ fun LiveSessionScreen(
             playerCountForValidation = room.activeParticipants.size.coerceAtLeast(2),
             onSave = onSaveChaharBargConfig,
             onDismiss = onCloseEsmFamilSettings,
-            modifier = modifier
+            modifier = modifier,
+            presetsSection = presetsSlot
         )
     } else if (uiState.showHaftKhabisSettingsSheet && room.phase == RoomPhase.LOBBY) {
         val currentConfig = remember(room.settings?.customOptions) {
@@ -259,7 +296,8 @@ fun LiveSessionScreen(
             playerCountForValidation = room.activeParticipants.size.coerceAtLeast(2),
             onSave = onSaveHaftKhabisConfig,
             onDismiss = onCloseEsmFamilSettings,
-            modifier = modifier
+            modifier = modifier,
+            presetsSection = presetsSlot
         )
     } else if (uiState.showUnoSettingsSheet && room.phase == RoomPhase.LOBBY) {
         val currentConfig = remember(room.settings?.customOptions) {
@@ -271,7 +309,8 @@ fun LiveSessionScreen(
             playerCountForValidation = room.activeParticipants.size.coerceAtLeast(2),
             onSave = onSaveUnoConfig,
             onDismiss = onCloseEsmFamilSettings,
-            modifier = modifier
+            modifier = modifier,
+            presetsSection = presetsSlot
         )
     } else if (uiState.showCodenamesSettingsSheet && room.phase == RoomPhase.LOBBY) {
         val currentConfig = remember(room.settings?.customOptions) {
@@ -283,7 +322,8 @@ fun LiveSessionScreen(
             playerCountForValidation = room.activeParticipants.size.coerceAtLeast(2),
             onSave = onSaveCodenamesConfig,
             onDismiss = onCloseEsmFamilSettings,
-            modifier = modifier
+            modifier = modifier,
+            presetsSection = presetsSlot
         )
     } else if (uiState.showSpySettingsSheet && room.phase == RoomPhase.LOBBY) {
         val currentConfig = remember(room.settings?.customOptions) {
@@ -295,7 +335,8 @@ fun LiveSessionScreen(
             playerCountForValidation = room.activeParticipants.size.coerceAtLeast(3),
             onSave = onSaveSpyConfig,
             onDismiss = onCloseEsmFamilSettings,
-            modifier = modifier
+            modifier = modifier,
+            presetsSection = presetsSlot
         )
     } else if (uiState.showDotsAndBoxesSettingsSheet && room.phase == RoomPhase.LOBBY) {
         val currentConfig = remember(room.settings?.customOptions) {
@@ -307,7 +348,8 @@ fun LiveSessionScreen(
             playerCountForValidation = room.activeParticipants.size.coerceAtLeast(2),
             onSave = onSaveDotsAndBoxesConfig,
             onDismiss = onCloseEsmFamilSettings,
-            modifier = modifier
+            modifier = modifier,
+            presetsSection = presetsSlot
         )
     } else if (uiState.showEsmFamilSettingsSheet && room.phase == RoomPhase.LOBBY) {
         val currentConfig = remember(room.settings?.customOptions) {
@@ -319,7 +361,8 @@ fun LiveSessionScreen(
             playerCountForValidation = room.activeParticipants.size.coerceAtLeast(2),
             onSave = onSaveEsmFamilConfig,
             onDismiss = onCloseEsmFamilSettings,
-            modifier = modifier
+            modifier = modifier,
+            presetsSection = presetsSlot
         )
     } else if (room.phase == RoomPhase.IN_MATCH && ygState != null) {
         when (ygState.phase) {
@@ -722,6 +765,91 @@ fun LiveSessionScreen(
             alert = securityAlert,
             onDismiss = onDismissSecurityAlert
         )
+    }
+}
+
+@Composable
+private fun LiveGameplayFeedbackEffect(
+    snapshot: com.example.session.LiveSessionUiSnapshot,
+    errorFa: String?
+) {
+    val feedback = LocalJamBaziFeedback.current ?: return
+    val view = LocalView.current
+    val localId = snapshot.localPlayerId
+    val roomPhase = snapshot.roomState.phase
+
+    val isMatchFinished = snapshot.activeEsmFamilState?.phase == EsmFamilRoundPhase.MATCH_FINISHED ||
+        snapshot.activeDotsAndBoxesState?.phase == DotsAndBoxesPhase.MATCH_FINISHED ||
+        snapshot.activeSpyState?.phase == SpyRoundPhase.MATCH_FINISHED ||
+        snapshot.activeCodenamesState?.phase == CodenamesPhase.MATCH_FINISHED ||
+        snapshot.activeUnoState?.phase == UnoPhase.MATCH_FINISHED ||
+        snapshot.activeHaftKhabisState?.phase == HaftKhabisPhase.MATCH_FINISHED ||
+        snapshot.activeChaharBargState?.phase == ChaharBargPhase.MATCH_FINISHED ||
+        snapshot.activeKhafashiState?.phase == KhafashiPhase.MATCH_FINISHED ||
+        snapshot.activeYogiState?.phase == YogiPhase.MATCH_FINISHED
+
+    val isPenaltyActive = snapshot.activeYogiState?.phase == YogiPhase.VIOLATION_REVIEW ||
+        snapshot.activeKhafashiState?.phase == KhafashiPhase.MISTAKE_REVIEW ||
+        !errorFa.isNullOrBlank()
+
+    val isLocalTurn = (snapshot.activeDotsAndBoxesState?.let {
+        it.phase == DotsAndBoxesPhase.PLAYING && it.currentTurnPlayerId == localId
+    } == true) || (snapshot.activeUnoState?.let {
+        it.phase == UnoPhase.PLAYING && it.currentTurnPlayerId == localId
+    } == true) || (snapshot.activeHaftKhabisState?.let {
+        it.phase == HaftKhabisPhase.PLAYING && it.currentTurnPlayerId == localId
+    } == true) || (snapshot.activeChaharBargState?.let {
+        it.phase == ChaharBargPhase.PLAYING && it.currentTurnPlayerId == localId
+    } == true) || (snapshot.activeKhafashiState?.let {
+        it.phase == KhafashiPhase.COUNTING && it.currentTurnPlayerId == localId
+    } == true) || (snapshot.activeYogiState?.let {
+        (it.phase == YogiPhase.TURN_DRAW || it.phase == YogiPhase.POSE_ADOPT) && it.currentTurnPlayerId == localId
+    } == true)
+
+    val moveStamp: Long = when {
+        roomPhase != RoomPhase.IN_MATCH -> 0L
+        snapshot.activeUnoState != null -> snapshot.activeUnoState.lastEventLogicalMs
+        snapshot.activeHaftKhabisState != null -> snapshot.activeHaftKhabisState.lastEventLogicalMs
+        snapshot.activeChaharBargState != null -> snapshot.activeChaharBargState.lastEventLogicalMs
+        snapshot.activeYogiState != null -> snapshot.activeYogiState.turnSequenceNumber
+        snapshot.activeKhafashiState != null -> snapshot.activeKhafashiState.turnSequenceNumber
+        snapshot.activeDotsAndBoxesState != null -> snapshot.activeDotsAndBoxesState.turnSequenceNumber
+        else -> 0L
+    }
+
+    var initialized by remember { mutableStateOf(false) }
+    var prevFinished by remember { mutableStateOf(isMatchFinished) }
+    var prevPenalty by remember { mutableStateOf(isPenaltyActive) }
+    var prevLocalTurn by remember { mutableStateOf(isLocalTurn) }
+    var prevMoveStamp by remember { mutableStateOf(moveStamp) }
+
+    LaunchedEffect(isMatchFinished, isPenaltyActive, isLocalTurn, moveStamp, roomPhase) {
+        if (!initialized) {
+            initialized = true
+            prevFinished = isMatchFinished
+            prevPenalty = isPenaltyActive
+            prevLocalTurn = isLocalTurn
+            prevMoveStamp = moveStamp
+            return@LaunchedEffect
+        }
+        when {
+            isMatchFinished && !prevFinished -> {
+                feedback.playCue(JamBaziSoundEffect.WIN, view = view, strongHaptic = true)
+            }
+            isPenaltyActive && !prevPenalty -> {
+                feedback.playCue(JamBaziSoundEffect.PENALTY, view = view, strongHaptic = true)
+            }
+            isLocalTurn && (!prevLocalTurn || moveStamp != prevMoveStamp) -> {
+                feedback.playCue(JamBaziSoundEffect.TURN_ALERT, view = view, strongHaptic = false)
+            }
+            moveStamp > prevMoveStamp && moveStamp > 0L -> {
+                feedback.playCue(JamBaziSoundEffect.CARD_PLAY, view = view, strongHaptic = false)
+            }
+        }
+        prevFinished = isMatchFinished
+        prevPenalty = isPenaltyActive
+        prevLocalTurn = isLocalTurn
+        prevMoveStamp = moveStamp
     }
 }
 

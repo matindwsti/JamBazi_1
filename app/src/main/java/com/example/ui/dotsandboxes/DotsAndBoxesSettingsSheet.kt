@@ -67,7 +67,8 @@ fun DotsAndBoxesSettingsSheet(
     playerCountForValidation: Int,
     onSave: (DotsAndBoxesConfig) -> Unit,
     onDismiss: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    presetsSection: (@Composable (Map<String, String>, (Map<String, String>) -> Unit) -> Unit)? = null
 ) {
     BackHandler(onBack = onDismiss)
 
@@ -122,6 +123,13 @@ fun DotsAndBoxesSettingsSheet(
                 contentPadding = PaddingValues(16.dp),
                 verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
+                if (presetsSection != null) {
+                    item(key = "presets_section") {
+                        presetsSection(config.toRawConfigMap()) { entries ->
+                            DotsAndBoxesConfig.fromRawConfigMap(entries).onSuccess { config = it }
+                        }
+                    }
+                }
                 item(key = "grid_presets") {
                     ElevatedCard(
                         modifier = Modifier.fillMaxWidth(),

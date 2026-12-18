@@ -35,7 +35,13 @@ class HomeViewModel(
     init {
         viewModelScope.launch {
             appPreferencesRepository.preferences.collectLatest { prefs ->
-                _uiState.update { it.copy(themeMode = prefs.themeMode) }
+                _uiState.update {
+                    it.copy(
+                        themeMode = prefs.themeMode,
+                        soundEffectsEnabled = prefs.soundEffectsEnabled,
+                        hapticsEnabled = prefs.hapticsEnabled
+                    )
+                }
             }
         }
     }
@@ -82,6 +88,20 @@ class HomeViewModel(
         _uiState.update { it.copy(themeMode = mode) }
         viewModelScope.launch {
             appPreferencesRepository.setThemeMode(mode)
+        }
+    }
+
+    fun onSoundEffectsToggled(enabled: Boolean) {
+        _uiState.update { it.copy(soundEffectsEnabled = enabled) }
+        viewModelScope.launch {
+            appPreferencesRepository.setSoundEffectsEnabled(enabled)
+        }
+    }
+
+    fun onHapticsToggled(enabled: Boolean) {
+        _uiState.update { it.copy(hapticsEnabled = enabled) }
+        viewModelScope.launch {
+            appPreferencesRepository.setHapticsEnabled(enabled)
         }
     }
 

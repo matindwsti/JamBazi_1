@@ -104,6 +104,7 @@ import com.example.governance.RoomGovernanceMode
 import com.example.governance.RoomParticipant
 import com.example.session.LiveSessionPhase
 import com.example.session.LiveSessionUiSnapshot
+import com.example.ui.components.PlayerAvatarBadge
 import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
@@ -792,8 +793,11 @@ fun RoomLobbyScreen(
                     items = participants,
                     key = { it.playerId.value }
                 ) { participant ->
+                    val resolvedAvatarToken = snapshot.participantAvatars[participant.playerId]
+                        ?: if (participant.playerId == snapshot.localPlayerId) snapshot.localAvatarToken else null
                     ParticipantRosterRow(
                         participant = participant,
+                        avatarToken = resolvedAvatarToken,
                         isYou = participant.playerId == snapshot.localPlayerId,
                         isHumanHost = room.mode == RoomGovernanceMode.PLAYER_HOST &&
                             room.humanHostPlayerId == participant.playerId,
@@ -956,6 +960,7 @@ fun RoomLobbyScreen(
 @Composable
 private fun ParticipantRosterRow(
     participant: RoomParticipant,
+    avatarToken: String?,
     isYou: Boolean,
     isHumanHost: Boolean,
     isTechnicalLeader: Boolean,
@@ -981,8 +986,14 @@ private fun ParticipantRosterRow(
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
+                PlayerAvatarBadge(
+                    avatarToken = avatarToken,
+                    displayName = participant.displayName,
+                    fallbackSeed = participant.playerId.value,
+                    size = 42.dp
+                )
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
                         text = participant.displayName,

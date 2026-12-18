@@ -130,6 +130,8 @@ data class LiveSessionUiSnapshot(
     val localPeerId: PeerId,
     val localPlayerId: PlayerId,
     val localDisplayName: String = "",
+    val localAvatarToken: String = "",
+    val participantAvatars: Map<PlayerId, String> = emptyMap(),
     val listeningEndpoint: ListeningEndpoint? = null,
     val compactJoinCode: String? = null,
     val discoveredRooms: List<DiscoveredRoom> = emptyList(),
@@ -184,7 +186,8 @@ sealed interface EncryptedSessionMessage {
         val listeningHost: String,
         val listeningPort: Int,
         val hpkePublicKeysetBytes: ByteArray = ByteArray(0),
-        val hpkeKeyBindingSignature: ByteArray = ByteArray(0)
+        val hpkeKeyBindingSignature: ByteArray = ByteArray(0),
+        val avatarToken: String = ""
     ) : EncryptedSessionMessage {
         override fun equals(other: Any?): Boolean {
             if (this === other) return true
@@ -194,7 +197,8 @@ sealed interface EncryptedSessionMessage {
                 listeningHost == other.listeningHost &&
                 listeningPort == other.listeningPort &&
                 hpkePublicKeysetBytes.contentEquals(other.hpkePublicKeysetBytes) &&
-                hpkeKeyBindingSignature.contentEquals(other.hpkeKeyBindingSignature)
+                hpkeKeyBindingSignature.contentEquals(other.hpkeKeyBindingSignature) &&
+                avatarToken == other.avatarToken
         }
 
         override fun hashCode(): Int {
@@ -204,6 +208,7 @@ sealed interface EncryptedSessionMessage {
             r = 31 * r + listeningPort
             r = 31 * r + hpkePublicKeysetBytes.contentHashCode()
             r = 31 * r + hpkeKeyBindingSignature.contentHashCode()
+            r = 31 * r + avatarToken.hashCode()
             return r
         }
     }
@@ -216,7 +221,8 @@ sealed interface EncryptedSessionMessage {
         val listeningHost: String,
         val listeningPort: Int,
         val hpkePublicKeysetBytes: ByteArray = ByteArray(0),
-        val hpkeKeyBindingSignature: ByteArray = ByteArray(0)
+        val hpkeKeyBindingSignature: ByteArray = ByteArray(0),
+        val avatarToken: String = ""
     ) : EncryptedSessionMessage {
         override fun equals(other: Any?): Boolean {
             if (this === other) return true
@@ -228,7 +234,8 @@ sealed interface EncryptedSessionMessage {
                 listeningHost == other.listeningHost &&
                 listeningPort == other.listeningPort &&
                 hpkePublicKeysetBytes.contentEquals(other.hpkePublicKeysetBytes) &&
-                hpkeKeyBindingSignature.contentEquals(other.hpkeKeyBindingSignature)
+                hpkeKeyBindingSignature.contentEquals(other.hpkeKeyBindingSignature) &&
+                avatarToken == other.avatarToken
         }
 
         override fun hashCode(): Int {
@@ -240,6 +247,7 @@ sealed interface EncryptedSessionMessage {
             r = 31 * r + listeningPort
             r = 31 * r + hpkePublicKeysetBytes.contentHashCode()
             r = 31 * r + hpkeKeyBindingSignature.contentHashCode()
+            r = 31 * r + avatarToken.hashCode()
             return r
         }
     }
@@ -290,6 +298,9 @@ object EncryptedSessionMessageCodec {
                     out.writeInt(msg.listeningPort)
                     writeOptionalBytes(out, msg.hpkePublicKeysetBytes, HpkePublicKey.MAX_PUBLIC_KEYSET_BYTES)
                     writeOptionalBytes(out, msg.hpkeKeyBindingSignature, 512)
+                    if (msg.avatarToken.isNotEmpty()) {
+                        writeUtf8(out, msg.avatarToken)
+                    }
                 }
                 is EncryptedSessionMessage.JoinClusterRequest -> {
                     out.writeByte(TYPE_JOIN_CLUSTER.toInt())
@@ -301,6 +312,9 @@ object EncryptedSessionMessageCodec {
                     out.writeInt(msg.listeningPort)
                     writeOptionalBytes(out, msg.hpkePublicKeysetBytes, HpkePublicKey.MAX_PUBLIC_KEYSET_BYTES)
                     writeOptionalBytes(out, msg.hpkeKeyBindingSignature, 512)
+                    if (msg.avatarToken.isNotEmpty()) {
+                        writeUtf8(out, msg.avatarToken)
+                    }
                 }
                 is EncryptedSessionMessage.ClientActionForward -> {
                     out.writeByte(TYPE_CLIENT_ACTION.toInt())
@@ -355,7 +369,12 @@ object EncryptedSessionMessageCodec {
                 } else {
                     ByteArray(0)
                 }
-                EncryptedSessionMessage.PeerHelloMetadata(peerId, name, host, port, hpkePub, hpkeSig)
+                val avatarToken = if (bais.available() > 0) {
+                    readUtf8(input, allowEmpty = true)
+                } else {
+                    ""
+                }
+                EncryptedSessionMessage.PeerHelloMetadata(peerId, name, host, port, hpkePub, hpkeSig, avatarToken)
             }
             TYPE_JOIN_CLUSTER -> {
                 val actionId = ActionId(readUtf8(input))
@@ -375,7 +394,12 @@ object EncryptedSessionMessageCodec {
                 } else {
                     ByteArray(0)
                 }
-                EncryptedSessionMessage.JoinClusterRequest(actionId, playerId, peerId, name, host, port, hpkePub, hpkeSig)
+                val avatarToken = if (bais.available() > 0) {
+                    readUtf8(input, allowEmpty = true)
+                } else {
+                    ""
+                }
+                EncryptedSessionMessage.JoinClusterRequest(actionId, playerId, peerId, name, host, port, hpkePub, hpkeSig, avatarToken)
             }
             TYPE_CLIENT_ACTION -> {
                 val actionId = ActionId(readUtf8(input))
