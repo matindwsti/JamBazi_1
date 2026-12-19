@@ -1,6 +1,6 @@
 package com.example.session
 
-import com.example.core.identity.PlayerId
+import com.example.governance.PlayerId
 
 data class TabletopEmoteDefinition(
     val id: String,

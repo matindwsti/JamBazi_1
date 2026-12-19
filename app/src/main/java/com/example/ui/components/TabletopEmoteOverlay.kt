@@ -55,7 +55,7 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
-import com.example.core.identity.PlayerId
+import com.example.governance.PlayerId
 import com.example.session.FloatingTabletopEmote
 import com.example.session.TabletopEmoteDefinition
 import com.example.session.TabletopEmotes

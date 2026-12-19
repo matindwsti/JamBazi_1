@@ -5025,7 +5025,7 @@ class LiveSessionRuntimeController(
         val chosenId = candidateEmoteIds.getOrNull(hash % candidateEmoteIds.size) ?: return
         val def = TabletopEmotes.findById(chosenId) ?: return
         val botName = stateMachine?.roomState?.participants?.get(botPlayerId)?.displayName
-            ?: BotPlayerCatalog.byId(botPlayerId)?.displayName
+            ?: BotPlayerCatalog.findProfile(botPlayerId)?.displayNameFa
             ?: "ربات"
         lastBotEmoteMsByPlayer[botPlayerId] = nowMs
         recordTabletopEmoteOnActor(
