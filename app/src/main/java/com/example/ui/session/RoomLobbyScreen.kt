@@ -816,7 +816,7 @@ fun RoomLobbyScreen(
                             (room.mode == RoomGovernanceMode.HOSTLESS_READY_LOCK || isLocalHumanHost)
                         if (canAddBot) {
                             OutlinedButton(
-                                onClick = { onAddBotPlayer?.invoke() },
+                                onClick = { onAddBotPlayer.invoke() },
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .heightIn(min = 48.dp)

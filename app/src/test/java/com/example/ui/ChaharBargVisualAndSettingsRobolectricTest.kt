@@ -80,15 +80,15 @@ class ChaharBargVisualAndSettingsRobolectricTest {
         }
 
         composeRule.onNodeWithTag("settings_list").performScrollToNode(hasTestTag("settings_speed_FAST"))
-        composeRule.onNodeWithTag("settings_speed_FAST").performClick()
+        composeRule.onNodeWithTag("settings_speed_FAST").performScrollTo().performClick()
         assertEquals(GameAnimationSpeed.FAST, selectedSpeed)
 
         composeRule.onNodeWithTag("settings_list").performScrollToNode(hasTestTag("settings_card_back_ROYAL_GOLD"))
-        composeRule.onNodeWithTag("settings_card_back_ROYAL_GOLD").performClick()
+        composeRule.onNodeWithTag("settings_card_back_ROYAL_GOLD").performScrollTo().performClick()
         assertEquals(CardBackStyle.ROYAL_GOLD, selectedBack)
 
         composeRule.onNodeWithTag("settings_list").performScrollToNode(hasTestTag("settings_cb_table_EMERALD_CLASSIC"))
-        composeRule.onNodeWithTag("settings_cb_table_EMERALD_CLASSIC").performClick()
+        composeRule.onNodeWithTag("settings_cb_table_EMERALD_CLASSIC").performScrollTo().performClick()
         assertEquals(ChaharBargTableStyle.EMERALD_CLASSIC, selectedTable)
     }
 
@@ -307,6 +307,6 @@ class ChaharBargVisualAndSettingsRobolectricTest {
         }
 
         composeRule.onNodeWithTag("chahar_barg_results_list").performScrollToNode(hasTestTag("cb_scoring_cards_strip_p1"))
-        composeRule.onNodeWithTag("cb_scoring_cards_strip_p1").assertIsDisplayed()
+        composeRule.onNodeWithTag("cb_scoring_cards_strip_p1").performScrollTo().assertIsDisplayed()
     }
 }

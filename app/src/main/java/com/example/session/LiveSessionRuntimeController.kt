@@ -4727,9 +4727,6 @@ class LiveSessionRuntimeController(
                         scheduledBotTurnKey = null
                     }
                 }
-                else -> {
-                    scheduledBotTurnKey = null
-                }
             }
         } else {
             scheduledBotTurnKey = null
