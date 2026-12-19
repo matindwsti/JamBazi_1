@@ -498,7 +498,7 @@ class Phase20HaftKhabisAndUnoUiRobolectricTest {
                 playerId = pid,
                 nodeId = RaftNodeId("n-${index + 1}"),
                 displayName = name,
-                joinedOrder = index + 1L,
+                joinOrder = index + 1L,
                 status = ParticipantStatus.ACTIVE,
                 isReady = true
             )
