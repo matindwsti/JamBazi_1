@@ -5,6 +5,7 @@ import com.example.game.core.GameSessionContext
 import com.example.game.core.GameTransitionOutcome
 import com.example.governance.ParticipantStatus
 import com.example.governance.PlayerId
+import com.example.governance.RoomGovernanceMode
 import com.example.governance.RoomId
 import com.example.raft.model.ActionId
 import org.junit.Assert.assertEquals
@@ -126,8 +127,11 @@ class DotsAndBoxesBotAiTest {
         )
         val ctx = GameSessionContext(
             roomId = RoomId("sim-dab-bot"),
-            participants = participants,
-            matchSeed = ByteArray(16) { 7 }
+            governanceMode = RoomGovernanceMode.PLAYER_HOST,
+            humanHostPlayerId = p1,
+            participants = participants.associateBy { it.playerId },
+            logIndex = 1L,
+            logTerm = 1L
         )
 
         var step = 0

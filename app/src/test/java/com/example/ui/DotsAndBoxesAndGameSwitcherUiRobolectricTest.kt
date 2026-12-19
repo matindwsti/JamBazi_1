@@ -462,7 +462,7 @@ class DotsAndBoxesAndGameSwitcherUiRobolectricTest {
     fun dotsAndBoxes_gameDetailSoloDialog_startsMatchWithSelectedGridAndBots() {
         val context: Context = ApplicationProvider.getApplicationContext()
         val registry = DefaultGameRegistry.create(AndroidDrawableResourceValidator(context))
-        val dabMeta = registry.requireById(DotsAndBoxesConstants.GAME_ID)
+        val dabMeta = registry.catalogGames().first { it.id == DotsAndBoxesConstants.GAME_ID }
         var startedSolo: Pair<Int, DotsAndBoxesConfig>? = null
 
         composeRule.setContent {
