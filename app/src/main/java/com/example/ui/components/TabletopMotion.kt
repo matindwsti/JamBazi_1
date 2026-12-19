@@ -40,7 +40,7 @@ import kotlin.math.sin
 val LocalTabletopAnimationsEnabled = staticCompositionLocalOf { true }
 val LocalGameAnimationSpeed = staticCompositionLocalOf { GameAnimationSpeed.NORMAL }
 val LocalCardBackStyle = staticCompositionLocalOf { CardBackStyle.CLASSIC_RED }
-val LocalChaharBargTableStyle = staticCompositionLocalOf { ChaharBargTableStyle.NAVY_TERMEH }
+val LocalChaharBargTableStyle = staticCompositionLocalOf { ChaharBargTableStyle.CRIMSON_CARPET }
 
 /**
  * درخشش ملایم و کم‌مصرف برای نشان‌گر نوبت فعال بازیکن بدون جابه‌جایی چیدمان.

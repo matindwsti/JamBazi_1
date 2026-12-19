@@ -79,9 +79,9 @@ fun GameBackdropScaffold(
     }
     val drawableRes = remember(gameId, resolvedTableStyle) {
         when (resolvedTableStyle) {
+            ChaharBargTableStyle.CRIMSON_CARPET -> R.drawable.bg_chahar_barg_crimson_carpet
             ChaharBargTableStyle.NAVY_TERMEH -> R.drawable.bg_game_chahar_barg
             ChaharBargTableStyle.VELVET_BURGUNDY -> R.drawable.bg_game_haft_khabis
-            ChaharBargTableStyle.CRIMSON_CARPET,
             ChaharBargTableStyle.EMERALD_CLASSIC -> null
             null -> gameBackdropDrawableRes(gameId)
         }
@@ -98,9 +98,6 @@ fun GameBackdropScaffold(
             .testTag("game_backdrop_$gameId")
     ) {
         when {
-            resolvedTableStyle == ChaharBargTableStyle.CRIMSON_CARPET -> {
-                PersianCarpetProceduralBackdrop(isCrimson = true)
-            }
             resolvedTableStyle == ChaharBargTableStyle.EMERALD_CLASSIC -> {
                 PersianCarpetProceduralBackdrop(isCrimson = false)
             }
@@ -111,33 +108,38 @@ fun GameBackdropScaffold(
                     contentScale = ContentScale.Crop,
                     modifier = Modifier.matchParentSize()
                 )
-                val scrimColors = when {
-                    resolvedTableStyle == ChaharBargTableStyle.VELVET_BURGUNDY -> listOf(
-                        Color(0x99350918),
-                        Color(0x664A0D22),
-                        Color(0xA6240610)
-                    )
-                    resolvedTableStyle == ChaharBargTableStyle.NAVY_TERMEH -> listOf(
-                        Color(0x99081226),
-                        Color(0x4D0C1933),
-                        Color(0x99060E1F)
-                    )
-                    isDark -> listOf(
-                        Color(0xB8080D18),
-                        Color(0x780B1222),
-                        Color(0xB0070C17)
-                    )
-                    else -> listOf(
-                        Color(0xD4F8F5EE),
-                        Color(0xA6F7F3EA),
-                        Color(0xCCF6F2E7)
+                if (resolvedTableStyle != ChaharBargTableStyle.CRIMSON_CARPET) {
+                    val scrimColors = when {
+                        resolvedTableStyle == ChaharBargTableStyle.VELVET_BURGUNDY -> listOf(
+                            Color(0x99350918),
+                            Color(0x664A0D22),
+                            Color(0xA6240610)
+                        )
+                        resolvedTableStyle == ChaharBargTableStyle.NAVY_TERMEH -> listOf(
+                            Color(0x70081226),
+                            Color(0x300C1933),
+                            Color(0x70060E1F)
+                        )
+                        isDark -> listOf(
+                            Color(0xB8080D18),
+                            Color(0x780B1222),
+                            Color(0xB0070C17)
+                        )
+                        else -> listOf(
+                            Color(0xD4F8F5EE),
+                            Color(0xA6F7F3EA),
+                            Color(0xCCF6F2E7)
+                        )
+                    }
+                    Box(
+                        modifier = Modifier
+                            .matchParentSize()
+                            .background(Brush.verticalGradient(scrimColors))
                     )
                 }
-                Box(
-                    modifier = Modifier
-                        .matchParentSize()
-                        .background(Brush.verticalGradient(scrimColors))
-                )
+            }
+            resolvedTableStyle == ChaharBargTableStyle.CRIMSON_CARPET -> {
+                PersianCarpetProceduralBackdrop(isCrimson = true)
             }
             else -> {
                 val fallbackBg = when (resolvedTableStyle) {

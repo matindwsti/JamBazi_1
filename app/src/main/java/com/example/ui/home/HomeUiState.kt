@@ -19,7 +19,7 @@ data class HomeUiState(
     val tabletopAnimationsEnabled: Boolean = true,
     val animationSpeed: GameAnimationSpeed = GameAnimationSpeed.NORMAL,
     val cardBackStyle: CardBackStyle = CardBackStyle.CLASSIC_RED,
-    val chaharBargTableStyle: ChaharBargTableStyle = ChaharBargTableStyle.NAVY_TERMEH,
+    val chaharBargTableStyle: ChaharBargTableStyle = ChaharBargTableStyle.CRIMSON_CARPET,
     val partyMatches: List<PartyMatchRecord> = emptyList(),
     val destination: AppDestination = AppDestination.Home
 )

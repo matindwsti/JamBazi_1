@@ -2,11 +2,13 @@ package com.example.ui
 
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.hasTestTag
+import com.example.domain.model.AppPreferences
 import com.example.domain.model.CardBackStyle
 import com.example.domain.model.ChaharBargTableStyle
 import com.example.domain.model.GameAnimationSpeed
@@ -37,6 +39,7 @@ import com.example.session.LiveSessionPhase
 import com.example.session.LiveSessionUiSnapshot
 import com.example.transport.ListeningEndpoint
 import com.example.transport.TransportKind
+import com.example.ui.carddeck.PlayingCardAssetCatalog
 import com.example.ui.chaharbarg.ChaharBargGameplayScreen
 import com.example.ui.chaharbarg.ChaharBargResultsScreen
 import com.example.ui.chaharbarg.SoloChaharBargSetupDialog
@@ -44,6 +47,8 @@ import com.example.ui.settings.SettingsScreen
 import com.example.ui.theme.AppThemeMode
 import com.example.ui.theme.JamBaziTheme
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -308,5 +313,109 @@ class ChaharBargVisualAndSettingsRobolectricTest {
 
         composeRule.onNodeWithTag("chahar_barg_results_list").performScrollToNode(hasTestTag("cb_scoring_cards_strip_p1"))
         composeRule.onNodeWithTag("cb_scoring_cards_strip_p1").performScrollTo().assertIsDisplayed()
+    }
+
+    @Test
+    fun playingCardAssetCatalog_maps52DistinctCardsAndRedBack_andDefaultsToCrimsonCarpet() {
+        assertEquals(ChaharBargTableStyle.CRIMSON_CARPET, AppPreferences().chaharBargTableStyle)
+        assertEquals(ChaharBargTableStyle.CRIMSON_CARPET, ChaharBargTableStyle.fromWireCode(null))
+        assertNotEquals(0, PlayingCardAssetCatalog.classicRedBackDrawableRes)
+
+        val allIds = PlayingSuit.entries.flatMap { suit ->
+            PlayingRank.entries.map { rank ->
+                val resId = PlayingCardAssetCatalog.faceDrawableRes(suit, rank)
+                assertNotEquals("Drawable missing for $suit $rank", 0, resId)
+                resId
+            }
+        }
+        assertEquals(52, allIds.toSet().size)
+    }
+
+    @Test
+    fun gameplayScreen_4pShowsAllPeripheralSeatsStable5CardGridAndNoIdleClutterBar() {
+        val p1 = PlayerId("p1")
+        val p2 = PlayerId("p2")
+        val p3 = PlayerId("p3")
+        val p4 = PlayerId("p4")
+        val handCardRef = DeckSlotRef(1, 0)
+        val participants = mapOf(
+            p1 to RoomParticipant(p1, RaftNodeId("n1"), "متین", 1L, ParticipantStatus.ACTIVE, true),
+            p2 to RoomParticipant(p2, RaftNodeId("n2"), "مینا", 2L, ParticipantStatus.ACTIVE, true),
+            p3 to RoomParticipant(p3, RaftNodeId("n3"), "مجید", 3L, ParticipantStatus.ACTIVE, true),
+            p4 to RoomParticipant(p4, RaftNodeId("n4"), "امیرعلی", 4L, ParticipantStatus.ACTIVE, true)
+        )
+        val teams = mapOf(
+            p1 to ChaharBargTeamId.TEAM_A,
+            p2 to ChaharBargTeamId.TEAM_B,
+            p3 to ChaharBargTeamId.TEAM_A,
+            p4 to ChaharBargTeamId.TEAM_B
+        )
+        val fiveTableCards = listOf(
+            ChaharBargSlotCard(DeckSlotRef(1, 10), StandardPlayingCard(PlayingSuit.SPADES, PlayingRank.FOUR)),
+            ChaharBargSlotCard(DeckSlotRef(1, 11), StandardPlayingCard(PlayingSuit.SPADES, PlayingRank.EIGHT)),
+            ChaharBargSlotCard(DeckSlotRef(1, 12), StandardPlayingCard(PlayingSuit.HEARTS, PlayingRank.THREE)),
+            ChaharBargSlotCard(DeckSlotRef(1, 13), StandardPlayingCard(PlayingSuit.DIAMONDS, PlayingRank.EIGHT)),
+            ChaharBargSlotCard(DeckSlotRef(1, 14), StandardPlayingCard(PlayingSuit.HEARTS, PlayingRank.TWO))
+        )
+        val cbState = ChaharBargMatchState(
+            matchId = "cb-peripheral-5",
+            config = ChaharBargConfig(targetWinScore = 64),
+            handIndex = 1,
+            phase = ChaharBargPhase.PLAYING,
+            seatOrder = listOf(p1, p2, p3, p4),
+            activePlayerIds = setOf(p1, p2, p3, p4),
+            teamAssignmentsByPlayer = teams,
+            currentWaveIndex = 1,
+            totalWavesInHand = 6,
+            tableCards = fiveTableCards,
+            handCountsByPlayer = mapOf(p1 to 1, p2 to 4, p3 to 4, p4 to 4),
+            currentTurnPlayerId = p1
+        )
+        val snapshot = LiveSessionUiSnapshot(
+            phase = LiveSessionPhase.ACTIVE,
+            localPeerId = PeerId("p1"),
+            localPlayerId = p1,
+            localDisplayName = "متین",
+            roomId = RoomId("room-p5"),
+            transportKind = TransportKind.TCP_LAN,
+            listeningEndpoint = ListeningEndpoint(TransportKind.TCP_LAN, "127.0.0.1", 40000, "127.0.0.1"),
+            roomState = RoomState(
+                roomId = RoomId("room-p5"),
+                mode = RoomGovernanceMode.PLAYER_HOST,
+                phase = RoomPhase.IN_MATCH,
+                settings = LobbySettings(selectedGameId = "chahar_barg", maxPlayers = 4, minPlayersToStart = 4),
+                participants = participants,
+                readyLockState = ReadyLockState.UNLOCKED
+            ),
+            activeChaharBargState = cbState,
+            localChaharBargHand = listOf(
+                ChaharBargLocalCardEntry(handCardRef, StandardPlayingCard(PlayingSuit.DIAMONDS, PlayingRank.FIVE), ByteArray(16))
+            )
+        )
+
+        composeRule.setContent {
+            JamBaziTheme {
+                ChaharBargGameplayScreen(
+                    snapshot = snapshot,
+                    cbState = cbState,
+                    errorFa = null,
+                    onExposeRoubazCard = {},
+                    onPlayCard = { _, _ -> },
+                    onProposeEarlyTermination = {},
+                    onCastEarlyTerminationVote = {},
+                    onRequestLeaveRoom = {}
+                )
+            }
+        }
+
+        composeRule.onNodeWithTag("cb_opponent_chip_p2").assertIsDisplayed()
+        composeRule.onNodeWithTag("cb_opponent_chip_p3").assertIsDisplayed()
+        composeRule.onNodeWithTag("cb_opponent_chip_p4").assertIsDisplayed()
+        composeRule.onNodeWithTag("cb_table_card_1_14").assertIsDisplayed()
+        assertTrue(composeRule.onAllNodesWithTag("cb_action_bar").fetchSemanticsNodes().isEmpty())
+
+        composeRule.onNodeWithTag("cb_hand_card_1_0").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("cb_action_bar").performScrollTo().assertIsDisplayed()
     }
 }

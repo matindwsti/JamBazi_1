@@ -9,6 +9,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.absoluteOffset
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
@@ -343,6 +344,7 @@ fun TabletopDealingOverlay(
     controller: TabletopDealController,
     isUnoStyle: Boolean = false,
     unoAmbientTint: Color? = null,
+    peripheralSideSeats: Boolean = false,
     modifier: Modifier = Modifier
 ) {
     if (!controller.isDealing) return
@@ -367,11 +369,15 @@ fun TabletopDealingOverlay(
     ) {
         val wPx = with(localDensity) { maxWidth.toPx() }
         val hPx = with(localDensity) { maxHeight.toPx() }
-        val cardW = 46.dp
-        val cardH = 66.dp
+        val cardW = if (peripheralSideSeats) 52.dp else 46.dp
+        val cardH = if (peripheralSideSeats) 74.dp else 66.dp
         val halfW = with(localDensity) { cardW.toPx() * 0.5f }
         val halfH = with(localDensity) { cardH.toPx() * 0.5f }
-        val deckOrigin = Offset(wPx * 0.42f, hPx * 0.38f)
+        val deckOrigin = if (peripheralSideSeats) {
+            Offset(wPx * 0.50f, hPx * 0.44f)
+        } else {
+            Offset(wPx * 0.42f, hPx * 0.38f)
+        }
 
         controller.plan.items.forEach { item ->
             val progress = TabletopDealingPlanner.itemProgress(item, elapsedMs)
@@ -379,16 +385,39 @@ fun TabletopDealingOverlay(
                 val eased = 1f - (1f - progress) * (1f - progress)
                 val targetCenter = when (item.targetKind) {
                     DealtCardTargetKind.OPPONENT_SEAT -> {
-                        val seatFrac = (item.opponentSeatIndex + 0.5f) / item.totalTargetsInGroup.coerceAtLeast(1)
-                        Offset(wPx * (0.14f + 0.72f * seatFrac), hPx * 0.14f)
+                        if (peripheralSideSeats) {
+                            when (item.totalTargetsInGroup) {
+                                3 -> when (item.opponentSeatIndex) {
+                                    0 -> Offset(wPx * 0.95f, hPx * 0.48f)
+                                    1 -> Offset(wPx * 0.50f, hPx * 0.04f)
+                                    else -> Offset(wPx * 0.05f, hPx * 0.48f)
+                                }
+                                1 -> Offset(wPx * 0.50f, hPx * 0.04f)
+                                else -> {
+                                    val seatFrac = (item.opponentSeatIndex + 0.5f) / item.totalTargetsInGroup.coerceAtLeast(1)
+                                    Offset(wPx * (0.14f + 0.72f * seatFrac), hPx * 0.06f)
+                                }
+                            }
+                        } else {
+                            val seatFrac = (item.opponentSeatIndex + 0.5f) / item.totalTargetsInGroup.coerceAtLeast(1)
+                            Offset(wPx * (0.14f + 0.72f * seatFrac), hPx * 0.14f)
+                        }
                     }
                     DealtCardTargetKind.CENTER_TABLE -> {
                         val tableFrac = (item.targetSlotIndex + 0.5f) / item.totalTargetsInGroup.coerceAtLeast(1)
-                        Offset(wPx * (0.28f + 0.44f * tableFrac), hPx * 0.42f)
+                        if (peripheralSideSeats) {
+                            Offset(wPx * (0.18f + 0.64f * tableFrac), hPx * 0.44f)
+                        } else {
+                            Offset(wPx * (0.28f + 0.44f * tableFrac), hPx * 0.42f)
+                        }
                     }
                     DealtCardTargetKind.LOCAL_HAND -> {
                         val handFrac = (item.targetSlotIndex + 0.5f) / item.totalTargetsInGroup.coerceAtLeast(1)
-                        Offset(wPx * (0.14f + 0.72f * handFrac), hPx * 0.84f)
+                        if (peripheralSideSeats) {
+                            Offset(wPx * (0.20f + 0.60f * handFrac), hPx * 0.88f)
+                        } else {
+                            Offset(wPx * (0.14f + 0.72f * handFrac), hPx * 0.84f)
+                        }
                     }
                 }
                 val ctrl = Offset(
@@ -403,24 +432,26 @@ fun TabletopDealingOverlay(
                     0f
                 }
                 val showFront = flipDeg >= 90f
+                val cardShape = RoundedCornerShape(if (isUnoStyle) 8.dp else 6.dp)
                 val backColor = when {
                     isUnoStyle -> UnoObsidianBack
-                    else -> PlayingCardBackIndigo
+                    else -> Color(0xFFFAFAFA)
                 }
                 val rimColor = when {
-                    showFront -> PlayingCardIvoryFace
+                    showFront && isUnoStyle -> PlayingCardIvoryFace
+                    showFront -> Color(0xFF3E3E3E)
                     isUnoStyle -> unoAmbientTint ?: UnoYellowVivid
-                    else -> PlayingCardBackGoldTrim
+                    else -> Color(0xFF3E3E3E)
                 }
                 val bodyFill = if (showFront) {
-                    if (isUnoStyle) (unoAmbientTint ?: UnoCardIvoryRim) else PlayingCardIvoryFace
+                    if (isUnoStyle) (unoAmbientTint ?: UnoCardIvoryRim) else Color(0xFFFAFAFA)
                 } else {
                     backColor
                 }
 
                 Box(
                     modifier = Modifier
-                        .offset {
+                        .absoluteOffset {
                             IntOffset((pos.x - halfW).roundToInt(), (pos.y - halfH).roundToInt())
                         }
                         .graphicsLayer {
@@ -429,17 +460,17 @@ fun TabletopDealingOverlay(
                             cameraDistance = 14f * localDensity.density
                         }
                         .size(width = cardW, height = cardH)
-                        .clip(RoundedCornerShape(8.dp))
+                        .clip(cardShape)
                         .background(bodyFill)
-                        .border(1.5.dp, rimColor, RoundedCornerShape(8.dp))
+                        .border(if (isUnoStyle) 1.5.dp else 1.dp, rimColor, cardShape)
                 ) {
                     if (!showFront && !isUnoStyle) {
                         Box(
                             modifier = Modifier
                                 .fillMaxSize()
-                                .background(PlayingCardIvoryFace)
-                                .padding(2.5.dp)
-                                .clip(RoundedCornerShape(6.dp))
+                                .background(Color.White)
+                                .padding(2.dp)
+                                .clip(RoundedCornerShape(4.dp))
                         ) {
                             CardBackPatternCanvas(style = cardBackStyle)
                         }
@@ -450,20 +481,20 @@ fun TabletopDealingOverlay(
 
         Surface(
             shape = RoundedCornerShape(50),
-            color = MaterialTheme.colorScheme.surface.copy(alpha = 0.88f),
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+            color = Color(0xB8090E1A),
+            border = BorderStroke(1.dp, Color(0x40FFFFFF)),
             modifier = Modifier
                 .align(Alignment.BottomCenter)
-                .padding(bottom = 16.dp)
+                .padding(bottom = 14.dp)
                 .clickable { controller.skip() }
                 .testTag("tabletop_deal_skip_hint")
         ) {
             Text(
-                text = "در حال پخش کارت... (برای رد کردن ضربه بزنید)",
+                text = "در حال پخش کارت... (رد کردن)",
                 style = MaterialTheme.typography.labelSmall,
                 fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.onSurface,
-                modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+                color = Color.White,
+                modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp)
             )
         }
     }

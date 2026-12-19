@@ -24,6 +24,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -38,8 +39,10 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
@@ -287,66 +290,78 @@ fun <T> FannedCardsRow(
     isPlayable: (T) -> Boolean = { false },
     liftHeadroom: Dp = 18.dp,
     maxFanAngleDeg: Float = 7.5f,
+    maxStepFraction: Float = 1.08f,
+    forceLtrFan: Boolean = false,
     cardContent: @Composable (index: Int, item: T) -> Unit
 ) {
     if (items.isEmpty()) return
 
-    BoxWithConstraints(
-        modifier = modifier.fillMaxWidth(),
-        contentAlignment = Alignment.BottomCenter
-    ) {
-        val count = items.size
-        val availableWidth = maxWidth - 8.dp
-        val maxStep = cardWidth + 6.dp
-        val step = if (count <= 1) {
-            0.dp
-        } else {
-            val rawFitStep = (availableWidth - cardWidth) / (count - 1)
-            rawFitStep.coerceIn(14.dp, maxStep)
-        }
-        val totalSpanWidth = cardWidth + step * (count - 1).coerceAtLeast(0)
-        val containerWidth = totalSpanWidth.coerceAtMost(availableWidth)
-        val midIndex = (count - 1) / 2f
-        val fanStepDeg = if (count <= 1) 0f else (maxFanAngleDeg * 2f / (count - 1).coerceAtLeast(1)).coerceAtMost(4.5f)
-        val arcDropMax = if (count <= 2) 0.dp else 6.dp
-
-        val bottomHeadroom = 6.dp
-
-        Box(
-            modifier = Modifier
-                .size(width = containerWidth, height = cardHeight + liftHeadroom + arcDropMax + bottomHeadroom),
-            contentAlignment = Alignment.BottomStart
+    val fanBody: @Composable () -> Unit = {
+        BoxWithConstraints(
+            modifier = modifier.fillMaxWidth(),
+            contentAlignment = Alignment.BottomCenter
         ) {
-            items.forEachIndexed { idx, item ->
-                val selected = isSelected(item)
-                val playable = isPlayable(item)
-                val delta = idx - midIndex
-                val normalized = if (midIndex <= 0f) 0f else delta / midIndex
-                val fanAngle = if (selected) 0f else delta * fanStepDeg
-                val arcOffsetY = if (selected) 0.dp else (arcDropMax * (abs(normalized) * abs(normalized)))
-                val xOffset = if (count == 1) {
-                    ((containerWidth - cardWidth) / 2f).coerceAtLeast(0.dp)
-                } else {
-                    step * idx
-                }
-                val cardZIndex = when {
-                    selected -> (count * 2 + 40).toFloat()
-                    playable -> (count + 10 + idx).toFloat()
-                    else -> idx.toFloat()
-                }
+            val count = items.size
+            val availableWidth = maxWidth - 8.dp
+            val maxStep = (cardWidth * maxStepFraction).coerceAtLeast(24.dp)
+            val step = if (count <= 1) {
+                0.dp
+            } else {
+                val rawFitStep = (availableWidth - cardWidth) / (count - 1)
+                rawFitStep.coerceIn(14.dp, maxStep)
+            }
+            val totalSpanWidth = cardWidth + step * (count - 1).coerceAtLeast(0)
+            val containerWidth = totalSpanWidth.coerceAtMost(availableWidth)
+            val midIndex = (count - 1) / 2f
+            val fanStepDeg = if (count <= 1) 0f else (maxFanAngleDeg * 2f / (count - 1).coerceAtLeast(1)).coerceAtMost(4.5f)
+            val arcDropMax = if (count <= 2) 0.dp else 6.dp
 
-                Box(
-                    modifier = Modifier
-                        .offset(x = xOffset, y = -(arcDropMax - arcOffsetY) - bottomHeadroom)
-                        .zIndex(cardZIndex)
-                        .graphicsLayer {
-                            rotationZ = fanAngle
-                        }
-                ) {
-                    cardContent(idx, item)
+            val bottomHeadroom = 6.dp
+
+            Box(
+                modifier = Modifier
+                    .size(width = containerWidth, height = cardHeight + liftHeadroom + arcDropMax + bottomHeadroom),
+                contentAlignment = Alignment.BottomStart
+            ) {
+                items.forEachIndexed { idx, item ->
+                    val selected = isSelected(item)
+                    val playable = isPlayable(item)
+                    val delta = idx - midIndex
+                    val normalized = if (midIndex <= 0f) 0f else delta / midIndex
+                    val fanAngle = if (selected) 0f else delta * fanStepDeg
+                    val arcOffsetY = if (selected) 0.dp else (arcDropMax * (abs(normalized) * abs(normalized)))
+                    val xOffset = if (count == 1) {
+                        ((containerWidth - cardWidth) / 2f).coerceAtLeast(0.dp)
+                    } else {
+                        step * idx
+                    }
+                    val cardZIndex = when {
+                        selected -> (count * 2 + 40).toFloat()
+                        playable -> (count + 10 + idx).toFloat()
+                        else -> idx.toFloat()
+                    }
+
+                    Box(
+                        modifier = Modifier
+                            .offset(x = xOffset, y = -(arcDropMax - arcOffsetY) - bottomHeadroom)
+                            .zIndex(cardZIndex)
+                            .graphicsLayer {
+                                rotationZ = fanAngle
+                            }
+                    ) {
+                        cardContent(idx, item)
+                    }
                 }
             }
         }
+    }
+
+    if (forceLtrFan) {
+        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+            fanBody()
+        }
+    } else {
+        fanBody()
     }
 }
 

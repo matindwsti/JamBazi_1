@@ -52,7 +52,7 @@ enum class ChaharBargTableStyle(
 
     companion object {
         fun fromWireCode(raw: String?): ChaharBargTableStyle =
-            entries.firstOrNull { it.wireCode == raw } ?: NAVY_TERMEH
+            entries.firstOrNull { it.wireCode == raw } ?: CRIMSON_CARPET
     }
 }
 
@@ -67,5 +67,5 @@ data class AppPreferences(
     val tabletopAnimationsEnabled: Boolean = true,
     val animationSpeed: GameAnimationSpeed = GameAnimationSpeed.NORMAL,
     val cardBackStyle: CardBackStyle = CardBackStyle.CLASSIC_RED,
-    val chaharBargTableStyle: ChaharBargTableStyle = ChaharBargTableStyle.NAVY_TERMEH
+    val chaharBargTableStyle: ChaharBargTableStyle = ChaharBargTableStyle.CRIMSON_CARPET
 )
