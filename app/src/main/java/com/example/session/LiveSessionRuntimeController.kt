@@ -46,7 +46,10 @@ import com.example.game.chaharbarg.ChaharBargLocalCardEntry
 import com.example.game.chaharbarg.ChaharBargMatchState
 import com.example.game.chaharbarg.ChaharBargPhase
 import com.example.game.haftkhabis.HaftKhabisBinaryCodec
+import com.example.game.haftkhabis.HaftKhabisBotAi
 import com.example.game.haftkhabis.HaftKhabisCommand
+import com.example.game.haftkhabis.HaftKhabisConfig
+import com.example.game.haftkhabis.HaftKhabisConstants
 import com.example.game.haftkhabis.HaftKhabisDealGenerator
 import com.example.game.haftkhabis.HaftKhabisLocalCardEntry
 import com.example.game.haftkhabis.HaftKhabisMatchState
@@ -57,9 +60,15 @@ import com.example.game.khafashi.KhafashiMatchState
 import com.example.game.khafashi.KhafashiMistakeReason
 import com.example.game.khafashi.KhafashiPhase
 import com.example.game.uno.UnoBinaryCodec
+import com.example.game.uno.UnoBotAction
+import com.example.game.uno.UnoBotAi
+import com.example.game.uno.UnoCard
 import com.example.game.uno.UnoCardColor
 import com.example.game.uno.UnoCommand
+import com.example.game.uno.UnoConfig
+import com.example.game.uno.UnoConstants
 import com.example.game.uno.UnoDealGenerator
+import com.example.game.uno.UnoFlipSide
 import com.example.game.uno.UnoLocalCardEntry
 import com.example.game.uno.UnoMatchState
 import com.example.game.uno.UnoPhase
@@ -251,6 +260,14 @@ class LiveSessionRuntimeController(
     private var lastObservedCbTurnCounter: Int = -1
     private var lastObservedCbCapturedTotal: Int = 0
     private var lastCbMoveWasCapture: Boolean = false
+    private var lastObservedHkRoundKey: String? = null
+    private var lastObservedHkTurnCounter: Int = -1
+    private var lastObservedHkDrawDeliveriesCount: Int = 0
+    private var lastHkMoveWasHeavy: Boolean = false
+    private var lastObservedUnoRoundKey: String? = null
+    private var lastObservedUnoTurnCounter: Int = -1
+    private var lastObservedUnoDrawDeliveriesCount: Int = 0
+    private var lastUnoMoveWasHeavy: Boolean = false
     private var pendingWaveDealKey: String? = null
     private var pendingWaveDealReadyAtMs: Long = 0L
     private val lastBotGovProposedMs = HashMap<String, Long>()
@@ -399,7 +416,9 @@ class LiveSessionRuntimeController(
         botThinkDelayMs = speed.botDelayAfterDropMs()
     }
 
-    suspend fun replaySoloChaharBargMatch(): Result<ActionId> = onActor {
+    suspend fun replaySoloChaharBargMatch(): Result<ActionId> = replaySoloMatch()
+
+    suspend fun replaySoloMatch(): Result<ActionId> = onActor {
         val room = stateMachine?.roomState
             ?: return@onActor Result.failure(IllegalStateException("اتاق فعالی وجود ندارد."))
         val botCount = room.activeParticipants.count { BotPlayerCatalog.isBotPlayerId(it.playerId) }
@@ -410,6 +429,18 @@ class LiveSessionRuntimeController(
         lastObservedCbTurnCounter = -1
         lastObservedCbCapturedTotal = 0
         lastCbMoveWasCapture = false
+        lastObservedHkRoundKey = null
+        lastObservedHkTurnCounter = -1
+        lastObservedHkDrawDeliveriesCount = 0
+        lastHkMoveWasHeavy = false
+        lastObservedUnoRoundKey = null
+        lastObservedUnoTurnCounter = -1
+        lastObservedUnoDrawDeliveriesCount = 0
+        lastUnoMoveWasHeavy = false
+        cachedLocalUnoHand = emptyList()
+        cachedLocalUnoHandKey = null
+        cachedLocalHaftKhabisHand = emptyList()
+        cachedLocalHaftKhabisHandKey = null
         scheduledBotTurnKey = null
         pendingWaveDealKey = null
         val resolvedGameId = stateMachine?.activeGameId
@@ -430,8 +461,58 @@ class LiveSessionRuntimeController(
         avatarToken: String = "",
         botCount: Int = 1,
         config: ChaharBargConfig = ChaharBargConfig()
+    ): Result<ListeningEndpoint> = createSoloGameRoom(
+        roomId = roomId,
+        gameId = ChaharBargConstants.GAME_ID,
+        customOptions = config.toRawConfigMap(),
+        displayName = displayName,
+        avatarToken = avatarToken,
+        botCount = botCount,
+        maxBotsAllowed = ChaharBargConstants.MAX_PLAYERS - 1
+    )
+
+    suspend fun createSoloHaftKhabisRoom(
+        roomId: RoomId,
+        displayName: String,
+        avatarToken: String = "",
+        botCount: Int = 3,
+        config: HaftKhabisConfig = HaftKhabisConfig()
+    ): Result<ListeningEndpoint> = createSoloGameRoom(
+        roomId = roomId,
+        gameId = HaftKhabisConstants.GAME_ID,
+        customOptions = config.toRawConfigMap(),
+        displayName = displayName,
+        avatarToken = avatarToken,
+        botCount = botCount,
+        maxBotsAllowed = minOf(BotPlayerCatalog.catalog.size, HaftKhabisConstants.MAX_PLAYERS - 1)
+    )
+
+    suspend fun createSoloUnoRoom(
+        roomId: RoomId,
+        displayName: String,
+        avatarToken: String = "",
+        botCount: Int = 3,
+        config: UnoConfig = UnoConfig()
+    ): Result<ListeningEndpoint> = createSoloGameRoom(
+        roomId = roomId,
+        gameId = UnoConstants.GAME_ID,
+        customOptions = config.toRawConfigMap(),
+        displayName = displayName,
+        avatarToken = avatarToken,
+        botCount = botCount,
+        maxBotsAllowed = minOf(BotPlayerCatalog.catalog.size, UnoConstants.MAX_PLAYERS - 1)
+    )
+
+    private suspend fun createSoloGameRoom(
+        roomId: RoomId,
+        gameId: String,
+        customOptions: Map<String, String>,
+        displayName: String,
+        avatarToken: String,
+        botCount: Int,
+        maxBotsAllowed: Int
     ): Result<ListeningEndpoint> {
-        val clampedBots = botCount.coerceIn(1, 3)
+        val clampedBots = botCount.coerceIn(1, maxBotsAllowed.coerceAtLeast(1))
         val totalSeats = 1 + clampedBots
         val resolvedName = displayName.trim().ifEmpty { "شما" }
         onActor {
@@ -442,10 +523,10 @@ class LiveSessionRuntimeController(
             displayName = resolvedName,
             mode = RoomGovernanceMode.PLAYER_HOST,
             settings = LobbySettings(
-                selectedGameId = ChaharBargConstants.GAME_ID,
+                selectedGameId = gameId,
                 maxPlayers = totalSeats,
                 minPlayersToStart = totalSeats,
-                customOptions = config.toRawConfigMap()
+                customOptions = customOptions
             ),
             avatarToken = avatarToken
         )
@@ -459,13 +540,18 @@ class LiveSessionRuntimeController(
         }
         val settings = room.settings
             ?: return@onActor Result.failure(IllegalStateException("تنظیمات اتاق هنوز آماده نیست."))
-        if (settings.selectedGameId != ChaharBargConstants.GAME_ID) {
-            return@onActor Result.failure(IllegalStateException("ربات هوشمند فعلاً برای بازی «چهاربرگ / پاسور» فعال است."))
+        val gameMax = when (settings.selectedGameId) {
+            ChaharBargConstants.GAME_ID -> ChaharBargConstants.MAX_PLAYERS
+            HaftKhabisConstants.GAME_ID -> HaftKhabisConstants.MAX_PLAYERS
+            UnoConstants.GAME_ID -> UnoConstants.MAX_PLAYERS
+            else -> return@onActor Result.failure(
+                IllegalStateException("ربات هوشمند برای بازی‌های چهاربرگ، هفت خبیث و اونو فعال است.")
+            )
         }
         val occupiedCount = room.seatedParticipants.size
-        val maxAllowed = minOf(settings.maxPlayers, ChaharBargConstants.MAX_PLAYERS)
+        val maxAllowed = minOf(settings.maxPlayers, gameMax)
         if (occupiedCount >= maxAllowed) {
-            return@onActor Result.failure(IllegalStateException("تمام صندلی‌های مجاز چهاربرگ پر شده‌اند."))
+            return@onActor Result.failure(IllegalStateException("تمام صندلی‌های مجاز اتاق پر شده‌اند."))
         }
         val bot = BotPlayerCatalog.nextAvailableBot(room.participants.keys)
             ?: return@onActor Result.failure(IllegalStateException("حداکثر تعداد ربات‌های مجاز اضافه شده است."))
@@ -3957,145 +4043,288 @@ class LiveSessionRuntimeController(
                 uno.pendingHandTransfer == null
             val needsReveal = uno.phase == UnoPhase.ROUND_REVEAL_PENDING
 
-            if (!needsTransfer && !needsDraw && !needsWd4 && !needsReveal) return
-
-            val bundleKey = "${uno.matchId}:r${uno.roundIndex}"
-            val currentEpochFirstRef = uno.currentEpoch?.let { DeckSlotRef(it.deckEpoch, 0) }
-            val existingMap = unoDealerSecretEntries[bundleKey]
-            val entriesBySlotRef = if (existingMap != null &&
-                (currentEpochFirstRef == null || currentEpochFirstRef in existingMap)
-            ) {
-                existingMap
-            } else {
-                UnoDealGenerator.openAllDealerSlotEntries(
-                    roomId = roomId,
-                    matchState = uno,
-                    dealerPlayerId = localPlayerId,
-                    dealerHpkeKeyPair = localHpkeKeyPair,
-                    sealerHook = hpkeSealerHook
-                ).getOrNull()?.toMutableMap()?.also {
-                    unoDealerSecretEntries[bundleKey] = it
-                }
-            } ?: return
-
-            val eventTime = maxOf(uno.lastEventLogicalMs + 1L, nowMs)
-
-            val pendingTransfer = uno.pendingHandTransfer
-            if (pendingTransfer != null) {
-                val transferActionId = ActionId(
-                    "uno-transfer-${uno.matchId}-r${uno.roundIndex}-t${pendingTransfer.transferSeq}"
-                )
-                if (!node.stateMachine.isActionApplied(transferActionId) &&
-                    transferActionId !in pendingForwards
+            if (needsTransfer || needsDraw || needsWd4 || needsReveal) {
+                val bundleKey = "${uno.matchId}:r${uno.roundIndex}"
+                val currentEpochFirstRef = uno.currentEpoch?.let { DeckSlotRef(it.deckEpoch, 0) }
+                val existingMap = unoDealerSecretEntries[bundleKey]
+                val entriesBySlotRef = if (existingMap != null &&
+                    (currentEpochFirstRef == null || currentEpochFirstRef in existingMap)
                 ) {
-                    UnoDealGenerator.fulfillPendingHandTransfer(
+                    existingMap
+                } else {
+                    UnoDealGenerator.openAllDealerSlotEntries(
                         roomId = roomId,
                         matchState = uno,
-                        entriesBySlotRef = entriesBySlotRef,
-                        verifiedHpkeKeys = verifiedHpkePublicKeys,
-                        nowLogicalMs = eventTime,
+                        dealerPlayerId = localPlayerId,
+                        dealerHpkeKeyPair = localHpkeKeyPair,
                         sealerHook = hpkeSealerHook
-                    ).onSuccess { cmd ->
-                        enqueueCommandOnActor(transferActionId, UnoBinaryCodec.encodeToEnvelope(cmd))
-                    }.onFailure { err ->
-                        lastErrorFa = "خطا در ارسال دست تعویض‌شده ۷-۰: ${err.message}"
+                    ).getOrNull()?.toMutableMap()?.also {
+                        unoDealerSecretEntries[bundleKey] = it
                     }
                 }
-                return
-            }
 
-            val pendingDraw = uno.pendingDrawRequest
-            if (pendingDraw != null) {
-                val epoch = uno.currentEpoch ?: return
-                if (UnoDealGenerator.needsReshuffleForPendingDraw(uno, entriesBySlotRef)) {
-                    val reshuffleActionId = ActionId(
-                        "uno-reshuffle-${uno.matchId}-r${uno.roundIndex}-e${epoch.deckEpoch + 1}"
-                    )
-                    if (!node.stateMachine.isActionApplied(reshuffleActionId) &&
-                        reshuffleActionId !in pendingForwards
-                    ) {
-                        UnoDealGenerator.prepareDeckReshuffle(
-                            roomId = roomId,
-                            matchState = uno,
-                            entriesBySlotRef = entriesBySlotRef,
-                            dealerPlayerId = localPlayerId,
-                            verifiedHpkeKeys = verifiedHpkePublicKeys,
-                            nowLogicalMs = eventTime,
-                            sealerHook = hpkeSealerHook,
-                            random = securityRandom
-                        ).onSuccess { reshuffled ->
-                            reshuffled.dealerBundle.entries.forEach { entry ->
-                                entriesBySlotRef[entry.slotRef] = entry
+                if (entriesBySlotRef != null) {
+                    val eventTime = maxOf(uno.lastEventLogicalMs + 1L, nowMs)
+                    val pendingTransfer = uno.pendingHandTransfer
+                    val pendingDraw = uno.pendingDrawRequest
+                    val challenge = uno.pendingWildDrawFourChallenge
+                    if (pendingTransfer != null) {
+                        val transferActionId = ActionId(
+                            "uno-transfer-${uno.matchId}-r${uno.roundIndex}-t${pendingTransfer.transferSeq}"
+                        )
+                        if (!node.stateMachine.isActionApplied(transferActionId) &&
+                            transferActionId !in pendingForwards
+                        ) {
+                            UnoDealGenerator.fulfillPendingHandTransfer(
+                                roomId = roomId,
+                                matchState = uno,
+                                entriesBySlotRef = entriesBySlotRef,
+                                verifiedHpkeKeys = verifiedHpkePublicKeys,
+                                nowLogicalMs = eventTime,
+                                sealerHook = hpkeSealerHook
+                            ).onSuccess { cmd ->
+                                enqueueCommandOnActor(transferActionId, UnoBinaryCodec.encodeToEnvelope(cmd))
+                            }.onFailure { err ->
+                                lastErrorFa = "خطا در ارسال دست تعویض‌شده ۷-۰: ${err.message}"
                             }
-                            enqueueCommandOnActor(
-                                reshuffleActionId,
-                                UnoBinaryCodec.encodeToEnvelope(reshuffled.command)
-                            )
-                        }.onFailure { err ->
-                            lastErrorFa = "خطا در بُر زدن مجدد دسته اونو: ${err.message}"
+                        }
+                    } else if (pendingDraw != null) {
+                        val epoch = uno.currentEpoch
+                        if (epoch != null) {
+                            if (UnoDealGenerator.needsReshuffleForPendingDraw(uno, entriesBySlotRef)) {
+                                val reshuffleActionId = ActionId(
+                                    "uno-reshuffle-${uno.matchId}-r${uno.roundIndex}-e${epoch.deckEpoch + 1}"
+                                )
+                                if (!node.stateMachine.isActionApplied(reshuffleActionId) &&
+                                    reshuffleActionId !in pendingForwards
+                                ) {
+                                    UnoDealGenerator.prepareDeckReshuffle(
+                                        roomId = roomId,
+                                        matchState = uno,
+                                        entriesBySlotRef = entriesBySlotRef,
+                                        dealerPlayerId = localPlayerId,
+                                        verifiedHpkeKeys = verifiedHpkePublicKeys,
+                                        nowLogicalMs = eventTime,
+                                        sealerHook = hpkeSealerHook,
+                                        random = securityRandom
+                                    ).onSuccess { reshuffled ->
+                                        reshuffled.dealerBundle.entries.forEach { entry ->
+                                            entriesBySlotRef[entry.slotRef] = entry
+                                        }
+                                        enqueueCommandOnActor(
+                                            reshuffleActionId,
+                                            UnoBinaryCodec.encodeToEnvelope(reshuffled.command)
+                                        )
+                                    }.onFailure { err ->
+                                        lastErrorFa = "خطا در بُر زدن مجدد دسته اونو: ${err.message}"
+                                    }
+                                }
+                            } else {
+                                val drawActionId = ActionId(
+                                    "uno-draw-fulfill-${uno.matchId}-r${uno.roundIndex}-d${pendingDraw.drawSeq}"
+                                )
+                                if (!node.stateMachine.isActionApplied(drawActionId) &&
+                                    drawActionId !in pendingForwards
+                                ) {
+                                    UnoDealGenerator.fulfillPendingDraw(
+                                        roomId = roomId,
+                                        matchState = uno,
+                                        entriesBySlotRef = entriesBySlotRef,
+                                        verifiedHpkeKeys = verifiedHpkePublicKeys,
+                                        nowLogicalMs = eventTime,
+                                        sealerHook = hpkeSealerHook
+                                    ).onSuccess { cmd ->
+                                        enqueueCommandOnActor(drawActionId, UnoBinaryCodec.encodeToEnvelope(cmd))
+                                    }.onFailure { err ->
+                                        lastErrorFa = "خطا در ارسال رمزنگاری‌شده کارت: ${err.message}"
+                                    }
+                                }
+                            }
+                        }
+                    } else if (challenge != null && challenge.challengeRequested) {
+                        val wd4ActionId = ActionId(
+                            "uno-wd4-resolve-${uno.matchId}-r${uno.roundIndex}-c${challenge.challengeSeq}"
+                        )
+                        if (!node.stateMachine.isActionApplied(wd4ActionId) &&
+                            wd4ActionId !in pendingForwards
+                        ) {
+                            UnoDealGenerator.resolveWildDrawFourChallenge(
+                                matchState = uno,
+                                entriesBySlotRef = entriesBySlotRef,
+                                nowLogicalMs = eventTime
+                            ).onSuccess { cmd ->
+                                enqueueCommandOnActor(wd4ActionId, UnoBinaryCodec.encodeToEnvelope(cmd))
+                            }.onFailure { err ->
+                                lastErrorFa = "خطا در راستی‌آزمایی چالش +۴: ${err.message}"
+                            }
+                        }
+                    } else if (uno.phase == UnoPhase.ROUND_REVEAL_PENDING) {
+                        val revealActionId = ActionId("uno-reveal-${uno.matchId}-r${uno.roundIndex}")
+                        if (!node.stateMachine.isActionApplied(revealActionId) &&
+                            revealActionId !in pendingForwards
+                        ) {
+                            UnoDealGenerator.buildRoundRevealCommand(
+                                matchState = uno,
+                                entriesBySlotRef = entriesBySlotRef,
+                                nowLogicalMs = eventTime
+                            ).onSuccess { cmd ->
+                                enqueueCommandOnActor(revealActionId, UnoBinaryCodec.encodeToEnvelope(cmd))
+                            }.onFailure { err ->
+                                lastErrorFa = "خطا در افشای پایان راند اونو: ${err.message}"
+                            }
                         }
                     }
-                } else {
-                    val drawActionId = ActionId(
-                        "uno-draw-fulfill-${uno.matchId}-r${uno.roundIndex}-d${pendingDraw.drawSeq}"
+                }
+            }
+        }
+
+        // ۵. اجرای خودکار نوبت ربات‌های اونو با هماهنگی کامل سرعت انیمیشن‌ها
+        driveUnoBotsOnActor(node = node, roomId = roomId, uno = uno, nowMs = nowMs)
+    }
+
+    private fun driveUnoBotsOnActor(
+        node: RaftNode,
+        roomId: RoomId,
+        uno: UnoMatchState,
+        nowMs: Long
+    ) {
+        val roundKey = "${uno.matchId}:r${uno.roundIndex}"
+        val isRoundOpening = lastObservedUnoRoundKey != roundKey
+        if (isRoundOpening) {
+            lastObservedUnoTurnCounter = uno.turnCounter
+            lastObservedUnoDrawDeliveriesCount = uno.drawDeliveries.size
+            lastUnoMoveWasHeavy = false
+            scheduledBotTurnKey = null
+        } else if (uno.turnCounter != lastObservedUnoTurnCounter ||
+            uno.drawDeliveries.size != lastObservedUnoDrawDeliveriesCount
+        ) {
+            lastUnoMoveWasHeavy = uno.pendingDrawCount > 0 ||
+                uno.drawDeliveries.size > lastObservedUnoDrawDeliveriesCount ||
+                uno.pendingWildDrawFourChallenge != null
+            lastObservedUnoTurnCounter = uno.turnCounter
+            lastObservedUnoDrawDeliveriesCount = uno.drawDeliveries.size
+        }
+
+        if (node.role != RaftRole.LEADER ||
+            !node.noOpCommittedInCurrentTerm ||
+            uno.dealerPlayerId != localPlayerId ||
+            uno.dealerUnavailable ||
+            uno.pendingDrawRequest != null ||
+            uno.pendingHandTransfer != null ||
+            uno.phase !in setOf(UnoPhase.OPENING_WILD_COLOR, UnoPhase.PLAYING)
+        ) {
+            if (uno.phase != UnoPhase.PLAYING && uno.phase != UnoPhase.OPENING_WILD_COLOR) {
+                scheduledBotTurnKey = null
+            }
+            return
+        }
+
+        val challengeState = uno.pendingWildDrawFourChallenge
+        val actingBotId = when {
+            uno.phase == UnoPhase.OPENING_WILD_COLOR -> uno.currentTurnPlayerId
+            uno.pendingColorRouletteTargetId != null -> uno.pendingColorRouletteTargetId
+            challengeState != null && !challengeState.challengeRequested -> challengeState.challengerPlayerId
+            else -> uno.currentTurnPlayerId
+        }?.takeIf { BotPlayerCatalog.isBotPlayerId(it) }
+
+        if (actingBotId == null) {
+            lastObservedUnoRoundKey = roundKey
+            lastUnoMoveWasHeavy = false
+            scheduledBotTurnKey = null
+            return
+        }
+
+        val turnKey = "uno:${roundKey}:t${uno.turnCounter}:p${uno.phase.name}" +
+            ":d${uno.drawDeliveries.size}:u${actingBotId.value in uno.unoCalledPlayers}" +
+            ":v${uno.unoVulnerablePlayerId?.value.orEmpty()}:c${challengeState?.challengeSeq ?: -1}" +
+            ":dc${uno.drawnPlayableChoice?.drawnSlotRef?.slotIndex ?: -1}:b${actingBotId.value}"
+
+        if (scheduledBotTurnKey != turnKey) {
+            scheduledBotTurnKey = turnKey
+            val delayMs = ChaharBargBotPacing.delayAfterMoveMs(
+                speed = botAnimationSpeed,
+                isWaveOpening = isRoundOpening,
+                previousMoveWasCapture = lastUnoMoveWasHeavy
+            )
+            lastObservedUnoRoundKey = roundKey
+            lastUnoMoveWasHeavy = false
+            scheduledBotTurnReadyAtMs = nowMs + delayMs
+        }
+
+        if (nowMs < scheduledBotTurnReadyAtMs) return
+
+        val entriesBySlotRef = unoDealerSecretEntries[roundKey]
+            ?: UnoDealGenerator.openAllDealerSlotEntries(
+                roomId = roomId,
+                matchState = uno,
+                dealerPlayerId = localPlayerId,
+                dealerHpkeKeyPair = localHpkeKeyPair,
+                sealerHook = hpkeSealerHook
+            ).getOrNull()?.toMutableMap()?.also {
+                unoDealerSecretEntries[roundKey] = it
+            }
+            ?: return
+
+        val botEntries = uno.handSlotRefsByPlayer[actingBotId].orEmpty().mapNotNull { slotRef ->
+            entriesBySlotRef[slotRef]?.let { secret ->
+                runCatching {
+                    val front = UnoCard.fromCode(secret.cardCode, uno.activeFlipSide)
+                    val opp = UnoCard.parseFlipPair(secret.cardCode)?.let { (l, d) ->
+                        if (uno.activeFlipSide == UnoFlipSide.DARK) l else d
+                    }
+                    UnoLocalCardEntry(
+                        slotRef = secret.slotRef,
+                        card = front,
+                        salt = secret.salt,
+                        oppositeSideCard = opp,
+                        rawSlotCode = secret.cardCode
                     )
-                    if (!node.stateMachine.isActionApplied(drawActionId) &&
-                        drawActionId !in pendingForwards
-                    ) {
-                        UnoDealGenerator.fulfillPendingDraw(
-                            roomId = roomId,
-                            matchState = uno,
-                            entriesBySlotRef = entriesBySlotRef,
-                            verifiedHpkeKeys = verifiedHpkePublicKeys,
-                            nowLogicalMs = eventTime,
-                            sealerHook = hpkeSealerHook
-                        ).onSuccess { cmd ->
-                            enqueueCommandOnActor(drawActionId, UnoBinaryCodec.encodeToEnvelope(cmd))
-                        }.onFailure { err ->
-                            lastErrorFa = "خطا در ارسال رمزنگاری‌شده کارت: ${err.message}"
-                        }
-                    }
-                }
-                return
+                }.getOrNull()
             }
+        }
 
-            val challenge = uno.pendingWildDrawFourChallenge
-            if (challenge != null && challenge.challengeRequested) {
-                val wd4ActionId = ActionId(
-                    "uno-wd4-resolve-${uno.matchId}-r${uno.roundIndex}-c${challenge.challengeSeq}"
-                )
-                if (!node.stateMachine.isActionApplied(wd4ActionId) &&
-                    wd4ActionId !in pendingForwards
-                ) {
-                    UnoDealGenerator.resolveWildDrawFourChallenge(
-                        matchState = uno,
-                        entriesBySlotRef = entriesBySlotRef,
-                        nowLogicalMs = eventTime
-                    ).onSuccess { cmd ->
-                        enqueueCommandOnActor(wd4ActionId, UnoBinaryCodec.encodeToEnvelope(cmd))
-                    }.onFailure { err ->
-                        lastErrorFa = "خطا در راستی‌آزمایی چالش +۴: ${err.message}"
-                    }
-                }
-                return
-            }
-
-            if (uno.phase == UnoPhase.ROUND_REVEAL_PENDING) {
-                val revealActionId = ActionId("uno-reveal-${uno.matchId}-r${uno.roundIndex}")
-                if (!node.stateMachine.isActionApplied(revealActionId) &&
-                    revealActionId !in pendingForwards
-                ) {
-                    UnoDealGenerator.buildRoundRevealCommand(
-                        matchState = uno,
-                        entriesBySlotRef = entriesBySlotRef,
-                        nowLogicalMs = eventTime
-                    ).onSuccess { cmd ->
-                        enqueueCommandOnActor(revealActionId, UnoBinaryCodec.encodeToEnvelope(cmd))
-                    }.onFailure { err ->
-                        lastErrorFa = "خطا در افشای پایان راند اونو: ${err.message}"
-                    }
-                }
-            }
+        val decision = UnoBotAi.chooseNextMove(uno, actingBotId, botEntries) ?: return
+        val eventTime = maxOf(uno.lastEventLogicalMs + 1L, nowMs)
+        val cmd: UnoCommand = when (decision) {
+            is UnoBotAction.ChooseOpeningWildColor ->
+                UnoCommand.ChooseOpeningWildColor(actingBotId, decision.chosenColor, eventTime)
+            is UnoBotAction.ChooseColorRouletteColor ->
+                UnoCommand.ChooseColorRouletteColor(actingBotId, decision.chosenColor, eventTime)
+            is UnoBotAction.ChallengeWildDrawFour ->
+                UnoCommand.ChallengeWildDrawFour(actingBotId, eventTime)
+            is UnoBotAction.DeclineWildDrawFourChallenge ->
+                UnoCommand.DeclineWildDrawFourChallenge(actingBotId, eventTime)
+            is UnoBotAction.CallUno ->
+                UnoCommand.CallUno(actingBotId, eventTime)
+            is UnoBotAction.CatchForgotUno ->
+                UnoCommand.CatchForgotUno(actingBotId, decision.targetPlayerId, eventTime)
+            is UnoBotAction.PlayCard -> UnoCommand.PlayCard(
+                playerId = actingBotId,
+                entry = decision.entry.toSecretEntry(),
+                chosenWildColor = decision.chosenWildColor,
+                swapTargetPlayerId = decision.targetPlayerId,
+                nowLogicalMs = eventTime
+            )
+            is UnoBotAction.PlayDiscardAll -> UnoCommand.PlayDiscardAll(
+                playerId = actingBotId,
+                discardAllEntry = decision.mainEntry.toSecretEntry(),
+                extraMatchingEntries = decision.extraMatchingEntries.map { it.toSecretEntry() },
+                nowLogicalMs = eventTime
+            )
+            is UnoBotAction.PassAfterDraw ->
+                UnoCommand.PassAfterDraw(actingBotId, eventTime)
+            is UnoBotAction.AcceptPendingPenalty ->
+                UnoCommand.AcceptPendingPenalty(actingBotId, eventTime)
+            is UnoBotAction.DrawFromPile ->
+                UnoCommand.RequestDrawFromPile(actingBotId, eventTime)
+        }
+        val actionId = ActionId(
+            "uno-bot-${uno.matchId}-r${uno.roundIndex}-t${uno.turnCounter}-" +
+                "d${uno.drawDeliveries.size}-u${actingBotId.value in uno.unoCalledPlayers}-" +
+                "${decision::class.simpleName}-${actingBotId.value}"
+        )
+        if (!node.stateMachine.isActionApplied(actionId) && actionId !in pendingForwards) {
+            enqueueCommandOnActor(actionId, UnoBinaryCodec.encodeToEnvelope(cmd))
         }
     }
 
@@ -4209,103 +4438,242 @@ class LiveSessionRuntimeController(
         if (hk.dealerPlayerId == localPlayerId) {
             val needsDraw = hk.pendingDrawRequest != null
             val needsReveal = hk.phase == HaftKhabisPhase.ROUND_REVEAL_PENDING
-            if (!needsDraw && !needsReveal) return
-
-            val bundleKey = "${hk.matchId}:r${hk.roundIndex}"
-            val currentEpochFirstRef = hk.currentEpoch?.let { DeckSlotRef(it.deckEpoch, 0) }
-            val existingMap = haftKhabisDealerSecretEntries[bundleKey]
-            val entriesBySlotRef = if (existingMap != null &&
-                (currentEpochFirstRef == null || currentEpochFirstRef in existingMap)
-            ) {
-                existingMap
-            } else {
-                HaftKhabisDealGenerator.openAllDealerSlotEntries(
-                    roomId = roomId,
-                    matchState = hk,
-                    dealerPlayerId = localPlayerId,
-                    dealerHpkeKeyPair = localHpkeKeyPair,
-                    sealerHook = hpkeSealerHook
-                ).getOrNull()?.toMutableMap()?.also {
-                    haftKhabisDealerSecretEntries[bundleKey] = it
-                }
-            } ?: return
-
-            val eventTime = maxOf(hk.lastEventLogicalMs + 1L, nowMs)
-
-            val pendingDraw = hk.pendingDrawRequest
-            if (pendingDraw != null) {
-                val epoch = hk.currentEpoch ?: return
-                if (HaftKhabisDealGenerator.needsReshuffleForPendingDraw(hk)) {
-                    val reshuffleActionId = ActionId(
-                        "hk-reshuffle-${hk.matchId}-r${hk.roundIndex}-e${epoch.deckEpoch + 1}"
-                    )
-                    if (!node.stateMachine.isActionApplied(reshuffleActionId) &&
-                        reshuffleActionId !in pendingForwards
-                    ) {
-                        HaftKhabisDealGenerator.prepareDeckReshuffle(
-                            roomId = roomId,
-                            matchState = hk,
-                            entriesBySlotRef = entriesBySlotRef,
-                            dealerPlayerId = localPlayerId,
-                            verifiedHpkeKeys = verifiedHpkePublicKeys,
-                            nowLogicalMs = eventTime,
-                            sealerHook = hpkeSealerHook,
-                            random = securityRandom
-                        ).onSuccess { reshuffled ->
-                            reshuffled.dealerBundle.entries.forEach { entry ->
-                                entriesBySlotRef[entry.slotRef] = entry
-                            }
-                            enqueueCommandOnActor(
-                                reshuffleActionId,
-                                HaftKhabisBinaryCodec.encodeToEnvelope(reshuffled.command)
-                            )
-                        }.onFailure { err ->
-                            lastErrorFa = "خطا در بُر زدن مجدد دسته هفت خبیث: ${err.message}"
-                        }
-                    }
-                } else {
-                    val drawActionId = ActionId(
-                        "hk-draw-fulfill-${hk.matchId}-r${hk.roundIndex}-d${pendingDraw.drawSeq}"
-                    )
-                    if (!node.stateMachine.isActionApplied(drawActionId) &&
-                        drawActionId !in pendingForwards
-                    ) {
-                        HaftKhabisDealGenerator.fulfillPendingDraw(
-                            roomId = roomId,
-                            matchState = hk,
-                            entriesBySlotRef = entriesBySlotRef,
-                            verifiedHpkeKeys = verifiedHpkePublicKeys,
-                            nowLogicalMs = eventTime,
-                            sealerHook = hpkeSealerHook
-                        ).onSuccess { cmd ->
-                            enqueueCommandOnActor(
-                                drawActionId,
-                                HaftKhabisBinaryCodec.encodeToEnvelope(cmd)
-                            )
-                        }.onFailure { err ->
-                            lastErrorFa = "خطا در ارسال رمزنگاری‌شده کارت هفت خبیث: ${err.message}"
-                        }
-                    }
-                }
-                return
-            }
-
-            if (hk.phase == HaftKhabisPhase.ROUND_REVEAL_PENDING) {
-                val revealActionId = ActionId("hk-reveal-${hk.matchId}-r${hk.roundIndex}")
-                if (!node.stateMachine.isActionApplied(revealActionId) &&
-                    revealActionId !in pendingForwards
+            if (needsDraw || needsReveal) {
+                val bundleKey = "${hk.matchId}:r${hk.roundIndex}"
+                val currentEpochFirstRef = hk.currentEpoch?.let { DeckSlotRef(it.deckEpoch, 0) }
+                val existingMap = haftKhabisDealerSecretEntries[bundleKey]
+                val entriesBySlotRef = if (existingMap != null &&
+                    (currentEpochFirstRef == null || currentEpochFirstRef in existingMap)
                 ) {
-                    HaftKhabisDealGenerator.buildRoundRevealCommand(
+                    existingMap
+                } else {
+                    HaftKhabisDealGenerator.openAllDealerSlotEntries(
+                        roomId = roomId,
                         matchState = hk,
-                        entriesBySlotRef = entriesBySlotRef,
-                        nowLogicalMs = eventTime
-                    ).onSuccess { cmd ->
-                        enqueueCommandOnActor(revealActionId, HaftKhabisBinaryCodec.encodeToEnvelope(cmd))
-                    }.onFailure { err ->
-                        lastErrorFa = "خطا در افشای پایان راند هفت خبیث: ${err.message}"
+                        dealerPlayerId = localPlayerId,
+                        dealerHpkeKeyPair = localHpkeKeyPair,
+                        sealerHook = hpkeSealerHook
+                    ).getOrNull()?.toMutableMap()?.also {
+                        haftKhabisDealerSecretEntries[bundleKey] = it
+                    }
+                }
+
+                if (entriesBySlotRef != null) {
+                    val eventTime = maxOf(hk.lastEventLogicalMs + 1L, nowMs)
+                    val pendingDraw = hk.pendingDrawRequest
+                    if (pendingDraw != null) {
+                        val epoch = hk.currentEpoch
+                        if (epoch != null) {
+                            if (HaftKhabisDealGenerator.needsReshuffleForPendingDraw(hk)) {
+                                val reshuffleActionId = ActionId(
+                                    "hk-reshuffle-${hk.matchId}-r${hk.roundIndex}-e${epoch.deckEpoch + 1}"
+                                )
+                                if (!node.stateMachine.isActionApplied(reshuffleActionId) &&
+                                    reshuffleActionId !in pendingForwards
+                                ) {
+                                    HaftKhabisDealGenerator.prepareDeckReshuffle(
+                                        roomId = roomId,
+                                        matchState = hk,
+                                        entriesBySlotRef = entriesBySlotRef,
+                                        dealerPlayerId = localPlayerId,
+                                        verifiedHpkeKeys = verifiedHpkePublicKeys,
+                                        nowLogicalMs = eventTime,
+                                        sealerHook = hpkeSealerHook,
+                                        random = securityRandom
+                                    ).onSuccess { reshuffled ->
+                                        reshuffled.dealerBundle.entries.forEach { entry ->
+                                            entriesBySlotRef[entry.slotRef] = entry
+                                        }
+                                        enqueueCommandOnActor(
+                                            reshuffleActionId,
+                                            HaftKhabisBinaryCodec.encodeToEnvelope(reshuffled.command)
+                                        )
+                                    }.onFailure { err ->
+                                        lastErrorFa = "خطا در بُر زدن مجدد دسته هفت خبیث: ${err.message}"
+                                    }
+                                }
+                            } else {
+                                val drawActionId = ActionId(
+                                    "hk-draw-fulfill-${hk.matchId}-r${hk.roundIndex}-d${pendingDraw.drawSeq}"
+                                )
+                                if (!node.stateMachine.isActionApplied(drawActionId) &&
+                                    drawActionId !in pendingForwards
+                                ) {
+                                    HaftKhabisDealGenerator.fulfillPendingDraw(
+                                        roomId = roomId,
+                                        matchState = hk,
+                                        entriesBySlotRef = entriesBySlotRef,
+                                        verifiedHpkeKeys = verifiedHpkePublicKeys,
+                                        nowLogicalMs = eventTime,
+                                        sealerHook = hpkeSealerHook
+                                    ).onSuccess { cmd ->
+                                        enqueueCommandOnActor(
+                                            drawActionId,
+                                            HaftKhabisBinaryCodec.encodeToEnvelope(cmd)
+                                        )
+                                    }.onFailure { err ->
+                                        lastErrorFa = "خطا در ارسال رمزنگاری‌شده کارت هفت خبیث: ${err.message}"
+                                    }
+                                }
+                            }
+                        }
+                    } else if (hk.phase == HaftKhabisPhase.ROUND_REVEAL_PENDING) {
+                        val revealActionId = ActionId("hk-reveal-${hk.matchId}-r${hk.roundIndex}")
+                        if (!node.stateMachine.isActionApplied(revealActionId) &&
+                            revealActionId !in pendingForwards
+                        ) {
+                            HaftKhabisDealGenerator.buildRoundRevealCommand(
+                                matchState = hk,
+                                entriesBySlotRef = entriesBySlotRef,
+                                nowLogicalMs = eventTime
+                            ).onSuccess { cmd ->
+                                enqueueCommandOnActor(revealActionId, HaftKhabisBinaryCodec.encodeToEnvelope(cmd))
+                            }.onFailure { err ->
+                                lastErrorFa = "خطا در افشای پایان راند هفت خبیث: ${err.message}"
+                            }
+                        }
                     }
                 }
             }
+        }
+
+        // ۵. اجرای خودکار نوبت ربات‌های هفت خبیث با هماهنگی سرعت انیمیشن‌ها
+        driveHaftKhabisBotsOnActor(node = node, roomId = roomId, hk = hk, nowMs = nowMs)
+    }
+
+    private fun driveHaftKhabisBotsOnActor(
+        node: RaftNode,
+        roomId: RoomId,
+        hk: HaftKhabisMatchState,
+        nowMs: Long
+    ) {
+        val roundKey = "${hk.matchId}:r${hk.roundIndex}"
+        val isRoundOpening = lastObservedHkRoundKey != roundKey
+        if (isRoundOpening) {
+            lastObservedHkTurnCounter = hk.turnCounter
+            lastObservedHkDrawDeliveriesCount = hk.drawDeliveries.size
+            lastHkMoveWasHeavy = false
+            scheduledBotTurnKey = null
+        } else if (hk.turnCounter != lastObservedHkTurnCounter ||
+            hk.drawDeliveries.size != lastObservedHkDrawDeliveriesCount
+        ) {
+            lastHkMoveWasHeavy = hk.pendingDrawCount > 0 ||
+                hk.drawDeliveries.size > lastObservedHkDrawDeliveriesCount
+            lastObservedHkTurnCounter = hk.turnCounter
+            lastObservedHkDrawDeliveriesCount = hk.drawDeliveries.size
+        }
+
+        if (node.role != RaftRole.LEADER ||
+            !node.noOpCommittedInCurrentTerm ||
+            hk.dealerPlayerId != localPlayerId ||
+            hk.dealerUnavailable ||
+            hk.pendingDrawRequest != null ||
+            hk.phase !in setOf(HaftKhabisPhase.OPENING_SUIT_PICK, HaftKhabisPhase.PLAYING)
+        ) {
+            if (hk.phase != HaftKhabisPhase.PLAYING && hk.phase != HaftKhabisPhase.OPENING_SUIT_PICK) {
+                scheduledBotTurnKey = null
+            }
+            return
+        }
+
+        val actingBotId = hk.currentTurnPlayerId?.takeIf { BotPlayerCatalog.isBotPlayerId(it) }
+        if (actingBotId == null) {
+            lastObservedHkRoundKey = roundKey
+            lastHkMoveWasHeavy = false
+            scheduledBotTurnKey = null
+            return
+        }
+
+        val calledSingle = actingBotId in hk.singleCardCalledPlayers
+        val turnKey = "hk:${roundKey}:t${hk.turnCounter}:p${hk.phase.name}" +
+            ":d${hk.drawDeliveries.size}:s$calledSingle" +
+            ":dc${hk.drawnPlayableChoice?.drawnSlotRef?.slotIndex ?: -1}:b${actingBotId.value}"
+
+        if (scheduledBotTurnKey != turnKey) {
+            scheduledBotTurnKey = turnKey
+            val delayMs = ChaharBargBotPacing.delayAfterMoveMs(
+                speed = botAnimationSpeed,
+                isWaveOpening = isRoundOpening,
+                previousMoveWasCapture = lastHkMoveWasHeavy
+            )
+            lastObservedHkRoundKey = roundKey
+            lastHkMoveWasHeavy = false
+            scheduledBotTurnReadyAtMs = nowMs + delayMs
+        }
+
+        if (nowMs < scheduledBotTurnReadyAtMs) return
+
+        val entriesBySlotRef = haftKhabisDealerSecretEntries[roundKey]
+            ?: HaftKhabisDealGenerator.openAllDealerSlotEntries(
+                roomId = roomId,
+                matchState = hk,
+                dealerPlayerId = localPlayerId,
+                dealerHpkeKeyPair = localHpkeKeyPair,
+                sealerHook = hpkeSealerHook
+            ).getOrNull()?.toMutableMap()?.also {
+                haftKhabisDealerSecretEntries[roundKey] = it
+            }
+            ?: return
+
+        val botEntries = hk.handSlotRefsByPlayer[actingBotId].orEmpty().mapNotNull { slotRef ->
+            entriesBySlotRef[slotRef]?.let { secret ->
+                HaftKhabisLocalCardEntry(
+                    slotRef = secret.slotRef,
+                    card = StandardPlayingCard.fromCode(secret.cardCode),
+                    salt = secret.salt
+                )
+            }
+        }
+
+        val decision = HaftKhabisBotAi.chooseNextMove(hk, actingBotId, botEntries) ?: return
+        val eventTime = maxOf(hk.lastEventLogicalMs + 1L, nowMs)
+
+        // اگر ربات ۲ کارت دارد و باید «تک کارت!» اعلام کند، ابتدا اعلام را ثبت می‌کنیم
+        if (decision is HaftKhabisBotAi.BotDecision.PlayCard &&
+            hk.config.enforceSingleCardCallout &&
+            botEntries.size == 2 &&
+            actingBotId !in hk.singleCardCalledPlayers &&
+            hk.drawnPlayableChoice == null
+        ) {
+            val callActionId = ActionId(
+                "hk-bot-call-${hk.matchId}-r${hk.roundIndex}-t${hk.turnCounter}-${actingBotId.value}"
+            )
+            if (!node.stateMachine.isActionApplied(callActionId) && callActionId !in pendingForwards) {
+                enqueueCommandOnActor(
+                    callActionId,
+                    HaftKhabisBinaryCodec.encodeToEnvelope(
+                        HaftKhabisCommand.CallSingleCard(playerId = actingBotId, nowLogicalMs = eventTime)
+                    )
+                )
+            }
+            return
+        }
+
+        val cmd: HaftKhabisCommand = when (decision) {
+            is HaftKhabisBotAi.BotDecision.ChooseOpeningSuit ->
+                HaftKhabisCommand.ChooseOpeningSuit(actingBotId, decision.suit, eventTime)
+            is HaftKhabisBotAi.BotDecision.CatchSingleCard ->
+                HaftKhabisCommand.CatchForgotSingleCard(actingBotId, decision.targetPlayerId, eventTime)
+            is HaftKhabisBotAi.BotDecision.PlayCard -> HaftKhabisCommand.PlayCard(
+                playerId = actingBotId,
+                entry = decision.entry.toSecretEntry(),
+                chosenWildSuit = decision.chosenWildSuit,
+                penaltyTargetPlayerId = decision.penaltyTargetPlayerId,
+                nowLogicalMs = eventTime
+            )
+            is HaftKhabisBotAi.BotDecision.DrawFromPile ->
+                HaftKhabisCommand.RequestDrawFromPile(actingBotId, eventTime)
+            is HaftKhabisBotAi.BotDecision.PassAfterDraw ->
+                HaftKhabisCommand.PassAfterDraw(actingBotId, eventTime)
+            is HaftKhabisBotAi.BotDecision.AcceptPendingPenalty ->
+                HaftKhabisCommand.AcceptPendingPenalty(actingBotId, eventTime)
+        }
+        val actionId = ActionId(
+            "hk-bot-${hk.matchId}-r${hk.roundIndex}-t${hk.turnCounter}-" +
+                "d${hk.drawDeliveries.size}-s$calledSingle-${decision::class.simpleName}-${actingBotId.value}"
+        )
+        if (!node.stateMachine.isActionApplied(actionId) && actionId !in pendingForwards) {
+            enqueueCommandOnActor(actionId, HaftKhabisBinaryCodec.encodeToEnvelope(cmd))
         }
     }
 

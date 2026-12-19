@@ -14,7 +14,9 @@ import com.example.game.chaharbarg.ChaharBargConfig
 import com.example.game.codenames.CodenamesTeamRole
 import com.example.game.dotsandboxes.BoardEdge
 import com.example.game.esmfamil.EsmFamilConstants
+import com.example.game.haftkhabis.HaftKhabisConfig
 import com.example.game.uno.UnoCardColor
+import com.example.game.uno.UnoConfig
 import com.example.governance.LobbySettings
 import com.example.governance.PlayerId
 import com.example.governance.RoomGovernanceMode
@@ -250,12 +252,28 @@ interface SessionGateway {
         config: ChaharBargConfig = ChaharBargConfig()
     ): Result<ListeningEndpoint> =
         Result.failure(UnsupportedOperationException("createSoloChaharBargRoom not implemented"))
+    suspend fun createSoloHaftKhabisRoom(
+        displayName: String,
+        avatarToken: String = "",
+        botCount: Int = 3,
+        config: HaftKhabisConfig = HaftKhabisConfig()
+    ): Result<ListeningEndpoint> =
+        Result.failure(UnsupportedOperationException("createSoloHaftKhabisRoom not implemented"))
+    suspend fun createSoloUnoRoom(
+        displayName: String,
+        avatarToken: String = "",
+        botCount: Int = 3,
+        config: UnoConfig = UnoConfig()
+    ): Result<ListeningEndpoint> =
+        Result.failure(UnsupportedOperationException("createSoloUnoRoom not implemented"))
     suspend fun addLobbyBotPlayer(): Result<Unit> =
         Result.failure(UnsupportedOperationException("addLobbyBotPlayer not implemented"))
     suspend fun removeLobbyBotPlayer(botPlayerId: PlayerId): Result<Unit> =
         Result.failure(UnsupportedOperationException("removeLobbyBotPlayer not implemented"))
     suspend fun replaySoloChaharBargMatch(): Result<Unit> =
         completeMatchReturnToLobby(null)
+    suspend fun replaySoloMatch(): Result<Unit> =
+        replaySoloChaharBargMatch()
     fun setBotThinkSpeed(speed: GameAnimationSpeed) {}
     suspend fun leaveRoomGracefully(): Result<Unit>
 }
@@ -389,6 +407,48 @@ class JamBaziSessionManager(
         avatarToken: String,
         botCount: Int,
         config: ChaharBargConfig
+    ): Result<ListeningEndpoint> = createSoloRoomInternal { controller, roomId ->
+        controller.createSoloChaharBargRoom(
+            roomId = roomId,
+            displayName = displayName,
+            avatarToken = avatarToken,
+            botCount = botCount,
+            config = config
+        )
+    }
+
+    override suspend fun createSoloHaftKhabisRoom(
+        displayName: String,
+        avatarToken: String,
+        botCount: Int,
+        config: HaftKhabisConfig
+    ): Result<ListeningEndpoint> = createSoloRoomInternal { controller, roomId ->
+        controller.createSoloHaftKhabisRoom(
+            roomId = roomId,
+            displayName = displayName,
+            avatarToken = avatarToken,
+            botCount = botCount,
+            config = config
+        )
+    }
+
+    override suspend fun createSoloUnoRoom(
+        displayName: String,
+        avatarToken: String,
+        botCount: Int,
+        config: UnoConfig
+    ): Result<ListeningEndpoint> = createSoloRoomInternal { controller, roomId ->
+        controller.createSoloUnoRoom(
+            roomId = roomId,
+            displayName = displayName,
+            avatarToken = avatarToken,
+            botCount = botCount,
+            config = config
+        )
+    }
+
+    private suspend fun createSoloRoomInternal(
+        starter: suspend (LiveSessionRuntimeController, RoomId) -> Result<ListeningEndpoint>
     ): Result<ListeningEndpoint> = lifecycleMutex.withLock {
         val controller = resetAndCreateControllerLocked(
             kind = TransportKind.TCP_LAN,
@@ -397,13 +457,7 @@ class JamBaziSessionManager(
             return@withLock Result.failure(err)
         }
         val roomId = generateRoomId()
-        val result = controller.createSoloChaharBargRoom(
-            roomId = roomId,
-            displayName = displayName,
-            avatarToken = avatarToken,
-            botCount = botCount,
-            config = config
-        )
+        val result = starter(controller, roomId)
         if (result.isFailure) {
             teardownActiveSessionLocked()
             cleanupStaleRoomRaftDatabases(appContext, excludeDatabaseName = activeRaftDatabaseName)
@@ -795,7 +849,10 @@ class JamBaziSessionManager(
             ?: Result.failure(IllegalStateException("نشست فعالی وجود ندارد."))
 
     override suspend fun replaySoloChaharBargMatch(): Result<Unit> =
-        activeController?.replaySoloChaharBargMatch()?.map {}
+        replaySoloMatch()
+
+    override suspend fun replaySoloMatch(): Result<Unit> =
+        activeController?.replaySoloMatch()?.map {}
             ?: Result.failure(IllegalStateException("نشست فعالی وجود ندارد."))
 
     override fun setBotThinkSpeed(speed: GameAnimationSpeed) {

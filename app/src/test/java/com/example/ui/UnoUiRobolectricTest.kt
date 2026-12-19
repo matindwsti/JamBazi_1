@@ -287,11 +287,11 @@ class UnoUiRobolectricTest {
         assertTrue(calledUno)
 
         // Two-step tap on Wild card -> 1st tap selects/lifts -> 2nd tap opens 4-color dialog -> pick BLUE
-        composeRule.onNodeWithTag("uno_hand_card_0").performScrollTo().performClick()
+        composeRule.onNodeWithTag("uno_hand_card_0").performClick()
         composeRule.waitForIdle()
-        composeRule.onNodeWithTag("uno_selected_card_bar").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("uno_selected_card_bar").assertIsDisplayed()
         composeRule.onNodeWithTag("uno_wild_color_dialog").assertDoesNotExist()
-        composeRule.onNodeWithTag("uno_hand_card_0").performScrollTo().performClick()
+        composeRule.onNodeWithTag("uno_hand_card_0").performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("uno_wild_color_dialog").assertIsDisplayed()
         composeRule.onNodeWithTag("uno_wild_color_B").performClick()
@@ -299,10 +299,10 @@ class UnoUiRobolectricTest {
         assertEquals(Triple(slotWild, UnoCardColor.BLUE, null), playedArgs)
 
         // Two-step tap on 7 card -> 1st tap selects -> tap uno_play_selected_button -> opens swap target dialog -> pick P3
-        composeRule.onNodeWithTag("uno_hand_card_1").performScrollTo().performClick()
+        composeRule.onNodeWithTag("uno_hand_card_1").performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("uno_seven_swap_dialog").assertDoesNotExist()
-        composeRule.onNodeWithTag("uno_play_selected_button").performScrollTo().performClick()
+        composeRule.onNodeWithTag("uno_play_selected_button").performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("uno_seven_swap_dialog").assertIsDisplayed()
         composeRule.onNodeWithTag("uno_swap_target_${p3.value}").performClick()
@@ -333,9 +333,9 @@ class UnoUiRobolectricTest {
             )
         )
         composeRule.waitForIdle()
-        composeRule.onNodeWithTag("uno_drawn_choice_bar").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("uno_drawn_choice_bar").assertIsDisplayed()
         composeRule.onNodeWithTag("uno_call_uno_button").assertDoesNotExist()
-        composeRule.onNodeWithTag("uno_pass_after_draw_button").performScrollTo().performClick()
+        composeRule.onNodeWithTag("uno_pass_after_draw_button").performClick()
         composeRule.waitForIdle()
         assertTrue(passedAfterDraw)
 

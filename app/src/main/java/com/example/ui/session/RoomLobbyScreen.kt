@@ -810,9 +810,23 @@ fun RoomLobbyScreen(
                                 modifier = Modifier.testTag("lobby_player_count")
                             )
                         }
+                        val botGameMaxPlayers = when (selectedGameId) {
+                            ChaharBargConstants.GAME_ID -> ChaharBargConstants.MAX_PLAYERS
+                            HaftKhabisConstants.GAME_ID -> HaftKhabisConstants.MAX_PLAYERS
+                            UnoConstants.GAME_ID -> UnoConstants.MAX_PLAYERS
+                            else -> 0
+                        }
+                        val botGameTitle = when (selectedGameId) {
+                            ChaharBargConstants.GAME_ID -> "چهاربرگ"
+                            HaftKhabisConstants.GAME_ID -> "هفت خبیث"
+                            UnoConstants.GAME_ID -> "اونو"
+                            else -> ""
+                        }
+                        val currentBotCount = participants.count { BotPlayerCatalog.isBotPlayerId(it.playerId) }
                         val canAddBot = onAddBotPlayer != null &&
-                            selectedGameId == ChaharBargConstants.GAME_ID &&
-                            participants.size < minOf(maxPlayers, ChaharBargConstants.MAX_PLAYERS) &&
+                            botGameMaxPlayers > 0 &&
+                            participants.size < minOf(maxPlayers, botGameMaxPlayers) &&
+                            currentBotCount < BotPlayerCatalog.catalog.size &&
                             (room.mode == RoomGovernanceMode.HOSTLESS_READY_LOCK || isLocalHumanHost)
                         if (canAddBot) {
                             OutlinedButton(
@@ -828,7 +842,7 @@ fun RoomLobbyScreen(
                                     modifier = Modifier.size(18.dp)
                                 )
                                 Spacer(modifier = Modifier.width(8.dp))
-                                Text("افزودن ربات هوشمند به صندلی خالی (چهاربرگ)")
+                                Text("افزودن ربات هوشمند به صندلی خالی ($botGameTitle)")
                             }
                         }
                     }

@@ -175,6 +175,7 @@ fun LiveSessionScreen(
     onPlayChaharBargCard: (DeckSlotRef, List<DeckSlotRef>) -> Unit = { _, _ -> },
     onAdvanceChaharBargAfterHandResults: () -> Unit = {},
     onReplaySoloChaharBargMatch: () -> Unit = {},
+    onReplaySoloMatch: (() -> Unit)? = null,
     onSaveKhafashiConfig: (KhafashiConfig) -> Unit = {},
     onStartKhafashiCountingRound: () -> Unit = {},
     onCompleteKhafashiCountStep: (Int) -> Unit = {},
@@ -244,6 +245,7 @@ fun LiveSessionScreen(
     val khState = snapshot.activeKhafashiState
     val ygState = snapshot.activeYogiState
 
+    val resolvedReplaySoloMatch = onReplaySoloMatch ?: onReplaySoloChaharBargMatch
     LiveGameplayFeedbackEffect(
         snapshot = snapshot,
         errorFa = uiState.effectiveErrorFa
@@ -529,7 +531,7 @@ fun LiveSessionScreen(
                     cbState = cbState,
                     onAdvanceNextHand = onAdvanceChaharBargAfterHandResults,
                     onReturnToLobby = onReturnToLobby,
-                    onReplaySoloMatch = onReplaySoloChaharBargMatch,
+                    onReplaySoloMatch = resolvedReplaySoloMatch,
                     onCastEarlyTerminationVote = onCastEarlyTerminationVote,
                     onRequestLeaveRoom = onLeaveRoomGracefully,
                     modifier = modifier
@@ -573,6 +575,7 @@ fun LiveSessionScreen(
                     hkState = hkState,
                     onAdvanceNextRound = onAdvanceHaftKhabisAfterRoundResults,
                     onReturnToLobby = onReturnToLobby,
+                    onReplaySoloMatch = resolvedReplaySoloMatch,
                     onCastEarlyTerminationVote = onCastEarlyTerminationVote,
                     onRequestLeaveRoom = onLeaveRoomGracefully,
                     modifier = modifier
@@ -620,6 +623,7 @@ fun LiveSessionScreen(
                     unoState = unoState,
                     onAdvanceNextRound = onAdvanceUnoAfterRoundResults,
                     onReturnToLobby = onReturnToLobby,
+                    onReplaySoloMatch = resolvedReplaySoloMatch,
                     onCastEarlyTerminationVote = onCastEarlyTerminationVote,
                     onRequestLeaveRoom = onLeaveRoomGracefully,
                     modifier = modifier

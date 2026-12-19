@@ -38,6 +38,30 @@ object BotPlayerCatalog {
             nodeId = RaftNodeId("bot-ai-amirali"),
             displayNameFa = "امیرعلی (ربات)",
             avatarToken = "crown|emerald"
+        ),
+        BotPlayerProfile(
+            playerId = PlayerId("bot-ai-sara"),
+            nodeId = RaftNodeId("bot-ai-sara"),
+            displayNameFa = "سارا (ربات)",
+            avatarToken = "palette|emerald"
+        ),
+        BotPlayerProfile(
+            playerId = PlayerId("bot-ai-kian"),
+            nodeId = RaftNodeId("bot-ai-kian"),
+            displayNameFa = "کیان (ربات)",
+            avatarToken = "bolt|turquoise"
+        ),
+        BotPlayerProfile(
+            playerId = PlayerId("bot-ai-niloofar"),
+            nodeId = RaftNodeId("bot-ai-niloofar"),
+            displayNameFa = "نیلوفر (ربات)",
+            avatarToken = "music|gold"
+        ),
+        BotPlayerProfile(
+            playerId = PlayerId("bot-ai-parsa"),
+            nodeId = RaftNodeId("bot-ai-parsa"),
+            displayNameFa = "پارسا (ربات)",
+            avatarToken = "fox|classic"
         )
     )
 

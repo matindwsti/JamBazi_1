@@ -29,6 +29,7 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.EmojiEvents
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.VerifiedUser
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.AlertDialog
@@ -60,6 +61,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.example.core.util.PersianDigits
+import com.example.game.bot.BotPlayerCatalog
 import com.example.ui.components.GameBackdropScaffold
 import com.example.game.carddeck.PlayingSuit
 import com.example.game.haftkhabis.HaftKhabisMatchState
@@ -82,6 +84,7 @@ fun HaftKhabisResultsScreen(
     hkState: HaftKhabisMatchState,
     onAdvanceNextRound: () -> Unit,
     onReturnToLobby: () -> Unit,
+    onReplaySoloMatch: () -> Unit = {},
     onCastEarlyTerminationVote: (Boolean) -> Unit,
     onRequestLeaveRoom: () -> Unit,
     modifier: Modifier = Modifier
@@ -94,6 +97,9 @@ fun HaftKhabisResultsScreen(
     val isHumanHost = room.mode == RoomGovernanceMode.PLAYER_HOST &&
         room.humanHostPlayerId == snapshot.localPlayerId
     val canControlMatch = room.mode != RoomGovernanceMode.PLAYER_HOST || isHumanHost
+    val isSoloAiSession = room.participants.values.any {
+        it.playerId != snapshot.localPlayerId && BotPlayerCatalog.isBotPlayerId(it.playerId)
+    } && room.participants.values.count { !BotPlayerCatalog.isBotPlayerId(it.playerId) } <= 1
     val lastRound = hkState.completedRounds.lastOrNull()
 
     GameBackdropScaffold(gameId = "haft_khabis") {
@@ -173,7 +179,8 @@ fun HaftKhabisResultsScreen(
                             .testTag("haft_khabis_winner_banner"),
                         shape = MaterialTheme.shapes.extraLarge,
                         colors = CardDefaults.elevatedCardColors(
-                            containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.6f)
+                            containerColor = Color(0xEB0E1E24),
+                            contentColor = Color.White
                         )
                     ) {
                         Column(
@@ -189,7 +196,7 @@ fun HaftKhabisResultsScreen(
                                 Icon(
                                     imageVector = Icons.Filled.EmojiEvents,
                                     contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.primary
+                                    tint = SaffronGold
                                 )
                                 Text(
                                     text = if (isMatchFinished) {
@@ -197,13 +204,16 @@ fun HaftKhabisResultsScreen(
                                     } else {
                                         "برنده راند ${PersianDigits.format(hkState.roundIndex)}: $winnerName"
                                     },
-                                    style = MaterialTheme.typography.headlineSmall
+                                    style = MaterialTheme.typography.headlineSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = Color.White
                                 )
                             }
                             if (lastRound != null) {
                                 Text(
                                     text = lastRound.finishReasonFa,
-                                    style = MaterialTheme.typography.bodyMedium
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = Color(0xFFE0E9EE)
                                 )
                                 if (lastRound.jackFinishMultiplierApplied) {
                                     Surface(
@@ -337,16 +347,46 @@ fun HaftKhabisResultsScreen(
 
                 item(key = "hk_results_actions") {
                     if (isMatchFinished) {
-                        Button(
-                            onClick = onReturnToLobby,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .heightIn(min = 52.dp)
-                                .testTag("hk_return_to_lobby_button")
-                        ) {
-                            Icon(Icons.Filled.Home, contentDescription = null)
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text("بازگشت به لابی اتاق")
+                        if (isSoloAiSession) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                Button(
+                                    onClick = onReplaySoloMatch,
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .heightIn(min = 52.dp)
+                                        .testTag("hk_replay_solo_button")
+                                ) {
+                                    Icon(Icons.Filled.Refresh, contentDescription = null)
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Text("بازی مجدد")
+                                }
+                                OutlinedButton(
+                                    onClick = onRequestLeaveRoom,
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .heightIn(min = 52.dp)
+                                        .testTag("hk_return_home_button")
+                                ) {
+                                    Icon(Icons.Filled.Home, contentDescription = null)
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Text("بازگشت به خانه")
+                                }
+                            }
+                        } else {
+                            Button(
+                                onClick = onReturnToLobby,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .heightIn(min = 52.dp)
+                                    .testTag("hk_return_to_lobby_button")
+                            ) {
+                                Icon(Icons.Filled.Home, contentDescription = null)
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text("بازگشت به لابی اتاق")
+                            }
                         }
                     } else {
                         Button(
