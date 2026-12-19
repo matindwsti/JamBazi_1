@@ -1087,10 +1087,11 @@ fun DotsAndBoxesResultsScreen(
     modifier: Modifier = Modifier
 ) {
     val winners = dbState.standings.filter { it.rank == 1 }
-    val winnerNames = winners.mapNotNull { pid ->
+    val winnerNames = winners.joinToString(" و ") { standing ->
+        val pid = standing.playerId
         val raw = dbState.participants[pid]?.displayName ?: pid.value
         shortTabletopPlayerName(raw, pid).first
-    }.joinToString(" و ")
+    }
 
     val isSoloAiSession = snapshot.roomState.participants.values.any {
         it.playerId != snapshot.localPlayerId && BotPlayerCatalog.isBotPlayerId(it.playerId)
