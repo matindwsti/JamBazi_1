@@ -6,7 +6,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxSize
@@ -31,6 +31,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
@@ -293,26 +294,26 @@ fun rememberTabletopDealController(
 ): TabletopDealController {
     val feedback: JamBaziFeedbackController? = LocalJamBaziFeedback.current
     val view = LocalView.current
-    val controller = remember(dealKey, plan.items.size, animationsEnabled) {
+    val controller = remember(dealKey, animationsEnabled) {
         TabletopDealController(plan = plan, animationsEnabled = animationsEnabled)
     }
 
-    LaunchedEffect(dealKey, animationsEnabled) {
-        if (!animationsEnabled || plan.totalDurationMs <= 0 || controller.skipped) {
-            controller.elapsedMs = plan.totalDurationMs
+    LaunchedEffect(controller) {
+        if (!animationsEnabled || controller.plan.totalDurationMs <= 0 || controller.skipped) {
+            controller.elapsedMs = controller.plan.totalDurationMs
             controller.skipped = true
             return@LaunchedEffect
         }
         val anim = Animatable(0f)
         var lastFlickedSeq = -1
         anim.animateTo(
-            targetValue = plan.totalDurationMs.toFloat(),
-            animationSpec = tween(durationMillis = plan.totalDurationMs, easing = LinearEasing)
+            targetValue = controller.plan.totalDurationMs.toFloat(),
+            animationSpec = tween(durationMillis = controller.plan.totalDurationMs, easing = LinearEasing)
         ) {
             if (controller.skipped) return@animateTo
             val curMs = value.roundToInt()
             controller.elapsedMs = curMs
-            val nextFlick = plan.items.lastOrNull {
+            val nextFlick = controller.plan.items.lastOrNull {
                 it.sequenceIndex > lastFlickedSeq && curMs >= it.startDelayMs
             }
             if (nextFlick != null) {
@@ -320,7 +321,7 @@ fun rememberTabletopDealController(
                 feedback?.playCue(JamBaziSoundEffect.CARD_FLICK, view = view, strongHaptic = false)
             }
         }
-        controller.elapsedMs = plan.totalDurationMs
+        controller.elapsedMs = controller.plan.totalDurationMs
     }
 
     return controller
@@ -328,7 +329,7 @@ fun rememberTabletopDealController(
 
 /**
  * لایه نمایش متحرک پخش کارت‌ها (کارت‌های پروازی در مسیر منحنی به دست بازیکنان و وسط میز).
- * ضربه روی صفحه پخش را فوراً کامل می‌کند تا کنترل بازیکن هرگز کند نشود.
+ * لمس بدون مسدودسازی روی میز پخش را فوراً کامل می‌کند تا کنترل‌ها و کارت‌ها همیشه پاسخ‌گو بمانند.
  */
 @Composable
 fun TabletopDealingOverlay(
@@ -344,8 +345,15 @@ fun TabletopDealingOverlay(
     BoxWithConstraints(
         modifier = modifier
             .fillMaxSize()
-            .pointerInput(controller.plan.dealKey) {
-                detectTapGestures { controller.skip() }
+            .pointerInput(controller) {
+                awaitPointerEventScope {
+                    while (true) {
+                        val event = awaitPointerEvent(PointerEventPass.Initial)
+                        if (event.changes.any { it.pressed && !it.previousPressed }) {
+                            controller.skip()
+                        }
+                    }
+                }
             }
             .testTag("tabletop_dealing_overlay")
     ) {
@@ -427,6 +435,7 @@ fun TabletopDealingOverlay(
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .padding(bottom = 16.dp)
+                .clickable { controller.skip() }
                 .testTag("tabletop_deal_skip_hint")
         ) {
             Text(

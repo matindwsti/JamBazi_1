@@ -346,7 +346,7 @@ fun UnoGameplayScreen(
         localId !in unoState.unoCalledPlayers
 
     val dealKey = "uno:${unoState.matchId}:${unoState.roundIndex}"
-    val dealPlan = remember(dealKey, localHand.size, activeOpponents.size) {
+    val dealPlan = remember(dealKey, localHand.isNotEmpty(), activeOpponents.size) {
         TabletopDealingPlanner.buildRoundRobinDealPlan(
             dealKey = dealKey,
             localHandCount = localHand.size,
@@ -361,8 +361,9 @@ fun UnoGameplayScreen(
     } else null
     val unoShakePx = rememberTabletopImpactShakePx(triggerKey = unoImpactTrigger)
 
-    val wildBurstTrigger = if (unoState.topDiscardCard?.value?.isWild == true && unoState.turnCounter > 0) {
-        "uno_wild:${unoState.roundIndex}:${unoState.turnCounter}:${unoState.topDiscardCard?.value}"
+    val topUnoCard = unoState.topDiscardCard
+    val wildBurstTrigger = if (topUnoCard != null && topUnoCard.value.isWild && unoState.turnCounter > 0) {
+        "uno_wild:${unoState.roundIndex}:${unoState.turnCounter}:${topUnoCard.value}"
     } else null
 
     GameBackdropScaffold(

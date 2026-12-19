@@ -258,7 +258,7 @@ fun ChaharBargGameplayScreen(
         cbState.seatOrder.filter { it != localId }
     }
     val dealKey = "cb:${cbState.matchId}:${cbState.handIndex}:${cbState.currentWaveIndex}"
-    val dealPlan = remember(dealKey, localHand.size, opponents.size) {
+    val dealPlan = remember(dealKey, localHand.isNotEmpty(), opponents.size) {
         TabletopDealingPlanner.buildChaharBargWavePlan(
             dealKey = dealKey,
             waveIndex = cbState.currentWaveIndex,

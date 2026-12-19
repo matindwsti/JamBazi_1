@@ -290,7 +290,7 @@ fun HaftKhabisGameplayScreen(
         localId !in hkState.singleCardCalledPlayers
 
     val dealKey = "hk:${hkState.matchId}:${hkState.roundIndex}"
-    val dealPlan = remember(dealKey, localHand.size, opponents.size) {
+    val dealPlan = remember(dealKey, localHand.isNotEmpty(), opponents.size) {
         TabletopDealingPlanner.buildRoundRobinDealPlan(
             dealKey = dealKey,
             localHandCount = localHand.size,
@@ -300,10 +300,11 @@ fun HaftKhabisGameplayScreen(
     }
     val dealController = rememberTabletopDealController(dealKey = dealKey, plan = dealPlan)
 
-    val topRank = hkState.topDiscardCard?.rank
+    val topCard = hkState.topDiscardCard
+    val topRank = topCard?.rank
     val isEvilCardActive = topRank == PlayingRank.SEVEN || topRank == PlayingRank.ACE || topRank == PlayingRank.JACK
-    val evilTriggerKey = if (isEvilCardActive && hkState.turnCounter > 0) {
-        "hk_evil:${hkState.roundIndex}:${hkState.turnCounter}:${hkState.topDiscardCard?.toCode()}"
+    val evilTriggerKey = if (topCard != null && isEvilCardActive && hkState.turnCounter > 0) {
+        "hk_evil:${hkState.roundIndex}:${hkState.turnCounter}:${topCard.toCode()}"
     } else null
     val shakeOffsetPx = rememberTabletopImpactShakePx(triggerKey = evilTriggerKey)
 

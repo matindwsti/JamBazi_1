@@ -135,9 +135,9 @@ fun EsmFamilWritingScreen(
             wheelProgress.snapTo(0f)
             wheelProgress.animateTo(
                 targetValue = 12f,
-                animationSpec = tween(durationMillis = 780, easing = FastOutSlowInEasing)
+                animationSpec = tween(durationMillis = 720, easing = FastOutSlowInEasing)
             )
-            badgePopScale.snapTo(1.18f)
+            badgePopScale.snapTo(1.14f)
             badgePopScale.animateTo(
                 targetValue = 1f,
                 animationSpec = spring(
@@ -149,12 +149,8 @@ fun EsmFamilWritingScreen(
     }
     val wheelStep = wheelProgress.value.toInt().coerceIn(0, 12)
     val wheelSpinning = tabletopAnimationsEnabled && !wheelSkipped && wheelStep < 12 && !isLockedCollecting && !hasLocalPressedStop
-    val wheelDisplayedLetter = if (wheelSpinning) {
-        val offset = (round.roundIndex * 3 + wheelStep) % PERSIAN_ALPHABET_WHEEL_LETTERS.size
-        PERSIAN_ALPHABET_WHEEL_LETTERS[offset]
-    } else {
-        round.letter
-    }
+    val wheelSpinLetter = PERSIAN_ALPHABET_WHEEL_LETTERS[(round.roundIndex * 3 + wheelStep) % PERSIAN_ALPHABET_WHEEL_LETTERS.size]
+    val wheelRingRotation = if (wheelSpinning) (wheelProgress.value / 12f) * 360f else 0f
 
     GameBackdropScaffold(
         gameId = "esm_famil",
@@ -336,17 +332,21 @@ fun EsmFamilWritingScreen(
                                 shape = CircleShape,
                                 color = MaterialTheme.colorScheme.primary,
                                 contentColor = MaterialTheme.colorScheme.onPrimary,
+                                border = if (wheelSpinning) {
+                                    BorderStroke(3.dp, MaterialTheme.colorScheme.tertiary)
+                                } else null,
                                 modifier = Modifier
                                     .size(76.dp)
                                     .graphicsLayer {
-                                        val s = if (wheelSpinning) 0.95f else badgePopScale.value
+                                        val s = if (wheelSpinning) 0.96f else badgePopScale.value
                                         scaleX = s
                                         scaleY = s
+                                        rotationZ = if (wheelSpinning) (wheelRingRotation - 360f) else 0f
                                     }
                             ) {
                                 Box(contentAlignment = Alignment.Center) {
                                     Text(
-                                        text = wheelDisplayedLetter,
+                                        text = round.letter,
                                         style = MaterialTheme.typography.displaySmall.copy(
                                             fontSize = 38.sp,
                                             fontWeight = FontWeight.Bold
@@ -361,11 +361,30 @@ fun EsmFamilWritingScreen(
                                 modifier = Modifier.weight(1f),
                                 verticalArrangement = Arrangement.spacedBy(6.dp)
                             ) {
-                                Text(
-                                    text = "حرف این راند: «${round.letter}»",
-                                    style = MaterialTheme.typography.titleLarge,
-                                    color = MaterialTheme.colorScheme.onPrimaryContainer
-                                )
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    Text(
+                                        text = "حرف این راند: «${round.letter}»",
+                                        style = MaterialTheme.typography.titleLarge,
+                                        color = MaterialTheme.colorScheme.onPrimaryContainer
+                                    )
+                                    if (wheelSpinning) {
+                                        Surface(
+                                            shape = CircleShape,
+                                            color = MaterialTheme.colorScheme.tertiaryContainer
+                                        ) {
+                                            Text(
+                                                text = wheelSpinLetter,
+                                                style = MaterialTheme.typography.labelMedium,
+                                                fontWeight = FontWeight.Bold,
+                                                color = MaterialTheme.colorScheme.onTertiaryContainer,
+                                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
+                                            )
+                                        }
+                                    }
+                                }
                                 Surface(
                                     shape = CircleShape,
                                     color = MaterialTheme.colorScheme.surface,

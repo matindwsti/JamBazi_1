@@ -1,9 +1,6 @@
 package com.example.ui.yogi
 
 import androidx.activity.compose.BackHandler
-import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.isSystemInDarkTheme
@@ -66,7 +63,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -142,17 +138,10 @@ fun YogiGameplayScreen(
     )
 
     val animationsEnabled = LocalTabletopAnimationsEnabled.current
-    val urgentPulseSecond = if (isPoseTimerActive && liveRemainingMs != null) {
-        val sec = ((liveRemainingMs + 999L) / 1_000L).toInt()
-        if (sec in 1..3) sec else null
-    } else null
-    val urgentTimerScale = remember { Animatable(1f) }
-    LaunchedEffect(urgentPulseSecond, animationsEnabled) {
-        if (animationsEnabled && urgentPulseSecond != null) {
-            urgentTimerScale.snapTo(1.10f)
-            urgentTimerScale.animateTo(1f, tween(durationMillis = 220, easing = FastOutSlowInEasing))
-        } else {
-            urgentTimerScale.snapTo(1f)
+    var skipInitialPoseFlip by remember { mutableStateOf(ygState.phase == YogiPhase.POSE_ADOPT) }
+    LaunchedEffect(ygState.phase) {
+        if (ygState.phase != YogiPhase.POSE_ADOPT) {
+            skipInitialPoseFlip = false
         }
     }
 
@@ -193,12 +182,7 @@ fun YogiGameplayScreen(
                             unitSuffix = " ث",
                             textStyle = MaterialTheme.typography.labelLarge,
                             testTag = "yg_pose_timer_chip",
-                            modifier = Modifier
-                                .padding(end = 4.dp)
-                                .graphicsLayer {
-                                    scaleX = urgentTimerScale.value
-                                    scaleY = urgentTimerScale.value
-                                }
+                            modifier = Modifier.padding(end = 4.dp)
                         )
                     }
 
@@ -427,7 +411,8 @@ fun YogiGameplayScreen(
                             key = { "yg_pending_${it.id}" }
                         ) { card ->
                             FlipRevealCardBox(
-                                flipKey = "yg_flip:${ygState.turnSequenceNumber}:${card.id}"
+                                flipKey = "yg_flip:${ygState.turnSequenceNumber}:${card.id}",
+                                enabled = animationsEnabled && !skipInitialPoseFlip
                             ) {
                                 YogiIllustratedCard(card = card)
                             }
