@@ -629,14 +629,17 @@ internal fun UnoWildColorPickerDialog(
 internal fun UnoColorGridSelector(
     testTagPrefix: String,
     colors: List<UnoCardColor> = UnoCardColor.PLAYABLE_COLORS,
+    compact: Boolean = false,
     onSelectColor: (UnoCardColor) -> Unit
 ) {
     val rows = remember(colors) { colors.chunked(2) }
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    val gap = if (compact) 6.dp else 8.dp
+    val btnHeight = if (compact) 40.dp else 54.dp
+    Column(verticalArrangement = Arrangement.spacedBy(gap)) {
         rows.forEach { pair ->
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                horizontalArrangement = Arrangement.spacedBy(gap)
             ) {
                 pair.forEach { color ->
                     val style = unoColorStyle(color)
@@ -646,10 +649,10 @@ internal fun UnoColorGridSelector(
                             containerColor = style.fill,
                             contentColor = style.onFill
                         ),
-                        shape = RoundedCornerShape(14.dp),
+                        shape = RoundedCornerShape(if (compact) 10.dp else 14.dp),
                         modifier = Modifier
                             .weight(1f)
-                            .heightIn(min = 54.dp)
+                            .heightIn(min = btnHeight)
                             .testTag("${testTagPrefix}_${color.wireCode}")
                     ) {
                         Text(

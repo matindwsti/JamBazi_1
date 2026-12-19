@@ -866,118 +866,60 @@ fun UnoGameplayScreen(
                             }
                         }
 
-                        val hasTablePrompt = (unoState.phase == UnoPhase.OPENING_WILD_COLOR && isMyTurn) ||
-                            isRouletteChoiceForMe
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(if (isCompactViewport) 14.dp else 18.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            val drawPileClickable = isMyTurn &&
+                                unoState.phase == UnoPhase.PLAYING &&
+                                !hasPendingDealOp &&
+                                drawnChoice == null &&
+                                unoState.pendingColorRouletteTargetId == null
+                            MattelUnoCardBack(
+                                remainingSlots = unoState.currentEpoch?.remainingDrawSlots ?: 0,
+                                pendingDrawCount = unoState.pendingDrawCount,
+                                pendingSkipPassActive = unoState.pendingSkipPassActive,
+                                enabled = drawPileClickable,
+                                onClick = {
+                                    if (unoState.pendingDrawCount > 0 || unoState.pendingSkipPassActive) {
+                                        onAcceptPenalty()
+                                    } else {
+                                        onDrawCard()
+                                    }
+                                },
+                                cardWidth = centerCardWidth,
+                                cardHeight = centerCardHeight,
+                                isDarkFlipSide = isFlipDark,
+                                modifier = Modifier.testTag("uno_draw_pile_button")
+                            )
 
-                        val renderCenterPiles: @Composable () -> Unit = {
-                            Row(
-                                horizontalArrangement = Arrangement.spacedBy(if (isCompactViewport) 14.dp else 18.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                val drawPileClickable = isMyTurn &&
-                                    unoState.phase == UnoPhase.PLAYING &&
-                                    !hasPendingDealOp &&
-                                    drawnChoice == null &&
-                                    unoState.pendingColorRouletteTargetId == null
-                                MattelUnoCardBack(
-                                    remainingSlots = unoState.currentEpoch?.remainingDrawSlots ?: 0,
-                                    pendingDrawCount = unoState.pendingDrawCount,
-                                    pendingSkipPassActive = unoState.pendingSkipPassActive,
-                                    enabled = drawPileClickable,
-                                    onClick = {
-                                        if (unoState.pendingDrawCount > 0 || unoState.pendingSkipPassActive) {
-                                            onAcceptPenalty()
-                                        } else {
-                                            onDrawCard()
-                                        }
-                                    },
+                            val topCard = unoState.topDiscardCard
+                            if (topCard != null) {
+                                val topVisible = dealController.isTableCardRevealed(0)
+                                MattelUnoCardFace(
+                                    card = topCard,
+                                    isPlayable = false,
                                     cardWidth = centerCardWidth,
                                     cardHeight = centerCardHeight,
                                     isDarkFlipSide = isFlipDark,
-                                    modifier = Modifier.testTag("uno_draw_pile_button")
-                                )
-
-                                val topCard = unoState.topDiscardCard
-                                if (topCard != null) {
-                                    val topVisible = dealController.isTableCardRevealed(0)
-                                    MattelUnoCardFace(
-                                        card = topCard,
-                                        isPlayable = false,
-                                        cardWidth = centerCardWidth,
-                                        cardHeight = centerCardHeight,
-                                        isDarkFlipSide = isFlipDark,
-                                        modifier = Modifier
-                                            .graphicsLayer { alpha = if (topVisible) 1f else 0f }
-                                            .testTag("uno_discard_pile_card")
-                                    )
-                                }
-                            }
-                        }
-
-                        if (!hasTablePrompt) {
-                            renderCenterPiles()
-                        }
-
-                        if (unoState.phase == UnoPhase.OPENING_WILD_COLOR) {
-                            if (isMyTurn) {
-                                Surface(
-                                    shape = RoundedCornerShape(14.dp),
-                                    color = MaterialTheme.colorScheme.surface.copy(alpha = 0.94f),
                                     modifier = Modifier
-                                        .fillMaxWidth()
-                                        .testTag("uno_opening_color_picker")
-                                ) {
-                                    Column(
-                                        modifier = Modifier.padding(10.dp),
-                                        verticalArrangement = Arrangement.spacedBy(6.dp)
-                                    ) {
-                                        Text(
-                                            text = "کارت اول تغییر رنگ است — رنگ شروع میز را انتخاب کنید:",
-                                            style = MaterialTheme.typography.labelLarge
-                                        )
-                                        UnoColorGridSelector(
-                                            testTagPrefix = "uno_opening_color",
-                                            colors = sideColors,
-                                            onSelectColor = onChooseOpeningWildColor
-                                        )
-                                    }
-                                }
-                            } else {
-                                Surface(
-                                    shape = RoundedCornerShape(10.dp),
-                                    color = Color(0xD40A0F1A)
-                                ) {
-                                    Text(
-                                        text = "در انتظار انتخاب رنگ شروع توسط بازیکن اول...",
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = Color.White,
-                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
-                                    )
-                                }
+                                        .graphicsLayer { alpha = if (topVisible) 1f else 0f }
+                                        .testTag("uno_discard_pile_card")
+                                )
                             }
-                        } else if (isRouletteChoiceForMe) {
+                        }
+
+                        if (unoState.phase == UnoPhase.OPENING_WILD_COLOR && !isMyTurn) {
                             Surface(
-                                shape = RoundedCornerShape(14.dp),
-                                color = MaterialTheme.colorScheme.surface.copy(alpha = 0.94f),
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .testTag("uno_roulette_color_picker")
+                                shape = RoundedCornerShape(10.dp),
+                                color = Color(0xD40A0F1A)
                             ) {
-                                Column(
-                                    modifier = Modifier.padding(10.dp),
-                                    verticalArrangement = Arrangement.spacedBy(6.dp)
-                                ) {
-                                    Text(
-                                        text = "رولت رنگ! یکی از رنگ‌ها را انتخاب کنید تا کارت‌ها تا رسیدن به همان رنگ کشیده شوند:",
-                                        style = MaterialTheme.typography.labelLarge,
-                                        color = MaterialTheme.colorScheme.error
-                                    )
-                                    UnoColorGridSelector(
-                                        testTagPrefix = "uno_roulette_color",
-                                        colors = sideColors,
-                                        onSelectColor = onChooseColorRouletteColor
-                                    )
-                                }
+                                Text(
+                                    text = "در انتظار انتخاب رنگ شروع توسط بازیکن اول...",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = Color.White,
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                                )
                             }
                         } else if (isRouletteWaiting) {
                             Surface(
@@ -1082,9 +1024,66 @@ fun UnoGameplayScreen(
                                 }
                             }
                         }
+                    }
+                }
 
-                        if (hasTablePrompt) {
-                            renderCenterPiles()
+                if (unoState.phase == UnoPhase.OPENING_WILD_COLOR && isMyTurn) {
+                    Surface(
+                        shape = RoundedCornerShape(14.dp),
+                        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.96f),
+                        shadowElevation = 8.dp,
+                        border = BorderStroke(1.2.dp, SaffronGold),
+                        modifier = Modifier
+                            .align(Alignment.Center)
+                            .fillMaxWidth()
+                            .padding(horizontal = sideClearance + 2.dp)
+                            .zIndex(6f)
+                            .testTag("uno_opening_color_picker")
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(10.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Text(
+                                text = "کارت اول تغییر رنگ است — رنگ شروع میز را انتخاب کنید:",
+                                style = MaterialTheme.typography.labelLarge
+                            )
+                            UnoColorGridSelector(
+                                testTagPrefix = "uno_opening_color",
+                                colors = sideColors,
+                                compact = true,
+                                onSelectColor = onChooseOpeningWildColor
+                            )
+                        }
+                    }
+                } else if (isRouletteChoiceForMe) {
+                    Surface(
+                        shape = RoundedCornerShape(14.dp),
+                        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.96f),
+                        shadowElevation = 8.dp,
+                        border = BorderStroke(1.2.dp, MaterialTheme.colorScheme.error),
+                        modifier = Modifier
+                            .align(Alignment.Center)
+                            .fillMaxWidth()
+                            .padding(horizontal = sideClearance + 2.dp)
+                            .zIndex(6f)
+                            .testTag("uno_roulette_color_picker")
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(10.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Text(
+                                text = "رولت رنگ! یکی از رنگ‌ها را انتخاب کنید تا کارت‌ها تا رسیدن به همان رنگ کشیده شوند:",
+                                style = MaterialTheme.typography.labelLarge,
+                                color = MaterialTheme.colorScheme.error
+                            )
+                            UnoColorGridSelector(
+                                testTagPrefix = "uno_roulette_color",
+                                colors = sideColors,
+                                compact = true,
+                                onSelectColor = onChooseColorRouletteColor
+                            )
                         }
                     }
                 }
