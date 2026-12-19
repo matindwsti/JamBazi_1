@@ -51,7 +51,7 @@ fun rememberTabletopHaptics(
     enabled: Boolean = LocalTabletopHapticsEnabled.current
 ): TabletopHaptics {
     val hapticFeedback = LocalHapticFeedback.current
-    val view = runCatching { LocalView.current }.getOrNull()
+    val view = LocalView.current
     return remember(enabled, hapticFeedback, view) {
         TabletopHaptics(
             enabled = enabled,
