@@ -4234,8 +4234,9 @@ class LiveSessionRuntimeController(
             return
         }
 
+        val unoCalled = actingBotId in uno.unoCalledPlayers
         val turnKey = "uno:${roundKey}:t${uno.turnCounter}:p${uno.phase.name}" +
-            ":d${uno.drawDeliveries.size}:u${actingBotId.value in uno.unoCalledPlayers}" +
+            ":d${uno.drawDeliveries.size}:u$unoCalled" +
             ":v${uno.unoVulnerablePlayerId?.value.orEmpty()}:c${challengeState?.challengeSeq ?: -1}" +
             ":dc${uno.drawnPlayableChoice?.drawnSlotRef?.slotIndex ?: -1}:b${actingBotId.value}"
 
@@ -4320,7 +4321,7 @@ class LiveSessionRuntimeController(
         }
         val actionId = ActionId(
             "uno-bot-${uno.matchId}-r${uno.roundIndex}-t${uno.turnCounter}-" +
-                "d${uno.drawDeliveries.size}-u${actingBotId.value in uno.unoCalledPlayers}-" +
+                "d${uno.drawDeliveries.size}-u$unoCalled-" +
                 "${decision::class.simpleName}-${actingBotId.value}"
         )
         if (!node.stateMachine.isActionApplied(actionId) && actionId !in pendingForwards) {
