@@ -28,6 +28,7 @@ import com.example.ui.home.HomeScreen
 import com.example.ui.home.HomeViewModel
 import com.example.ui.navigation.AppDestination
 import com.example.ui.session.CreateRoomScreen
+import com.example.ui.session.InGamePreferencesUiState
 import com.example.ui.session.JoinRoomScreen
 import com.example.ui.session.LiveSessionScreen
 import com.example.ui.session.SessionViewModel
@@ -370,6 +371,21 @@ fun AppRoot(
                     onClosePartyStatsSheet = resolvedSessionViewModel::closePartyStatsSheet,
                     onAddBotPlayer = resolvedSessionViewModel::addLobbyBotPlayer,
                     onRemoveBotPlayer = resolvedSessionViewModel::removeLobbyBotPlayer,
+                    onSendEmote = resolvedSessionViewModel::sendTabletopEmote,
+                    inGamePreferences = InGamePreferencesUiState(
+                        animationSpeed = homeState.animationSpeed,
+                        soundEffectsEnabled = homeState.soundEffectsEnabled,
+                        hapticsEnabled = homeState.hapticsEnabled,
+                        tabletopAnimationsEnabled = homeState.tabletopAnimationsEnabled,
+                        cardBackStyle = homeState.cardBackStyle,
+                        chaharBargTableStyle = homeState.chaharBargTableStyle
+                    ),
+                    onAnimationSpeedSelected = resolvedHomeViewModel::onAnimationSpeedSelected,
+                    onSoundEffectsToggled = resolvedHomeViewModel::onSoundEffectsToggled,
+                    onHapticsToggled = resolvedHomeViewModel::onHapticsToggled,
+                    onTabletopAnimationsToggled = resolvedHomeViewModel::onTabletopAnimationsToggled,
+                    onCardBackStyleSelected = resolvedHomeViewModel::onCardBackStyleSelected,
+                    onChaharBargTableStyleSelected = resolvedHomeViewModel::onChaharBargTableStyleSelected,
                     onDismissError = resolvedSessionViewModel::clearLocalError
                 )
             }

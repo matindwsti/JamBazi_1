@@ -43,6 +43,7 @@ import com.example.governance.RoomGovernanceConstants
 import com.example.governance.RoomGovernanceMode
 import com.example.governance.RoomPhase
 import com.example.security.PeerId
+import com.example.session.TabletopEmotes
 import com.example.session.LiveSessionPhase
 import com.example.session.LiveSessionUiSnapshot
 import com.example.session.SessionGateway
@@ -178,7 +179,10 @@ class SessionViewModel(
                     }
                 }
                 _uiState.update { state ->
-                    val latestChat = snap?.chatMessages?.lastOrNull()
+                    val visibleMessages = snap?.chatMessages.orEmpty().filterNot {
+                        TabletopEmotes.isEmotePayload(it.text)
+                    }
+                    val latestChat = visibleMessages.lastOrNull()
                     val newUnread = when {
                         snap == null -> {
                             lastSeenChatMessageId = null
@@ -189,11 +193,11 @@ class SessionViewModel(
                             0
                         }
                         latestChat != null && latestChat.id != lastSeenChatMessageId && !latestChat.isLocal -> {
-                            val lastSeenIdx = snap.chatMessages.indexOfLast { it.id == lastSeenChatMessageId }
+                            val lastSeenIdx = visibleMessages.indexOfLast { it.id == lastSeenChatMessageId }
                             val delta = if (lastSeenIdx >= 0) {
-                                snap.chatMessages.drop(lastSeenIdx + 1).count { !it.isLocal }
+                                visibleMessages.drop(lastSeenIdx + 1).count { !it.isLocal }
                             } else {
-                                snap.chatMessages.count { !it.isLocal }
+                                visibleMessages.count { !it.isLocal }
                             }
                             maxOf(state.unreadChatCount, delta)
                         }
@@ -1552,13 +1556,17 @@ class SessionViewModel(
     }
 
     fun openChatSheet() {
-        val latestId = _uiState.value.liveSnapshot?.chatMessages?.lastOrNull()?.id
+        val latestId = _uiState.value.liveSnapshot?.chatMessages
+            ?.lastOrNull { !TabletopEmotes.isEmotePayload(it.text) }
+            ?.id
         lastSeenChatMessageId = latestId
         _uiState.update { it.copy(isChatSheetOpen = true, unreadChatCount = 0) }
     }
 
     fun closeChatSheet() {
-        val latestId = _uiState.value.liveSnapshot?.chatMessages?.lastOrNull()?.id
+        val latestId = _uiState.value.liveSnapshot?.chatMessages
+            ?.lastOrNull { !TabletopEmotes.isEmotePayload(it.text) }
+            ?.id
         lastSeenChatMessageId = latestId
         _uiState.update { it.copy(isChatSheetOpen = false, unreadChatCount = 0) }
     }
@@ -1572,6 +1580,12 @@ class SessionViewModel(
     fun sendChatMessage(text: String) {
         viewModelScope.launch {
             sessionGateway.sendChatMessage(text)
+        }
+    }
+
+    fun sendTabletopEmote(emoteId: String) {
+        viewModelScope.launch {
+            sessionGateway.sendTabletopEmote(emoteId)
         }
     }
 

@@ -31,12 +31,16 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import com.example.core.gameapi.DefaultGameRegistry
 import com.example.core.gameapi.GameMetadata
+import com.example.domain.model.CardBackStyle
+import com.example.domain.model.ChaharBargTableStyle
+import com.example.domain.model.GameAnimationSpeed
 import com.example.domain.model.SavedGameConfigPreset
 import com.example.game.codenames.CodenamesConfig
 import com.example.game.codenames.CodenamesPhase
 import com.example.game.codenames.CodenamesTeamRole
 import com.example.game.dotsandboxes.BoardEdge
 import com.example.game.dotsandboxes.DotsAndBoxesConfig
+import com.example.game.dotsandboxes.DotsAndBoxesConstants
 import com.example.game.dotsandboxes.DotsAndBoxesPhase
 import com.example.game.esmfamil.EsmFamilConfig
 import com.example.game.esmfamil.EsmFamilRoundPhase
@@ -45,13 +49,16 @@ import com.example.game.spy.SpyRoundPhase
 import com.example.game.carddeck.DeckSlotRef
 import com.example.game.carddeck.PlayingSuit
 import com.example.game.chaharbarg.ChaharBargConfig
+import com.example.game.chaharbarg.ChaharBargConstants
 import com.example.game.chaharbarg.ChaharBargPhase
 import com.example.game.haftkhabis.HaftKhabisConfig
+import com.example.game.haftkhabis.HaftKhabisConstants
 import com.example.game.haftkhabis.HaftKhabisPhase
 import com.example.game.khafashi.KhafashiConfig
 import com.example.game.khafashi.KhafashiPhase
 import com.example.game.uno.UnoCardColor
 import com.example.game.uno.UnoConfig
+import com.example.game.uno.UnoConstants
 import com.example.game.uno.UnoPhase
 import com.example.game.yogi.YogiConfig
 import com.example.game.yogi.YogiPhase
@@ -67,6 +74,8 @@ import com.example.ui.codenames.CodenamesDealingPendingScreen
 import com.example.ui.codenames.CodenamesSettingsSheet
 import com.example.ui.codenames.CodenamesTeamSetupScreen
 import com.example.ui.components.GameConfigPresetsCard
+import com.example.ui.components.LocalTabletopEmotes
+import com.example.ui.components.TabletopEmotesHostState
 import com.example.ui.components.VictoryCelebrationOverlay
 import com.example.ui.dotsandboxes.DotsAndBoxesGameplayScreen
 import com.example.ui.dotsandboxes.DotsAndBoxesResultsScreen
@@ -77,6 +86,7 @@ import com.example.ui.esmfamil.EsmFamilSettingsSheet
 import com.example.ui.esmfamil.EsmFamilWritingScreen
 import com.example.ui.feedback.JamBaziSoundEffect
 import com.example.ui.feedback.LocalJamBaziFeedback
+import com.example.ui.feedback.rememberTabletopHaptics
 import com.example.ui.stats.PartyStatsBody
 import com.example.ui.haftkhabis.HaftKhabisDealingPendingScreen
 import com.example.ui.haftkhabis.HaftKhabisGameplayScreen
@@ -203,6 +213,14 @@ fun LiveSessionScreen(
     onClosePartyStatsSheet: () -> Unit = {},
     onAddBotPlayer: (() -> Unit)? = null,
     onRemoveBotPlayer: ((PlayerId) -> Unit)? = null,
+    onSendEmote: (String) -> Unit = {},
+    inGamePreferences: InGamePreferencesUiState = InGamePreferencesUiState(),
+    onAnimationSpeedSelected: (GameAnimationSpeed) -> Unit = {},
+    onSoundEffectsToggled: (Boolean) -> Unit = {},
+    onHapticsToggled: (Boolean) -> Unit = {},
+    onTabletopAnimationsToggled: (Boolean) -> Unit = {},
+    onCardBackStyleSelected: (CardBackStyle) -> Unit = {},
+    onChaharBargTableStyleSelected: (ChaharBargTableStyle) -> Unit = {},
     onDismissError: () -> Unit = {}
 ) {
     val snapshot = uiState.liveSnapshot
@@ -299,6 +317,10 @@ fun LiveSessionScreen(
             ygState?.phase == YogiPhase.MATCH_FINISHED
         )
 
+    var isQuickSettingsOpen by remember { mutableStateOf(false) }
+    var isRulesGuideOpen by remember { mutableStateOf(false) }
+
+    val resolvedGameId = snapshot.activeGameId ?: room.settings?.selectedGameId.orEmpty()
     val showSessionChatTrigger = (room.phase == RoomPhase.LOBBY || room.phase == RoomPhase.IN_MATCH) && !anySettingsSheetOpen
     val chatActionSlot: (@Composable () -> Unit)? = if (showSessionChatTrigger) {
         {
@@ -310,10 +332,29 @@ fun LiveSessionScreen(
     } else {
         null
     }
+    val utilityHudSlot: (@Composable () -> Unit)? = if (room.phase == RoomPhase.IN_MATCH && !anySettingsSheetOpen) {
+        {
+            InGameHudUtilityIcons(
+                onOpenRules = { isRulesGuideOpen = true },
+                onOpenQuickSettings = { isQuickSettingsOpen = true },
+                compact = true
+            )
+        }
+    } else {
+        null
+    }
+    val effectiveHapticsEnabled = inGamePreferences.hapticsEnabled &&
+        (LocalJamBaziFeedback.current?.hapticsEnabled != false)
 
     CompositionLocalProvider(
         LocalSessionChatAction provides chatActionSlot,
-        LocalSessionErrorDismissAction provides onDismissError
+        LocalSessionErrorDismissAction provides onDismissError,
+        LocalInGameUtilityHudActions provides utilityHudSlot,
+        LocalTabletopHapticsEnabled provides effectiveHapticsEnabled,
+        LocalTabletopEmotes provides TabletopEmotesHostState(
+            activeEmotes = snapshot.activeEmotes,
+            onSendEmote = onSendEmote
+        )
     ) {
     Box(modifier = Modifier.fillMaxSize()) {
     if (uiState.showYogiSettingsSheet && room.phase == RoomPhase.LOBBY) {
@@ -855,6 +896,27 @@ fun LiveSessionScreen(
         )
     }
 
+    if (isQuickSettingsOpen) {
+        InGameQuickSettingsSheet(
+            gameId = resolvedGameId,
+            prefs = inGamePreferences,
+            onAnimationSpeedSelected = onAnimationSpeedSelected,
+            onSoundEffectsToggled = onSoundEffectsToggled,
+            onHapticsToggled = onHapticsToggled,
+            onTabletopAnimationsToggled = onTabletopAnimationsToggled,
+            onCardBackStyleSelected = onCardBackStyleSelected,
+            onChaharBargTableStyleSelected = onChaharBargTableStyleSelected,
+            onDismiss = { isQuickSettingsOpen = false }
+        )
+    }
+
+    if (isRulesGuideOpen) {
+        InGameRulesGuideSheet(
+            snapshot = snapshot,
+            onDismiss = { isRulesGuideOpen = false }
+        )
+    }
+
     // دیالوگ امنیتی SAS ۶ رقمی فارسی (بالاتر از همه صفحات نشست نمایش داده می‌شود)
     val firstPendingSas = snapshot.pendingSasVerifications.firstOrNull()
     if (firstPendingSas != null) {
@@ -880,7 +942,8 @@ private fun LiveGameplayFeedbackEffect(
     snapshot: com.example.session.LiveSessionUiSnapshot,
     errorFa: String?
 ) {
-    val feedback = LocalJamBaziFeedback.current ?: return
+    val feedback = LocalJamBaziFeedback.current
+    val haptics = rememberTabletopHaptics()
     val view = LocalView.current
     val localId = snapshot.localPlayerId
     val roomPhase = snapshot.roomState.phase
@@ -924,50 +987,126 @@ private fun LiveGameplayFeedbackEffect(
         else -> 0L
     }
 
+    val cbCapturedTotal = snapshot.activeChaharBargState?.capturedCardsByScorer?.values?.sumOf { it.size } ?: 0
+    val cbSurStamp = snapshot.activeChaharBargState?.lastSurEvent?.let {
+        "${it.waveIndex}:${it.turnCounter}:${it.pointsAwarded}:${it.isJackSur}"
+    }
+    val unoShoutCount = snapshot.activeUnoState?.unoCalledPlayers?.size ?: 0
+    val unoPendingDraw = snapshot.activeUnoState?.pendingDrawCount ?: 0
+    val hkShoutCount = snapshot.activeHaftKhabisState?.singleCardCalledPlayers?.size ?: 0
+    val hkPendingDraw = snapshot.activeHaftKhabisState?.pendingDrawCount ?: 0
+    val dbCapturedBoxesCount = snapshot.activeDotsAndBoxesState?.lastCompletedBoxes?.size ?: 0
+    val dbMoveCount = snapshot.activeDotsAndBoxesState?.moveCount ?: 0
+
     var initialized by remember { mutableStateOf(false) }
     var prevFinished by remember { mutableStateOf(isMatchFinished) }
     var prevPenalty by remember { mutableStateOf(isPenaltyActive) }
     var prevLocalTurn by remember { mutableStateOf(isLocalTurn) }
     var prevMoveStamp by remember { mutableStateOf(moveStamp) }
+    var prevCbCapturedTotal by remember { mutableStateOf(cbCapturedTotal) }
+    var prevCbSurStamp by remember { mutableStateOf(cbSurStamp) }
+    var prevUnoShoutCount by remember { mutableStateOf(unoShoutCount) }
+    var prevUnoPendingDraw by remember { mutableStateOf(unoPendingDraw) }
+    var prevHkShoutCount by remember { mutableStateOf(hkShoutCount) }
+    var prevHkPendingDraw by remember { mutableStateOf(hkPendingDraw) }
+    var prevDbMoveCount by remember { mutableStateOf(dbMoveCount) }
     var prevLastSocialId by remember {
-        mutableStateOf(snapshot.activeReactions.lastOrNull()?.id ?: snapshot.chatMessages.lastOrNull()?.id)
+        mutableStateOf(
+            snapshot.activeEmotes.lastOrNull()?.id
+                ?: snapshot.activeReactions.lastOrNull()?.id
+                ?: snapshot.chatMessages.lastOrNull()?.id
+        )
     }
-    val latestSocialId = snapshot.activeReactions.lastOrNull()?.id ?: snapshot.chatMessages.lastOrNull()?.id
-    val latestSocialIsRemote = snapshot.activeReactions.lastOrNull()?.let { it.senderPlayerId != localId }
+    val latestSocialId = snapshot.activeEmotes.lastOrNull()?.id
+        ?: snapshot.activeReactions.lastOrNull()?.id
+        ?: snapshot.chatMessages.lastOrNull()?.id
+    val latestSocialIsRemote = snapshot.activeEmotes.lastOrNull()?.let { it.senderPlayerId != localId }
+        ?: snapshot.activeReactions.lastOrNull()?.let { it.senderPlayerId != localId }
         ?: snapshot.chatMessages.lastOrNull()?.let { !it.isLocal && it.senderPlayerId != localId }
         ?: false
 
-    LaunchedEffect(isMatchFinished, isPenaltyActive, isLocalTurn, moveStamp, roomPhase, latestSocialId) {
+    LaunchedEffect(
+        isMatchFinished,
+        isPenaltyActive,
+        isLocalTurn,
+        moveStamp,
+        roomPhase,
+        latestSocialId,
+        cbCapturedTotal,
+        cbSurStamp,
+        unoShoutCount,
+        unoPendingDraw,
+        hkShoutCount,
+        hkPendingDraw,
+        dbCapturedBoxesCount,
+        dbMoveCount
+    ) {
         if (!initialized) {
             initialized = true
             prevFinished = isMatchFinished
             prevPenalty = isPenaltyActive
             prevLocalTurn = isLocalTurn
             prevMoveStamp = moveStamp
+            prevCbCapturedTotal = cbCapturedTotal
+            prevCbSurStamp = cbSurStamp
+            prevUnoShoutCount = unoShoutCount
+            prevUnoPendingDraw = unoPendingDraw
+            prevHkShoutCount = hkShoutCount
+            prevHkPendingDraw = hkPendingDraw
+            prevDbMoveCount = dbMoveCount
             prevLastSocialId = latestSocialId
             return@LaunchedEffect
         }
         when {
             isMatchFinished && !prevFinished -> {
-                feedback.playCue(JamBaziSoundEffect.WIN, view = view, strongHaptic = true)
+                feedback?.playCue(JamBaziSoundEffect.MATCH_VICTORY, view = view, strongHaptic = true)
+                haptics.accentPulse()
+            }
+            cbSurStamp != null && cbSurStamp != prevCbSurStamp -> {
+                feedback?.playCue(JamBaziSoundEffect.SUR_CELEBRATION, view = view, strongHaptic = true)
+                haptics.accentPulse()
+            }
+            snapshot.activeDotsAndBoxesState != null && dbCapturedBoxesCount > 0 && dbMoveCount > prevDbMoveCount -> {
+                feedback?.playCue(JamBaziSoundEffect.BOX_CLAIM_POP, view = view, strongHaptic = true)
+                haptics.accentPulse()
+            }
+            cbCapturedTotal > prevCbCapturedTotal && moveStamp > prevMoveStamp -> {
+                feedback?.playCue(JamBaziSoundEffect.CARD_CAPTURE_SWEEP, view = view, strongHaptic = false)
+                haptics.lightTap()
+            }
+            (snapshot.activeUnoState != null && ((unoShoutCount > prevUnoShoutCount) || (unoPendingDraw > prevUnoPendingDraw && unoPendingDraw >= 2))) ||
+                (snapshot.activeHaftKhabisState != null && ((hkShoutCount > prevHkShoutCount) || (hkPendingDraw > prevHkPendingDraw && hkPendingDraw >= 2))) -> {
+                feedback?.playCue(JamBaziSoundEffect.UNO_SHOUT, view = view, strongHaptic = true)
+                haptics.accentPulse()
             }
             isPenaltyActive && !prevPenalty -> {
-                feedback.playCue(JamBaziSoundEffect.PENALTY, view = view, strongHaptic = true)
+                feedback?.playCue(JamBaziSoundEffect.PENALTY, view = view, strongHaptic = true)
+                haptics.accentPulse()
             }
             isLocalTurn && (!prevLocalTurn || moveStamp != prevMoveStamp) -> {
-                feedback.playCue(JamBaziSoundEffect.TURN_ALERT, view = view, strongHaptic = false)
+                feedback?.playCue(JamBaziSoundEffect.TURN_CHIME, view = view, strongHaptic = false)
+            }
+            snapshot.activeDotsAndBoxesState != null && dbMoveCount > prevDbMoveCount -> {
+                feedback?.playCue(JamBaziSoundEffect.LINE_DRAW_TICK, view = view, strongHaptic = false)
             }
             moveStamp > prevMoveStamp && moveStamp > 0L -> {
-                feedback.playCue(JamBaziSoundEffect.CARD_PLAY, view = view, strongHaptic = false)
+                feedback?.playCue(JamBaziSoundEffect.CARD_PLAY_DROP, view = view, strongHaptic = false)
             }
             latestSocialId != null && latestSocialId != prevLastSocialId && latestSocialIsRemote -> {
-                feedback.playCue(JamBaziSoundEffect.CARD_PLAY, view = view, strongHaptic = false)
+                feedback?.playCue(JamBaziSoundEffect.CARD_DEAL_FLICK, view = view, strongHaptic = false)
             }
         }
         prevFinished = isMatchFinished
         prevPenalty = isPenaltyActive
         prevLocalTurn = isLocalTurn
         prevMoveStamp = moveStamp
+        prevCbCapturedTotal = cbCapturedTotal
+        prevCbSurStamp = cbSurStamp
+        prevUnoShoutCount = unoShoutCount
+        prevUnoPendingDraw = unoPendingDraw
+        prevHkShoutCount = hkShoutCount
+        prevHkPendingDraw = hkPendingDraw
+        prevDbMoveCount = dbMoveCount
         prevLastSocialId = latestSocialId
     }
 }

@@ -60,6 +60,7 @@ import com.example.governance.PlayerId
 import com.example.session.FloatingRoomReaction
 import com.example.session.RoomChatMessage
 import com.example.session.RoomSocialLimits
+import com.example.session.TabletopEmotes
 import com.example.ui.components.PlayerAvatarBadge
 import com.example.ui.feedback.JamBaziSoundEffect
 import com.example.ui.feedback.LocalJamBaziFeedback
@@ -166,10 +167,13 @@ fun SessionChatAndReactionsSheet(
     val feedback = LocalJamBaziFeedback.current
     val view = LocalView.current
     var draftText by remember { mutableStateOf("") }
+    val filteredMessages = remember(chatMessages) {
+        chatMessages.filterNot { TabletopEmotes.isEmotePayload(it.text) }
+    }
 
-    LaunchedEffect(chatMessages.size) {
-        if (chatMessages.isNotEmpty()) {
-            listState.animateScrollToItem(chatMessages.lastIndex)
+    LaunchedEffect(filteredMessages.size) {
+        if (filteredMessages.isNotEmpty()) {
+            listState.animateScrollToItem(filteredMessages.lastIndex)
         }
     }
 
@@ -219,7 +223,7 @@ fun SessionChatAndReactionsSheet(
                 }
             }
 
-            if (chatMessages.isEmpty()) {
+            if (filteredMessages.isEmpty()) {
                 Surface(
                     shape = MaterialTheme.shapes.medium,
                     color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
@@ -241,7 +245,7 @@ fun SessionChatAndReactionsSheet(
                         .testTag("session_chat_list"),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    items(chatMessages, key = { it.id }) { msg ->
+                    items(filteredMessages, key = { it.id }) { msg ->
                         val isMine = msg.isLocal || msg.senderPlayerId == localPlayerId
                         Row(
                             modifier = Modifier.fillMaxWidth(),

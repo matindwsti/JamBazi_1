@@ -245,6 +245,8 @@ interface SessionGateway {
         Result.failure(UnsupportedOperationException("sendReaction not implemented"))
     suspend fun sendChatMessage(text: String): Result<Unit> =
         Result.failure(UnsupportedOperationException("sendChatMessage not implemented"))
+    suspend fun sendTabletopEmote(emoteId: String): Result<Unit> =
+        Result.failure(UnsupportedOperationException("sendTabletopEmote not implemented"))
     suspend fun createSoloChaharBargRoom(
         displayName: String,
         avatarToken: String = "",
@@ -860,6 +862,10 @@ class JamBaziSessionManager(
 
     override suspend fun sendChatMessage(text: String): Result<Unit> =
         activeController?.sendChatMessage(text)
+            ?: Result.failure(IllegalStateException("نشست فعالی وجود ندارد."))
+
+    override suspend fun sendTabletopEmote(emoteId: String): Result<Unit> =
+        activeController?.sendTabletopEmote(emoteId)
             ?: Result.failure(IllegalStateException("نشست فعالی وجود ندارد."))
 
     override suspend fun addLobbyBotPlayer(): Result<Unit> =

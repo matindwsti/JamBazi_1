@@ -118,9 +118,13 @@ import com.example.ui.components.LocalTabletopAnimationsEnabled
 import com.example.ui.components.PlayerAvatarBadge
 import com.example.ui.components.RadialBurstEffectOverlay
 import com.example.ui.components.SyncedCountdownPill
+import com.example.ui.components.TabletopEmoteOverlayLayer
+import com.example.ui.components.TabletopEmoteTriggerButton
 import com.example.ui.components.activeTurnGlow
 import com.example.ui.components.rememberSyncedCountdownRemainingMs
 import com.example.ui.esmfamil.EarlyTerminationVoteBanner
+import com.example.ui.feedback.rememberTabletopHaptics
+import com.example.ui.session.LocalInGameUtilityHudActions
 import com.example.ui.session.LocalSessionChatAction
 import com.example.ui.theme.SaffronGold
 import kotlin.math.hypot
@@ -158,6 +162,12 @@ fun DotsAndBoxesGameplayScreen(
 ) {
     var showMenu by remember { mutableStateOf(false) }
     var showLeaveDialog by remember { mutableStateOf(false) }
+    var isEmoteStripOpen by remember { mutableStateOf(false) }
+    val haptics = rememberTabletopHaptics()
+    val onClaimWithFeedback: (BoardEdge) -> Unit = { edge ->
+        haptics.lightTap()
+        onClaimEdge(edge)
+    }
     BackHandler { showLeaveDialog = true }
 
     val localId = snapshot.localPlayerId
@@ -289,6 +299,7 @@ fun DotsAndBoxesGameplayScreen(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
+                        LocalInGameUtilityHudActions.current?.invoke()
                         LocalSessionChatAction.current?.invoke()
                         if (liveRemainingMs != null) {
                             SyncedCountdownPill(
@@ -467,7 +478,7 @@ fun DotsAndBoxesGameplayScreen(
                     DotsAndBoxesInteractiveBoard(
                         dbState = dbState,
                         isLocalTurn = isLocalTurn,
-                        onClaimEdge = onClaimEdge,
+                        onClaimEdge = onClaimWithFeedback,
                         modifier = Modifier.size(boardSide)
                     )
 
@@ -614,6 +625,11 @@ fun DotsAndBoxesGameplayScreen(
                                     modifier = Modifier.testTag("db_timeout_notice")
                                 )
                             }
+                            TabletopEmoteTriggerButton(
+                                isOpen = isEmoteStripOpen,
+                                onToggle = { isEmoteStripOpen = !isEmoteStripOpen },
+                                compact = isCompactViewport
+                            )
                         }
 
                         if (dbState.lastMoveGrantedBonusTurn && dbState.lastCompletedBoxes.isNotEmpty()) {
@@ -651,6 +667,17 @@ fun DotsAndBoxesGameplayScreen(
             RadialBurstEffectOverlay(
                 triggerKey = boxComboKey,
                 colors = listOf(currentTurnColor, Color(0xFFFFCA3A), Color(0xFF10B981))
+            )
+            TabletopEmoteOverlayLayer(
+                localPlayerId = localId,
+                seatOrder = dbState.turnOrder,
+                isStripOpen = isEmoteStripOpen,
+                onDismissStrip = { isEmoteStripOpen = false },
+                peripheralSeatLayout = false,
+                topClearance = if (isCompactViewport) 88.dp else 98.dp,
+                bottomStripClearance = if (isCompactViewport) 68.dp else 78.dp,
+                bottomBubbleClearance = if (isCompactViewport) 72.dp else 82.dp,
+                compactViewport = isCompactViewport
             )
         }
     }
