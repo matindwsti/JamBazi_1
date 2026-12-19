@@ -1186,6 +1186,15 @@ class SessionViewModel(
         }
     }
 
+    fun replaySoloChaharBargMatch() {
+        viewModelScope.launch {
+            val res = sessionGateway.replaySoloChaharBargMatch()
+            if (res.isFailure) {
+                _uiState.update { it.copy(localErrorFa = res.exceptionOrNull()?.message) }
+            }
+        }
+    }
+
     fun saveKhafashiConfig(config: KhafashiConfig) {
         val snap = _uiState.value.liveSnapshot ?: return
         val existingSettings = snap.roomState.settings ?: LobbySettings(

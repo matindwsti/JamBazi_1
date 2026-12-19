@@ -300,12 +300,12 @@ class ChaharBargUiRobolectricTest {
         composeRule.onNodeWithTag("cb_wave_badge").assertIsDisplayed()
         composeRule.onNodeWithTag("cb_team_score_card_${ChaharBargTeamId.TEAM_A.wireCode}").assertIsDisplayed()
         composeRule.onNodeWithTag("cb_team_score_card_${ChaharBargTeamId.TEAM_B.wireCode}").assertIsDisplayed()
-        composeRule.onNodeWithTag("cb_roubaz_prompt_banner").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("cb_roubaz_prompt_banner").assertIsDisplayed()
 
-        composeRule.onNodeWithTag("cb_local_hand_row").performScrollTo()
-        composeRule.onNodeWithTag("cb_hand_card_1_0").performScrollTo().performClick()
+        composeRule.onNodeWithTag("cb_local_hand_row").assertIsDisplayed()
+        composeRule.onNodeWithTag("cb_hand_card_1_0").performClick()
         composeRule.waitForIdle()
-        composeRule.onNodeWithTag("cb_confirm_roubaz_button").performScrollTo().performClick()
+        composeRule.onNodeWithTag("cb_confirm_roubaz_button").performClick()
         composeRule.waitForIdle()
         assertEquals(slotHand7, exposedRoubazSlot)
 
@@ -331,30 +331,30 @@ class ChaharBargUiRobolectricTest {
         )
         composeRule.waitForIdle()
 
-        composeRule.onNodeWithTag("cb_wave_badge").performScrollTo()
+        composeRule.onNodeWithTag("cb_wave_badge").assertIsDisplayed()
         composeRule.onNodeWithTag("cb_opponent_chip_${p2.value}").assertIsDisplayed()
         composeRule.onNodeWithTag("cb_roubaz_badge_${p2.value}", useUnmergedTree = true).assertIsDisplayed()
-        composeRule.onNodeWithTag("cb_sur_celebration_badge").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("cb_sur_celebration_badge").assertIsDisplayed()
 
         // Tap 7♥ -> multiple valid 4s exist so combo chips appear and drop is disabled!
-        composeRule.onNodeWithTag("cb_local_hand_row").performScrollTo()
-        composeRule.onNodeWithTag("cb_hand_card_1_0").performScrollTo().performClick()
+        composeRule.onNodeWithTag("cb_local_hand_row").assertIsDisplayed()
+        composeRule.onNodeWithTag("cb_hand_card_1_0").performClick()
         composeRule.waitForIdle()
-        composeRule.onNodeWithTag("cb_combo_chips_row").performScrollTo().assertIsDisplayed()
-        composeRule.onNodeWithTag("cb_drop_card_button").performScrollTo().assertIsNotEnabled()
-        composeRule.onNodeWithTag("cb_combo_chip_0").performScrollTo().performClick()
+        composeRule.onNodeWithTag("cb_combo_chips_row").assertIsDisplayed()
+        composeRule.onNodeWithTag("cb_drop_card_button").assertIsNotEnabled()
+        composeRule.onNodeWithTag("cb_combo_chip_0").performClick()
         composeRule.waitForIdle()
-        composeRule.onNodeWithTag("cb_capture_sum_pill").performScrollTo().assertTextContains("۱۱ ✓", substring = true)
-        composeRule.onNodeWithTag("cb_capture_confirm_button").performScrollTo().performClick()
+        composeRule.onNodeWithTag("cb_capture_sum_pill").assertTextContains("۱۱ ✓", substring = true)
+        composeRule.onNodeWithTag("cb_capture_confirm_button").performClick()
         composeRule.waitForIdle()
         assertEquals(slotHand7 to listOf(slotTable4A), playedPair)
 
         // Tap 3♣ -> 3 + 4 + 4 = 11 is unique auto-selected capture -> drop MUST stay disabled!
-        composeRule.onNodeWithTag("cb_local_hand_row").performScrollTo()
-        composeRule.onNodeWithTag("cb_hand_card_1_1").performScrollTo().performClick()
+        composeRule.onNodeWithTag("cb_local_hand_row").assertIsDisplayed()
+        composeRule.onNodeWithTag("cb_hand_card_1_1").performClick()
         composeRule.waitForIdle()
-        composeRule.onNodeWithTag("cb_capture_sum_pill").performScrollTo().assertTextContains("۱۱ ✓", substring = true)
-        composeRule.onNodeWithTag("cb_drop_card_button").performScrollTo().assertIsNotEnabled()
+        composeRule.onNodeWithTag("cb_capture_sum_pill").assertTextContains("۱۱ ✓", substring = true)
+        composeRule.onNodeWithTag("cb_drop_card_button").assertIsNotEnabled()
 
         // Non-capturable 2♣ on [4♠, 4♦] -> drop button is enabled and works cleanly
         val slotHand2 = DeckSlotRef(1, 2)
@@ -370,10 +370,10 @@ class ChaharBargUiRobolectricTest {
             )
         )
         composeRule.waitForIdle()
-        composeRule.onNodeWithTag("cb_local_hand_row").performScrollTo()
-        composeRule.onNodeWithTag("cb_hand_card_1_2").performScrollTo().performClick()
+        composeRule.onNodeWithTag("cb_local_hand_row").assertIsDisplayed()
+        composeRule.onNodeWithTag("cb_hand_card_1_2").performClick()
         composeRule.waitForIdle()
-        composeRule.onNodeWithTag("cb_drop_card_button").performScrollTo().assertIsEnabled().performClick()
+        composeRule.onNodeWithTag("cb_drop_card_button").assertIsEnabled().performClick()
         composeRule.waitForIdle()
         assertEquals(slotHand2 to emptyList<DeckSlotRef>(), playedPair)
 
@@ -465,12 +465,12 @@ class ChaharBargUiRobolectricTest {
                 )
             }
         }
-        composeRule.onNodeWithTag("cb_table_arena").performScrollTo().assertIsDisplayed()
-        composeRule.onNodeWithTag("cb_local_hand_row").performScrollTo().assertIsDisplayed()
-        composeRule.onNodeWithTag("cb_hand_card_1_0").performScrollTo().performClick()
+        composeRule.onNodeWithTag("cb_table_arena").assertIsDisplayed()
+        composeRule.onNodeWithTag("cb_local_hand_row").assertIsDisplayed()
+        composeRule.onNodeWithTag("cb_hand_card_1_0").performClick()
         composeRule.waitForIdle()
-        composeRule.onNodeWithTag("cb_combo_chips_row").performScrollTo().assertIsDisplayed()
-        composeRule.onNodeWithTag("cb_capture_confirm_button").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("cb_combo_chips_row").assertIsDisplayed()
+        composeRule.onNodeWithTag("cb_capture_confirm_button").assertIsDisplayed()
     }
 
     private fun buildLobbySnapshot(selectedGameId: String, cbConfig: ChaharBargConfig): LiveSessionUiSnapshot {

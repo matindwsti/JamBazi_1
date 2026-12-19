@@ -135,6 +135,18 @@ import kotlinx.coroutines.launch
  * `LocalPrivateDraftController` به‌طور اکید روی یک نخ اختصاصی (Single-Threaded Actor Dispatcher)
  * سریال‌سازی می‌شوند تا هرگونه رقابت داده (Data Race) با نخ‌های خواندن/نوشتن سوکت کاملاً ناممکن باشد.
  */
+internal object ChaharBargBotPacing {
+    fun delayAfterMoveMs(
+        speed: GameAnimationSpeed,
+        isWaveOpening: Boolean,
+        previousMoveWasCapture: Boolean
+    ): Long = when {
+        isWaveOpening -> speed.botDelayAfterWaveDealMs()
+        previousMoveWasCapture -> speed.botDelayAfterCaptureMs()
+        else -> speed.botDelayAfterDropMs()
+    }
+}
+
 class LiveSessionRuntimeController(
     private val transport: LocalPeerTransport,
     private val gameRegistry: GameRegistry,
@@ -229,9 +241,18 @@ class LiveSessionRuntimeController(
     )
     private var pendingSoloSetup: PendingSoloSetup? = null
     @Volatile
-    private var botThinkDelayMs: Long = GameAnimationSpeed.NORMAL.botThinkDelayMs()
+    private var botAnimationSpeed: GameAnimationSpeed = GameAnimationSpeed.NORMAL
+    @Volatile
+    private var botThinkDelayMs: Long = GameAnimationSpeed.NORMAL.botDelayAfterDropMs()
     private var scheduledBotTurnKey: String? = null
     private var scheduledBotTurnReadyAtMs: Long = 0L
+    private var lastObservedCbMatchHandKey: String? = null
+    private var lastObservedCbWaveKey: String? = null
+    private var lastObservedCbTurnCounter: Int = -1
+    private var lastObservedCbCapturedTotal: Int = 0
+    private var lastCbMoveWasCapture: Boolean = false
+    private var pendingWaveDealKey: String? = null
+    private var pendingWaveDealReadyAtMs: Long = 0L
     private val lastBotGovProposedMs = HashMap<String, Long>()
     private var joiningAsGuest: Boolean = false
     private var joinRequestActionId: ActionId? = null
@@ -374,7 +395,33 @@ class LiveSessionRuntimeController(
     }
 
     fun setBotThinkSpeed(speed: GameAnimationSpeed) {
-        botThinkDelayMs = speed.botThinkDelayMs()
+        botAnimationSpeed = speed
+        botThinkDelayMs = speed.botDelayAfterDropMs()
+    }
+
+    suspend fun replaySoloChaharBargMatch(): Result<ActionId> = onActor {
+        val room = stateMachine?.roomState
+            ?: return@onActor Result.failure(IllegalStateException("اتاق فعالی وجود ندارد."))
+        val botCount = room.activeParticipants.count { BotPlayerCatalog.isBotPlayerId(it.playerId) }
+            .coerceAtLeast(1)
+        pendingSoloSetup = PendingSoloSetup(targetBotCount = botCount, autoStarted = false)
+        lastObservedCbMatchHandKey = null
+        lastObservedCbWaveKey = null
+        lastObservedCbTurnCounter = -1
+        lastObservedCbCapturedTotal = 0
+        lastCbMoveWasCapture = false
+        scheduledBotTurnKey = null
+        pendingWaveDealKey = null
+        val resolvedGameId = stateMachine?.activeGameId
+            ?: room.settings?.selectedGameId
+            ?: ChaharBargConstants.GAME_ID
+        val actionId = nextActionId("replay-solo")
+        enqueueCommandOnActor(
+            actionId,
+            RoomGovernanceCodec.encodeToEnvelope(RoomGovernanceCommand.CompleteMatch(gameId = resolvedGameId))
+        )
+        publishSnapshot()
+        Result.success(actionId)
     }
 
     suspend fun createSoloChaharBargRoom(
@@ -4606,40 +4653,72 @@ class LiveSessionRuntimeController(
             return
         }
 
-        // ۴. پخش مهروموم‌شده موج بعدی هنگام خالی‌شدن دست بازیکنان در موج فعلی
-        if (cb.phase == ChaharBargPhase.WAVE_DEAL_PENDING && cb.dealerPlayerId == localPlayerId) {
-            val bundleKey = "${cb.matchId}:h${cb.handIndex}"
-            val entriesBySlotRef = chaharBargDealerSecretEntries[bundleKey]
-                ?: ChaharBargDealGenerator.openDealerSlotEntries(
-                    roomId = roomId,
-                    matchState = cb,
-                    dealerPlayerId = localPlayerId,
-                    dealerHpkeKeyPair = localHpkeKeyPair,
-                    sealerHook = hpkeSealerHook
-                ).getOrNull()?.toMutableMap()?.also {
-                    chaharBargDealerSecretEntries[bundleKey] = it
-                }
-                ?: return
-
-            val nextWave = cb.currentWaveIndex + 1
-            val waveActionId = ActionId("cb-wave-${cb.matchId}-h${cb.handIndex}-w$nextWave")
-            if (!node.stateMachine.isActionApplied(waveActionId) && waveActionId !in pendingForwards) {
-                ChaharBargDealGenerator.sealNextWaveDeal(
-                    roomId = roomId,
-                    matchState = cb,
-                    entriesBySlotRef = entriesBySlotRef,
-                    verifiedHpkeKeys = verifiedHpkePublicKeys,
-                    nowLogicalMs = maxOf(cb.lastEventLogicalMs + 1L, nowMs),
-                    sealerHook = hpkeSealerHook
-                ).onSuccess { cmd ->
-                    enqueueCommandOnActor(waveActionId, ChaharBargBinaryCodec.encodeToEnvelope(cmd))
-                }.onFailure { err ->
-                    lastErrorFa = "خطا در پخش موج $nextWave چهاربرگ: ${err.message}"
-                }
-            }
+        // ۴. پخش مهروموم‌شده موج بعدی پس از اتمام انیمیشن حرکت/جمع نوبت قبلی
+        val matchHandKey = "${cb.matchId}:h${cb.handIndex}"
+        val waveKey = "${cb.matchId}:h${cb.handIndex}:w${cb.currentWaveIndex}"
+        val capturedTotal = cb.capturedCardsByScorer.values.sumOf { it.size }
+        if (lastObservedCbMatchHandKey != matchHandKey) {
+            lastObservedCbMatchHandKey = matchHandKey
+            lastObservedCbWaveKey = null
+            lastObservedCbTurnCounter = cb.turnCounter
+            lastObservedCbCapturedTotal = capturedTotal
+            lastCbMoveWasCapture = false
+            scheduledBotTurnKey = null
+            pendingWaveDealKey = null
+        } else if (cb.turnCounter != lastObservedCbTurnCounter) {
+            lastCbMoveWasCapture = capturedTotal > lastObservedCbCapturedTotal
+            lastObservedCbCapturedTotal = capturedTotal
+            lastObservedCbTurnCounter = cb.turnCounter
         }
 
-        // ۵. اجرای خودکار نوبت ربات‌های هوشمند توسط رهبر فنی/دیلر اتاق
+        if (cb.phase == ChaharBargPhase.WAVE_DEAL_PENDING && cb.dealerPlayerId == localPlayerId) {
+            val wavePendingKey = "deal-wait:$matchHandKey:w${cb.currentWaveIndex + 1}"
+            if (pendingWaveDealKey != wavePendingKey) {
+                pendingWaveDealKey = wavePendingKey
+                val postPlayGap = ChaharBargBotPacing.delayAfterMoveMs(
+                    speed = botAnimationSpeed,
+                    isWaveOpening = false,
+                    previousMoveWasCapture = lastCbMoveWasCapture
+                )
+                pendingWaveDealReadyAtMs = nowMs + postPlayGap
+                lastCbMoveWasCapture = false
+            }
+            if (nowMs >= pendingWaveDealReadyAtMs) {
+                val bundleKey = "${cb.matchId}:h${cb.handIndex}"
+                val entriesBySlotRef = chaharBargDealerSecretEntries[bundleKey]
+                    ?: ChaharBargDealGenerator.openDealerSlotEntries(
+                        roomId = roomId,
+                        matchState = cb,
+                        dealerPlayerId = localPlayerId,
+                        dealerHpkeKeyPair = localHpkeKeyPair,
+                        sealerHook = hpkeSealerHook
+                    ).getOrNull()?.toMutableMap()?.also {
+                        chaharBargDealerSecretEntries[bundleKey] = it
+                    }
+                    ?: return
+
+                val nextWave = cb.currentWaveIndex + 1
+                val waveActionId = ActionId("cb-wave-${cb.matchId}-h${cb.handIndex}-w$nextWave")
+                if (!node.stateMachine.isActionApplied(waveActionId) && waveActionId !in pendingForwards) {
+                    ChaharBargDealGenerator.sealNextWaveDeal(
+                        roomId = roomId,
+                        matchState = cb,
+                        entriesBySlotRef = entriesBySlotRef,
+                        verifiedHpkeKeys = verifiedHpkePublicKeys,
+                        nowLogicalMs = maxOf(cb.lastEventLogicalMs + 1L, nowMs),
+                        sealerHook = hpkeSealerHook
+                    ).onSuccess { cmd ->
+                        enqueueCommandOnActor(waveActionId, ChaharBargBinaryCodec.encodeToEnvelope(cmd))
+                    }.onFailure { err ->
+                        lastErrorFa = "خطا در پخش موج $nextWave چهاربرگ: ${err.message}"
+                    }
+                }
+            }
+        } else {
+            pendingWaveDealKey = null
+        }
+
+        // ۵. اجرای خودکار نوبت ربات‌های هوشمند با همگام‌سازی کامل پس از پخش و جمع کارت‌ها
         if (node.role == RaftRole.LEADER &&
             node.noOpCommittedInCurrentTerm &&
             cb.dealerPlayerId == localPlayerId &&
@@ -4658,6 +4737,8 @@ class LiveSessionRuntimeController(
                 }
                 ?: return
 
+            val isWaveOpening = lastObservedCbWaveKey != waveKey
+
             when (cb.phase) {
                 ChaharBargPhase.WAVE_ROUBAZ_EXPOSE -> {
                     val pendingBotId = cb.activePlayerIds
@@ -4667,8 +4748,13 @@ class LiveSessionRuntimeController(
                         val turnKey = "roubaz:${cb.matchId}:h${cb.handIndex}:w${cb.currentWaveIndex}:${pendingBotId.value}"
                         if (scheduledBotTurnKey != turnKey) {
                             scheduledBotTurnKey = turnKey
-                            val dealGrace = if (cb.currentWaveIndex == 1) 700L else 500L
-                            scheduledBotTurnReadyAtMs = nowMs + botThinkDelayMs + dealGrace
+                            val roubazDelay = ChaharBargBotPacing.delayAfterMoveMs(
+                                speed = botAnimationSpeed,
+                                isWaveOpening = isWaveOpening,
+                                previousMoveWasCapture = false
+                            )
+                            lastObservedCbWaveKey = waveKey
+                            scheduledBotTurnReadyAtMs = nowMs + roubazDelay
                         }
                         if (nowMs >= scheduledBotTurnReadyAtMs) {
                             val botEntries = cb.handSlotRefsByPlayer[pendingBotId].orEmpty().mapNotNull { slotRef ->
@@ -4691,6 +4777,7 @@ class LiveSessionRuntimeController(
                             }
                         }
                     } else {
+                        lastObservedCbWaveKey = waveKey
                         scheduledBotTurnKey = null
                     }
                 }
@@ -4700,8 +4787,14 @@ class LiveSessionRuntimeController(
                         val turnKey = "play:${cb.matchId}:h${cb.handIndex}:w${cb.currentWaveIndex}:t${cb.turnCounter}:${turnBotId.value}"
                         if (scheduledBotTurnKey != turnKey) {
                             scheduledBotTurnKey = turnKey
-                            val dealGrace = if (cb.turnCounter <= 1) 650L else 0L
-                            scheduledBotTurnReadyAtMs = nowMs + botThinkDelayMs + dealGrace
+                            val playDelay = ChaharBargBotPacing.delayAfterMoveMs(
+                                speed = botAnimationSpeed,
+                                isWaveOpening = isWaveOpening,
+                                previousMoveWasCapture = lastCbMoveWasCapture
+                            )
+                            lastObservedCbWaveKey = waveKey
+                            lastCbMoveWasCapture = false
+                            scheduledBotTurnReadyAtMs = nowMs + playDelay
                         }
                         if (nowMs >= scheduledBotTurnReadyAtMs) {
                             val botEntries = cb.handSlotRefsByPlayer[turnBotId].orEmpty().mapNotNull { slotRef ->
@@ -4724,8 +4817,13 @@ class LiveSessionRuntimeController(
                             }
                         }
                     } else {
+                        lastObservedCbWaveKey = waveKey
+                        lastCbMoveWasCapture = false
                         scheduledBotTurnKey = null
                     }
+                }
+                else -> {
+                    scheduledBotTurnKey = null
                 }
             }
         } else {

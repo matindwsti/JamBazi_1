@@ -174,6 +174,7 @@ fun LiveSessionScreen(
     onExposeChaharBargRoubazCard: (DeckSlotRef) -> Unit = {},
     onPlayChaharBargCard: (DeckSlotRef, List<DeckSlotRef>) -> Unit = { _, _ -> },
     onAdvanceChaharBargAfterHandResults: () -> Unit = {},
+    onReplaySoloChaharBargMatch: () -> Unit = {},
     onSaveKhafashiConfig: (KhafashiConfig) -> Unit = {},
     onStartKhafashiCountingRound: () -> Unit = {},
     onCompleteKhafashiCountStep: (Int) -> Unit = {},
@@ -528,6 +529,7 @@ fun LiveSessionScreen(
                     cbState = cbState,
                     onAdvanceNextHand = onAdvanceChaharBargAfterHandResults,
                     onReturnToLobby = onReturnToLobby,
+                    onReplaySoloMatch = onReplaySoloChaharBargMatch,
                     onCastEarlyTerminationVote = onCastEarlyTerminationVote,
                     onRequestLeaveRoom = onLeaveRoomGracefully,
                     modifier = modifier

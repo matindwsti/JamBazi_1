@@ -254,6 +254,8 @@ interface SessionGateway {
         Result.failure(UnsupportedOperationException("addLobbyBotPlayer not implemented"))
     suspend fun removeLobbyBotPlayer(botPlayerId: PlayerId): Result<Unit> =
         Result.failure(UnsupportedOperationException("removeLobbyBotPlayer not implemented"))
+    suspend fun replaySoloChaharBargMatch(): Result<Unit> =
+        completeMatchReturnToLobby(null)
     fun setBotThinkSpeed(speed: GameAnimationSpeed) {}
     suspend fun leaveRoomGracefully(): Result<Unit>
 }
@@ -790,6 +792,10 @@ class JamBaziSessionManager(
 
     override suspend fun removeLobbyBotPlayer(botPlayerId: PlayerId): Result<Unit> =
         activeController?.removeLobbyBotPlayer(botPlayerId)?.map {}
+            ?: Result.failure(IllegalStateException("نشست فعالی وجود ندارد."))
+
+    override suspend fun replaySoloChaharBargMatch(): Result<Unit> =
+        activeController?.replaySoloChaharBargMatch()?.map {}
             ?: Result.failure(IllegalStateException("نشست فعالی وجود ندارد."))
 
     override fun setBotThinkSpeed(speed: GameAnimationSpeed) {

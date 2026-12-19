@@ -152,12 +152,18 @@ object TabletopDealingPlanner {
         localHandCount: Int,
         opponentHandCounts: List<Int>,
         tableDealCount: Int = if (waveIndex == 1) 4 else 0,
-        staggerMs: Int = 72,
-        flightMs: Int = 250
+        staggerMs: Int? = null,
+        flightMs: Int = 300
     ): TabletopDealingPlan {
         val safeTable = tableDealCount.coerceIn(0, 6)
         val safeLocal = localHandCount.coerceIn(0, 8)
         val safeOpps = opponentHandCounts.map { it.coerceIn(0, 8) }
+        val totalItems = safeTable + safeLocal + safeOpps.sum()
+        val resolvedStagger = staggerMs ?: if (totalItems <= 1) {
+            0
+        } else {
+            ((1280 - flightMs) / (totalItems - 1)).coerceIn(52, 96)
+        }
         val items = mutableListOf<DealtCardPlanItem>()
         var seq = 0
 
@@ -170,7 +176,7 @@ object TabletopDealingPlanner {
             }
             items += DealtCardPlanItem(
                 sequenceIndex = seq,
-                startDelayMs = seq * staggerMs,
+                startDelayMs = seq * resolvedStagger,
                 durationMs = flightMs,
                 targetKind = DealtCardTargetKind.CENTER_TABLE,
                 targetSlotIndex = tIdx,
@@ -187,7 +193,7 @@ object TabletopDealingPlanner {
                 if (roundIdx < safeOpps[oppIdx]) {
                     items += DealtCardPlanItem(
                         sequenceIndex = seq,
-                        startDelayMs = seq * staggerMs,
+                        startDelayMs = seq * resolvedStagger,
                         durationMs = flightMs,
                         targetKind = DealtCardTargetKind.OPPONENT_SEAT,
                         targetSlotIndex = roundIdx,
@@ -202,7 +208,7 @@ object TabletopDealingPlanner {
             if (roundIdx < safeLocal) {
                 items += DealtCardPlanItem(
                     sequenceIndex = seq,
-                    startDelayMs = seq * staggerMs,
+                    startDelayMs = seq * resolvedStagger,
                     durationMs = flightMs,
                     targetKind = DealtCardTargetKind.LOCAL_HAND,
                     targetSlotIndex = roundIdx,
@@ -479,23 +485,25 @@ fun TabletopDealingOverlay(
             }
         }
 
-        Surface(
-            shape = RoundedCornerShape(50),
-            color = Color(0xB8090E1A),
-            border = BorderStroke(1.dp, Color(0x40FFFFFF)),
-            modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .padding(bottom = 14.dp)
-                .clickable { controller.skip() }
-                .testTag("tabletop_deal_skip_hint")
-        ) {
-            Text(
-                text = "در حال پخش کارت... (رد کردن)",
-                style = MaterialTheme.typography.labelSmall,
-                fontWeight = FontWeight.Bold,
-                color = Color.White,
-                modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp)
-            )
+        if (!peripheralSideSeats) {
+            Surface(
+                shape = RoundedCornerShape(50),
+                color = Color(0xB8090E1A),
+                border = BorderStroke(1.dp, Color(0x40FFFFFF)),
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .padding(bottom = 14.dp)
+                    .clickable { controller.skip() }
+                    .testTag("tabletop_deal_skip_hint")
+            ) {
+                Text(
+                    text = "در حال پخش کارت... (رد کردن)",
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.Bold,
+                    color = Color.White,
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp)
+                )
+            }
         }
     }
 }

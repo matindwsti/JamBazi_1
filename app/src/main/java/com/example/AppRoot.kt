@@ -317,6 +317,7 @@ fun AppRoot(
                     onExposeChaharBargRoubazCard = resolvedSessionViewModel::exposeChaharBargRoubazCard,
                     onPlayChaharBargCard = resolvedSessionViewModel::playChaharBargCard,
                     onAdvanceChaharBargAfterHandResults = resolvedSessionViewModel::advanceChaharBargAfterHandResults,
+                    onReplaySoloChaharBargMatch = resolvedSessionViewModel::replaySoloChaharBargMatch,
                     onSaveKhafashiConfig = resolvedSessionViewModel::saveKhafashiConfig,
                     onStartKhafashiCountingRound = resolvedSessionViewModel::startKhafashiCountingRound,
                     onCompleteKhafashiCountStep = resolvedSessionViewModel::completeKhafashiCountStep,

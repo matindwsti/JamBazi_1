@@ -292,6 +292,7 @@ fun <T> FannedCardsRow(
     maxFanAngleDeg: Float = 7.5f,
     maxStepFraction: Float = 1.08f,
     forceLtrFan: Boolean = false,
+    preserveLtrNaturalZOrder: Boolean = false,
     cardContent: @Composable (index: Int, item: T) -> Unit
 ) {
     if (items.isEmpty()) return
@@ -314,9 +315,9 @@ fun <T> FannedCardsRow(
             val containerWidth = totalSpanWidth.coerceAtMost(availableWidth)
             val midIndex = (count - 1) / 2f
             val fanStepDeg = if (count <= 1) 0f else (maxFanAngleDeg * 2f / (count - 1).coerceAtLeast(1)).coerceAtMost(4.5f)
-            val arcDropMax = if (count <= 2) 0.dp else 6.dp
+            val arcDropMax = if (count <= 2) 0.dp else 5.dp
 
-            val bottomHeadroom = 6.dp
+            val bottomHeadroom = 4.dp
 
             Box(
                 modifier = Modifier
@@ -330,12 +331,14 @@ fun <T> FannedCardsRow(
                     val normalized = if (midIndex <= 0f) 0f else delta / midIndex
                     val fanAngle = if (selected) 0f else delta * fanStepDeg
                     val arcOffsetY = if (selected) 0.dp else (arcDropMax * (abs(normalized) * abs(normalized)))
+                    val extraSelectedLift = if (selected && preserveLtrNaturalZOrder) (liftHeadroom * 0.45f) else 0.dp
                     val xOffset = if (count == 1) {
                         ((containerWidth - cardWidth) / 2f).coerceAtLeast(0.dp)
                     } else {
                         step * idx
                     }
                     val cardZIndex = when {
+                        preserveLtrNaturalZOrder -> idx.toFloat()
                         selected -> (count * 2 + 40).toFloat()
                         playable -> (count + 10 + idx).toFloat()
                         else -> idx.toFloat()
@@ -343,7 +346,7 @@ fun <T> FannedCardsRow(
 
                     Box(
                         modifier = Modifier
-                            .offset(x = xOffset, y = -(arcDropMax - arcOffsetY) - bottomHeadroom)
+                            .offset(x = xOffset, y = -(arcDropMax - arcOffsetY) - bottomHeadroom - extraSelectedLift)
                             .zIndex(cardZIndex)
                             .graphicsLayer {
                                 rotationZ = fanAngle

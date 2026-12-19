@@ -32,6 +32,7 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.EmojiEvents
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.VerifiedUser
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.AlertDialog
@@ -70,6 +71,7 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.core.util.PersianDigits
+import com.example.game.bot.BotPlayerCatalog
 import com.example.game.carddeck.PlayingRank
 import com.example.game.carddeck.PlayingSuit
 import com.example.game.carddeck.StandardPlayingCard
@@ -94,13 +96,19 @@ fun ChaharBargResultsScreen(
     onReturnToLobby: () -> Unit,
     onCastEarlyTerminationVote: (Boolean) -> Unit,
     onRequestLeaveRoom: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    onReplaySoloMatch: () -> Unit = onReturnToLobby
 ) {
     var showLeaveDialog by remember { mutableStateOf(false) }
     BackHandler { showLeaveDialog = true }
 
     val room = snapshot.roomState
     val isMatchFinished = cbState.phase == ChaharBargPhase.MATCH_FINISHED
+    val isSoloAiSession = remember(room.activeParticipants, snapshot.localPlayerId) {
+        val active = room.activeParticipants
+        active.any { BotPlayerCatalog.isBotPlayerId(it.playerId) } &&
+            active.all { it.playerId == snapshot.localPlayerId || BotPlayerCatalog.isBotPlayerId(it.playerId) }
+    }
     val isHumanHost = room.mode == RoomGovernanceMode.PLAYER_HOST &&
         room.humanHostPlayerId == snapshot.localPlayerId
     val canControlMatch = room.mode != RoomGovernanceMode.PLAYER_HOST || isHumanHost
@@ -186,14 +194,16 @@ fun ChaharBargResultsScreen(
                         } ?: "نامشخص"
                     }
 
-                    ElevatedCard(
+                    OutlinedCard(
                         modifier = Modifier
                             .fillMaxWidth()
                             .testTag("chahar_barg_winner_banner"),
-                        shape = MaterialTheme.shapes.extraLarge,
-                        colors = CardDefaults.elevatedCardColors(
-                            containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.6f)
-                        )
+                        shape = RoundedCornerShape(16.dp),
+                        colors = CardDefaults.outlinedCardColors(
+                            containerColor = Color(0xEB0B1322),
+                            contentColor = Color.White
+                        ),
+                        border = BorderStroke(1.2.dp, SaffronGold.copy(alpha = 0.72f))
                     ) {
                         Column(
                             modifier = Modifier
@@ -208,7 +218,7 @@ fun ChaharBargResultsScreen(
                                 Icon(
                                     imageVector = Icons.Filled.EmojiEvents,
                                     contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.primary
+                                    tint = SaffronGold
                                 )
                                 Text(
                                     text = if (isMatchFinished) {
@@ -216,19 +226,22 @@ fun ChaharBargResultsScreen(
                                     } else {
                                         "پیشتاز تا پایان دست ${PersianDigits.format(cbState.handIndex)}: $winnerText"
                                     },
-                                    style = MaterialTheme.typography.headlineSmall
+                                    style = MaterialTheme.typography.headlineSmall,
+                                    fontWeight = FontWeight.Black,
+                                    color = Color.White
                                 )
                             }
                             if (lastHand != null) {
                                 Text(
                                     text = lastHand.finishReasonFa,
-                                    style = MaterialTheme.typography.bodyMedium
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = Color(0xFFE6ECF6)
                                 )
                                 if (lastHand.leftoverTableCardsSwept.isNotEmpty()) {
                                     Text(
                                         text = "جاروی آخر زمین: ${PersianDigits.format(lastHand.leftoverTableCardsSwept.size)} کارت به آخرین جمع‌کننده رسید.",
                                         style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        color = Color(0xFFB8C4D8)
                                     )
                                 }
                             }
@@ -305,7 +318,7 @@ fun ChaharBargResultsScreen(
                                                     color = if (isMySide) Color(0xFF0A4F4D) else cardPrimaryInk
                                                 )
                                                 Text(
-                                                    text = "+${PersianDigits.format(bd.handTotalPoints)} این دست",
+                                                    text = "\u2066+${PersianDigits.format(bd.handTotalPoints)}\u2069 این دست",
                                                     style = MaterialTheme.typography.labelSmall,
                                                     color = cardMutedInk
                                                 )
@@ -366,7 +379,7 @@ fun ChaharBargResultsScreen(
                                                     modifier = Modifier.weight(1f)
                                                 )
                                                 Text(
-                                                    text = "+${PersianDigits.format(bd.handTotalPoints)} (کل: ${PersianDigits.format(bd.cumulativeAfterHand)})",
+                                                    text = "\u2066+${PersianDigits.format(bd.handTotalPoints)}\u2069 (کل: ${PersianDigits.format(bd.cumulativeAfterHand)})",
                                                     style = MaterialTheme.typography.labelLarge,
                                                     fontWeight = FontWeight.ExtraBold,
                                                     color = if (isMySide) Color(0xFF0A665F) else cardCrimsonAccent
@@ -511,6 +524,38 @@ fun ChaharBargResultsScreen(
                                 Icon(Icons.Filled.PlayArrow, contentDescription = null)
                                 Spacer(modifier = Modifier.width(8.dp))
                                 Text("ادامه بازی (شروع دست بعدی)", fontWeight = FontWeight.Bold)
+                            }
+                        } else if (isSoloAiSession) {
+                            Button(
+                                onClick = onReplaySoloMatch,
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = Color(0xFFB71C1C),
+                                    contentColor = Color.White
+                                ),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .heightIn(min = 52.dp)
+                                    .testTag("cb_replay_solo_button")
+                            ) {
+                                Icon(Icons.Filled.Refresh, contentDescription = null)
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text("بازی مجدد", fontWeight = FontWeight.Bold)
+                            }
+                            OutlinedButton(
+                                onClick = onRequestLeaveRoom,
+                                colors = ButtonDefaults.outlinedButtonColors(
+                                    containerColor = Color(0xD90B1322),
+                                    contentColor = Color.White
+                                ),
+                                border = BorderStroke(1.dp, Color(0x66FFFFFF)),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .heightIn(min = 48.dp)
+                                    .testTag("cb_return_home_button")
+                            ) {
+                                Icon(Icons.Filled.Home, contentDescription = null)
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text("بازگشت به خانه", fontWeight = FontWeight.Bold)
                             }
                         } else {
                             Button(

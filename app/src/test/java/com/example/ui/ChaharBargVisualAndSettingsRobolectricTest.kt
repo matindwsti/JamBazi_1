@@ -33,8 +33,10 @@ import com.example.governance.RoomId
 import com.example.governance.RoomParticipant
 import com.example.governance.RoomPhase
 import com.example.governance.RoomState
+import com.example.game.core.PlayerMatchStanding
 import com.example.raft.model.RaftNodeId
 import com.example.security.PeerId
+import com.example.session.ChaharBargBotPacing
 import com.example.session.LiveSessionPhase
 import com.example.session.LiveSessionUiSnapshot
 import com.example.transport.ListeningEndpoint
@@ -43,6 +45,7 @@ import com.example.ui.carddeck.PlayingCardAssetCatalog
 import com.example.ui.chaharbarg.ChaharBargGameplayScreen
 import com.example.ui.chaharbarg.ChaharBargResultsScreen
 import com.example.ui.chaharbarg.SoloChaharBargSetupDialog
+import com.example.ui.components.TabletopDealingPlanner
 import com.example.ui.settings.SettingsScreen
 import com.example.ui.theme.AppThemeMode
 import com.example.ui.theme.JamBaziTheme
@@ -206,10 +209,10 @@ class ChaharBargVisualAndSettingsRobolectricTest {
         }
 
         composeRule.onNodeWithTag("cb_live_sur_badge_TEAM_A", useUnmergedTree = true).assertIsDisplayed()
-        composeRule.onNodeWithTag("cb_hand_card_1_0").performScrollTo().performClick()
+        composeRule.onNodeWithTag("cb_hand_card_1_0").performClick()
         composeRule.waitForIdle()
         // ضربه مستقیم روی کارت متمایزشده 4♣ روی میز باید فوراً جمع را اجرا کند
-        composeRule.onNodeWithTag("cb_table_card_1_16").performScrollTo().performClick()
+        composeRule.onNodeWithTag("cb_table_card_1_16").performClick()
         composeRule.waitForIdle()
         assertEquals(handCardRef to listOf(table4A), capturedPlay)
     }
@@ -408,14 +411,136 @@ class ChaharBargVisualAndSettingsRobolectricTest {
             }
         }
 
+        composeRule.onNodeWithTag("cb_team_score_card_TEAM_A").assertIsDisplayed()
+        composeRule.onNodeWithTag("cb_team_score_card_TEAM_B").assertIsDisplayed()
         composeRule.onNodeWithTag("cb_opponent_chip_p2").assertIsDisplayed()
         composeRule.onNodeWithTag("cb_opponent_chip_p3").assertIsDisplayed()
         composeRule.onNodeWithTag("cb_opponent_chip_p4").assertIsDisplayed()
         composeRule.onNodeWithTag("cb_table_card_1_14").assertIsDisplayed()
+        composeRule.onNodeWithTag("cb_live_status_pill").assertIsDisplayed()
         assertTrue(composeRule.onAllNodesWithTag("cb_action_bar").fetchSemanticsNodes().isEmpty())
 
-        composeRule.onNodeWithTag("cb_hand_card_1_0").performScrollTo().performClick()
+        composeRule.onNodeWithTag("cb_hand_card_1_0").performClick()
         composeRule.waitForIdle()
-        composeRule.onNodeWithTag("cb_action_bar").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("cb_action_bar").assertIsDisplayed()
+        composeRule.onNodeWithTag("cb_hand_card_1_0").assertIsDisplayed()
+        composeRule.onNodeWithTag("cb_team_score_card_TEAM_A").assertIsDisplayed()
+    }
+
+    @Test
+    fun botPacing_respectsGameAnimationSpeed_andAllocatesLongerGapsAfterWaveDealsAndCaptures() {
+        val normalWave = ChaharBargBotPacing.delayAfterMoveMs(GameAnimationSpeed.NORMAL, isWaveOpening = true, previousMoveWasCapture = false)
+        val normalCapture = ChaharBargBotPacing.delayAfterMoveMs(GameAnimationSpeed.NORMAL, isWaveOpening = false, previousMoveWasCapture = true)
+        val normalDrop = ChaharBargBotPacing.delayAfterMoveMs(GameAnimationSpeed.NORMAL, isWaveOpening = false, previousMoveWasCapture = false)
+
+        assertTrue(normalWave >= normalCapture)
+        assertTrue(normalCapture > normalDrop)
+        assertTrue(normalDrop >= 1_000L)
+
+        val wave1Plan = TabletopDealingPlanner.buildChaharBargWavePlan(
+            dealKey = "pacing-wave-1",
+            waveIndex = 1,
+            localHandCount = 4,
+            opponentHandCounts = listOf(4, 4, 4),
+            tableDealCount = 4
+        )
+        assertTrue("Wave deal duration (${wave1Plan.totalDurationMs}) must finish before bot wave delay ($normalWave)", wave1Plan.totalDurationMs <= normalWave)
+
+        val slowDrop = ChaharBargBotPacing.delayAfterMoveMs(GameAnimationSpeed.SLOW, isWaveOpening = false, previousMoveWasCapture = false)
+        val fastDrop = ChaharBargBotPacing.delayAfterMoveMs(GameAnimationSpeed.FAST, isWaveOpening = false, previousMoveWasCapture = false)
+        assertTrue(slowDrop > normalDrop)
+        assertTrue(normalDrop > fastDrop)
+    }
+
+    @Test
+    fun resultsScreen_inSoloAiFinishedMatchShowsReplayAndReturnHomeButtons() {
+        val p1 = PlayerId("p1")
+        val bot = PlayerId("bot-ai-majid")
+        val finishedSolo = ChaharBargMatchState(
+            matchId = "cb-solo-fin",
+            config = ChaharBargConfig(targetWinScore = 64),
+            handIndex = 2,
+            phase = ChaharBargPhase.MATCH_FINISHED,
+            seatOrder = listOf(p1, bot),
+            activePlayerIds = setOf(p1, bot),
+            standings = listOf(
+                PlayerMatchStanding(p1, 68, 1),
+                PlayerMatchStanding(bot, 44, 2)
+            ),
+            completedHands = listOf(
+                ChaharBargHandScoreBreakdown(
+                    handIndex = 2,
+                    isTeamMode = false,
+                    lastCapturerScorerKey = p1.value,
+                    leftoverTableCardsSwept = emptyList(),
+                    scorerBreakdowns = listOf(
+                        ChaharBargScorerHandBreakdown(
+                            scorerKey = p1.value,
+                            titleFa = "متین",
+                            memberPlayerIds = listOf(p1),
+                            capturedCount = 28,
+                            clubCount = 8,
+                            mostClubsPoints = 7,
+                            hasTenDiamonds = true,
+                            hasTwoClubs = true,
+                            aceCount = 2,
+                            jackCount = 2,
+                            normalSurCount = 1,
+                            jackSurCount = 0,
+                            handTotalPoints = 21,
+                            cumulativeAfterHand = 68
+                        )
+                    ),
+                    finishReasonFa = "امتیاز به حد نصاب ۶۴ رسید."
+                )
+            )
+        )
+        val snapshot = LiveSessionUiSnapshot(
+            phase = LiveSessionPhase.ACTIVE,
+            localPeerId = PeerId("p1"),
+            localPlayerId = p1,
+            localDisplayName = "متین",
+            roomId = RoomId("room-solo-fin"),
+            transportKind = TransportKind.TCP_LAN,
+            listeningEndpoint = ListeningEndpoint(TransportKind.TCP_LAN, "127.0.0.1", 40000, "127.0.0.1"),
+            roomState = RoomState(
+                roomId = RoomId("room-solo-fin"),
+                mode = RoomGovernanceMode.PLAYER_HOST,
+                phase = RoomPhase.IN_MATCH,
+                settings = LobbySettings(selectedGameId = "chahar_barg", maxPlayers = 2, minPlayersToStart = 2),
+                participants = mapOf(
+                    p1 to RoomParticipant(p1, RaftNodeId("n1"), "متین", 1L, ParticipantStatus.ACTIVE, true),
+                    bot to RoomParticipant(bot, RaftNodeId("bot-ai-majid"), "مجید (ربات)", 2L, ParticipantStatus.ACTIVE, true)
+                ),
+                humanHostPlayerId = p1,
+                readyLockState = ReadyLockState.LOCKED
+            ),
+            activeChaharBargState = finishedSolo
+        )
+
+        var replayed = false
+        var returnedHome = false
+        composeRule.setContent {
+            JamBaziTheme {
+                ChaharBargResultsScreen(
+                    snapshot = snapshot,
+                    cbState = finishedSolo,
+                    onAdvanceNextHand = {},
+                    onReturnToLobby = {},
+                    onCastEarlyTerminationVote = {},
+                    onRequestLeaveRoom = { returnedHome = true },
+                    onReplaySoloMatch = { replayed = true }
+                )
+            }
+        }
+
+        assertTrue(composeRule.onAllNodesWithTag("cb_return_to_lobby_button").fetchSemanticsNodes().isEmpty())
+        composeRule.onNodeWithTag("chahar_barg_results_list").performScrollToNode(hasTestTag("cb_replay_solo_button"))
+        composeRule.onNodeWithTag("cb_replay_solo_button").performClick()
+        assertTrue(replayed)
+
+        composeRule.onNodeWithTag("chahar_barg_results_list").performScrollToNode(hasTestTag("cb_return_home_button"))
+        composeRule.onNodeWithTag("cb_return_home_button").performClick()
+        assertTrue(returnedHome)
     }
 }

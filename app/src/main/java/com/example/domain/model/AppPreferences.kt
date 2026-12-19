@@ -9,16 +9,21 @@ enum class GameAnimationSpeed(
 ) {
     SLOW("SLOW", "آرام", 1.45f),
     NORMAL("NORMAL", "معمولی", 1.0f),
-    FAST("FAST", "تند", 0.55f);
+    FAST("FAST", "تند", 0.62f);
 
     fun scaleDurationMs(baseMs: Int): Int =
         (baseMs * durationMultiplier).toInt().coerceAtLeast(80)
 
-    fun botThinkDelayMs(): Long = when (this) {
-        SLOW -> 920L
-        NORMAL -> 640L
-        FAST -> 360L
-    }
+    fun botDelayAfterDropMs(): Long =
+        (1150f * durationMultiplier).toLong().coerceAtLeast(250L)
+
+    fun botDelayAfterCaptureMs(): Long =
+        (1650f * durationMultiplier).toLong().coerceAtLeast(350L)
+
+    fun botDelayAfterWaveDealMs(): Long =
+        (1700f * durationMultiplier).toLong().coerceAtLeast(400L)
+
+    fun botThinkDelayMs(): Long = botDelayAfterDropMs()
 
     companion object {
         fun fromWireCode(raw: String?): GameAnimationSpeed =
