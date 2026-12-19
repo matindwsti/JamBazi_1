@@ -153,7 +153,7 @@ class Phase20BotAiUnitTest {
             flipSide = UnoFlipSide.DARK,
             topCard = UnoCard(UnoCardColor.TEAL, UnoCardValue.FIVE),
             activeColor = UnoCardColor.TEAL
-        )
+        ).copy(unoCalledPlayers = setOf(pBot))
         val darkWildOnly = listOf(
             UnoLocalCardEntry(DeckSlotRef(1, 20), UnoCard(UnoCardColor.WILD, UnoCardValue.WILD), salt),
             UnoLocalCardEntry(DeckSlotRef(1, 21), UnoCard(UnoCardColor.PURPLE, UnoCardValue.TWO), salt)

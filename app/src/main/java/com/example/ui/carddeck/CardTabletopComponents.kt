@@ -825,7 +825,9 @@ fun TabletopTopPeripheralSeat(
             Surface(
                 shape = RoundedCornerShape(6.dp),
                 color = Color(0xC8B71C1C),
-                modifier = Modifier.testTag(eliminatedTag)
+                modifier = Modifier
+                    .semantics(mergeDescendants = true) {}
+                    .testTag(eliminatedTag)
             ) {
                 Text(
                     text = "حذف شد",
@@ -1035,6 +1037,7 @@ fun TabletopSidePeripheralSeat(
                 color = Color(0xC8B71C1C),
                 modifier = Modifier
                     .padding(horizontal = 2.dp)
+                    .semantics(mergeDescendants = true) {}
                     .testTag(eliminatedTag)
             ) {
                 Text(
