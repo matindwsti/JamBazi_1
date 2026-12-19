@@ -1,7 +1,14 @@
 package com.example.ui.chaharbarg
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -53,7 +60,12 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -72,10 +84,16 @@ import com.example.ui.carddeck.FannedMiniatureCardBacks
 import com.example.ui.carddeck.PersianCarpetTableSurface
 import com.example.ui.carddeck.StandardPlayingCardFace
 import com.example.ui.carddeck.TabletopOpponentsPerimeter
+import com.example.ui.components.GameBackdropScaffold
+import com.example.ui.components.LocalTabletopAnimationsEnabled
 import com.example.ui.components.PlayerAvatarBadge
+import com.example.ui.components.RadialBurstEffectOverlay
 import com.example.ui.components.SyncedCountdownPill
+import com.example.ui.components.TabletopDealingOverlay
+import com.example.ui.components.TabletopDealingPlanner
 import com.example.ui.components.activeTurnGlow
 import com.example.ui.components.rememberSyncedCountdownRemainingMs
+import com.example.ui.components.rememberTabletopDealController
 import com.example.ui.session.ErrorMessageCard
 import com.example.ui.session.LocalSessionChatAction
 import com.example.ui.theme.CardSelectionEmerald
@@ -105,11 +123,12 @@ fun ChaharBargDealingPendingScreen(
     var showLeaveDialog by remember { mutableStateOf(false) }
     BackHandler { showLeaveDialog = true }
 
+    GameBackdropScaffold(gameId = "chahar_barg") {
     Scaffold(
         modifier = modifier
             .fillMaxSize()
             .testTag("chahar_barg_dealing_screen"),
-        containerColor = MaterialTheme.colorScheme.background,
+        containerColor = Color.Transparent,
         contentWindowInsets = WindowInsets.safeDrawing
     ) { innerPadding ->
         Box(
@@ -150,6 +169,7 @@ fun ChaharBargDealingPendingScreen(
                 }
             }
         }
+    }
     }
 
     if (showLeaveDialog) {
@@ -237,17 +257,51 @@ fun ChaharBargGameplayScreen(
     val opponents = remember(cbState.seatOrder, localId) {
         cbState.seatOrder.filter { it != localId }
     }
+    val dealKey = "cb:${cbState.matchId}:${cbState.handIndex}:${cbState.currentWaveIndex}"
+    val dealPlan = remember(dealKey, localHand.isNotEmpty(), opponents.size) {
+        TabletopDealingPlanner.buildChaharBargWavePlan(
+            dealKey = dealKey,
+            waveIndex = cbState.currentWaveIndex,
+            localHandCount = localHand.size,
+            opponentHandCounts = opponents.map { cbState.handCountsByPlayer[it] ?: 4 },
+            tableDealCount = if (cbState.currentWaveIndex == 1) cbState.tableCards.size.coerceIn(0, 6) else 0
+        )
+    }
+    val dealController = rememberTabletopDealController(dealKey = dealKey, plan = dealPlan)
 
+    val totalCapturedCards = remember(cbState.capturedCardsByScorer) {
+        cbState.capturedCardsByScorer.values.sumOf { it.size }
+    }
+    val animationsEnabled = LocalTabletopAnimationsEnabled.current
+    val sweepProgress = remember { Animatable(1f) }
+    var previousCapturedCount by remember(cbState.matchId, cbState.handIndex) { mutableStateOf(totalCapturedCards) }
+    var lastCaptureTowardLocal by remember { mutableStateOf(true) }
+    LaunchedEffect(totalCapturedCards, animationsEnabled) {
+        if (animationsEnabled && totalCapturedCards > previousCapturedCount) {
+            lastCaptureTowardLocal = cbState.lastCapturerScorerKey == cbState.scorerKeyFor(localId)
+            sweepProgress.snapTo(0f)
+            sweepProgress.animateTo(
+                targetValue = 1f,
+                animationSpec = tween(durationMillis = 380, easing = FastOutSlowInEasing)
+            )
+        }
+        previousCapturedCount = totalCapturedCards
+    }
+    val surTriggerKey = cbState.lastSurEvent
+        ?.takeIf { it.turnCounter == cbState.turnCounter }
+        ?.let { "${it.waveIndex}:${it.turnCounter}:${it.playerId.value}" }
+
+    GameBackdropScaffold(gameId = "chahar_barg") {
     Scaffold(
         modifier = modifier
             .fillMaxSize()
             .testTag("chahar_barg_gameplay_screen"),
-        containerColor = MaterialTheme.colorScheme.background,
+        containerColor = Color.Transparent,
         contentWindowInsets = WindowInsets.safeDrawing,
         topBar = {
             TopAppBar(
                 colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.background
+                    containerColor = Color.Transparent
                 ),
                 title = {
                     Column {
@@ -572,10 +626,19 @@ fun ChaharBargGameplayScreen(
                         val surEvent = cbState.lastSurEvent
                         if (surEvent != null && surEvent.turnCounter == cbState.turnCounter) {
                             val surName = room.participants[surEvent.playerId]?.displayName ?: "بازیکن"
+                            val surScale by animateFloatAsState(
+                                targetValue = 1f,
+                                animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy),
+                                label = "cbSurScale"
+                            )
                             Surface(
                                 shape = RoundedCornerShape(50),
                                 color = if (surEvent.isJackSur) SaffronGold else ChaharBargSurEmerald,
                                 modifier = Modifier
+                                    .graphicsLayer {
+                                        scaleX = surScale
+                                        scaleY = surScale
+                                    }
                                     .semantics(mergeDescendants = true) {}
                                     .testTag("cb_sur_celebration_badge")
                             ) {
@@ -653,10 +716,11 @@ fun ChaharBargGameplayScreen(
                                 horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
                                 verticalArrangement = Arrangement.spacedBy(6.dp)
                             ) {
-                                cbState.tableCards.forEach { slotCard ->
+                                cbState.tableCards.forEachIndexed { tableIdx, slotCard ->
                                     val isChosen = slotCard.slotRef in selectedTableSlotRefs
                                     val isCandidate = slotCard.slotRef in validTableCandidates
                                     val isJackLock = selectedHandEntry?.card?.rank == PlayingRank.JACK
+                                    val isTableRevealed = dealController.isTableCardRevealed(tableIdx)
 
                                     StandardPlayingCardFace(
                                         card = slotCard.card,
@@ -685,9 +749,11 @@ fun ChaharBargGameplayScreen(
                                                 }
                                             }
                                         } else null,
-                                        modifier = Modifier.testTag(
-                                            "cb_table_card_${slotCard.slotRef.deckEpoch}_${slotCard.slotRef.slotIndex}"
-                                        )
+                                        modifier = Modifier
+                                            .graphicsLayer { alpha = if (isTableRevealed) 1f else 0f }
+                                            .testTag(
+                                                "cb_table_card_${slotCard.slotRef.deckEpoch}_${slotCard.slotRef.slotIndex}"
+                                            )
                                     )
                                 }
                             }
@@ -1039,9 +1105,10 @@ fun ChaharBargGameplayScreen(
                             isSelected = { selectedHandSlotRef == it.slotRef },
                             isPlayable = { isMyTurn && cbState.legalCaptureOptionsFor(it.card).isNotEmpty() },
                             modifier = Modifier.testTag("cb_local_hand_row")
-                        ) { _, entry ->
+                        ) { handIdx, entry ->
                             val isSelected = selectedHandSlotRef == entry.slotRef
                             val hasAnyCapture = isMyTurn && cbState.legalCaptureOptionsFor(entry.card).isNotEmpty()
+                            val isHandRevealed = dealController.isLocalCardRevealed(handIdx, localHand.size)
 
                             StandardPlayingCardFace(
                                 card = entry.card,
@@ -1067,15 +1134,49 @@ fun ChaharBargGameplayScreen(
                                         }
                                     }
                                 } else null,
-                                modifier = Modifier.testTag(
-                                    "cb_hand_card_${entry.slotRef.deckEpoch}_${entry.slotRef.slotIndex}"
-                                )
+                                modifier = Modifier
+                                    .graphicsLayer { alpha = if (isHandRevealed) 1f else 0f }
+                                    .testTag(
+                                        "cb_hand_card_${entry.slotRef.deckEpoch}_${entry.slotRef.slotIndex}"
+                                    )
                             )
                         }
                     }
                 }
             }
         }
+    }
+    if (sweepProgress.value < 1f) {
+        val t = sweepProgress.value
+        val fade = (1f - t).coerceIn(0f, 1f)
+        Canvas(modifier = Modifier.fillMaxSize()) {
+            val startY = size.height * 0.45f
+            val endY = if (lastCaptureTowardLocal) size.height * 0.16f else size.height * 0.24f
+            val targetX = if (lastCaptureTowardLocal) size.width * 0.26f else size.width * 0.72f
+            val x = size.width * 0.5f + (targetX - size.width * 0.5f) * t
+            val y = startY + (endY - startY) * t
+            val wCard = 38.dp.toPx()
+            val hCard = 54.dp.toPx()
+            drawRoundRect(
+                color = ChaharBargCaptureTeal.copy(alpha = fade * 0.85f),
+                topLeft = Offset(x - wCard / 2f, y - hCard / 2f),
+                size = Size(wCard, hCard),
+                cornerRadius = CornerRadius(6.dp.toPx(), 6.dp.toPx())
+            )
+            drawRoundRect(
+                color = SaffronGold.copy(alpha = fade * 0.9f),
+                topLeft = Offset(x - wCard / 2f, y - hCard / 2f),
+                size = Size(wCard, hCard),
+                cornerRadius = CornerRadius(6.dp.toPx(), 6.dp.toPx()),
+                style = Stroke(width = 1.5.dp.toPx())
+            )
+        }
+    }
+    RadialBurstEffectOverlay(
+        triggerKey = surTriggerKey,
+        colors = listOf(SaffronGold, ChaharBargSurEmerald, PlayingCardIvoryFace)
+    )
+    TabletopDealingOverlay(controller = dealController, isUnoStyle = false)
     }
 
     if (showLeaveDialog) {

@@ -1,6 +1,11 @@
 package com.example.ui.spy
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -70,6 +75,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -77,6 +83,8 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -97,6 +105,9 @@ import com.example.ui.session.LocalSessionChatAction
 import com.example.governance.PlayerId
 import com.example.session.LiveSessionUiSnapshot
 import com.example.session.SyncedTimerKeys
+import com.example.ui.components.GameBackdropScaffold
+import com.example.ui.components.LocalTabletopAnimationsEnabled
+import com.example.ui.components.RadialBurstEffectOverlay
 import com.example.ui.components.rememberSyncedCountdownRemainingMs
 import com.example.ui.esmfamil.EarlyTerminationVoteBanner
 
@@ -110,11 +121,15 @@ fun SpyDealingPendingScreen(
     onRequestLeaveRoom: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    Scaffold(
+    GameBackdropScaffold(
+        gameId = "spy",
         modifier = modifier
+    ) {
+    Scaffold(
+        modifier = Modifier
             .fillMaxSize()
             .testTag("spy_dealing_pending_screen"),
-        containerColor = MaterialTheme.colorScheme.background,
+        containerColor = Color.Transparent,
         contentWindowInsets = WindowInsets.safeDrawing
     ) { innerPadding ->
         Box(
@@ -159,6 +174,7 @@ fun SpyDealingPendingScreen(
             }
         }
     }
+    }
 }
 
 /**
@@ -190,11 +206,15 @@ fun SpyRoleRevealScreen(
     val ackCount = round?.acknowledgedPlayers?.size ?: 0
     val totalActive = spyState.activePlayerIds.size
 
-    Scaffold(
+    GameBackdropScaffold(
+        gameId = "spy",
         modifier = modifier
+    ) {
+    Scaffold(
+        modifier = Modifier
             .fillMaxSize()
             .testTag("spy_role_reveal_screen"),
-        containerColor = MaterialTheme.colorScheme.background,
+        containerColor = Color.Transparent,
         contentWindowInsets = WindowInsets.safeDrawing,
         topBar = {
             SpyMatchTopBar(
@@ -316,6 +336,7 @@ fun SpyRoleRevealScreen(
             onDismiss = { showLeaveConfirm = false }
         )
     }
+    }
 }
 
 /**
@@ -385,11 +406,15 @@ fun SpyDiscussionScreen(
     } else 0
     val canAccuseNow = cooldownRemainingSec == 0
 
-    Scaffold(
+    GameBackdropScaffold(
+        gameId = "spy",
         modifier = modifier
+    ) {
+    Scaffold(
+        modifier = Modifier
             .fillMaxSize()
             .testTag("spy_discussion_screen"),
-        containerColor = MaterialTheme.colorScheme.background,
+        containerColor = Color.Transparent,
         contentWindowInsets = WindowInsets.safeDrawing,
         topBar = {
             SpyMatchTopBar(
@@ -406,6 +431,14 @@ fun SpyDiscussionScreen(
                 .padding(innerPadding),
             contentAlignment = Alignment.TopCenter
         ) {
+            RadialBurstEffectOverlay(
+                triggerKey = "spy_discuss_${spyState.currentRoundIndex}_${round.eliminatedHistory.size}",
+                colors = listOf(
+                    MaterialTheme.colorScheme.primary,
+                    MaterialTheme.colorScheme.tertiary,
+                    MaterialTheme.colorScheme.secondary
+                )
+            )
             LazyColumn(
                 modifier = Modifier
                     .fillMaxSize()
@@ -785,6 +818,7 @@ fun SpyDiscussionScreen(
             onDismiss = { showLeaveConfirm = false }
         )
     }
+    }
 }
 
 /**
@@ -818,8 +852,12 @@ fun SpyVotingAndGuessScreen(
         else -> "جاسوس"
     }
 
-    Scaffold(
+    GameBackdropScaffold(
+        gameId = "spy",
         modifier = modifier
+    ) {
+    Scaffold(
+        modifier = Modifier
             .fillMaxSize()
             .testTag(
                 when (spyState.phase) {
@@ -829,7 +867,7 @@ fun SpyVotingAndGuessScreen(
                     else -> "spy_voting_screen"
                 }
             ),
-        containerColor = MaterialTheme.colorScheme.background,
+        containerColor = Color.Transparent,
         contentWindowInsets = WindowInsets.safeDrawing,
         topBar = {
             SpyMatchTopBar(
@@ -846,6 +884,14 @@ fun SpyVotingAndGuessScreen(
                 .padding(innerPadding),
             contentAlignment = Alignment.TopCenter
         ) {
+            RadialBurstEffectOverlay(
+                triggerKey = "spy_vote_${spyState.currentRoundIndex}_${spyState.phase}_${round.voteSeqCounter}_${round.activeVote?.votesByVoter?.size ?: 0}",
+                colors = listOf(
+                    MaterialTheme.colorScheme.error,
+                    MaterialTheme.colorScheme.tertiary,
+                    MaterialTheme.colorScheme.primary
+                )
+            )
             LazyColumn(
                 modifier = Modifier
                     .fillMaxSize()
@@ -1206,6 +1252,7 @@ fun SpyVotingAndGuessScreen(
             onDismiss = { showLeaveConfirm = false }
         )
     }
+    }
 }
 
 /**
@@ -1232,16 +1279,20 @@ fun SpyRoundRevealAndResultsScreen(
     val outcome = spyState.currentRound?.revealedOutcome ?: spyState.completedRounds.lastOrNull()
     val isMatchFinished = spyState.phase == SpyRoundPhase.MATCH_FINISHED
 
-    Scaffold(
+    GameBackdropScaffold(
+        gameId = "spy",
         modifier = modifier
+    ) {
+    Scaffold(
+        modifier = Modifier
             .fillMaxSize()
             .testTag(if (isMatchFinished) "spy_match_results_screen" else "spy_round_reveal_screen"),
-        containerColor = MaterialTheme.colorScheme.background,
+        containerColor = Color.Transparent,
         contentWindowInsets = WindowInsets.safeDrawing,
         topBar = {
             TopAppBar(
                 colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.background
+                    containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.84f)
                 ),
                 title = {
                     Column {
@@ -1284,6 +1335,16 @@ fun SpyRoundRevealAndResultsScreen(
                 .padding(innerPadding),
             contentAlignment = Alignment.TopCenter
         ) {
+            if (outcome != null) {
+                RadialBurstEffectOverlay(
+                    triggerKey = "spy_reveal_${spyState.currentRoundIndex}_${outcome.winnerSide}",
+                    colors = listOf(
+                        MaterialTheme.colorScheme.error,
+                        MaterialTheme.colorScheme.tertiary,
+                        MaterialTheme.colorScheme.primary
+                    )
+                )
+            }
             LazyColumn(
                 modifier = Modifier
                     .fillMaxSize()
@@ -1315,12 +1376,17 @@ fun SpyRoundRevealAndResultsScreen(
                             SpyRoundWinnerSide.SPIES -> MaterialTheme.colorScheme.onTertiaryContainer
                             SpyRoundWinnerSide.NONE_CANCELLED -> MaterialTheme.colorScheme.onSurfaceVariant
                         }
-                        ElevatedCard(
+                        val revealBorder = if (outcome.winnerSide == SpyRoundWinnerSide.SPIES) {
+                            BorderStroke(2.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.75f))
+                        } else {
+                            BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.65f))
+                        }
+                        Surface(
                             modifier = Modifier.fillMaxWidth(),
                             shape = MaterialTheme.shapes.extraLarge,
-                            colors = CardDefaults.elevatedCardColors(
-                                containerColor = winnerBannerColor
-                            )
+                            color = winnerBannerColor,
+                            border = revealBorder,
+                            tonalElevation = 4.dp
                         ) {
                             Column(
                                 modifier = Modifier
@@ -1634,6 +1700,7 @@ fun SpyRoundRevealAndResultsScreen(
             onDismiss = { showLeaveConfirm = false }
         )
     }
+    }
 }
 
 @Composable
@@ -1661,9 +1728,44 @@ private fun SpyPrivateCardSurface(
         else -> MaterialTheme.colorScheme.onPrimaryContainer
     }
 
+    val animationsEnabled = LocalTabletopAnimationsEnabled.current
+    val cardFlipRotation = remember { Animatable(0f) }
+    val cardPopScale = remember { Animatable(1f) }
+    var seenInitialReveal by remember { mutableStateOf(false) }
+    LaunchedEffect(isRevealed, animationsEnabled) {
+        if (!seenInitialReveal) {
+            seenInitialReveal = true
+            return@LaunchedEffect
+        }
+        if (!animationsEnabled) {
+            cardFlipRotation.snapTo(0f)
+            cardPopScale.snapTo(1f)
+            return@LaunchedEffect
+        }
+        cardFlipRotation.snapTo(if (isRevealed) -84f else 84f)
+        cardFlipRotation.animateTo(
+            targetValue = 0f,
+            animationSpec = tween(durationMillis = 280, easing = FastOutSlowInEasing)
+        )
+        cardPopScale.snapTo(1.04f)
+        cardPopScale.animateTo(
+            targetValue = 1f,
+            animationSpec = spring(
+                dampingRatio = Spring.DampingRatioMediumBouncy,
+                stiffness = Spring.StiffnessMedium
+            )
+        )
+    }
+
     ElevatedCard(
         modifier = Modifier
             .fillMaxWidth()
+            .graphicsLayer {
+                rotationY = cardFlipRotation.value
+                cameraDistance = 14f * density
+                scaleX = cardPopScale.value
+                scaleY = cardPopScale.value
+            }
             .testTag("spy_private_role_card"),
         shape = MaterialTheme.shapes.extraLarge,
         colors = CardDefaults.elevatedCardColors(
@@ -2010,7 +2112,7 @@ private fun SpyMatchTopBar(
 
     TopAppBar(
         colors = TopAppBarDefaults.topAppBarColors(
-            containerColor = MaterialTheme.colorScheme.background
+            containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.84f)
         ),
         title = {
             Column {

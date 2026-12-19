@@ -56,6 +56,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -72,6 +73,9 @@ import com.example.game.yogi.YogiPhase
 import com.example.governance.PlayerId
 import com.example.session.LiveSessionUiSnapshot
 import com.example.session.SyncedTimerKeys
+import com.example.ui.components.FlipRevealCardBox
+import com.example.ui.components.GameBackdropScaffold
+import com.example.ui.components.LocalTabletopAnimationsEnabled
 import com.example.ui.components.PlayerAvatarBadge
 import com.example.ui.components.SyncedCountdownPill
 import com.example.ui.components.activeTurnGlow
@@ -133,16 +137,25 @@ fun YogiGameplayScreen(
         isActive = isPoseTimerActive
     )
 
+    val animationsEnabled = LocalTabletopAnimationsEnabled.current
+    var skipInitialPoseFlip by remember { mutableStateOf(ygState.phase == YogiPhase.POSE_ADOPT) }
+    LaunchedEffect(ygState.phase) {
+        if (ygState.phase != YogiPhase.POSE_ADOPT) {
+            skipInitialPoseFlip = false
+        }
+    }
+
+    GameBackdropScaffold(gameId = "yogi") {
     Scaffold(
         modifier = modifier
             .fillMaxSize()
             .testTag("yogi_gameplay_screen"),
-        containerColor = MaterialTheme.colorScheme.background,
+        containerColor = androidx.compose.ui.graphics.Color.Transparent,
         contentWindowInsets = WindowInsets.safeDrawing,
         topBar = {
             TopAppBar(
                 colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.background
+                    containerColor = androidx.compose.ui.graphics.Color.Transparent
                 ),
                 title = {
                     Column {
@@ -397,7 +410,12 @@ fun YogiGameplayScreen(
                             items = ygState.pendingDrawnCards,
                             key = { "yg_pending_${it.id}" }
                         ) { card ->
-                            YogiIllustratedCard(card = card)
+                            FlipRevealCardBox(
+                                flipKey = "yg_flip:${ygState.turnSequenceNumber}:${card.id}",
+                                enabled = animationsEnabled && !skipInitialPoseFlip
+                            ) {
+                                YogiIllustratedCard(card = card)
+                            }
                         }
 
                         item(key = "yg_pose_adopt_actions") {
@@ -657,6 +675,7 @@ fun YogiGameplayScreen(
                 }
             }
         }
+    }
     }
 
     // پنجره بازبینی کارت‌های یک بازیکن و گزارش فوری خطا

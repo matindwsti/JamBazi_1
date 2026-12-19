@@ -55,10 +55,12 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.example.core.util.PersianDigits
+import com.example.ui.components.GameBackdropScaffold
 import com.example.game.chaharbarg.ChaharBargMatchState
 import com.example.game.chaharbarg.ChaharBargPhase
 import com.example.governance.EarlyTerminationVoteState
@@ -87,16 +89,17 @@ fun ChaharBargResultsScreen(
     val canControlMatch = room.mode != RoomGovernanceMode.PLAYER_HOST || isHumanHost
     val lastHand = cbState.completedHands.lastOrNull()
 
+    GameBackdropScaffold(gameId = "chahar_barg") {
     Scaffold(
         modifier = modifier
             .fillMaxSize()
             .testTag("chahar_barg_results_screen"),
-        containerColor = MaterialTheme.colorScheme.background,
+        containerColor = Color.Transparent,
         contentWindowInsets = WindowInsets.safeDrawing,
         topBar = {
             TopAppBar(
                 colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.background
+                    containerColor = Color.Transparent
                 ),
                 title = {
                     Text(
@@ -365,6 +368,7 @@ fun ChaharBargResultsScreen(
                 }
             }
         }
+    }
     }
 
     if (showLeaveDialog) {

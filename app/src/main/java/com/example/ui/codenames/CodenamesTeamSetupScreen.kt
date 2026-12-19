@@ -50,6 +50,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import com.example.core.util.PersianDigits
@@ -58,6 +59,7 @@ import com.example.game.codenames.CodenamesMode
 import com.example.game.codenames.CodenamesTeamRole
 import com.example.governance.PlayerId
 import com.example.session.LiveSessionUiSnapshot
+import com.example.ui.components.GameBackdropScaffold
 import com.example.ui.session.ErrorMessageCard
 import com.example.ui.session.LocalSessionChatAction
 
@@ -87,16 +89,20 @@ fun CodenamesTeamSetupScreen(
     val canStartDeal = cnState.canLockTeamsToStart()
     val palette = codenamesCardPalette()
 
-    Scaffold(
+    GameBackdropScaffold(
+        gameId = "codenames",
         modifier = modifier
+    ) {
+    Scaffold(
+        modifier = Modifier
             .fillMaxSize()
             .testTag("codenames_team_setup_screen"),
-        containerColor = MaterialTheme.colorScheme.background,
+        containerColor = Color.Transparent,
         contentWindowInsets = WindowInsets.safeDrawing,
         topBar = {
             TopAppBar(
                 colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.background
+                    containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.84f)
                 ),
                 title = {
                     Column {
@@ -336,6 +342,7 @@ fun CodenamesTeamSetupScreen(
             },
             onDismiss = { showLeaveDialog = false }
         )
+    }
     }
 }
 

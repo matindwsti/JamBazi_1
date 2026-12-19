@@ -1,5 +1,10 @@
 package com.example.ui.dotsandboxes
 
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -58,6 +63,7 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -70,6 +76,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
@@ -88,7 +95,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.core.util.PersianDigits
 import com.example.game.dotsandboxes.BoardEdge
+import com.example.ui.components.GameBackdropScaffold
+import com.example.ui.components.LocalTabletopAnimationsEnabled
 import com.example.ui.components.PlayerAvatarBadge
+import com.example.ui.components.RadialBurstEffectOverlay
 import com.example.ui.components.activeTurnGlow
 import com.example.ui.session.LocalSessionChatAction
 import com.example.game.dotsandboxes.DotsAndBoxesFinishReason
@@ -172,16 +182,22 @@ fun DotsAndBoxesGameplayScreen(
         isActive = turnTimeLimitMs != null && dbState.phase == DotsAndBoxesPhase.PLAYING
     )
 
+    val completedBoxCount = remember(dbState.boxOwners) {
+        dbState.boxOwners.sumOf { row -> row.count { it != null } }
+    }
+    val boxComboKey = if (completedBoxCount > 0) "db_box:${dbState.turnSequenceNumber}:$completedBoxCount" else null
+
+    GameBackdropScaffold(gameId = "dots_and_boxes") {
     Scaffold(
         modifier = modifier
             .fillMaxSize()
             .testTag("dots_and_boxes_gameplay_screen"),
-        containerColor = MaterialTheme.colorScheme.background,
+        containerColor = Color.Transparent,
         contentWindowInsets = WindowInsets.safeDrawing,
         topBar = {
             TopAppBar(
                 colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.background
+                    containerColor = Color.Transparent
                 ),
                 title = {
                     Column {
@@ -497,6 +513,11 @@ fun DotsAndBoxesGameplayScreen(
             }
         }
     }
+    RadialBurstEffectOverlay(
+        triggerKey = boxComboKey,
+        colors = listOf(currentTurnColor, Color(0xFFFFCA3A), Color(0xFF10B981))
+    )
+    }
 }
 
 @Composable
@@ -521,10 +542,25 @@ private fun DotsAndBoxesInteractiveBoard(
     val isDark = isSystemInDarkTheme()
     val onSurfaceColor = MaterialTheme.colorScheme.onSurface
 
+    val animationsEnabled = LocalTabletopAnimationsEnabled.current
+    val lastEdgeAnim = remember { Animatable(1f) }
+    var lastAnimatedEdgeKey by remember { mutableStateOf<String?>(null) }
+    val currentLastEdgeKey = dbState.lastClaimedEdge?.let { "${it.orientation}:${it.row}:${it.col}" }
+    LaunchedEffect(currentLastEdgeKey, animationsEnabled) {
+        if (animationsEnabled && currentLastEdgeKey != null && currentLastEdgeKey != lastAnimatedEdgeKey) {
+            lastAnimatedEdgeKey = currentLastEdgeKey
+            lastEdgeAnim.snapTo(0f)
+            lastEdgeAnim.animateTo(1f, tween(durationMillis = 220, easing = FastOutSlowInEasing))
+        } else {
+            lastAnimatedEdgeKey = currentLastEdgeKey
+            lastEdgeAnim.snapTo(1f)
+        }
+    }
+
     ElevatedCard(
         modifier = modifier.aspectRatio(1f),
         shape = MaterialTheme.shapes.extraLarge,
-        colors = CardDefaults.elevatedCardColors(containerColor = surfaceColor)
+        colors = CardDefaults.elevatedCardColors(containerColor = surfaceColor.copy(alpha = 0.90f))
     ) {
         // فضای مختصات بوم و لمس خطوط همواره چپ‌به‌راست (LTR) است تا کلیک‌ها و برچسب خانه‌ها آینه‌ای نشوند
         CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
@@ -608,11 +644,16 @@ private fun DotsAndBoxesInteractiveBoard(
                             } else {
                                 val edgeColor = playerAccentColor(dbState.turnOrder, owner)
                                 val isLast = dbState.lastClaimedEdge == BoardEdge(EdgeOrientation.HORIZONTAL, r, c)
+                                val drawProg = if (isLast) lastEdgeAnim.value else 1f
+                                val animatedEnd = Offset(
+                                    x = start.x + (end.x - start.x) * drawProg,
+                                    y = start.y + (end.y - start.y) * drawProg
+                                )
                                 if (isLast) {
                                     drawLine(
                                         color = lastEdgeGlowColor,
                                         start = start,
-                                        end = end,
+                                        end = animatedEnd,
                                         strokeWidth = lineStroke * 2.1f,
                                         cap = StrokeCap.Round
                                     )
@@ -620,7 +661,7 @@ private fun DotsAndBoxesInteractiveBoard(
                                 drawLine(
                                     color = edgeColor,
                                     start = start,
-                                    end = end,
+                                    end = animatedEnd,
                                     strokeWidth = lineStroke,
                                     cap = StrokeCap.Round
                                 )
@@ -646,11 +687,16 @@ private fun DotsAndBoxesInteractiveBoard(
                             } else {
                                 val edgeColor = playerAccentColor(dbState.turnOrder, owner)
                                 val isLast = dbState.lastClaimedEdge == BoardEdge(EdgeOrientation.VERTICAL, r, c)
+                                val drawProg = if (isLast) lastEdgeAnim.value else 1f
+                                val animatedEnd = Offset(
+                                    x = start.x + (end.x - start.x) * drawProg,
+                                    y = start.y + (end.y - start.y) * drawProg
+                                )
                                 if (isLast) {
                                     drawLine(
                                         color = lastEdgeGlowColor,
                                         start = start,
-                                        end = end,
+                                        end = animatedEnd,
                                         strokeWidth = lineStroke * 2.1f,
                                         cap = StrokeCap.Round
                                     )
@@ -658,7 +704,7 @@ private fun DotsAndBoxesInteractiveBoard(
                                 drawLine(
                                     color = edgeColor,
                                     start = start,
-                                    end = end,
+                                    end = animatedEnd,
                                     strokeWidth = lineStroke,
                                     cap = StrokeCap.Round
                                 )
@@ -698,6 +744,21 @@ private fun DotsAndBoxesInteractiveBoard(
                             else -> 1.0f
                         }
                         val computedFontSize = (baseFontSp * lengthScale).coerceAtLeast(7.5f).sp
+                        val boxPopScale = remember(r, c, owner) { Animatable(1f) }
+                        LaunchedEffect(owner, animationsEnabled) {
+                            if (animationsEnabled) {
+                                boxPopScale.snapTo(0.45f)
+                                boxPopScale.animateTo(
+                                    targetValue = 1f,
+                                    animationSpec = spring(
+                                        dampingRatio = Spring.DampingRatioMediumBouncy,
+                                        stiffness = Spring.StiffnessMediumLow
+                                    )
+                                )
+                            } else {
+                                boxPopScale.snapTo(1f)
+                            }
+                        }
                         Box(
                             modifier = Modifier
                                 .offset {
@@ -707,6 +768,10 @@ private fun DotsAndBoxesInteractiveBoard(
                                     )
                                 }
                                 .size(boxInteriorDp)
+                                .graphicsLayer {
+                                    scaleX = boxPopScale.value
+                                    scaleY = boxPopScale.value
+                                }
                                 .padding(horizontal = 2.dp, vertical = 1.dp)
                                 .testTag("db_box_${r}_${c}"),
                             contentAlignment = Alignment.Center
@@ -866,16 +931,17 @@ fun DotsAndBoxesResultsScreen(
         null -> "مسابقه به پایان رسید."
     }
 
+    GameBackdropScaffold(gameId = "dots_and_boxes") {
     Scaffold(
         modifier = modifier
             .fillMaxSize()
             .testTag("db_results_screen"),
-        containerColor = MaterialTheme.colorScheme.background,
+        containerColor = Color.Transparent,
         contentWindowInsets = WindowInsets.safeDrawing,
         topBar = {
             TopAppBar(
                 colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.background
+                    containerColor = Color.Transparent
                 ),
                 title = {
                     Column {
@@ -1068,5 +1134,6 @@ fun DotsAndBoxesResultsScreen(
                 }
             }
         }
+    }
     }
 }

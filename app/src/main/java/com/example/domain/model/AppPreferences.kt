@@ -9,5 +9,6 @@ import com.example.ui.theme.AppThemeMode
 data class AppPreferences(
     val themeMode: AppThemeMode = AppThemeMode.SYSTEM,
     val soundEffectsEnabled: Boolean = true,
-    val hapticsEnabled: Boolean = true
+    val hapticsEnabled: Boolean = true,
+    val tabletopAnimationsEnabled: Boolean = true
 )

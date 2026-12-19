@@ -18,6 +18,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.VolumeUp
+import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.DarkMode
 import androidx.compose.material.icons.filled.FontDownload
 import androidx.compose.material.icons.filled.Info
@@ -63,7 +64,9 @@ fun SettingsScreen(
     soundEffectsEnabled: Boolean = true,
     onSoundEffectsToggled: (Boolean) -> Unit = {},
     hapticsEnabled: Boolean = true,
-    onHapticsToggled: (Boolean) -> Unit = {}
+    onHapticsToggled: (Boolean) -> Unit = {},
+    tabletopAnimationsEnabled: Boolean = true,
+    onTabletopAnimationsToggled: (Boolean) -> Unit = {}
 ) {
     BackHandler(onBack = onNavigateBack)
 
@@ -210,6 +213,14 @@ fun SettingsScreen(
                                 checked = hapticsEnabled,
                                 onCheckedChange = onHapticsToggled,
                                 testTag = "settings_haptics_switch"
+                            )
+                            SettingsToggleRow(
+                                icon = Icons.Filled.AutoAwesome,
+                                title = "انیمیشن‌های پیشرفته میز بازی",
+                                subtitle = "پخش کارت متحرک، برگرداندن سه‌بعدی و جلوه‌های بصری حین بازی",
+                                checked = tabletopAnimationsEnabled,
+                                onCheckedChange = onTabletopAnimationsToggled,
+                                testTag = "settings_tabletop_animations_switch"
                             )
                         }
                     }

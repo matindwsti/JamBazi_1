@@ -1,5 +1,9 @@
 package com.example.ui.esmfamil
 
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -51,6 +55,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -59,6 +64,8 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDirection
@@ -73,6 +80,8 @@ import com.example.governance.RoomState
 import com.example.governance.VoteResolution
 import com.example.session.LiveSessionUiSnapshot
 import com.example.session.SyncedTimerKeys
+import com.example.ui.components.GameBackdropScaffold
+import com.example.ui.components.LocalTabletopAnimationsEnabled
 import com.example.ui.components.SyncedCountdownPill
 import com.example.ui.components.rememberSyncedCountdownRemainingMs
 import com.example.ui.session.LocalSessionChatAction
@@ -120,16 +129,20 @@ fun EsmFamilReviewAndScoringScreen(
         )
     }
 
-    Scaffold(
+    GameBackdropScaffold(
+        gameId = "esm_famil",
         modifier = modifier
+    ) {
+    Scaffold(
+        modifier = Modifier
             .fillMaxSize()
             .testTag("esm_famil_review_screen"),
-        containerColor = MaterialTheme.colorScheme.background,
+        containerColor = Color.Transparent,
         contentWindowInsets = WindowInsets.safeDrawing,
         topBar = {
             TopAppBar(
                 colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.background
+                    containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.84f)
                 ),
                 title = {
                     Column {
@@ -184,7 +197,7 @@ fun EsmFamilReviewAndScoringScreen(
         bottomBar = {
             Surface(
                 tonalElevation = 6.dp,
-                color = MaterialTheme.colorScheme.surface,
+                color = MaterialTheme.colorScheme.surface.copy(alpha = 0.90f),
                 modifier = Modifier
                     .fillMaxWidth()
                     .navigationBarsPadding()
@@ -331,6 +344,28 @@ fun EsmFamilReviewAndScoringScreen(
                             ) {
                                 ALLOWED_SCORE_OPTIONS.forEach { scoreOption ->
                                     val isSelected = assigned == scoreOption
+                                    val animEnabled = LocalTabletopAnimationsEnabled.current
+                                    val stampBounce = remember(player.playerId.value, safeCategoryIndex, scoreOption) {
+                                        Animatable(1f)
+                                    }
+                                    LaunchedEffect(isSelected, animEnabled) {
+                                        if (isSelected && animEnabled) {
+                                            stampBounce.snapTo(1.22f)
+                                            stampBounce.animateTo(
+                                                targetValue = 1f,
+                                                animationSpec = spring(
+                                                    dampingRatio = Spring.DampingRatioMediumBouncy,
+                                                    stiffness = Spring.StiffnessMedium
+                                                )
+                                            )
+                                        } else {
+                                            stampBounce.snapTo(1f)
+                                        }
+                                    }
+                                    val selectedScale by animateFloatAsState(
+                                        targetValue = if (isSelected && animEnabled) 1.04f else 1f,
+                                        label = "scoreStampScale"
+                                    )
                                     FilterChip(
                                         selected = isSelected,
                                         enabled = canEditScores,
@@ -349,6 +384,11 @@ fun EsmFamilReviewAndScoringScreen(
                                         ),
                                         modifier = Modifier
                                             .heightIn(min = 48.dp)
+                                            .graphicsLayer {
+                                                val s = selectedScale * stampBounce.value
+                                                scaleX = s
+                                                scaleY = s
+                                            }
                                             .testTag("score_chip_${player.playerId.value}_${safeCategoryIndex}_$scoreOption")
                                     )
                                 }
@@ -362,6 +402,7 @@ fun EsmFamilReviewAndScoringScreen(
                 }
             }
         }
+    }
     }
 }
 
@@ -389,16 +430,20 @@ fun EsmFamilScoreboardScreen(
     val isLocalHumanHost = isHostMode && room.humanHostPlayerId == snapshot.localPlayerId
     val canAdvance = !isHostMode || isLocalHumanHost
 
-    Scaffold(
+    GameBackdropScaffold(
+        gameId = "esm_famil",
         modifier = modifier
+    ) {
+    Scaffold(
+        modifier = Modifier
             .fillMaxSize()
             .testTag("esm_famil_scoreboard_screen"),
-        containerColor = MaterialTheme.colorScheme.background,
+        containerColor = Color.Transparent,
         contentWindowInsets = WindowInsets.safeDrawing,
         topBar = {
             TopAppBar(
                 colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.background
+                    containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.84f)
                 ),
                 title = {
                     Text(
@@ -416,7 +461,7 @@ fun EsmFamilScoreboardScreen(
         bottomBar = {
             Surface(
                 tonalElevation = 6.dp,
-                color = MaterialTheme.colorScheme.surface,
+                color = MaterialTheme.colorScheme.surface.copy(alpha = 0.90f),
                 modifier = Modifier
                     .fillMaxWidth()
                     .navigationBarsPadding()
@@ -609,6 +654,7 @@ fun EsmFamilScoreboardScreen(
                 }
             }
         }
+    }
     }
 }
 

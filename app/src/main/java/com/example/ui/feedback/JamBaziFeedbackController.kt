@@ -14,6 +14,7 @@ import java.util.EnumMap
  */
 enum class JamBaziSoundEffect {
     CARD_PLAY,
+    CARD_FLICK,
     TURN_ALERT,
     WIN,
     PENALTY
@@ -46,11 +47,12 @@ class JamBaziFeedbackController(context: Context) {
                 .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
                 .build()
             val pool = SoundPool.Builder()
-                .setMaxStreams(4)
+                .setMaxStreams(6)
                 .setAudioAttributes(attrs)
                 .build()
             soundPool = pool
             soundIds[JamBaziSoundEffect.CARD_PLAY] = pool.load(appContext, R.raw.sfx_card_play, 1)
+            soundIds[JamBaziSoundEffect.CARD_FLICK] = pool.load(appContext, R.raw.sfx_card_flick, 1)
             soundIds[JamBaziSoundEffect.TURN_ALERT] = pool.load(appContext, R.raw.sfx_turn_alert, 1)
             soundIds[JamBaziSoundEffect.WIN] = pool.load(appContext, R.raw.sfx_win, 1)
             soundIds[JamBaziSoundEffect.PENALTY] = pool.load(appContext, R.raw.sfx_penalty, 1)
@@ -66,8 +68,9 @@ class JamBaziFeedbackController(context: Context) {
             ensureSoundPoolInitialized()
             val id = soundIds[effect]
             if (id != null && id > 0) {
+                val vol = if (effect == JamBaziSoundEffect.CARD_FLICK) 0.45f else 0.7f
                 runCatching {
-                    soundPool?.play(id, 0.7f, 0.7f, 1, 0, 1.0f)
+                    soundPool?.play(id, vol, vol, 1, 0, 1.0f)
                 }
             }
         }

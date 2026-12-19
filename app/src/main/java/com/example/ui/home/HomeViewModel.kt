@@ -42,7 +42,8 @@ class HomeViewModel(
                     it.copy(
                         themeMode = prefs.themeMode,
                         soundEffectsEnabled = prefs.soundEffectsEnabled,
-                        hapticsEnabled = prefs.hapticsEnabled
+                        hapticsEnabled = prefs.hapticsEnabled,
+                        tabletopAnimationsEnabled = prefs.tabletopAnimationsEnabled
                     )
                 }
             }
@@ -120,6 +121,13 @@ class HomeViewModel(
         _uiState.update { it.copy(hapticsEnabled = enabled) }
         viewModelScope.launch {
             appPreferencesRepository.setHapticsEnabled(enabled)
+        }
+    }
+
+    fun onTabletopAnimationsToggled(enabled: Boolean) {
+        _uiState.update { it.copy(tabletopAnimationsEnabled = enabled) }
+        viewModelScope.launch {
+            appPreferencesRepository.setTabletopAnimationsEnabled(enabled)
         }
     }
 

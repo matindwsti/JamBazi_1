@@ -1,6 +1,9 @@
 package com.example.ui.codenames
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.isSystemInDarkTheme
@@ -72,6 +75,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -92,10 +96,14 @@ import com.example.governance.EarlyTerminationVoteState
 import com.example.governance.PlayerId
 import com.example.session.LiveSessionUiSnapshot
 import com.example.session.SyncedTimerKeys
+import com.example.ui.components.FlipRevealCardBox
+import com.example.ui.components.GameBackdropScaffold
+import com.example.ui.components.LocalTabletopAnimationsEnabled
 import com.example.ui.components.SyncedCountdownPill
-import com.example.ui.session.LocalSessionChatAction
 import com.example.ui.components.rememberSyncedCountdownRemainingMs
+import com.example.ui.components.rememberTabletopImpactShakePx
 import com.example.ui.session.ErrorMessageCard
+import com.example.ui.session.LocalSessionChatAction
 import com.example.ui.theme.CodenamesAssassinDarkFill
 import com.example.ui.theme.CodenamesAssassinDarkOnFill
 import com.example.ui.theme.CodenamesAssassinDarkTint
@@ -210,11 +218,15 @@ fun CodenamesDealingPendingScreen(
     var showLeaveDialog by remember { mutableStateOf(false) }
     BackHandler { showLeaveDialog = true }
 
-    Scaffold(
+    GameBackdropScaffold(
+        gameId = "codenames",
         modifier = modifier
+    ) {
+    Scaffold(
+        modifier = Modifier
             .fillMaxSize()
             .testTag("codenames_dealing_pending_screen"),
-        containerColor = MaterialTheme.colorScheme.background,
+        containerColor = Color.Transparent,
         contentWindowInsets = WindowInsets.safeDrawing
     ) { innerPadding ->
         Box(
@@ -258,6 +270,7 @@ fun CodenamesDealingPendingScreen(
             },
             onDismiss = { showLeaveDialog = false }
         )
+    }
     }
 }
 
@@ -306,17 +319,47 @@ fun CodenamesBoardScreen(
         cnState.pendingRevealCardIndex == null
     val localRole = cnState.roleAssignments[snapshot.localPlayerId]
     val showKeycardColors = localKeycard != null && !hideKeycardOverlay && cnState.phase != CodenamesPhase.MATCH_FINISHED
+    val animationsEnabled = LocalTabletopAnimationsEnabled.current
+    val assassinRevealed = cnState.cards.any {
+        it.revealedColor == CodenamesCardColor.ASSASSIN || it.isDuetAssassinRevealed
+    }
+    val assassinShakePx = rememberTabletopImpactShakePx(
+        triggerKey = if (assassinRevealed) "cn_assassin_${cnState.matchId}" else null,
+        amplitudePx = 18f,
+        enabled = animationsEnabled
+    )
+    val assassinVignetteAlpha = remember(cnState.matchId) { Animatable(0f) }
+    var seenInitialAssassin by remember(cnState.matchId) { mutableStateOf(false) }
+    LaunchedEffect(assassinRevealed, animationsEnabled) {
+        if (!seenInitialAssassin) {
+            seenInitialAssassin = true
+            return@LaunchedEffect
+        }
+        if (assassinRevealed && animationsEnabled) {
+            assassinVignetteAlpha.snapTo(0.42f)
+            assassinVignetteAlpha.animateTo(
+                targetValue = 0f,
+                animationSpec = tween(durationMillis = 850, easing = FastOutSlowInEasing)
+            )
+        } else {
+            assassinVignetteAlpha.snapTo(0f)
+        }
+    }
 
-    Scaffold(
+    GameBackdropScaffold(
+        gameId = "codenames",
         modifier = modifier
+    ) {
+    Scaffold(
+        modifier = Modifier
             .fillMaxSize()
             .testTag("codenames_board_screen"),
-        containerColor = MaterialTheme.colorScheme.background,
+        containerColor = Color.Transparent,
         contentWindowInsets = WindowInsets.safeDrawing,
         topBar = {
             TopAppBar(
                 colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.background
+                    containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.84f)
                 ),
                 title = {
                     Column {
@@ -394,7 +437,8 @@ fun CodenamesBoardScreen(
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(innerPadding),
+                .padding(innerPadding)
+                .graphicsLayer { translationX = assassinShakePx },
             contentAlignment = Alignment.TopCenter
         ) {
             LazyColumn(
@@ -639,6 +683,14 @@ fun CodenamesBoardScreen(
         }
     }
 
+    if (assassinVignetteAlpha.value > 0.01f) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(MaterialTheme.colorScheme.error.copy(alpha = assassinVignetteAlpha.value))
+        )
+    }
+
     if (showLeaveDialog) {
         CodenamesLeaveConfirmDialog(
             onConfirm = {
@@ -647,6 +699,7 @@ fun CodenamesBoardScreen(
             },
             onDismiss = { showLeaveDialog = false }
         )
+    }
     }
 }
 
@@ -907,6 +960,20 @@ private fun CodenamesFiveByFiveGrid(
     palette: CodenamesCardPalette,
     onCardTapped: (Int) -> Unit
 ) {
+    val animationsEnabled = LocalTabletopAnimationsEnabled.current
+    val boardDealProgress = remember(cnState.matchId) { Animatable(if (animationsEnabled) 0f else 1f) }
+    LaunchedEffect(cnState.matchId, animationsEnabled) {
+        if (!animationsEnabled) {
+            boardDealProgress.snapTo(1f)
+        } else {
+            boardDealProgress.snapTo(0f)
+            boardDealProgress.animateTo(
+                targetValue = 1f,
+                animationSpec = tween(durationMillis = 550, easing = FastOutSlowInEasing)
+            )
+        }
+    }
+
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -925,6 +992,11 @@ private fun CodenamesFiveByFiveGrid(
                         val keycardHintColor = localKeycard?.colors?.getOrNull(idx)
                         val guessable = canInteractWithBoard &&
                             card.isGuessableFor(cnState.config.mode, cnState.duetClueGiverSide)
+                        val staggerFraction = if (!animationsEnabled) {
+                            1f
+                        } else {
+                            ((boardDealProgress.value - idx * 0.018f) / 0.38f).coerceIn(0f, 1f)
+                        }
                         CodenamesBoardCard(
                             card = card,
                             mode = cnState.config.mode,
@@ -934,7 +1006,15 @@ private fun CodenamesFiveByFiveGrid(
                             canTap = guessable,
                             palette = palette,
                             onTap = { onCardTapped(idx) },
-                            modifier = Modifier.weight(1f)
+                            modifier = Modifier
+                                .weight(1f)
+                                .graphicsLayer {
+                                    val s = 0.88f + 0.12f * staggerFraction
+                                    scaleX = s
+                                    scaleY = s
+                                    translationY = (1f - staggerFraction) * 14f
+                                    alpha = 0.3f + 0.7f * staggerFraction
+                                }
                         )
                     }
                 }
@@ -1016,21 +1096,26 @@ private fun CodenamesBoardCard(
         )
     }
 
-    OutlinedCard(
-        onClick = onTap,
-        enabled = canTap,
+    FlipRevealCardBox(
+        flipKey = revealedEffective,
         modifier = modifier
-            .heightIn(min = 60.dp)
-            .testTag("cn_card_${card.index}"),
-        shape = MaterialTheme.shapes.medium,
-        colors = CardDefaults.outlinedCardColors(
-            containerColor = bgColor,
-            contentColor = textColor,
-            disabledContainerColor = bgColor,
-            disabledContentColor = textColor
-        ),
-        border = borderStroke
     ) {
+        OutlinedCard(
+            onClick = onTap,
+            enabled = canTap,
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = 60.dp)
+                .testTag("cn_card_${card.index}"),
+            shape = MaterialTheme.shapes.medium,
+            colors = CardDefaults.outlinedCardColors(
+                containerColor = bgColor,
+                contentColor = textColor,
+                disabledContainerColor = bgColor,
+                disabledContentColor = textColor
+            ),
+            border = borderStroke
+        ) {
         Box(
             modifier = Modifier
                 .fillMaxWidth()
@@ -1112,6 +1197,7 @@ private fun CodenamesBoardCard(
                 }
             }
         }
+    }
     }
 }
 

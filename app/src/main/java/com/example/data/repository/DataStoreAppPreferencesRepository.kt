@@ -33,7 +33,8 @@ class DataStoreAppPreferencesRepository(
             AppPreferences(
                 themeMode = parseThemeMode(prefs[AppPreferencesKeys.THEME_MODE]),
                 soundEffectsEnabled = prefs[AppPreferencesKeys.SOUND_EFFECTS_ENABLED] ?: true,
-                hapticsEnabled = prefs[AppPreferencesKeys.HAPTICS_ENABLED] ?: true
+                hapticsEnabled = prefs[AppPreferencesKeys.HAPTICS_ENABLED] ?: true,
+                tabletopAnimationsEnabled = prefs[AppPreferencesKeys.TABLETOP_ANIMATIONS_ENABLED] ?: true
             )
         }
 
@@ -52,6 +53,12 @@ class DataStoreAppPreferencesRepository(
     override suspend fun setHapticsEnabled(enabled: Boolean) {
         dataStore.edit { prefs ->
             prefs[AppPreferencesKeys.HAPTICS_ENABLED] = enabled
+        }
+    }
+
+    override suspend fun setTabletopAnimationsEnabled(enabled: Boolean) {
+        dataStore.edit { prefs ->
+            prefs[AppPreferencesKeys.TABLETOP_ANIMATIONS_ENABLED] = enabled
         }
     }
 

@@ -29,4 +29,8 @@ class InMemoryAppPreferencesRepository(
     override suspend fun setHapticsEnabled(enabled: Boolean) {
         state.update { it.copy(hapticsEnabled = enabled) }
     }
+
+    override suspend fun setTabletopAnimationsEnabled(enabled: Boolean) {
+        state.update { it.copy(tabletopAnimationsEnabled = enabled) }
+    }
 }
