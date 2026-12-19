@@ -1098,7 +1098,7 @@ fun UnoGameplayScreen(
                             cardWidth = handCardWidth,
                             cardHeight = handCardHeight,
                             isSelected = {
-                                selectedHandSlotRef == it.slotRef || (isMyTurn && drawnChoice?.cardSlot == it.slotRef)
+                                selectedHandSlotRef == it.slotRef || (isMyTurn && drawnChoice?.drawnSlotRef == it.slotRef)
                             },
                             isPlayable = { entry ->
                                 isMyTurn &&
@@ -1106,13 +1106,13 @@ fun UnoGameplayScreen(
                                     !hasPendingDealOp &&
                                     unoState.pendingColorRouletteTargetId == null && (
                                     (drawnChoice == null && unoState.isPlayableCard(entry.card)) ||
-                                        (drawnChoice?.cardSlot == entry.slotRef && drawnCanPlay)
+                                        (drawnChoice?.drawnSlotRef == entry.slotRef && drawnCanPlay)
                                     )
                             },
                             modifier = rowMod
                         ) { localIdx, entry ->
                             val globalIdx = baseOffset + localIdx
-                            val isDrawnEntry = isMyTurn && drawnChoice?.cardSlot == entry.slotRef
+                            val isDrawnEntry = isMyTurn && drawnChoice?.drawnSlotRef == entry.slotRef
                             val canPlayCard = isMyTurn &&
                                 unoState.phase == UnoPhase.PLAYING &&
                                 !hasPendingDealOp &&

@@ -1017,18 +1017,18 @@ fun HaftKhabisGameplayScreen(
                         cardWidth = handCardWidth,
                         cardHeight = handCardHeight,
                         isSelected = {
-                            selectedHandSlotRef == it.slotRef || (isMyTurn && drawnChoice?.cardSlot == it.slotRef)
+                            selectedHandSlotRef == it.slotRef || (isMyTurn && drawnChoice?.drawnSlotRef == it.slotRef)
                         },
                         isPlayable = { entry ->
                             isMyTurn && hkState.phase == HaftKhabisPhase.PLAYING && !hasPendingDealOp && (
                                 (drawnChoice == null && hkState.isCardPlayable(entry.card)) ||
-                                    (drawnChoice?.cardSlot == entry.slotRef && drawnCanBePlayed)
+                                    (drawnChoice?.drawnSlotRef == entry.slotRef && drawnCanBePlayed)
                                 )
                         },
                         liftHeadroom = handLiftHeadroom,
                         modifier = Modifier.testTag("hk_local_hand_list")
                     ) { idx, entry ->
-                        val isDrawnEntry = isMyTurn && drawnChoice?.cardSlot == entry.slotRef
+                        val isDrawnEntry = isMyTurn && drawnChoice?.drawnSlotRef == entry.slotRef
                         val canPlayCard = isMyTurn &&
                             hkState.phase == HaftKhabisPhase.PLAYING &&
                             !hasPendingDealOp &&
