@@ -331,14 +331,4 @@ private fun ExplainedSettingCard(spec: GameSettingSpec) {
             }
         }
     }
-
-    if (showSoloDialog && onStartSoloChaharBarg != null) {
-        SoloChaharBargSetupDialog(
-            onStartSoloMatch = { botCount, config ->
-                showSoloDialog = false
-                onStartSoloChaharBarg(botCount, config)
-            },
-            onDismiss = { showSoloDialog = false }
-        )
-    }
 }

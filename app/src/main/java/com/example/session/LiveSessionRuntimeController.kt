@@ -4861,7 +4861,8 @@ class LiveSessionRuntimeController(
                                 RoomGovernanceCommand.CastEarlyTerminationVote(
                                     voteId = openVote.voteId,
                                     voterPlayerId = botParticipant.playerId,
-                                    approve = true
+                                    approve = true,
+                                    nowLogicalMs = nowMs
                                 )
                             )
                         )

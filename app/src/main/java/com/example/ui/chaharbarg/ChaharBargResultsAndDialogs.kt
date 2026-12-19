@@ -81,7 +81,7 @@ import com.example.governance.PlayerId
 import com.example.governance.RoomGovernanceMode
 import com.example.session.LiveSessionUiSnapshot
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun ChaharBargResultsScreen(
     snapshot: LiveSessionUiSnapshot,
