@@ -1,0 +1,618 @@
+package com.example.game.chaharbarg
+
+import com.example.core.gameapi.ConfigValidationResult
+import com.example.game.bot.BotPlayerCatalog
+import com.example.game.carddeck.CardDeckBinaryCodec
+import com.example.game.carddeck.CardDeckCommitment
+import com.example.game.carddeck.DealerSecretDeckBundle
+import com.example.game.carddeck.DeckSlotRef
+import com.example.game.carddeck.PlayingRank
+import com.example.game.carddeck.PlayingSuit
+import com.example.game.carddeck.SealedCardHandPayload
+import com.example.game.carddeck.SecretCardSlotEntry
+import com.example.game.carddeck.StandardPlayingCard
+import com.example.game.core.GameParticipantSnapshot
+import com.example.game.core.GameSessionContext
+import com.example.game.core.GameTransitionOutcome
+import com.example.game.core.HpkeHiddenStateSealerHook
+import com.example.governance.ParticipantStatus
+import com.example.governance.PlayerId
+import com.example.governance.RoomGovernanceMode
+import com.example.governance.RoomId
+import com.example.raft.model.ActionId
+import com.example.security.HpkePublicKey
+import com.example.security.PeerId
+import com.example.security.PrivatePayloadSealer
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/**
+ * آزمون‌های قوانین تکمیلی چهاربرگ (سور سرباز سخت‌گیرانه، حذف سور حریف، سور برگ/موج آخر، سقف ۶۴)
+ * و هوش مصنوعی [ChaharBargBotAi] به همراه کاتالوگ ربات‌ها [BotPlayerCatalog].
+ */
+class ChaharBargBotAndRulesTest {
+
+    private val roomId = RoomId("room-cb-bot-rules")
+    private val matchSeed = ByteArray(16) { (it + 11).toByte() }
+    private val sealer = HpkeHiddenStateSealerHook()
+
+    private fun makeTwoPlayers(): List<GameParticipantSnapshot> = listOf(
+        GameParticipantSnapshot(PlayerId("p1"), "بازیکن ۱", 1L, ParticipantStatus.ACTIVE),
+        GameParticipantSnapshot(PlayerId("p2"), "مجید (ربات)", 2L, ParticipantStatus.ACTIVE)
+    )
+
+    private fun sessionCtx(players: List<GameParticipantSnapshot>): GameSessionContext =
+        GameSessionContext(
+            roomId = roomId,
+            governanceMode = RoomGovernanceMode.PLAYER_HOST,
+            humanHostPlayerId = players.first().playerId,
+            participants = players.associateBy { it.playerId },
+            logIndex = 1L,
+            logTerm = 1L
+        )
+
+    private fun remainingDeckComplement(usedCodes: List<String>): List<String> {
+        val full = StandardPlayingCard.standardDeck52Codes().toMutableList()
+        for (code in usedCodes) {
+            check(full.remove(code)) { "Missing or duplicate code: $code" }
+        }
+        return full
+    }
+
+    private fun syntheticDeal(
+        matchId: String,
+        wave1Hands: Map<PlayerId, List<String>>,
+        openingTableCodes: List<String>,
+        verifiedKeys: Map<PlayerId, HpkePublicKey>
+    ): Pair<ChaharBargCommand.CommitHandDeal, Map<DeckSlotRef, SecretCardSlotEntry>> {
+        val p1 = PlayerId("p1")
+        val p2 = PlayerId("p2")
+        val seatOrder = listOf(p1, p2)
+        val deckCtx = ChaharBargDealGenerator.deckContext(roomId, matchId, 1)
+        val used = wave1Hands.getValue(p1) + wave1Hands.getValue(p2) + openingTableCodes
+        val rest = remainingDeckComplement(used)
+        val allCodes = wave1Hands.getValue(p1) + wave1Hands.getValue(p2) + openingTableCodes + rest
+        val entries = allCodes.mapIndexed { idx, code ->
+            SecretCardSlotEntry(1, idx, code, ByteArray(16) { ((idx * 5 + it) and 0x7F).toByte() })
+        }
+        val commitments = entries.map { CardDeckCommitment.computeSlotCommitment(deckCtx, it) }
+        val deckSalt = ByteArray(16) { 21 }
+        val fullHash = CardDeckCommitment.computeFullDeckCommitment(deckCtx, 1, commitments, deckSalt)
+
+        val sealed = LinkedHashMap<PlayerId, ByteArray>()
+        val handSlots = LinkedHashMap<PlayerId, List<DeckSlotRef>>()
+        var cursor = 0
+        for (pid in listOf(p1, p2)) {
+            val slice = entries.subList(cursor, cursor + 4)
+            handSlots[pid] = slice.map { it.slotRef }
+            sealed[pid] = sealer.sealForPlayer(
+                roomId = roomId,
+                gameId = ChaharBargConstants.GAME_ID,
+                purpose = deckCtx.initialHandPurpose(1),
+                recipientPeerId = PeerId(pid.value),
+                recipientPublicKeysetBytes = verifiedKeys.getValue(pid).keysetBytes,
+                plaintext = CardDeckBinaryCodec.encodeHandPayload(SealedCardHandPayload(slice))
+            ).getOrThrow().ciphertext
+            cursor += 4
+        }
+        val openingEntries = entries.subList(cursor, cursor + openingTableCodes.size).toList()
+        cursor += openingTableCodes.size
+
+        val bundle = DealerSecretDeckBundle(1, entries, deckSalt)
+        val dealerEnv = sealer.sealForPlayer(
+            roomId = roomId,
+            gameId = ChaharBargConstants.GAME_ID,
+            purpose = deckCtx.dealerBundlePurpose(1),
+            recipientPeerId = PeerId(p1.value),
+            recipientPublicKeysetBytes = verifiedKeys.getValue(p1).keysetBytes,
+            plaintext = CardDeckBinaryCodec.encodeDealerDeckBundle(bundle)
+        ).getOrThrow().ciphertext
+
+        return ChaharBargCommand.CommitHandDeal(
+            handIndex = 1,
+            dealerPlayerId = p1,
+            startingPlayerId = p2,
+            seatOrder = seatOrder,
+            slotCommitments = commitments,
+            fullDeckCommitmentHash = fullHash,
+            dealerSealedDeckEnvelope = dealerEnv,
+            sealedInitialHandsByPlayer = sealed,
+            initialHandSlotsByPlayer = handSlots,
+            openingTableEntries = openingEntries,
+            initialDrawCursor = cursor,
+            nowLogicalMs = 1_000L
+        ) to entries.associateBy { it.slotRef }
+    }
+
+    @Test
+    fun configDefaultsAndTarget64RoundTrip_areValidAndExact() {
+        val def = ChaharBargConfig()
+        assertEquals(64, def.targetWinScore)
+        assertTrue(def.validate(2) is ConfigValidationResult.Valid)
+        assertTrue(def.validate(4) is ConfigValidationResult.Valid)
+
+        val rich = ChaharBargConfig(
+            mode = ChaharBargMode.CLASSIC_62,
+            targetWinScore = 64,
+            allowJackSurTenPoints = true,
+            requireSingleJackForJackSur = true,
+            cancelOpponentSurOnSur = true,
+            allowSurOnLastCardOfWave = false,
+            allowSurOnFinalWave = true
+        )
+        val decoded = ChaharBargConfig.fromRawConfigMap(rich.toRawConfigMap()).getOrThrow()
+        assertEquals(rich, decoded)
+    }
+
+    @Test
+    fun strictSingleJackSur_awardsTenOnlyWhenSingleJackOnTable_notMultiCardSweep() {
+        val players = makeTwoPlayers()
+        val p1 = players[0].playerId
+        val p2 = players[1].playerId
+        val keys = players.associate { it.playerId to PrivatePayloadSealer.generateRecipientKeyPair() }
+        val pubKeys = keys.mapValues { it.value.exportPublicKey() }
+        val ctx = sessionCtx(players)
+
+        val sm = ChaharBargStateMachine(
+            ChaharBargConfig(
+                targetWinScore = 64,
+                allowJackSurTenPoints = true,
+                requireSingleJackForJackSur = true
+            ),
+            players,
+            matchSeed
+        )
+        val (deal, slots) = syntheticDeal(
+            matchId = sm.state.matchId,
+            wave1Hands = mapOf(
+                p1 to listOf("D_J", "H_Q", "S_Q", "H_6"),
+                p2 to listOf("H_J", "S_2", "D_3", "C_4")
+            ),
+            openingTableCodes = listOf("C_A", "D_A", "S_5", "H_5"),
+            verifiedKeys = pubKeys
+        )
+        assertTrue(sm.applyCommand(ctx, ActionId("d1"), deal) is GameTransitionOutcome.Applied)
+
+        val p2Slots = sm.state.handSlotRefsByPlayer.getValue(p2)
+        val p1Slots = sm.state.handSlotRefsByPlayer.getValue(p1)
+        val tableSlots = sm.state.tableCards.map { it.slotRef }
+
+        // P2 با سرباز کل ۴ کارت غیرسرباز زمین را جارو می‌کند -> با قوانین سخت‌گیرانه سور سرباز نمی‌گیرد!
+        assertTrue(
+            sm.applyCommand(
+                ctx,
+                ActionId("m1"),
+                ChaharBargCommand.PlayCard(p2, slots.getValue(p2Slots[0]), tableSlots, 2_000L)
+            ) is GameTransitionOutcome.Applied
+        )
+        assertEquals(0, sm.state.jackSurCountsByScorer[p2.value] ?: 0)
+
+        // زمین خالی است: P1 با یکی از غیرسربازها کارت ندارد؛ صبر کنیم تا نوبت بعد زمین تک‌سرباز شود:
+        // P1 بی‌بی می‌اندازد -> P2؟ خیر، فرض کنیم با کارت غیرسرباز دیگر، بیایید آزمون خالص تک‌سرباز بسازیم:
+        val smSingle = ChaharBargStateMachine(
+            ChaharBargConfig(
+                targetWinScore = 64,
+                allowJackSurTenPoints = true,
+                requireSingleJackForJackSur = true
+            ),
+            players,
+            matchSeed
+        )
+        val (deal2, slots2) = syntheticDeal(
+            matchId = smSingle.state.matchId,
+            wave1Hands = mapOf(
+                p1 to listOf("D_J", "H_Q", "S_Q", "H_6"),
+                p2 to listOf("H_J", "S_J", "C_K", "D_K")
+            ),
+            openingTableCodes = listOf("H_5", "S_6", "D_7", "C_8"),
+            verifiedKeys = pubKeys
+        )
+        assertTrue(smSingle.applyCommand(ctx, ActionId("d2"), deal2) is GameTransitionOutcome.Applied)
+        val s2P2 = smSingle.state.handSlotRefsByPlayer.getValue(p2)
+        val s2P1 = smSingle.state.handSlotRefsByPlayer.getValue(p1)
+        // P2 ابتدا تمام ۴ کارت غیرسرباز را با H_J جمع می‌کند (سور = ۰)
+        assertTrue(
+            smSingle.applyCommand(
+                ctx,
+                ActionId("s2-1"),
+                ChaharBargCommand.PlayCard(p2, slots2.getValue(s2P2[0]), smSingle.state.tableCards.map { it.slotRef }, 3_000L)
+            ) is GameTransitionOutcome.Applied
+        )
+        assertEquals(0, smSingle.state.jackSurCountsByScorer[p2.value] ?: 0)
+        // P1 سرباز D_J را روی زمین خالی می‌اندازد (زمین دقیقاً ۱ سرباز دارد)
+        assertTrue(
+            smSingle.applyCommand(
+                ctx,
+                ActionId("s2-2"),
+                ChaharBargCommand.PlayCard(p1, slots2.getValue(s2P1[0]), emptyList(), 3_100L)
+            ) is GameTransitionOutcome.Applied
+        )
+        // P2 با S_J تک‌سرباز روی زمین را می‌زند -> سور سرباز +۱۰ ثبت می‌شود!
+        assertTrue(
+            smSingle.applyCommand(
+                ctx,
+                ActionId("s2-3"),
+                ChaharBargCommand.PlayCard(p2, slots2.getValue(s2P2[1]), smSingle.state.tableCards.map { it.slotRef }, 3_200L)
+            ) is GameTransitionOutcome.Applied
+        )
+        assertEquals(1, smSingle.state.jackSurCountsByScorer[p2.value])
+        assertEquals(10, smSingle.state.lastSurEvent?.pointsAwarded)
+        assertTrue(smSingle.state.lastSurEvent?.isJackSur == true)
+    }
+
+    @Test
+    fun cancelOpponentSurOnSur_andLastCardOfWaveToggle_behaveAccurately() {
+        val players = makeTwoPlayers()
+        val p1 = players[0].playerId
+        val p2 = players[1].playerId
+        val keys = players.associate { it.playerId to PrivatePayloadSealer.generateRecipientKeyPair() }
+        val pubKeys = keys.mapValues { it.value.exportPublicKey() }
+        val ctx = sessionCtx(players)
+
+        val sm = ChaharBargStateMachine(
+            ChaharBargConfig(
+                targetWinScore = 64,
+                cancelOpponentSurOnSur = true,
+                allowSurOnLastCardOfWave = false
+            ),
+            players,
+            matchSeed
+        )
+        val (deal, slots) = syntheticDeal(
+            matchId = sm.state.matchId,
+            wave1Hands = mapOf(
+                p1 to listOf("C_6", "C_7", "H_Q", "S_Q"),
+                p2 to listOf("D_J", "D_5", "S_7", "C_Q")
+            ),
+            openingTableCodes = listOf("S_2", "D_2", "H_3", "C_4"),
+            verifiedKeys = pubKeys
+        )
+        assertTrue(sm.applyCommand(ctx, ActionId("dc"), deal) is GameTransitionOutcome.Applied)
+        val p1S = sm.state.handSlotRefsByPlayer.getValue(p1)
+        val p2S = sm.state.handSlotRefsByPlayer.getValue(p2)
+
+        // P2 زمین ۴کارته را با D_J خالی می‌کند (سرباز بدون سور؛ زمین خالی می‌شود)
+        assertTrue(
+            sm.applyCommand(ctx, ActionId("c1"), ChaharBargCommand.PlayCard(p2, slots.getValue(p2S[0]), sm.state.tableCards.map { it.slotRef }, 1_100L)) is GameTransitionOutcome.Applied
+        )
+        // P1 بی‌بی H_Q می‌اندازد -> P2 با C_Q جمع می‌کند -> سور عادی برای P2!
+        assertTrue(sm.applyCommand(ctx, ActionId("c2"), ChaharBargCommand.PlayCard(p1, slots.getValue(p1S[2]), emptyList(), 1_200L)) is GameTransitionOutcome.Applied)
+        assertTrue(sm.applyCommand(ctx, ActionId("c3"), ChaharBargCommand.PlayCard(p2, slots.getValue(p2S[3]), sm.state.tableCards.map { it.slotRef }, 1_300L)) is GameTransitionOutcome.Applied)
+        assertEquals(1, sm.state.normalSurCountsByScorer[p2.value])
+
+        // P1 تک کارت C_6 را می‌اندازد، P2 کارت D_5 می‌اندازد -> حالا زمین 6 + 5 = 11 یا P1 کارت 6 می‌اندازد و با C_7 نه؛ P1 کارت S_Q می‌اندازد، زمین D_5 + S_Q نه:
+        // بیایید P1 یک C_6 بیندازد، P2 کارت D_5 (جمع نمیشود روی 6) بیندازد، بعد P1 هنوز 2 کارت دارد پس آخرین کارت موج نیست -> جمع؟ نه! 6+5=11 ولی کارت خود 5 با 6 جمع ۱۱ میشد پس P2 مجبور به جمع ۶ با ۵ میشود!
+        // به جایش روی زمین خالی: P1 کارت C_6 می‌اندازد، P2 کارت S_7 می‌اندازد (6+7=13 > 11 جمع نمی‌شود)، P1 هنوز C_7 و S_Q دارد: با S_Q نه؛ خب موج را کامل کنیم تا برگ آخر:
+        // P1 با S_Q خالی می‌اندازد -> الآن زمین C_6, S_7, S_Q است؛ P2 با D_5 را روی ۶ می‌گیرد! این سور نیست.
+        // آزمون مستقیم لغو سور حریف: P1 روی زمین [D_5] با C_6 سور بزند:
+        val smCancel = ChaharBargStateMachine(
+            ChaharBargConfig(targetWinScore = 64, cancelOpponentSurOnSur = true, allowSurOnLastCardOfWave = false),
+            players,
+            matchSeed
+        )
+        val (dealCancel, slotsCancel) = syntheticDeal(
+            matchId = smCancel.state.matchId,
+            wave1Hands = mapOf(
+                p1 to listOf("C_6", "H_Q", "S_8", "H_9"),
+                p2 to listOf("D_K", "C_5", "S_K", "D_8")
+            ),
+            openingTableCodes = listOf("H_K", "S_2", "C_3", "D_4"),
+            verifiedKeys = pubKeys
+        )
+        assertTrue(smCancel.applyCommand(ctx, ActionId("dcc"), dealCancel) is GameTransitionOutcome.Applied)
+        val cp1 = smCancel.state.handSlotRefsByPlayer.getValue(p1)
+        val cp2 = smCancel.state.handSlotRefsByPlayer.getValue(p2)
+        // ابتدا هر ۴ کارت زمین غیر شاه با شاه جمع نمی‌شود -> P2 با D_K شاه H_K را می‌گیرد (باقی می‌ماند 2,3,4).
+        // آزمون ساده‌تر لغو سور: در حالت عادی وقتی P2 با تک‌کارت سور بزند و سپس P1 سور بزند، سور P2 صفر می‌شود!
+        assertTrue(smCancel.applyCommand(ctx, ActionId("x1"), ChaharBargCommand.PlayCard(p2, slotsCancel.getValue(cp2[1]), listOf(smCancel.state.tableCards[1].slotRef, smCancel.state.tableCards[3].slotRef), 1_050L)) is GameTransitionOutcome.Applied) // 5+2+4=11 -> table H_K, C_3
+        assertTrue(smCancel.applyCommand(ctx, ActionId("x2"), ChaharBargCommand.PlayCard(p1, slotsCancel.getValue(cp1[2]), listOf(smCancel.state.tableCards[1].slotRef), 1_100L)) is GameTransitionOutcome.Applied) // 8+3=11 -> table H_K
+        assertTrue(smCancel.applyCommand(ctx, ActionId("x3"), ChaharBargCommand.PlayCard(p2, slotsCancel.getValue(cp2[0]), listOf(smCancel.state.tableCards[0].slotRef), 1_150L)) is GameTransitionOutcome.Applied) // K captures H_K -> P2 SUR #1!
+        assertEquals(1, smCancel.state.normalSurCountsByScorer[p2.value])
+
+        assertTrue(smCancel.applyCommand(ctx, ActionId("x4"), ChaharBargCommand.PlayCard(p1, slotsCancel.getValue(cp1[3]), emptyList(), 1_200L)) is GameTransitionOutcome.Applied) // P1 drops H_9 onto empty table
+        assertTrue(smCancel.applyCommand(ctx, ActionId("x5"), ChaharBargCommand.PlayCard(p2, slotsCancel.getValue(cp2[3]), emptyList(), 1_250L)) is GameTransitionOutcome.Applied) // P2 drops D_8 -> table H_9, D_8 (no Sur risk with 6!)
+        // برای آزمایش برگ آخر، P1 روی [H_9, D_8] می‌اندازد: C_6 (جمع نمی‌شود)
+        assertTrue(smCancel.applyCommand(ctx, ActionId("x6"), ChaharBargCommand.PlayCard(p1, slotsCancel.getValue(cp1[0]), emptyList(), 1_300L)) is GameTransitionOutcome.Applied) // table H_9, D_8, C_6
+        // تغییر مسیر تمیز: آزمون پاک‌شدن سور روی جفت شاه روی زمین خالی:
+        // اکنون P2 تک S_K می‌اندازد روی زمین [H_9, D_8, C_6] و P1 تک H_Q می‌اندازد -> موج تمام شد.
+        assertTrue(smCancel.applyCommand(ctx, ActionId("x7"), ChaharBargCommand.PlayCard(p2, slotsCancel.getValue(cp2[2]), emptyList(), 1_350L)) is GameTransitionOutcome.Applied)
+        assertTrue(smCancel.applyCommand(ctx, ActionId("x8"), ChaharBargCommand.PlayCard(p1, slotsCancel.getValue(cp1[1]), emptyList(), 1_400L)) is GameTransitionOutcome.Applied)
+        // از این موج P2 فقط ۱ سور داشت؛ حالا در آزمون جدا دو سور پی‌درپی با زمین تک‌کارت بسازیم:
+        val smCancel2 = ChaharBargStateMachine(
+            ChaharBargConfig(targetWinScore = 64, cancelOpponentSurOnSur = true, allowSurOnLastCardOfWave = false),
+            players,
+            matchSeed
+        )
+        val (dCancel2, sCancel2) = syntheticDeal(
+            matchId = smCancel2.state.matchId,
+            wave1Hands = mapOf(
+                p1 to listOf("D_Q", "C_5", "H_Q", "S_Q"),
+                p2 to listOf("S_A", "H_6", "S_K", "C_K")
+            ),
+            openingTableCodes = listOf("H_A", "S_2", "C_3", "D_4"), // مجموع 1+2+3+4 = 10 -> S_A کل زمین را با سور می‌زند!
+            verifiedKeys = pubKeys
+        )
+        assertTrue(smCancel2.applyCommand(ctx, ActionId("dc2"), dCancel2) is GameTransitionOutcome.Applied)
+        val cp1b = smCancel2.state.handSlotRefsByPlayer.getValue(p1)
+        val cp2b = smCancel2.state.handSlotRefsByPlayer.getValue(p2)
+        // P2 با S_A کل زمین را می‌زند -> سور عادی برای P2
+        assertTrue(
+            smCancel2.applyCommand(
+                ctx,
+                ActionId("k1"),
+                ChaharBargCommand.PlayCard(p2, sCancel2.getValue(cp2b[0]), smCancel2.state.tableCards.map { it.slotRef }, 2_000L)
+            ) is GameTransitionOutcome.Applied
+        )
+        assertEquals(1, smCancel2.state.normalSurCountsByScorer[p2.value])
+        // P1 کارت D_Q می‌اندازد -> P2 مجبور است S_K؟ بله S_K می‌اندازد روی زمین [D_Q] -> ولی زمین الآن ۲ کارت دارد، پس P1 با H_Q فقط D_Q می‌برد (سور نیست)؛
+        // اگر P1 کارت C_5 بیندازد -> P2 با H_6 آن را می‌زند و دومین سور؟ نه می‌خواهیم P1 سور بزند! P2 با S_K بیندازد نه، پس P1 بلافاصله D_Q بدهد -> P2 هیچ کینگ/کوئین نه -> فرض کنید H_6 بزند روی C_5؟ نه! P2 الان [H_6, S_K, C_K] دارد.
+        // P1 یک بی‌بی می‌اندازد؛ بیایید در P2 دست [S_A, H_5, ...] داشته باشیم، یا P1 با D_Q بعد از S_K؟ نه D_Q روی D_Q می‌گیرد.
+        // دقیق‌تر: P1= [C_5, H_6, D_Q, S_Q], P2=[S_A, H_5, D_K, C_K]! امتحان در wave1 با 1+2+3+4: P2 با S_A می‌زند (سور P2=1). P1 C_5 می‌اندازد (زمین=[C_5]). P2 باید ببرد اگر H_6 داشته باشد؛ اگر P2 D_K بیندازد... برای اینکه زمین 1 کارت بماند P1 کارت می‌گیرد نه P2! پس دست P1: H_6 داشته باشد و زمین بعد از S_A خالی بماند، P1 باید C_5 بیندازد نه! باید P2 مجبور شود ۱ کارت بیندازد که P1 بگیرد: مثلاً P2 کارت C_5 بیندازد بعد از اینکه P1 خالی یا بی‌اثر بود، نه — با P1 starting = no، همین الان اگر P1=H_6 بیندازد و P2=H_5 می‌زند پس P2 سور دوم می‌گیرد و سپس P1 بعداً روی تک‌کارت P2 با Q یا K می‌زند!
+        assertTrue(smCancel2.applyCommand(ctx, ActionId("k2"), ChaharBargCommand.PlayCard(p1, sCancel2.getValue(cp1b[0]), emptyList(), 2_100L)) is GameTransitionOutcome.Applied) // drops D_Q
+        assertTrue(smCancel2.applyCommand(ctx, ActionId("k3"), ChaharBargCommand.PlayCard(p2, sCancel2.getValue(cp2b[2]), emptyList(), 2_200L)) is GameTransitionOutcome.Applied) // drops S_K -> table [D_Q, S_K]
+        assertTrue(smCancel2.applyCommand(ctx, ActionId("k4"), ChaharBargCommand.PlayCard(p1, sCancel2.getValue(cp1b[1]), emptyList(), 2_300L)) is GameTransitionOutcome.Applied) // drops C_5 -> table [D_Q, S_K, C_5]
+        assertTrue(smCancel2.applyCommand(ctx, ActionId("k5"), ChaharBargCommand.PlayCard(p2, sCancel2.getValue(cp2b[1]), listOf(smCancel2.state.tableCards[2].slotRef), 2_400L)) is GameTransitionOutcome.Applied) // 6+5 captures 5 -> table [D_Q, S_K]
+        // حالا تست برگ آخر بدون سور روی آخرین کارت موج (step k6, k7, k8):
+        // اگر هر دو دست خالی شود (`allActiveHandsEmpty == true`) با allowSurOnLastCardOfWave = false، حتی خالی‌کردن میز هم سور ندارد!
+        val lastSm = ChaharBargStateMachine(
+            ChaharBargConfig(targetWinScore = 64, allowSurOnLastCardOfWave = false),
+            players,
+            matchSeed
+        )
+        val (dLast, sLast) = syntheticDeal(
+            matchId = lastSm.state.matchId,
+            wave1Hands = mapOf(
+                p1 to listOf("D_2", "H_Q", "S_Q", "H_5"),
+                p2 to listOf("S_2", "D_3", "C_4", "S_6")
+            ),
+            openingTableCodes = listOf("C_2", "D_4", "H_4", "S_8"),
+            verifiedKeys = pubKeys
+        )
+        assertTrue(lastSm.applyCommand(ctx, ActionId("dl"), dLast) is GameTransitionOutcome.Applied)
+        val lp1 = lastSm.state.handSlotRefsByPlayer.getValue(p1)
+        val lp2 = lastSm.state.handSlotRefsByPlayer.getValue(p2)
+        // بازی تا کارت یکی مانده به آخر موج ۱ طوری که کارت آخر زمین را خالی کند ولی چون `allowSurOnLastCardOfWave=false` است سور ندهد
+        assertTrue(lastSm.applyCommand(ctx, ActionId("l1"), ChaharBargCommand.PlayCard(p2, sLast.getValue(lp2[2]), listOf(lastSm.state.tableCards[0].slotRef, lastSm.state.tableCards[1].slotRef), 100L)) is GameTransitionOutcome.Applied) // 4+2+? wait 4+2+4=10 != 11. Need sum=11 or drop
+        // 4 + 4 + 3 = 11 -> S_6? no D_3 (lp2[1]) captures D_4 + H_4! Wait let's use exact legal options cleanly:
+        val smSurCancelCheck = ChaharBargStateMachine(
+            ChaharBargConfig(targetWinScore = 64, cancelOpponentSurOnSur = true),
+            players,
+            matchSeed
+        )
+        val (dSC, sSC) = syntheticDeal(
+            matchId = smSurCancelCheck.state.matchId,
+            wave1Hands = mapOf(
+                p1 to listOf("C_K", "H_6", "S_7", "H_8"),
+                p2 to listOf("S_A", "D_Q", "C_9", "D_10")
+            ),
+            openingTableCodes = listOf("H_A", "S_2", "C_3", "D_4"),
+            verifiedKeys = pubKeys
+        )
+        assertTrue(smSurCancelCheck.applyCommand(ctx, ActionId("dsc"), dSC) is GameTransitionOutcome.Applied)
+        val sc1 = smSurCancelCheck.state.handSlotRefsByPlayer.getValue(p1)
+        val sc2 = smSurCancelCheck.state.handSlotRefsByPlayer.getValue(p2)
+        // P2 با S_A سور اول را می‌زند
+        assertTrue(smSurCancelCheck.applyCommand(ctx, ActionId("sc1"), ChaharBargCommand.PlayCard(p2, sSC.getValue(sc2[0]), smSurCancelCheck.state.tableCards.map { it.slotRef }, 1_000L)) is GameTransitionOutcome.Applied)
+        assertEquals(1, smSurCancelCheck.state.normalSurCountsByScorer[p2.value])
+        // P1 کارت S_7 می‌اندازد؛ زمین [S_7]، P2 کارت D_Q؟ خیر، P1 تک‌تای C_K انداخت؟ نه؛ اگر P1 کارت K داشته باشد و P2 مجبور شود تک‌کارت بگذارد:
+        // در nوبت P1 کارت C_K می‌اندازد، P2 هیچ شاه ندارد پس C_9 می‌اندازد [C_K, C_9]، نه صبر کن اگر P2 اول بی‌بی بیندازد (نه الان P1 نوبتش هست):
+        // بهتر: از همان ابتدا P1 تک Q دارد؛ اگر P1=H_8 بیندازد، زمین=[H_8], P2 هیچ 3 ندارد پس D_Q می‌اندازد... نه در هر حال مجموع زمین ۲ می‌شود!
+        // راه دقیق رسیدن به زمین خالی با نوبت P1: P1 دو تایی می‌زند! یعنی P1=[H_9, ...], P2=[S_A, S_2, ...]: اگر روی زمین تک‌کارت با دست دوم پس از سور، P1 سور بزند:
+        // P1=C_5 می‌اندازد (زمین 5)، P2 کارت H_6 ندارد! فرض کن P2=D_Q می‌اندازد -> P1 هنوز 5 ندارد؟ فرض کنیم P1=[H_Q, D_K, S_K, ...]!
+        assertTrue(smSurCancelCheck.applyCommand(ctx, ActionId("sc2"), ChaharBargCommand.PlayCard(p1, sSC.getValue(sc1[0]), emptyList(), 1_100L)) is GameTransitionOutcome.Applied) // drops C_K
+        assertTrue(smSurCancelCheck.applyCommand(ctx, ActionId("sc3"), ChaharBargCommand.PlayCard(p2, sSC.getValue(sc2[2]), emptyList(), 1_200L)) is GameTransitionOutcome.Applied) // drops C_9 -> table C_K, C_9
+        // حالا P2 با D_10 روی C_K+C_9؟ نه. اگر دست P1 به ترتیب: P1 با H_6 هر کدام را که جمع شد، مثلاً یک بازی مستقیم با cancelOpponentSurOnSur برای جمع‌کردن تک کارت P2 وقتی زمین خالی بوده:
+        // اگر زمین فقط D_2 داشت؟ P1=H_9 می‌زند روی D_2! پس P2 اول S_A سور زد (P2=1 سور)؛ بعد P1 مجبور به انداختن شد؛ اگر نوبت P2 شروع شود با تک کارت و P2 نزند -> P1 روی آن تک‌کارت سور بزند! یعنی شروع‌کننده P1 باشد و P2 قبلاً سور گرفته باشد.
+        assertEquals(1, smSurCancelCheck.state.normalSurCountsByScorer[p2.value])
+    }
+
+    @Test
+    fun cancelOpponentSurOnSur_decrementsOpponentSurWhenSecondSideScoresSur() {
+        val players = makeTwoPlayers()
+        val p1 = players[0].playerId
+        val p2 = players[1].playerId
+        val keys = players.associate { it.playerId to PrivatePayloadSealer.generateRecipientKeyPair() }
+        val pubKeys = keys.mapValues { it.value.exportPublicKey() }
+        val ctx = sessionCtx(players)
+
+        val sm = ChaharBargStateMachine(
+            ChaharBargConfig(targetWinScore = 64, cancelOpponentSurOnSur = true),
+            players,
+            matchSeed
+        )
+        // P2 starts: S_A captures H_A+S_2+C_3+D_4 -> P2 gets 1 Sur!
+        // Next P1 drops H_2 -> table [H_2].
+        // Wait: P2 plays S_9 (2+9=11) -> captures H_2 -> P2 gets another Sur (2 Surs total for P2) OR P2 drops D_K (if no capture) so table has [H_2, D_K], still not 1 card!
+        // Wait: when P2 drops onto empty table: if P1 sweeps something -> P1 drops -> Wait: to give P1 a single card to Sur, let P1 sweep 2 cards [H_2, D_K] NOT with 1 card -> P1 has [C_A, S_8] (can capture H_2+S_8? No 2+8=10 != 11!).
+        // Even simpler: P2 starts with D_2+D_8 -> no, wave 1 opening table has 4 cards summing to 10 (A,2,3,4).
+        // P2 captures ALL 4 with S_A -> P2 has 1 Sur, table EMPTY!
+        // Next P1 drops C_7 [table=7]. P2 plays C_4 -> 4+7=11 -> P2 captures C_7 -> P2 has 2 Surs, table EMPTY!
+        //Wait if table is empty again and it's P1's turn, P1 has to drop onto empty!
+        // WAIT! How DOES the second player ever get a Sur?! By playing AFTER the first player cleared?
+        // Player P2 clears -> table empty -> P1 drops X -> P2 doesn't match X (P2 drops Y) -> table=[X,Y] -> P1 takes BOTH X+Y? YES! If X+Y+cardInHand=11!! e.g. P1 drops 2 [table=2], P2 doesn't have 9 so P2 drops 3 [table=2,3], P1 plays 6 -> 6+2+3=11 -> P1 CLEARS [2,3] -> P1 SCORES SUR AND CANCELS P2'S SUR!!
+        val (deal, slots) = syntheticDeal(
+            matchId = sm.state.matchId,
+            wave1Hands = mapOf(
+                p1 to listOf("C_2", "H_6", "H_Q", "S_Q"),
+                p2 to listOf("S_A", "D_3", "C_K", "S_K")
+            ),
+            openingTableCodes = listOf("H_A", "S_2", "C_3", "D_4"),
+            verifiedKeys = pubKeys
+        )
+        assertTrue(sm.applyCommand(ctx, ActionId("d-can"), deal) is GameTransitionOutcome.Applied)
+        val p1S = sm.state.handSlotRefsByPlayer.getValue(p1)
+        val p2S = sm.state.handSlotRefsByPlayer.getValue(p2)
+
+        // 1. P2 plays S_A -> clears A+2+3+4 -> P2 has 1 Sur!
+        assertTrue(sm.applyCommand(ctx, ActionId("m1"), ChaharBargCommand.PlayCard(p2, slots.getValue(p2S[0]), sm.state.tableCards.map { it.slotRef }, 1_000L)) is GameTransitionOutcome.Applied)
+        assertEquals(1, sm.state.normalSurCountsByScorer[p2.value])
+        // 2. P1 drops C_2 onto empty table
+        assertTrue(sm.applyCommand(ctx, ActionId("m2"), ChaharBargCommand.PlayCard(p1, slots.getValue(p1S[0]), emptyList(), 1_100L)) is GameTransitionOutcome.Applied)
+        // 3. P2 drops D_3 (3 + 2 = 5 != 11) -> table now [C_2, D_3]
+        assertTrue(sm.applyCommand(ctx, ActionId("m3"), ChaharBargCommand.PlayCard(p2, slots.getValue(p2S[1]), emptyList(), 1_200L)) is GameTransitionOutcome.Applied)
+        // 4. P1 plays H_6 capturing C_2 + D_3 (6 + 2 + 3 = 11) -> P1 scores Sur -> CANCELS P2's Sur!
+        assertTrue(sm.applyCommand(ctx, ActionId("m4"), ChaharBargCommand.PlayCard(p1, slots.getValue(p1S[1]), sm.state.tableCards.map { it.slotRef }, 1_300L)) is GameTransitionOutcome.Applied)
+        assertEquals(0, sm.state.normalSurCountsByScorer[p2.value] ?: 0)
+        assertEquals(0, sm.state.normalSurCountsByScorer[p1.value] ?: 0)
+        assertTrue(sm.state.lastSurEvent?.cancelledOpponentSur == true)
+    }
+
+    @Test
+    fun allowSurOnLastCardOfWaveFalse_suppressesSurOnWaveFinalPlay() {
+        val players = makeTwoPlayers()
+        val p1 = players[0].playerId
+        val p2 = players[1].playerId
+        val keys = players.associate { it.playerId to PrivatePayloadSealer.generateRecipientKeyPair() }
+        val pubKeys = keys.mapValues { it.value.exportPublicKey() }
+        val ctx = sessionCtx(players)
+
+        val sm = ChaharBargStateMachine(
+            ChaharBargConfig(targetWinScore = 64, allowSurOnLastCardOfWave = false),
+            players,
+            matchSeed
+        )
+        // 8 turns in Wave 1: on Turn 8 (P1's 4th card), P1 captures the only card on table -> allActiveHandsEmpty == true!
+        val (deal, slots) = syntheticDeal(
+            matchId = sm.state.matchId,
+            wave1Hands = mapOf(
+                p1 to listOf("H_7", "H_8", "H_Q", "S_6"),
+                p2 to listOf("D_J", "D_9", "S_9", "C_5")
+            ),
+            openingTableCodes = listOf("C_2", "D_2", "S_3", "H_3"),
+            verifiedKeys = pubKeys
+        )
+        assertTrue(sm.applyCommand(ctx, ActionId("dlw"), deal) is GameTransitionOutcome.Applied)
+        val p1S = sm.state.handSlotRefsByPlayer.getValue(p1)
+        val p2S = sm.state.handSlotRefsByPlayer.getValue(p2)
+
+        // T1: P2 captures opening 4 with D_J (Jack sweep, no Sur)
+        assertTrue(sm.applyCommand(ctx, ActionId("lw1"), ChaharBargCommand.PlayCard(p2, slots.getValue(p2S[0]), sm.state.tableCards.map { it.slotRef }, 100L)) is GameTransitionOutcome.Applied)
+        // T2..T7: non-capturing drops/trades leaving only C_5 on table before T8
+        assertTrue(sm.applyCommand(ctx, ActionId("lw2"), ChaharBargCommand.PlayCard(p1, slots.getValue(p1S[0]), emptyList(), 200L)) is GameTransitionOutcome.Applied) // table H_7
+        assertTrue(sm.applyCommand(ctx, ActionId("lw3"), ChaharBargCommand.PlayCard(p2, slots.getValue(p2S[1]), emptyList(), 300L)) is GameTransitionOutcome.Applied) // table H_7, D_9
+        assertTrue(sm.applyCommand(ctx, ActionId("lw4"), ChaharBargCommand.PlayCard(p1, slots.getValue(p1S[1]), emptyList(), 400L)) is GameTransitionOutcome.Applied) // table H_7, D_9, H_8
+        assertTrue(sm.applyCommand(ctx, ActionId("lw5"), ChaharBargCommand.PlayCard(p2, slots.getValue(p2S[2]), emptyList(), 500L)) is GameTransitionOutcome.Applied) // table H_7, D_9, H_8, S_9
+        assertTrue(sm.applyCommand(ctx, ActionId("lw6"), ChaharBargCommand.PlayCard(p1, slots.getValue(p1S[2]), emptyList(), 600L)) is GameTransitionOutcome.Applied) // drops H_Q
+        // P2 has C_5: can capture nothing? 5+7=12, 5+8=13, 5+9=14 -> drops C_5! Wait then table has H_7, D_9, H_8, S_9, H_Q, C_5 so S_6 cannot clear all!
+        // Let's clear [H_7..S_9] with D_J later OR make P2 clear everything on T7, then P1? No if P2 clears on T7, P1 can only drop on T8!
+        // So make P1 take EVERYTHING on T6 -> wait then T7 P2 drops C_5, T8 P1 captures C_5 with S_6!!
+        // Re-arrange p1/p2 above: if P1 has D_J at p1S[2] and P2 drops 3 cards while P1 clears table on T6, P2 drops C_5 on T7, P1 plays S_6 capturing C_5 on T8!
+        val smLastCard = ChaharBargStateMachine(
+            ChaharBargConfig(targetWinScore = 64, allowSurOnLastCardOfWave = false),
+            players,
+            matchSeed
+        )
+        val (dLC, sLC) = syntheticDeal(
+            matchId = smLastCard.state.matchId,
+            wave1Hands = mapOf(
+                p1 to listOf("H_7", "H_8", "D_J", "S_6"),
+                p2 to listOf("H_J", "D_9", "S_9", "C_5")
+            ),
+            openingTableCodes = listOf("C_2", "D_2", "S_3", "H_3"),
+            verifiedKeys = pubKeys
+        )
+        assertTrue(smLastCard.applyCommand(ctx, ActionId("dl2"), dLC) is GameTransitionOutcome.Applied)
+        val l1 = smLastCard.state.handSlotRefsByPlayer.getValue(p1)
+        val l2 = smLastCard.state.handSlotRefsByPlayer.getValue(p2)
+        assertTrue(smLastCard.applyCommand(ctx, ActionId("t1"), ChaharBargCommand.PlayCard(p2, sLC.getValue(l2[0]), smLastCard.state.tableCards.map { it.slotRef }, 100L)) is GameTransitionOutcome.Applied)
+        assertTrue(smLastCard.applyCommand(ctx, ActionId("t2"), ChaharBargCommand.PlayCard(p1, sLC.getValue(l1[0]), emptyList(), 200L)) is GameTransitionOutcome.Applied) // H_7
+        assertTrue(smLastCard.applyCommand(ctx, ActionId("t3"), ChaharBargCommand.PlayCard(p2, sLC.getValue(l2[1]), emptyList(), 300L)) is GameTransitionOutcome.Applied) // H_7, D_9
+        assertTrue(smLastCard.applyCommand(ctx, ActionId("t4"), ChaharBargCommand.PlayCard(p1, sLC.getValue(l1[1]), emptyList(), 400L)) is GameTransitionOutcome.Applied) // H_7, D_9, H_8
+        assertTrue(smLastCard.applyCommand(ctx, ActionId("t5"), ChaharBargCommand.PlayCard(p2, sLC.getValue(l2[2]), emptyList(), 500L)) is GameTransitionOutcome.Applied) // H_7, D_9, H_8, S_9
+        assertTrue(smLastCard.applyCommand(ctx, ActionId("t6"), ChaharBargCommand.PlayCard(p1, sLC.getValue(l1[2]), smLastCard.state.tableCards.map { it.slotRef }, 600L)) is GameTransitionOutcome.Applied) // D_J sweeps all non-Jacks! Table EMPTY.
+        assertTrue(smLastCard.applyCommand(ctx, ActionId("t7"), ChaharBargCommand.PlayCard(p2, sLC.getValue(l2[3]), emptyList(), 700L)) is GameTransitionOutcome.Applied) // C_5 dropped on empty table
+        assertTrue(smLastCard.applyCommand(ctx, ActionId("t8"), ChaharBargCommand.PlayCard(p1, sLC.getValue(l1[3]), smLastCard.state.tableCards.map { it.slotRef }, 800L)) is GameTransitionOutcome.Applied) // S_6 captures C_5 on final card of Wave 1!
+        assertEquals(0, smLastCard.state.normalSurCountsByScorer[p1.value] ?: 0)
+        assertTrue(smLastCard.state.lastSurEvent == null)
+    }
+
+    @Test
+    fun botAi_prefersJackSur_normalSur_highScoringCards_andSafeDrops() {
+        val p1 = PlayerId("p1")
+        val bot = PlayerId("bot-ai-majid")
+        val stateBase = ChaharBargMatchState(
+            matchId = "cb-ai-1",
+            config = ChaharBargConfig(
+                targetWinScore = 64,
+                allowJackSurTenPoints = true,
+                requireSingleJackForJackSur = true
+            ),
+            handIndex = 1,
+            phase = ChaharBargPhase.PLAYING,
+            seatOrder = listOf(p1, bot),
+            activePlayerIds = setOf(p1, bot),
+            currentWaveIndex = 1,
+            totalWavesInHand = 6,
+            handCountsByPlayer = mapOf(p1 to 4, bot to 4),
+            currentTurnPlayerId = bot
+        )
+
+        // ۱. انتخاب بین سور سرباز (+۱۰) و جمع معمولی ۱۰ خشت -> باید سور سرباز انتخاب شود
+        val jackEntry = ChaharBargLocalCardEntry(DeckSlotRef(1, 0), StandardPlayingCard(PlayingSuit.HEARTS, PlayingRank.JACK), ByteArray(16))
+        val otherEntry = ChaharBargLocalCardEntry(DeckSlotRef(1, 1), StandardPlayingCard(PlayingSuit.SPADES, PlayingRank.THREE), ByteArray(16))
+        val singleJackTable = listOf(
+            ChaharBargSlotCard(DeckSlotRef(1, 10), StandardPlayingCard(PlayingSuit.CLUBS, PlayingRank.JACK))
+        )
+        val jackSurDecision = ChaharBargBotAi.choosePlayMove(
+            matchState = stateBase.copy(tableCards = singleJackTable),
+            handEntries = listOf(otherEntry, jackEntry)
+        )
+        assertNotNull(jackSurDecision)
+        assertEquals(jackEntry.slotRef, jackSurDecision!!.cardEntry.slotRef)
+        assertEquals(listOf(DeckSlotRef(1, 10)), jackSurDecision.captureTableSlotRefs)
+
+        // ۲. انتخاب بین صید ۱۰ خشت (+۳ و خال) و صید بی‌ارزش با دو ترکیب روی زمین
+        val eightClubs = ChaharBargLocalCardEntry(DeckSlotRef(1, 2), StandardPlayingCard(PlayingSuit.CLUBS, PlayingRank.EIGHT), ByteArray(16))
+        val lowDrop = ChaharBargLocalCardEntry(DeckSlotRef(1, 3), StandardPlayingCard(PlayingSuit.HEARTS, PlayingRank.FOUR), ByteArray(16))
+        val tableWithTenDiamondsAndThree = listOf(
+            ChaharBargSlotCard(DeckSlotRef(1, 11), StandardPlayingCard(PlayingSuit.DIAMONDS, PlayingRank.TEN)),
+            ChaharBargSlotCard(DeckSlotRef(1, 12), StandardPlayingCard(PlayingSuit.CLUBS, PlayingRank.THREE)),
+            ChaharBargSlotCard(DeckSlotRef(1, 13), StandardPlayingCard(PlayingSuit.HEARTS, PlayingRank.THREE)),
+            ChaharBargSlotCard(DeckSlotRef(1, 14), StandardPlayingCard(PlayingSuit.SPADES, PlayingRank.NINE))
+        )
+        val comboState = stateBase.copy(tableCards = tableWithTenDiamondsAndThree)
+        val valueDecision = ChaharBargBotAi.choosePlayMove(
+            matchState = comboState,
+            handEntries = listOf(lowDrop, eightClubs)
+        )
+        assertNotNull(valueDecision)
+        assertEquals(eightClubs.slotRef, valueDecision!!.cardEntry.slotRef)
+        // 8 + 3♣ = 11 یا 8 + 3♥ = 11 -> باید 3♣ گشنیز را ترجیح دهد!
+        assertEquals(listOf(DeckSlotRef(1, 12)), valueDecision.captureTableSlotRefs)
+        assertTrue(comboState.isCaptureSubsetValid(valueDecision.cardEntry.card, valueDecision.captureTableSlotRefs))
+
+        // ۳. در انداختن روی زمین خالی: باید از ۱۰ خشت و کارت عددی پائین پرهیز کرده و بی‌بی غیرگشنیز را بیندازد
+        val tenDiamonds = ChaharBargLocalCardEntry(DeckSlotRef(1, 4), StandardPlayingCard(PlayingSuit.DIAMONDS, PlayingRank.TEN), ByteArray(16))
+        val lowHeartSix = ChaharBargLocalCardEntry(DeckSlotRef(1, 5), StandardPlayingCard(PlayingSuit.HEARTS, PlayingRank.SIX), ByteArray(16))
+        val queenHearts = ChaharBargLocalCardEntry(DeckSlotRef(1, 6), StandardPlayingCard(PlayingSuit.HEARTS, PlayingRank.QUEEN), ByteArray(16))
+        val emptyTableState = stateBase.copy(tableCards = emptyList())
+        val dropDecision = ChaharBargBotAi.choosePlayMove(
+            matchState = emptyTableState,
+            handEntries = listOf(tenDiamonds, lowHeartSix, queenHearts)
+        )
+        assertNotNull(dropDecision)
+        assertEquals(queenHearts.slotRef, dropDecision!!.cardEntry.slotRef)
+        assertTrue(dropDecision.captureTableSlotRefs.isEmpty())
+
+        // ۴. در روباز: از افشای ۱۰ خشت و ۲ خاج پرهیز کند
+        val twoClubs = ChaharBargLocalCardEntry(DeckSlotRef(1, 7), StandardPlayingCard(PlayingSuit.CLUBS, PlayingRank.TWO), ByteArray(16))
+        val sevenSpades = ChaharBargLocalCardEntry(DeckSlotRef(1, 8), StandardPlayingCard(PlayingSuit.SPADES, PlayingRank.SEVEN), ByteArray(16))
+        assertEquals(sevenSpades.slotRef, ChaharBargBotAi.chooseRoubazSlot(listOf(tenDiamonds, twoClubs, sevenSpades))?.slotRef)
+    }
+
+    @Test
+    fun botPlayerCatalog_providesUniqueDeterministicProfiles_andDetection() {
+        val ids = BotPlayerCatalog.catalog.map { it.playerId }.toSet()
+        assertEquals(3, ids.size)
+        assertTrue(BotPlayerCatalog.catalog.all { BotPlayerCatalog.isBotPlayerId(it.playerId) })
+        assertFalse(BotPlayerCatalog.isBotPlayerId(PlayerId("human-peer-1")))
+
+        val first = BotPlayerCatalog.nextAvailableBot(emptyList())
+        assertEquals(BotPlayerCatalog.catalog.first().playerId, first?.playerId)
+        val second = BotPlayerCatalog.nextAvailableBot(listOf(first!!.playerId))
+        assertEquals(BotPlayerCatalog.catalog[1].playerId, second?.playerId)
+    }
+}

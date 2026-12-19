@@ -77,14 +77,15 @@ import com.example.game.carddeck.PlayingRank
 import com.example.game.chaharbarg.ChaharBargMatchState
 import com.example.game.chaharbarg.ChaharBargPhase
 import com.example.game.chaharbarg.ChaharBargTeamId
+import com.example.governance.PlayerId
 import com.example.session.LiveSessionUiSnapshot
 import com.example.session.SyncedTimerKeys
 import com.example.ui.carddeck.FannedCardsRow
 import com.example.ui.carddeck.FannedMiniatureCardBacks
-import com.example.ui.carddeck.PersianCarpetTableSurface
 import com.example.ui.carddeck.StandardPlayingCardFace
 import com.example.ui.carddeck.TabletopOpponentsPerimeter
 import com.example.ui.components.GameBackdropScaffold
+import com.example.ui.components.LocalGameAnimationSpeed
 import com.example.ui.components.LocalTabletopAnimationsEnabled
 import com.example.ui.components.PlayerAvatarBadge
 import com.example.ui.components.RadialBurstEffectOverlay
@@ -105,6 +106,16 @@ import com.example.ui.theme.PlayingCardIvoryFace
 import com.example.ui.theme.PlayingCardRedSuit
 import com.example.ui.theme.SaffronGold
 import com.example.ui.theme.SaffronGoldInkFallback
+import kotlinx.coroutines.delay
+
+private val ComboHighlightPalette = listOf(
+    Color(0xFFE53935),
+    Color(0xFF1E88E5),
+    Color(0xFF00897B),
+    Color(0xFFFB8C00),
+    Color(0xFF8E24AA),
+    Color(0xFF00ACC1)
+)
 
 private fun chaharBargRankEquationLabel(rank: PlayingRank): String = when (rank) {
     PlayingRank.ACE -> "آس"
@@ -180,6 +191,137 @@ fun ChaharBargDealingPendingScreen(
             },
             onDismiss = { showLeaveDialog = false }
         )
+    }
+}
+
+@Composable
+private fun ChaharBargOpponentSeatChip(
+    pid: PlayerId,
+    snapshot: LiveSessionUiSnapshot,
+    cbState: ChaharBargMatchState,
+    localId: PlayerId,
+    compactVertical: Boolean,
+    modifier: Modifier = Modifier
+) {
+    val pName = snapshot.roomState.participants[pid]?.displayName ?: pid.value.take(6)
+    val count = cbState.handCountsByPlayer[pid] ?: 0
+    val isTurn = cbState.phase == ChaharBargPhase.PLAYING && cbState.currentTurnPlayerId == pid
+    val roubaz = cbState.roubazExposedCardsByPlayer[pid]
+    val oppTeam = cbState.teamAssignmentsByPlayer[pid]
+    val teamTag = if (oppTeam != null) {
+        if (oppTeam == cbState.teamAssignmentsByPlayer[localId]) "یار" else "حریف"
+    } else null
+
+    Surface(
+        shape = RoundedCornerShape(14.dp),
+        color = if (isTurn) Color(0xE62E230B) else Color(0xCC0D1528),
+        border = BorderStroke(
+            width = if (isTurn) 2.dp else 1.dp,
+            color = if (isTurn) SaffronGold else Color(0x55FFFFFF)
+        ),
+        shadowElevation = if (isTurn) 4.dp else 1.dp,
+        modifier = modifier
+            .activeTurnGlow(isTurn = isTurn, glowColor = SaffronGold, cornerRadius = 14.dp)
+            .semantics(mergeDescendants = true) {}
+            .testTag("cb_opponent_chip_${pid.value}")
+    ) {
+        Column(
+            horizontalAlignment = if (compactVertical) Alignment.CenterHorizontally else Alignment.Start,
+            modifier = Modifier.padding(horizontal = if (compactVertical) 6.dp else 8.dp, vertical = 6.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            if (compactVertical) {
+                PlayerAvatarBadge(
+                    avatarToken = snapshot.participantAvatars[pid],
+                    displayName = pName,
+                    fallbackSeed = pid.value,
+                    size = 22.dp,
+                    isTurn = isTurn
+                )
+                FannedMiniatureCardBacks(
+                    cardCount = count,
+                    isUnoStyle = false
+                )
+                Text(
+                    text = if (teamTag != null) "$pName ($teamTag)" else pName,
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.Bold,
+                    color = Color.White,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    text = if (isTurn) "نوبت | ${PersianDigits.format(count)}" else "${PersianDigits.format(count)} برگ",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = if (isTurn) SaffronGold else Color(0xFFD0D8E8),
+                    fontWeight = if (isTurn) FontWeight.Bold else FontWeight.Normal,
+                    maxLines = 1
+                )
+            } else {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    PlayerAvatarBadge(
+                        avatarToken = snapshot.participantAvatars[pid],
+                        displayName = pName,
+                        fallbackSeed = pid.value,
+                        size = 24.dp,
+                        isTurn = isTurn
+                    )
+                    FannedMiniatureCardBacks(
+                        cardCount = count,
+                        isUnoStyle = false
+                    )
+                    Column(modifier = Modifier.weight(1f, fill = false)) {
+                        Text(
+                            text = if (teamTag != null) "$pName ($teamTag)" else pName,
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = Color.White,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Text(
+                            text = if (isTurn) "نوبت | ${PersianDigits.format(count)} برگ" else "${PersianDigits.format(count)} برگ",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = if (isTurn) SaffronGold else Color(0xFFD0D8E8),
+                            fontWeight = if (isTurn) FontWeight.Bold else FontWeight.Normal,
+                            maxLines = 1
+                        )
+                    }
+                }
+            }
+            if (roubaz != null) {
+                val suitColor = if (roubaz.card.suit.isRed) PlayingCardRedSuit else PlayingCardBlackSuit
+                Surface(
+                    shape = RoundedCornerShape(8.dp),
+                    color = PlayingCardIvoryFace,
+                    border = BorderStroke(1.dp, PlayingCardBackGoldTrim),
+                    modifier = Modifier.testTag("cb_roubaz_badge_${pid.value}")
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 3.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(3.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.Visibility,
+                            contentDescription = null,
+                            modifier = Modifier.size(12.dp),
+                            tint = suitColor
+                        )
+                        Text(
+                            text = roubaz.card.shortBadge(),
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.ExtraBold,
+                            color = suitColor,
+                            maxLines = 1
+                        )
+                    }
+                }
+            }
+        }
     }
 }
 
@@ -273,20 +415,44 @@ fun ChaharBargGameplayScreen(
         cbState.capturedCardsByScorer.values.sumOf { it.size }
     }
     val animationsEnabled = LocalTabletopAnimationsEnabled.current
+    val animationSpeed = LocalGameAnimationSpeed.current
     val sweepProgress = remember { Animatable(1f) }
     var previousCapturedCount by remember(cbState.matchId, cbState.handIndex) { mutableStateOf(totalCapturedCards) }
     var lastCaptureTowardLocal by remember { mutableStateOf(true) }
-    LaunchedEffect(totalCapturedCards, animationsEnabled) {
+    var lastCaptureTargetBiasX by remember { mutableStateOf(0.5f) }
+    LaunchedEffect(totalCapturedCards, animationsEnabled, animationSpeed) {
         if (animationsEnabled && totalCapturedCards > previousCapturedCount) {
             lastCaptureTowardLocal = cbState.lastCapturerScorerKey == cbState.scorerKeyFor(localId)
+            val oppIdx = opponents.indexOfFirst { cbState.scorerKeyFor(it) == cbState.lastCapturerScorerKey }
+            lastCaptureTargetBiasX = when {
+                lastCaptureTowardLocal -> 0.5f
+                opponents.size == 3 && oppIdx == 0 -> 0.86f
+                opponents.size == 3 && oppIdx == 2 -> 0.14f
+                else -> 0.5f
+            }
             sweepProgress.snapTo(0f)
             sweepProgress.animateTo(
                 targetValue = 1f,
-                animationSpec = tween(durationMillis = 380, easing = FastOutSlowInEasing)
+                animationSpec = tween(
+                    durationMillis = animationSpeed.scaleDurationMs(380),
+                    easing = FastOutSlowInEasing
+                )
             )
         }
         previousCapturedCount = totalCapturedCards
     }
+
+    var showWaveToast by remember(dealKey) { mutableStateOf(animationsEnabled) }
+    LaunchedEffect(dealKey, animationsEnabled, animationSpeed) {
+        if (animationsEnabled) {
+            showWaveToast = true
+            delay(animationSpeed.scaleDurationMs(1250).toLong())
+            showWaveToast = false
+        } else {
+            showWaveToast = false
+        }
+    }
+
     val surTriggerKey = cbState.lastSurEvent
         ?.takeIf { it.turnCounter == cbState.turnCounter }
         ?.let { "${it.waveIndex}:${it.turnCounter}:${it.playerId.value}" }
@@ -301,13 +467,16 @@ fun ChaharBargGameplayScreen(
         topBar = {
             TopAppBar(
                 colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = Color.Transparent
+                    containerColor = Color(0x66060B16),
+                    titleContentColor = Color.White,
+                    actionIconContentColor = Color.White
                 ),
                 title = {
                     Column {
                         Text(
                             text = "چهاربرگ • دست ${PersianDigits.format(cbState.handIndex)}",
                             style = MaterialTheme.typography.titleMedium,
+                            color = Color.White,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
@@ -319,7 +488,7 @@ fun ChaharBargGameplayScreen(
                         Text(
                             text = "${cbState.config.mode.titleFa} • $targetLabel",
                             style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            color = Color(0xFFE0E4EC),
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
@@ -414,26 +583,27 @@ fun ChaharBargGameplayScreen(
                     )
                 }
 
-                // ردیف امتیاز تیم‌ها / بازیکنان + شمارنده موج و دسته‌کارت باقیمانده
+                // نوار فوق‌العاده جمع‌وجور امتیاز + نشانگر زنده سور + شمارنده موج روی میز تمام‌صفحه
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Surface(
-                        shape = RoundedCornerShape(10.dp),
-                        color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.7f),
+                        shape = RoundedCornerShape(12.dp),
+                        color = Color(0xBD0D1528),
+                        border = BorderStroke(0.8.dp, Color(0x55D9B25F)),
                         modifier = Modifier
                             .semantics(mergeDescendants = true) {}
                             .testTag("cb_wave_badge")
                     ) {
                         Text(
-                            text = "موج ${PersianDigits.format(cbState.currentWaveIndex)}/${PersianDigits.format(cbState.totalWavesInHand)} • باقیمانده ${PersianDigits.format(cbState.remainingDeckCardsCount())}",
+                            text = "موج ${PersianDigits.format(cbState.currentWaveIndex)}/${PersianDigits.format(cbState.totalWavesInHand)} • ${PersianDigits.format(cbState.remainingDeckCardsCount())}",
                             style = MaterialTheme.typography.labelSmall,
                             fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.onSecondaryContainer,
+                            color = Color(0xFFF6E7C1),
                             maxLines = 1,
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                            modifier = Modifier.padding(horizontal = 9.dp, vertical = 6.dp)
                         )
                     }
 
@@ -443,42 +613,72 @@ fun ChaharBargGameplayScreen(
                             val isMyTeam = teamId == myTeam
                             val totalScore = cbState.cumulativeScoresByScorer[teamId.wireCode] ?: 0
                             val capturedCnt = cbState.capturedCardsByScorer[teamId.wireCode]?.size ?: 0
-                            val surCnt = (cbState.normalSurCountsByScorer[teamId.wireCode] ?: 0) +
-                                (cbState.jackSurCountsByScorer[teamId.wireCode] ?: 0)
-                            Surface(
-                                shape = RoundedCornerShape(10.dp),
-                                color = if (isMyTeam) {
-                                    ChaharBargCaptureTeal.copy(alpha = 0.16f)
-                                } else {
-                                    MaterialTheme.colorScheme.surfaceVariant
-                                },
-                                border = if (isMyTeam) BorderStroke(1.5.dp, ChaharBargCaptureTeal) else null,
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .semantics(mergeDescendants = true) {}
-                                    .testTag("cb_team_score_card_${teamId.wireCode}")
+                            val normalSurs = cbState.normalSurCountsByScorer[teamId.wireCode] ?: 0
+                            val jackSurs = cbState.jackSurCountsByScorer[teamId.wireCode] ?: 0
+                            val surPoints = normalSurs * 5 + jackSurs * 10
+                            Row(
+                                modifier = Modifier.weight(1f),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp)
                             ) {
-                                Column(modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)) {
-                                    Row(
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(4.dp)
-                                    ) {
-                                        Icon(Icons.Filled.Groups, contentDescription = null, modifier = Modifier.size(12.dp))
+                                Surface(
+                                    shape = RoundedCornerShape(12.dp),
+                                    color = if (isMyTeam) Color(0xCF0B3B3A) else Color(0xBD101726),
+                                    border = BorderStroke(
+                                        width = if (isMyTeam) 1.4.dp else 0.9.dp,
+                                        color = if (isMyTeam) ChaharBargCaptureTeal else Color(0x44FFFFFF)
+                                    ),
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .semantics(mergeDescendants = true) {}
+                                        .testTag("cb_team_score_card_${teamId.wireCode}")
+                                ) {
+                                    Column(modifier = Modifier.padding(horizontal = 7.dp, vertical = 4.dp)) {
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(3.dp)
+                                        ) {
+                                            Icon(
+                                                Icons.Filled.Groups,
+                                                contentDescription = null,
+                                                tint = if (isMyTeam) Color(0xFF7CE8DF) else Color(0xFFD5DCE8),
+                                                modifier = Modifier.size(11.dp)
+                                            )
+                                            Text(
+                                                text = if (isMyTeam) "امتیاز ما" else "امتیاز حریف",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                fontWeight = FontWeight.Bold,
+                                                color = Color.White,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
+                                                modifier = Modifier.weight(1f, fill = false)
+                                            )
+                                            if (surPoints > 0) {
+                                                Surface(
+                                                    shape = RoundedCornerShape(6.dp),
+                                                    color = Color(0xFF070B14),
+                                                    border = BorderStroke(1.dp, SaffronGold),
+                                                    modifier = Modifier.testTag("cb_live_sur_badge_${teamId.wireCode}")
+                                                ) {
+                                                    Text(
+                                                        text = PersianDigits.format(surPoints),
+                                                        style = MaterialTheme.typography.labelSmall,
+                                                        fontWeight = FontWeight.Black,
+                                                        color = SaffronGold,
+                                                        maxLines = 1,
+                                                        modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp)
+                                                    )
+                                                }
+                                            }
+                                        }
                                         Text(
-                                            text = if (isMyTeam) "${teamId.titleFa} (شما)" else teamId.titleFa,
+                                            text = "کل: ${PersianDigits.format(totalScore)} • برگ: ${PersianDigits.format(capturedCnt)}",
                                             style = MaterialTheme.typography.labelSmall,
-                                            fontWeight = FontWeight.Bold,
+                                            color = Color(0xFFD9E1EE),
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis
                                         )
                                     }
-                                    Text(
-                                        text = "کل: ${PersianDigits.format(totalScore)} • برگ: ${PersianDigits.format(capturedCnt)} • سور: ${PersianDigits.format(surCnt)}",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
                                 }
                             }
                         }
@@ -486,302 +686,350 @@ fun ChaharBargGameplayScreen(
                         val myKey = cbState.scorerKeyFor(localId)
                         val myCum = cbState.cumulativeScoresByScorer[myKey] ?: 0
                         val myCap = cbState.capturedCardsByScorer[myKey]?.size ?: 0
-                        val mySurs = (cbState.normalSurCountsByScorer[myKey] ?: 0) +
-                            (cbState.jackSurCountsByScorer[myKey] ?: 0)
-                        Surface(
-                            shape = RoundedCornerShape(10.dp),
-                            color = ChaharBargCaptureTeal.copy(alpha = 0.14f),
-                            modifier = Modifier
-                                .weight(1f)
-                                .semantics(mergeDescendants = true) {}
-                                .testTag("cb_my_score_badge")
+                        val mySurPoints = (cbState.normalSurCountsByScorer[myKey] ?: 0) * 5 +
+                            (cbState.jackSurCountsByScorer[myKey] ?: 0) * 10
+                        Row(
+                            modifier = Modifier.weight(1f),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
                         ) {
-                            Text(
-                                text = "امتیاز شما: ${PersianDigits.format(myCum)} • برگ: ${PersianDigits.format(myCap)} • سور: ${PersianDigits.format(mySurs)}",
-                                style = MaterialTheme.typography.labelSmall,
-                                fontWeight = FontWeight.Bold,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp)
-                            )
+                            Surface(
+                                shape = RoundedCornerShape(12.dp),
+                                color = Color(0xCF0B3B3A),
+                                border = BorderStroke(1.2.dp, ChaharBargCaptureTeal),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .semantics(mergeDescendants = true) {}
+                                    .testTag("cb_my_score_badge")
+                            ) {
+                                Text(
+                                    text = "امتیاز شما: ${PersianDigits.format(myCum)} • برگ: ${PersianDigits.format(myCap)}",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = Color.White,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp)
+                                )
+                            }
+                            if (mySurPoints > 0) {
+                                Surface(
+                                    shape = RoundedCornerShape(10.dp),
+                                    color = Color(0xE60B0F1A),
+                                    border = BorderStroke(1.2.dp, SaffronGold)
+                                ) {
+                                    Text(
+                                        text = "سور ${PersianDigits.format(mySurPoints)}",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = FontWeight.Black,
+                                        color = SaffronGold,
+                                        maxLines = 1,
+                                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 5.dp)
+                                    )
+                                }
+                            }
                         }
                     }
                 }
 
-                // چیدمان پیرامونی حریفان با پشت‌کارت‌های بادبزنی و کارت روباز (بدون افشای دست)
+                // چیدمان پیرامونی واقعی: در ۴ نفره یار بالا و دو حریف در چپ و راست؛ در ۲ نفره حریف بالا
+                val isPartnershipFourSeats = opponents.size == 3
+                val topOpponents = remember(opponents, isPartnershipFourSeats) {
+                    if (isPartnershipFourSeats) listOf(opponents[1]) else opponents
+                }
+                val rightOpponent = if (isPartnershipFourSeats) opponents[0] else null
+                val leftOpponent = if (isPartnershipFourSeats) opponents[2] else null
+
                 TabletopOpponentsPerimeter(
-                    opponentCount = opponents.size,
+                    opponentCount = topOpponents.size,
                     modifier = Modifier.testTag("cb_opponents_strip")
                 ) { idx, seatMod ->
-                    val pid = opponents[idx]
-                    val pName = room.participants[pid]?.displayName ?: pid.value.take(6)
-                    val count = cbState.handCountsByPlayer[pid] ?: 0
-                    val isTurn = cbState.phase == ChaharBargPhase.PLAYING && cbState.currentTurnPlayerId == pid
-                    val roubaz = cbState.roubazExposedCardsByPlayer[pid]
-                    val oppTeam = cbState.teamAssignmentsByPlayer[pid]
-                    val teamTag = if (oppTeam != null) {
-                        if (oppTeam == cbState.teamAssignmentsByPlayer[localId]) "یار" else "حریف"
-                    } else null
-
-                    Surface(
-                        shape = RoundedCornerShape(14.dp),
-                        color = if (isTurn) {
-                            SaffronGold.copy(alpha = 0.22f)
-                        } else {
-                            MaterialTheme.colorScheme.surface
-                        },
-                        border = BorderStroke(
-                            width = if (isTurn) 2.dp else 1.dp,
-                            color = if (isTurn) SaffronGold else MaterialTheme.colorScheme.outlineVariant
-                        ),
-                        shadowElevation = if (isTurn) 4.dp else 1.dp,
+                    val pid = topOpponents[idx]
+                    ChaharBargOpponentSeatChip(
+                        pid = pid,
+                        snapshot = snapshot,
+                        cbState = cbState,
+                        localId = localId,
+                        compactVertical = false,
                         modifier = seatMod
-                            .activeTurnGlow(isTurn = isTurn, glowColor = SaffronGold, cornerRadius = 14.dp)
-                            .semantics(mergeDescendants = true) {}
-                            .testTag("cb_opponent_chip_${pid.value}")
+                    )
+                }
+
+                // آماده‌سازی رنگ ترکیب‌های مجاز مستقیم روی کارت‌های زمین
+                val tableByRef = remember(cbState.tableCards) {
+                    cbState.tableCards.associateBy { it.slotRef }
+                }
+                val distinctComboOptions = remember(legalCaptureOptions, tableByRef) {
+                    legalCaptureOptions
+                        .sortedBy { it.size }
+                        .distinctBy { refs ->
+                            refs.mapNotNull { tableByRef[it]?.card?.rank?.faceBadge }
+                                .sorted()
+                                .joinToString("+") + "_${refs.size}_${refs.toSet()}"
+                        }
+                        .take(6)
+                }
+
+                val centerArenaContent: @Composable (Modifier) -> Unit = { arenaModifier ->
+                    Box(
+                        modifier = arenaModifier.testTag("cb_table_arena"),
+                        contentAlignment = Alignment.Center
                     ) {
                         Column(
-                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
-                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = if (isCompactViewport) 4.dp else 8.dp, vertical = 4.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally
                         ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(6.dp)
-                            ) {
-                                PlayerAvatarBadge(
-                                    avatarToken = snapshot.participantAvatars[pid],
-                                    displayName = pName,
-                                    fallbackSeed = pid.value,
-                                    size = 24.dp,
-                                    isTurn = isTurn
-                                )
-                                FannedMiniatureCardBacks(
-                                    cardCount = count,
-                                    isUnoStyle = false
-                                )
-                                Column(modifier = Modifier.weight(1f, fill = false)) {
+                            if (showWaveToast) {
+                                val dealerName = cbState.dealerPlayerId?.let {
+                                    room.participants[it]?.displayName
+                                }
+                                val toastLabel = when {
+                                    cbState.handIndex == 1 && cbState.currentWaveIndex == 1 && cbState.turnCounter <= 1 && !dealerName.isNullOrBlank() ->
+                                        "قرعه‌کشی شروع: پخش با $dealerName • دست اول"
+                                    cbState.currentWaveIndex == 1 && cbState.turnCounter <= 1 ->
+                                        "دست ${PersianDigits.format(cbState.handIndex)} • پخش کارت‌ها"
+                                    else ->
+                                        "موج ${PersianDigits.format(cbState.currentWaveIndex)} از ${PersianDigits.format(cbState.totalWavesInHand)}"
+                                }
+                                Surface(
+                                    shape = RoundedCornerShape(50),
+                                    color = Color(0xD9091020),
+                                    border = BorderStroke(1.dp, SaffronGold.copy(alpha = 0.7f)),
+                                    modifier = Modifier.testTag("cb_wave_toast_pill")
+                                ) {
                                     Text(
-                                        text = if (teamTag != null) "$pName ($teamTag)" else pName,
+                                        text = toastLabel,
                                         style = MaterialTheme.typography.labelMedium,
                                         fontWeight = FontWeight.Bold,
+                                        color = SaffronGold,
                                         maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                    Text(
-                                        text = if (isTurn) "نوبت | ${PersianDigits.format(count)} برگ" else "${PersianDigits.format(count)} برگ",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = if (isTurn) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                                        fontWeight = if (isTurn) FontWeight.Bold else FontWeight.Normal,
-                                        maxLines = 1
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp)
                                     )
                                 }
                             }
-                            if (roubaz != null) {
-                                val suitColor = if (roubaz.card.suit.isRed) PlayingCardRedSuit else PlayingCardBlackSuit
+
+                            val surEvent = cbState.lastSurEvent
+                            if (surEvent != null && surEvent.turnCounter == cbState.turnCounter) {
+                                val surName = room.participants[surEvent.playerId]?.displayName ?: "بازیکن"
+                                val surScale by animateFloatAsState(
+                                    targetValue = 1f,
+                                    animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy),
+                                    label = "cbSurScale"
+                                )
                                 Surface(
-                                    shape = RoundedCornerShape(8.dp),
-                                    color = PlayingCardIvoryFace,
-                                    border = BorderStroke(1.dp, PlayingCardBackGoldTrim),
-                                    modifier = Modifier.testTag("cb_roubaz_badge_${pid.value}")
+                                    shape = RoundedCornerShape(50),
+                                    color = if (surEvent.isJackSur) SaffronGold else ChaharBargSurEmerald,
+                                    modifier = Modifier
+                                        .graphicsLayer {
+                                            scaleX = surScale
+                                            scaleY = surScale
+                                        }
+                                        .semantics(mergeDescendants = true) {}
+                                        .testTag("cb_sur_celebration_badge")
                                 ) {
                                     Row(
-                                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 3.dp),
+                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp),
                                         verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(3.dp)
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
                                     ) {
                                         Icon(
-                                            imageVector = Icons.Filled.Visibility,
+                                            imageVector = Icons.Filled.AutoAwesome,
                                             contentDescription = null,
-                                            modifier = Modifier.size(12.dp),
-                                            tint = suitColor
+                                            modifier = Modifier.size(15.dp),
+                                            tint = if (surEvent.isJackSur) SaffronGoldInkFallback else PlayingCardIvoryFace
                                         )
                                         Text(
-                                            text = roubaz.card.shortBadge(),
-                                            style = MaterialTheme.typography.labelSmall,
-                                            fontWeight = FontWeight.ExtraBold,
-                                            color = suitColor,
+                                            text = if (surEvent.isJackSur) {
+                                                "سور سرباز! +۱۰ امتیاز برای $surName"
+                                            } else {
+                                                "سور! +۵ امتیاز برای $surName"
+                                            },
+                                            style = MaterialTheme.typography.labelMedium,
+                                            fontWeight = FontWeight.Black,
+                                            color = if (surEvent.isJackSur) SaffronGoldInkFallback else PlayingCardIvoryFace,
                                             maxLines = 1
                                         )
                                     }
                                 }
                             }
-                        }
-                    }
-                }
 
-                // سطح میز بازی با طرح اصیل فرش ایرانی (لاکی و لاجوردی با ترنج)
-                PersianCarpetTableSurface(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("cb_table_arena"),
-                    shape = RoundedCornerShape(24.dp)
-                ) {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(if (isCompactViewport) 14.dp else 18.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally
-                    ) {
-                        val surEvent = cbState.lastSurEvent
-                        if (surEvent != null && surEvent.turnCounter == cbState.turnCounter) {
-                            val surName = room.participants[surEvent.playerId]?.displayName ?: "بازیکن"
-                            val surScale by animateFloatAsState(
-                                targetValue = 1f,
-                                animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy),
-                                label = "cbSurScale"
-                            )
-                            Surface(
-                                shape = RoundedCornerShape(50),
-                                color = if (surEvent.isJackSur) SaffronGold else ChaharBargSurEmerald,
-                                modifier = Modifier
-                                    .graphicsLayer {
-                                        scaleX = surScale
-                                        scaleY = surScale
-                                    }
-                                    .semantics(mergeDescendants = true) {}
-                                    .testTag("cb_sur_celebration_badge")
-                            ) {
-                                Row(
-                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            if (isRoubazPhase) {
+                                val exposedCount = cbState.roubazExposedCardsByPlayer.size
+                                val totalNeeded = cbState.activePlayerIds.size
+                                Surface(
+                                    shape = MaterialTheme.shapes.medium,
+                                    color = if (!hasExposedRoubazThisWave) {
+                                        Color(0xD93B2A07)
+                                    } else {
+                                        Color(0xCC0D182C)
+                                    },
+                                    border = BorderStroke(1.dp, SaffronGold.copy(alpha = 0.65f)),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .testTag("cb_roubaz_prompt_banner")
                                 ) {
-                                    Icon(
-                                        imageVector = Icons.Filled.AutoAwesome,
-                                        contentDescription = null,
-                                        modifier = Modifier.size(15.dp),
-                                        tint = if (surEvent.isJackSur) SaffronGoldInkFallback else PlayingCardIvoryFace
-                                    )
                                     Text(
-                                        text = if (surEvent.isJackSur) {
-                                            "سور سرباز! +۱۰ امتیاز برای $surName"
+                                        text = if (!hasExposedRoubazThisWave) {
+                                            "چهاربرگ روباز: ۱ کارت از دست انتخاب کنید (${PersianDigits.format(exposedCount)}/${PersianDigits.format(totalNeeded)})"
                                         } else {
-                                            "سور! +۵ امتیاز برای $surName"
+                                            "کارت روباز ثبت شد؛ منتظر بقیه (${PersianDigits.format(exposedCount)}/${PersianDigits.format(totalNeeded)})..."
                                         },
-                                        style = MaterialTheme.typography.labelMedium,
-                                        fontWeight = FontWeight.Black,
-                                        color = if (surEvent.isJackSur) SaffronGoldInkFallback else PlayingCardIvoryFace,
-                                        maxLines = 1
+                                        style = MaterialTheme.typography.bodySmall,
+                                        fontWeight = FontWeight.Bold,
+                                        color = Color.White,
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
                                     )
                                 }
                             }
-                        }
 
-                        if (isRoubazPhase) {
-                            val exposedCount = cbState.roubazExposedCardsByPlayer.size
-                            val totalNeeded = cbState.activePlayerIds.size
-                            Surface(
-                                shape = MaterialTheme.shapes.medium,
-                                color = if (!hasExposedRoubazThisWave) {
-                                    SaffronGold.copy(alpha = 0.24f)
-                                } else {
-                                    MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.8f)
-                                },
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .testTag("cb_roubaz_prompt_banner")
-                            ) {
-                                Text(
-                                    text = if (!hasExposedRoubazThisWave) {
-                                        "حالت چهاربرگ روباز: از دست خود ۱ کارت انتخاب کنید تا برای همه رو شود (${PersianDigits.format(exposedCount)} از ${PersianDigits.format(totalNeeded)})."
-                                    } else {
-                                        "کارت روباز شما ثبت شد؛ در انتظار سایر بازیکنان (${PersianDigits.format(exposedCount)} از ${PersianDigits.format(totalNeeded)})..."
-                                    },
-                                    style = MaterialTheme.typography.bodySmall,
-                                    fontWeight = FontWeight.Bold,
-                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
-                                )
-                            }
-                        }
+                            if (cbState.tableCards.isEmpty()) {
+                                Surface(
+                                    shape = RoundedCornerShape(14.dp),
+                                    color = Color(0x99080E1B),
+                                    border = BorderStroke(0.8.dp, Color(0x44FFFFFF)),
+                                    modifier = Modifier.testTag("cb_empty_table_badge")
+                                ) {
+                                    Text(
+                                        text = "زمین خالی است — کارت بعدی روی زمین قرار می‌گیرد.",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = Color(0xFFE5EAF2),
+                                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 14.dp)
+                                    )
+                                }
+                            } else {
+                                FlowRow(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .testTag("cb_table_cards_row"),
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
+                                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    cbState.tableCards.forEachIndexed { tableIdx, slotCard ->
+                                        val isChosen = slotCard.slotRef in selectedTableSlotRefs
+                                        val isCandidate = slotCard.slotRef in validTableCandidates
+                                        val isJackLock = selectedHandEntry?.card?.rank == PlayingRank.JACK
+                                        val isTableRevealed = dealController.isTableCardRevealed(tableIdx)
 
-                        if (cbState.tableCards.isEmpty()) {
-                            Surface(
-                                shape = RoundedCornerShape(14.dp),
-                                color = MaterialTheme.colorScheme.surface.copy(alpha = 0.55f),
-                                modifier = Modifier.testTag("cb_empty_table_badge")
-                            ) {
-                                Text(
-                                    text = "زمین خالی است — کارت بعدی بدون جمع روی زمین قرار می‌گیرد.",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 14.dp)
-                                )
-                            }
-                        } else {
-                            FlowRow(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .testTag("cb_table_cards_row"),
-                                horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
-                                verticalArrangement = Arrangement.spacedBy(6.dp)
-                            ) {
-                                cbState.tableCards.forEachIndexed { tableIdx, slotCard ->
-                                    val isChosen = slotCard.slotRef in selectedTableSlotRefs
-                                    val isCandidate = slotCard.slotRef in validTableCandidates
-                                    val isJackLock = selectedHandEntry?.card?.rank == PlayingRank.JACK
-                                    val isTableRevealed = dealController.isTableCardRevealed(tableIdx)
+                                        val matchingComboIndices = if (isMyTurn && selectedHandEntry != null && distinctComboOptions.size > 1 && !isJackLock) {
+                                            distinctComboOptions.mapIndexedNotNull { cIdx, refs ->
+                                                if (slotCard.slotRef in refs) cIdx else null
+                                            }
+                                        } else {
+                                            emptyList()
+                                        }
+                                        val comboTint = if (!isChosen && matchingComboIndices.isNotEmpty()) {
+                                            ComboHighlightPalette[matchingComboIndices.first() % ComboHighlightPalette.size]
+                                        } else {
+                                            null
+                                        }
 
-                                    StandardPlayingCardFace(
-                                        card = slotCard.card,
-                                        cardWidth = tableCardW,
-                                        cardHeight = tableCardH,
-                                        isSelected = isChosen,
-                                        isPlayable = isCandidate && !isChosen,
-                                        isDimmed = selectedHandEntry != null && isMyTurn && !isCandidate,
-                                        onClick = if (isMyTurn && selectedHandEntry != null && isCandidate && !isJackLock) {
-                                            {
-                                                selectedTableSlotRefs = when (selectedHandEntry.card.rank) {
-                                                    PlayingRank.QUEEN, PlayingRank.KING -> {
-                                                        if (slotCard.slotRef in selectedTableSlotRefs) {
-                                                            emptyList()
-                                                        } else {
-                                                            listOf(slotCard.slotRef)
-                                                        }
-                                                    }
-                                                    else -> {
-                                                        if (slotCard.slotRef in selectedTableSlotRefs) {
-                                                            selectedTableSlotRefs - slotCard.slotRef
-                                                        } else {
-                                                            selectedTableSlotRefs + slotCard.slotRef
+                                        StandardPlayingCardFace(
+                                            card = slotCard.card,
+                                            cardWidth = tableCardW,
+                                            cardHeight = tableCardH,
+                                            isSelected = isChosen,
+                                            isPlayable = isCandidate && !isChosen,
+                                            isDimmed = selectedHandEntry != null && isMyTurn && !isCandidate,
+                                            highlightTint = comboTint,
+                                            onClick = if (isMyTurn && selectedHandEntry != null && isCandidate && !isJackLock) {
+                                                {
+                                                    val matchedUniqueCombo = if (
+                                                        matchingComboIndices.size == 1 &&
+                                                        selectedTableSlotRefs.isEmpty()
+                                                    ) {
+                                                        distinctComboOptions[matchingComboIndices.first()]
+                                                    } else null
+                                                    if (matchedUniqueCombo != null) {
+                                                        val handRef = selectedHandEntry.slotRef
+                                                        selectedHandSlotRef = null
+                                                        selectedTableSlotRefs = emptyList()
+                                                        onPlayCard(handRef, matchedUniqueCombo)
+                                                    } else {
+                                                        selectedTableSlotRefs = when (selectedHandEntry.card.rank) {
+                                                            PlayingRank.QUEEN, PlayingRank.KING -> {
+                                                                if (slotCard.slotRef in selectedTableSlotRefs) {
+                                                                    emptyList()
+                                                                } else {
+                                                                    listOf(slotCard.slotRef)
+                                                                }
+                                                            }
+                                                            else -> {
+                                                                if (slotCard.slotRef in selectedTableSlotRefs) {
+                                                                    selectedTableSlotRefs - slotCard.slotRef
+                                                                } else {
+                                                                    selectedTableSlotRefs + slotCard.slotRef
+                                                                }
+                                                            }
                                                         }
                                                     }
                                                 }
-                                            }
-                                        } else null,
-                                        modifier = Modifier
-                                            .graphicsLayer { alpha = if (isTableRevealed) 1f else 0f }
-                                            .testTag(
-                                                "cb_table_card_${slotCard.slotRef.deckEpoch}_${slotCard.slotRef.slotIndex}"
-                                            )
-                                    )
+                                            } else null,
+                                            modifier = Modifier
+                                                .graphicsLayer { alpha = if (isTableRevealed) 1f else 0f }
+                                                .testTag(
+                                                    "cb_table_card_${slotCard.slotRef.deckEpoch}_${slotCard.slotRef.slotIndex}"
+                                                )
+                                        )
+                                    }
                                 }
                             }
-                        }
 
-                        if (cbState.lastActionBannerFa.isNotBlank()) {
-                            Surface(
-                                shape = RoundedCornerShape(10.dp),
-                                color = MaterialTheme.colorScheme.surface.copy(alpha = 0.88f),
-                                modifier = Modifier.fillMaxWidth()
-                            ) {
-                                Text(
-                                    text = cbState.lastActionBannerFa,
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurface,
-                                    maxLines = 2,
-                                    overflow = TextOverflow.Ellipsis,
-                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
-                                )
+                            if (cbState.lastActionBannerFa.isNotBlank()) {
+                                Surface(
+                                    shape = RoundedCornerShape(10.dp),
+                                    color = Color(0xBD0A111F),
+                                    border = BorderStroke(0.7.dp, Color(0x33FFFFFF))
+                                ) {
+                                    Text(
+                                        text = cbState.lastActionBannerFa,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = Color(0xFFEDF1F7),
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                                    )
+                                }
                             }
                         }
                     }
                 }
 
-                // نوار اقدام هوشمند زیر میز
+                if (isPartnershipFourSeats && rightOpponent != null && leftOpponent != null) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        ChaharBargOpponentSeatChip(
+                            pid = rightOpponent,
+                            snapshot = snapshot,
+                            cbState = cbState,
+                            localId = localId,
+                            compactVertical = true,
+                            modifier = Modifier.widthIn(min = 64.dp, max = 88.dp)
+                        )
+                        centerArenaContent(Modifier.weight(1f))
+                        ChaharBargOpponentSeatChip(
+                            pid = leftOpponent,
+                            snapshot = snapshot,
+                            cbState = cbState,
+                            localId = localId,
+                            compactVertical = true,
+                            modifier = Modifier.widthIn(min = 64.dp, max = 88.dp)
+                        )
+                    }
+                } else {
+                    centerArenaContent(Modifier.fillMaxWidth())
+                }
+
+                // نوار اقدام جمع‌وجور روی میز (بدون پوشش پس‌زمینه فرش)
                 Surface(
-                    shape = MaterialTheme.shapes.large,
-                    color = MaterialTheme.colorScheme.surface,
+                    shape = RoundedCornerShape(16.dp),
+                    color = MaterialTheme.colorScheme.surface.copy(alpha = 0.94f),
                     border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                     modifier = Modifier
                         .fillMaxWidth()
@@ -845,7 +1093,7 @@ fun ChaharBargGameplayScreen(
                                 val chosen = selectedHandEntry
                                 if (chosen == null) {
                                     Text(
-                                        text = "نوبت شماست! یک کارت از دست خود را لمس کنید تا ترکیب‌های مجاز زمین نمایش داده شوند.",
+                                        text = "نوبت شماست! یک کارت را لمس کنید.",
                                         style = MaterialTheme.typography.bodySmall,
                                         fontWeight = FontWeight.Bold,
                                         color = MaterialTheme.colorScheme.primary
@@ -855,19 +1103,6 @@ fun ChaharBargGameplayScreen(
                                         cbState.isCaptureSubsetValid(chosen.card, selectedTableSlotRefs)
                                     val hasLegalCaptureOrSweep = legalCaptureOptions.isNotEmpty()
                                     val canDrop = cbState.canDropCard(chosen.card) && !hasLegalCaptureOrSweep
-                                    val tableByRef = remember(cbState.tableCards) {
-                                        cbState.tableCards.associateBy { it.slotRef }
-                                    }
-                                    val distinctComboOptions = remember(legalCaptureOptions, tableByRef) {
-                                        legalCaptureOptions
-                                            .sortedBy { it.size }
-                                            .distinctBy { refs ->
-                                                refs.mapNotNull { tableByRef[it]?.card?.rank?.faceBadge }
-                                                    .sorted()
-                                                    .joinToString("+") + "_${refs.size}_${refs.toSet()}"
-                                            }
-                                            .take(6)
-                                    }
 
                                     // نشانگر زنده جمع انتخاب‌شده / راهنمای ترکیب
                                     val selectedCards = selectedTableSlotRefs.mapNotNull { tableByRef[it]?.card }
@@ -968,11 +1203,17 @@ fun ChaharBargGameplayScreen(
                                                         .semantics(mergeDescendants = true) {}
                                                         .testTag("cb_combo_chip_$idx")
                                                 ) {
+                                                    val chipTint = ComboHighlightPalette[idx % ComboHighlightPalette.size]
                                                     Row(
-                                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
                                                         verticalAlignment = Alignment.CenterVertically,
                                                         horizontalArrangement = Arrangement.spacedBy(4.dp)
                                                     ) {
+                                                        Surface(
+                                                            shape = RoundedCornerShape(4.dp),
+                                                            color = chipTint,
+                                                            modifier = Modifier.size(8.dp)
+                                                        ) {}
                                                         if (isComboActive) {
                                                             Icon(
                                                                 imageVector = Icons.Filled.Check,
@@ -1075,13 +1316,20 @@ fun ChaharBargGameplayScreen(
                     }
                 }
 
-                // دست بادبزنی بازیکن بدون اسکرول افقی
+                // دست بادبزنی بازیکن بدون برچسب مزاحم روی کارت
                 Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Text(
-                        text = "دست شما (${PersianDigits.format(localHand.size)} برگ)",
-                        style = MaterialTheme.typography.labelLarge,
-                        fontWeight = FontWeight.Bold
-                    )
+                    Surface(
+                        shape = RoundedCornerShape(8.dp),
+                        color = Color(0x990A111F)
+                    ) {
+                        Text(
+                            text = "دست شما (${PersianDigits.format(localHand.size)} برگ)",
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = Color.White,
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
+                        )
+                    }
 
                     if (localHand.isEmpty()) {
                         Surface(
@@ -1117,7 +1365,7 @@ fun ChaharBargGameplayScreen(
                                 isSelected = isSelected,
                                 isPlayable = hasAnyCapture,
                                 isDimmed = selectedHandSlotRef != null && !isSelected,
-                                specialTagFa = if (hasAnyCapture) "جمع!" else null,
+                                specialTagFa = null,
                                 onClick = if (canTapHand) {
                                     {
                                         if (selectedHandSlotRef == entry.slotRef) {
@@ -1151,8 +1399,14 @@ fun ChaharBargGameplayScreen(
         val fade = (1f - t).coerceIn(0f, 1f)
         Canvas(modifier = Modifier.fillMaxSize()) {
             val startY = size.height * 0.45f
-            val endY = if (lastCaptureTowardLocal) size.height * 0.16f else size.height * 0.24f
-            val targetX = if (lastCaptureTowardLocal) size.width * 0.26f else size.width * 0.72f
+            val endY = if (lastCaptureTowardLocal) {
+                size.height * 0.84f
+            } else if (lastCaptureTargetBiasX != 0.5f) {
+                size.height * 0.46f
+            } else {
+                size.height * 0.14f
+            }
+            val targetX = size.width * lastCaptureTargetBiasX
             val x = size.width * 0.5f + (targetX - size.width * 0.5f) * t
             val y = startY + (endY - startY) * t
             val wCard = 38.dp.toPx()
@@ -1187,5 +1441,136 @@ fun ChaharBargGameplayScreen(
             },
             onDismiss = { showLeaveDialog = false }
         )
+    }
+}
+
+@Composable
+private fun ChaharBargOpponentSeatChip(
+    pid: PlayerId,
+    snapshot: LiveSessionUiSnapshot,
+    cbState: ChaharBargMatchState,
+    localId: PlayerId,
+    compactVertical: Boolean,
+    modifier: Modifier = Modifier
+) {
+    val pName = snapshot.roomState.participants[pid]?.displayName ?: pid.value.take(6)
+    val count = cbState.handCountsByPlayer[pid] ?: 0
+    val isTurn = cbState.phase == ChaharBargPhase.PLAYING && cbState.currentTurnPlayerId == pid
+    val roubaz = cbState.roubazExposedCardsByPlayer[pid]
+    val oppTeam = cbState.teamAssignmentsByPlayer[pid]
+    val teamTag = if (oppTeam != null) {
+        if (oppTeam == cbState.teamAssignmentsByPlayer[localId]) "یار" else "حریف"
+    } else null
+
+    Surface(
+        shape = RoundedCornerShape(14.dp),
+        color = if (isTurn) Color(0xE62E230B) else Color(0xCC0D1528),
+        border = BorderStroke(
+            width = if (isTurn) 2.dp else 1.dp,
+            color = if (isTurn) SaffronGold else Color(0x55FFFFFF)
+        ),
+        shadowElevation = if (isTurn) 4.dp else 1.dp,
+        modifier = modifier
+            .activeTurnGlow(isTurn = isTurn, glowColor = SaffronGold, cornerRadius = 14.dp)
+            .semantics(mergeDescendants = true) {}
+            .testTag("cb_opponent_chip_${pid.value}")
+    ) {
+        Column(
+            horizontalAlignment = if (compactVertical) Alignment.CenterHorizontally else Alignment.Start,
+            modifier = Modifier.padding(horizontal = if (compactVertical) 6.dp else 8.dp, vertical = 6.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            if (compactVertical) {
+                PlayerAvatarBadge(
+                    avatarToken = snapshot.participantAvatars[pid],
+                    displayName = pName,
+                    fallbackSeed = pid.value,
+                    size = 22.dp,
+                    isTurn = isTurn
+                )
+                FannedMiniatureCardBacks(
+                    cardCount = count,
+                    isUnoStyle = false
+                )
+                Text(
+                    text = if (teamTag != null) "$pName ($teamTag)" else pName,
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.Bold,
+                    color = Color.White,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    text = if (isTurn) "نوبت | ${PersianDigits.format(count)}" else "${PersianDigits.format(count)} برگ",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = if (isTurn) SaffronGold else Color(0xFFD0D8E8),
+                    fontWeight = if (isTurn) FontWeight.Bold else FontWeight.Normal,
+                    maxLines = 1
+                )
+            } else {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    PlayerAvatarBadge(
+                        avatarToken = snapshot.participantAvatars[pid],
+                        displayName = pName,
+                        fallbackSeed = pid.value,
+                        size = 24.dp,
+                        isTurn = isTurn
+                    )
+                    FannedMiniatureCardBacks(
+                        cardCount = count,
+                        isUnoStyle = false
+                    )
+                    Column(modifier = Modifier.weight(1f, fill = false)) {
+                        Text(
+                            text = if (teamTag != null) "$pName ($teamTag)" else pName,
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = Color.White,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Text(
+                            text = if (isTurn) "نوبت | ${PersianDigits.format(count)} برگ" else "${PersianDigits.format(count)} برگ",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = if (isTurn) SaffronGold else Color(0xFFD0D8E8),
+                            fontWeight = if (isTurn) FontWeight.Bold else FontWeight.Normal,
+                            maxLines = 1
+                        )
+                    }
+                }
+            }
+            if (roubaz != null) {
+                val suitColor = if (roubaz.card.suit.isRed) PlayingCardRedSuit else PlayingCardBlackSuit
+                Surface(
+                    shape = RoundedCornerShape(8.dp),
+                    color = PlayingCardIvoryFace,
+                    border = BorderStroke(1.dp, PlayingCardBackGoldTrim),
+                    modifier = Modifier.testTag("cb_roubaz_badge_${pid.value}")
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 3.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(3.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.Visibility,
+                            contentDescription = null,
+                            modifier = Modifier.size(12.dp),
+                            tint = suitColor
+                        )
+                        Text(
+                            text = roubaz.card.shortBadge(),
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.ExtraBold,
+                            color = suitColor,
+                            maxLines = 1
+                        )
+                    }
+                }
+            }
+        }
     }
 }

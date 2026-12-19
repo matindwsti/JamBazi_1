@@ -21,13 +21,17 @@ object ChaharBargConstants {
     const val KEY_MODE: String = "cb_mode"
     const val KEY_TARGET_WIN_SCORE: String = "cb_target_score"
     const val KEY_ALLOW_JACK_SUR_TEN: String = "cb_allow_jack_sur_ten"
+    const val KEY_STRICT_SINGLE_JACK_SUR: String = "cb_strict_single_jack_sur"
+    const val KEY_CANCEL_OPPONENT_SUR: String = "cb_cancel_opponent_sur"
+    const val KEY_ALLOW_SUR_LAST_CARD_WAVE: String = "cb_allow_sur_last_card_wave"
+    const val KEY_ALLOW_SUR_FINAL_WAVE: String = "cb_allow_sur_final_wave"
     const val KEY_LIMIT_MAX_THREE_CAPTURE: String = "cb_limit_max_three_capture"
     const val KEY_TURN_TIMER_SEC: String = "cb_turn_timer_sec"
 
-    val ALLOWED_TARGET_SCORES: Set<Int> = setOf(0, 62, 104)
+    val ALLOWED_TARGET_SCORES: Set<Int> = setOf(0, 62, 63, 64, 65, 100, 104)
     val ALLOWED_TURN_TIMERS_SEC: Set<Int> = setOf(0, 20, 30, 45)
 
-    const val DEFAULT_TARGET_WIN_SCORE: Int = 62
+    const val DEFAULT_TARGET_WIN_SCORE: Int = 64
     const val DEFAULT_TURN_TIMER_SEC: Int = 0
 
     const val SUR_STANDARD_POINTS: Int = 5
@@ -55,8 +59,8 @@ enum class ChaharBargMode(
 ) {
     CLASSIC_62(
         wireCode = "CLASSIC_62",
-        titleFa = "کلاسیک ۶۲ امتیازی",
-        shortSummaryFa = "قوانین اصیل چهاربرگ / پاسور با هدف ۶۲ امتیاز و قانون توقف سور پس از رسیدن به امتیاز ۵۰."
+        titleFa = "کلاسیک (امتیازی)",
+        shortSummaryFa = "قوانین اصیل چهاربرگ / پاسور با هدف پیشنهادی ۶۴ امتیاز (یا ۶۲/۶۳/۶۵/۱۰۰) و تنظیمات کامل سور."
     ),
     COMPETITIVE_104(
         wireCode = "COMPETITIVE_104",
@@ -80,8 +84,15 @@ data class ChaharBargConfig(
     val targetWinScore: Int = ChaharBargConstants.DEFAULT_TARGET_WIN_SCORE,
     val allowJackSurTenPoints: Boolean = false,
     val limitMaxThreeCardsPerCapture: Boolean = false,
-    val turnTimerSeconds: Int = ChaharBargConstants.DEFAULT_TURN_TIMER_SEC
+    val turnTimerSeconds: Int = ChaharBargConstants.DEFAULT_TURN_TIMER_SEC,
+    val requireSingleJackForJackSur: Boolean = false,
+    val cancelOpponentSurOnSur: Boolean = false,
+    val allowSurOnLastCardOfWave: Boolean = true,
+    val allowSurOnFinalWave: Boolean = false
 ) {
+    val allowJackSur: Boolean
+        get() = allowJackSurTenPoints
+
     val turnTimerMs: Long?
         get() = if (turnTimerSeconds > 0) turnTimerSeconds * 1_000L else null
 
@@ -91,7 +102,7 @@ data class ChaharBargConfig(
             errors += "بازی «چهاربرگ / پاسور» برای ۲، ۳ یا ۴ بازیکن (تیمی ۲ به ۲) طراحی شده است."
         }
         if (targetWinScore !in ChaharBargConstants.ALLOWED_TARGET_SCORES) {
-            errors += "سقف امتیاز پایان باید تک‌دستی (۰)، ۶۲ یا ۱۰۴ باشد."
+            errors += "سقف امتیاز پایان باید تک‌دستی (۰)، ۶۲، ۶۳، ۶۴، ۶۵، ۱۰۰ یا ۱۰۴ باشد."
         }
         if (turnTimerSeconds !in ChaharBargConstants.ALLOWED_TURN_TIMERS_SEC) {
             errors += "تایمر نوبت باید خاموش یا ۲۰، ۳۰ یا ۴۵ ثانیه باشد."
@@ -107,6 +118,10 @@ data class ChaharBargConfig(
         ChaharBargConstants.KEY_MODE to mode.wireCode,
         ChaharBargConstants.KEY_TARGET_WIN_SCORE to targetWinScore.toString(),
         ChaharBargConstants.KEY_ALLOW_JACK_SUR_TEN to allowJackSurTenPoints.toString(),
+        ChaharBargConstants.KEY_STRICT_SINGLE_JACK_SUR to requireSingleJackForJackSur.toString(),
+        ChaharBargConstants.KEY_CANCEL_OPPONENT_SUR to cancelOpponentSurOnSur.toString(),
+        ChaharBargConstants.KEY_ALLOW_SUR_LAST_CARD_WAVE to allowSurOnLastCardOfWave.toString(),
+        ChaharBargConstants.KEY_ALLOW_SUR_FINAL_WAVE to allowSurOnFinalWave.toString(),
         ChaharBargConstants.KEY_LIMIT_MAX_THREE_CAPTURE to limitMaxThreeCardsPerCapture.toString(),
         ChaharBargConstants.KEY_TURN_TIMER_SEC to turnTimerSeconds.toString()
     )
@@ -115,15 +130,18 @@ data class ChaharBargConfig(
         fun presetForMode(mode: ChaharBargMode): ChaharBargConfig = when (mode) {
             ChaharBargMode.CLASSIC_62 -> ChaharBargConfig(
                 mode = mode,
-                targetWinScore = 62
+                targetWinScore = 64,
+                requireSingleJackForJackSur = true
             )
             ChaharBargMode.COMPETITIVE_104 -> ChaharBargConfig(
                 mode = mode,
-                targetWinScore = 104
+                targetWinScore = 104,
+                requireSingleJackForJackSur = true
             )
             ChaharBargMode.OPEN_FACE -> ChaharBargConfig(
                 mode = mode,
-                targetWinScore = 62
+                targetWinScore = 64,
+                requireSingleJackForJackSur = true
             )
         }
 
@@ -132,9 +150,13 @@ data class ChaharBargConfig(
                 ChaharBargMode.fromWireCode(it)
                     ?: throw IllegalArgumentException("Unknown cb_mode: $it")
             } ?: ChaharBargMode.CLASSIC_62
-            val defaultScore = if (mode == ChaharBargMode.COMPETITIVE_104) 104 else 62
+            val defaultScore = if (mode == ChaharBargMode.COMPETITIVE_104) 104 else 64
             val targetScore = raw[ChaharBargConstants.KEY_TARGET_WIN_SCORE]?.toInt() ?: defaultScore
             val allowJackSur = raw[ChaharBargConstants.KEY_ALLOW_JACK_SUR_TEN]?.toBooleanStrict() ?: false
+            val strictSingleJack = raw[ChaharBargConstants.KEY_STRICT_SINGLE_JACK_SUR]?.toBooleanStrict() ?: false
+            val cancelOppSur = raw[ChaharBargConstants.KEY_CANCEL_OPPONENT_SUR]?.toBooleanStrict() ?: false
+            val allowSurLastCardWave = raw[ChaharBargConstants.KEY_ALLOW_SUR_LAST_CARD_WAVE]?.toBooleanStrict() ?: true
+            val allowSurFinalWave = raw[ChaharBargConstants.KEY_ALLOW_SUR_FINAL_WAVE]?.toBooleanStrict() ?: false
             val limitMaxThree = raw[ChaharBargConstants.KEY_LIMIT_MAX_THREE_CAPTURE]?.toBooleanStrict() ?: false
             val timerSec = raw[ChaharBargConstants.KEY_TURN_TIMER_SEC]?.toInt()
                 ?: ChaharBargConstants.DEFAULT_TURN_TIMER_SEC
@@ -144,7 +166,11 @@ data class ChaharBargConfig(
                 targetWinScore = targetScore,
                 allowJackSurTenPoints = allowJackSur,
                 limitMaxThreeCardsPerCapture = limitMaxThree,
-                turnTimerSeconds = timerSec
+                turnTimerSeconds = timerSec,
+                requireSingleJackForJackSur = strictSingleJack,
+                cancelOpponentSurOnSur = cancelOppSur,
+                allowSurOnLastCardOfWave = allowSurLastCardWave,
+                allowSurOnFinalWave = allowSurFinalWave
             )
         }
     }
@@ -303,7 +329,8 @@ data class ChaharBargLastSurEvent(
     val pointsAwarded: Int,
     val isJackSur: Boolean,
     val waveIndex: Int,
-    val turnCounter: Int
+    val turnCounter: Int,
+    val cancelledOpponentSur: Boolean = false
 )
 
 data class ChaharBargMatchState(

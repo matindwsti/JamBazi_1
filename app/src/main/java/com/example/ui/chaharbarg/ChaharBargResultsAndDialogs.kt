@@ -2,6 +2,7 @@ package com.example.ui.chaharbarg
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -21,6 +22,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ExitToApp
@@ -37,6 +40,7 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ElevatedCard
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -58,9 +62,18 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.core.util.PersianDigits
+import com.example.game.carddeck.PlayingRank
+import com.example.game.carddeck.PlayingSuit
+import com.example.game.carddeck.StandardPlayingCard
+import com.example.ui.carddeck.StandardPlayingCardFace
 import com.example.ui.components.GameBackdropScaffold
+import com.example.ui.theme.ChaharBargCaptureTeal
+import com.example.ui.theme.ChaharBargSurEmerald
+import com.example.ui.theme.SaffronGold
 import com.example.game.chaharbarg.ChaharBargMatchState
 import com.example.game.chaharbarg.ChaharBargPhase
 import com.example.governance.EarlyTerminationVoteState
@@ -90,6 +103,11 @@ fun ChaharBargResultsScreen(
     val lastHand = cbState.completedHands.lastOrNull()
 
     GameBackdropScaffold(gameId = "chahar_barg") {
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(Color(0x99060B14))
+    )
     Scaffold(
         modifier = modifier
             .fillMaxSize()
@@ -99,16 +117,19 @@ fun ChaharBargResultsScreen(
         topBar = {
             TopAppBar(
                 colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = Color.Transparent
+                    containerColor = Color.Transparent,
+                    titleContentColor = Color.White,
+                    actionIconContentColor = Color.White
                 ),
                 title = {
                     Text(
                         text = if (isMatchFinished) {
                             "نتیجه نهایی چهاربرگ / پاسور"
                         } else {
-                            "نتایج دست ${PersianDigits.format(cbState.handIndex)}"
+                            "دست ${PersianDigits.format(cbState.handIndex)} • خلاصه امتیازات"
                         },
-                        style = MaterialTheme.typography.titleLarge
+                        style = MaterialTheme.typography.titleLarge,
+                        color = Color.White
                     )
                 },
                 actions = {
@@ -212,74 +233,212 @@ fun ChaharBargResultsScreen(
                 }
 
                 if (lastHand != null) {
+                    val myScorerKey = cbState.scorerKeyFor(snapshot.localPlayerId)
                     item(key = "cb_hand_breakdown") {
                         ElevatedCard(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .testTag("cb_hand_breakdown_card"),
-                            shape = MaterialTheme.shapes.large
+                            shape = MaterialTheme.shapes.extraLarge,
+                            colors = CardDefaults.elevatedCardColors(
+                                containerColor = MaterialTheme.colorScheme.surface
+                            )
                         ) {
                             Column(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .padding(14.dp),
-                                verticalArrangement = Arrangement.spacedBy(10.dp)
+                                    .padding(16.dp),
+                                verticalArrangement = Arrangement.spacedBy(12.dp)
                             ) {
-                                Text(
-                                    text = "ریز امتیازات دست ${PersianDigits.format(lastHand.handIndex)} (۲۰ امتیاز پایه + سور)",
-                                    style = MaterialTheme.typography.titleMedium
-                                )
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text(
+                                        text = "دست ${PersianDigits.format(lastHand.handIndex)}",
+                                        style = MaterialTheme.typography.titleLarge,
+                                        fontWeight = FontWeight.Black,
+                                        color = MaterialTheme.colorScheme.primary
+                                    )
+                                    Text(
+                                        text = "۲۰ امتیاز پایه + سور",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+
+                                if (lastHand.scorerBreakdowns.size == 2) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                    ) {
+                                        lastHand.scorerBreakdowns.forEach { bd ->
+                                            val isMySide = bd.scorerKey == myScorerKey
+                                            val sideLabel = when {
+                                                lastHand.isTeamMode && isMySide -> "امتیاز ما"
+                                                lastHand.isTeamMode -> "امتیاز حریف"
+                                                isMySide -> "امتیاز شما"
+                                                else -> room.participants[bd.memberPlayerIds.firstOrNull()]?.displayName ?: "حریف"
+                                            }
+                                            Surface(
+                                                shape = RoundedCornerShape(14.dp),
+                                                color = if (isMySide) {
+                                                    ChaharBargCaptureTeal.copy(alpha = 0.16f)
+                                                } else {
+                                                    MaterialTheme.colorScheme.surfaceVariant
+                                                },
+                                                border = BorderStroke(
+                                                    1.2.dp,
+                                                    if (isMySide) ChaharBargCaptureTeal else MaterialTheme.colorScheme.outlineVariant
+                                                ),
+                                                modifier = Modifier.weight(1f)
+                                            ) {
+                                                Column(
+                                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                                                    modifier = Modifier.padding(vertical = 10.dp, horizontal = 8.dp)
+                                                ) {
+                                                    Text(
+                                                        text = sideLabel,
+                                                        style = MaterialTheme.typography.labelMedium,
+                                                        fontWeight = FontWeight.Bold,
+                                                        maxLines = 1,
+                                                        overflow = TextOverflow.Ellipsis
+                                                    )
+                                                    Text(
+                                                        text = PersianDigits.format(bd.cumulativeAfterHand),
+                                                        style = MaterialTheme.typography.headlineMedium,
+                                                        fontWeight = FontWeight.Black,
+                                                        color = if (isMySide) ChaharBargCaptureTeal else MaterialTheme.colorScheme.onSurface
+                                                    )
+                                                    Text(
+                                                        text = "+${PersianDigits.format(bd.handTotalPoints)} این دست",
+                                                        style = MaterialTheme.typography.labelSmall,
+                                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                    )
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+
                                 lastHand.scorerBreakdowns.forEach { bd ->
+                                    val isMySide = bd.scorerKey == myScorerKey
                                     val memberNames = bd.memberPlayerIds.joinToString(" و ") { pid ->
                                         room.participants[pid]?.displayName ?: pid.value.take(6)
                                     }
                                     val header = if (bd.scorerKey.startsWith("TEAM_")) {
-                                        "${bd.titleFa} ($memberNames)"
+                                        val prefix = if (isMySide) "ما" else "حریف"
+                                        "$prefix • ${bd.titleFa} ($memberNames)"
                                     } else {
                                         memberNames.ifBlank { bd.scorerKey }
+                                    }
+                                    val scoringCards = remember(cbState.capturedCardsByScorer, bd.scorerKey) {
+                                        chaharBargScoringCardsForDisplay(
+                                            cbState.capturedCardsByScorer[bd.scorerKey].orEmpty()
+                                        )
                                     }
                                     OutlinedCard(
                                         modifier = Modifier
                                             .fillMaxWidth()
                                             .testTag("cb_breakdown_card_${bd.scorerKey}"),
-                                        shape = MaterialTheme.shapes.medium
+                                        shape = MaterialTheme.shapes.large,
+                                        border = BorderStroke(
+                                            1.dp,
+                                            if (isMySide) ChaharBargCaptureTeal.copy(alpha = 0.65f) else MaterialTheme.colorScheme.outlineVariant
+                                        )
                                     ) {
                                         Column(
                                             modifier = Modifier
                                                 .fillMaxWidth()
                                                 .padding(12.dp),
-                                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                                            verticalArrangement = Arrangement.spacedBy(8.dp)
                                         ) {
                                             Row(
                                                 modifier = Modifier.fillMaxWidth(),
-                                                horizontalArrangement = Arrangement.SpaceBetween
+                                                horizontalArrangement = Arrangement.SpaceBetween,
+                                                verticalAlignment = Alignment.CenterVertically
                                             ) {
                                                 Text(
                                                     text = header,
                                                     style = MaterialTheme.typography.titleSmall,
-                                                    fontWeight = FontWeight.Bold
+                                                    fontWeight = FontWeight.Bold,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis,
+                                                    modifier = Modifier.weight(1f)
                                                 )
                                                 Text(
                                                     text = "+${PersianDigits.format(bd.handTotalPoints)} (کل: ${PersianDigits.format(bd.cumulativeAfterHand)})",
                                                     style = MaterialTheme.typography.labelLarge,
+                                                    fontWeight = FontWeight.ExtraBold,
                                                     color = MaterialTheme.colorScheme.primary
                                                 )
                                             }
-                                            val parts = buildList {
-                                                add("گشنیز: ${PersianDigits.format(bd.clubCount)}")
-                                                if (bd.mostClubsPoints > 0) add("هفت خاج (+۷)")
-                                                if (bd.hasTenDiamonds) add("۱۰ خشت (+۳)")
-                                                if (bd.hasTwoClubs) add("۲ خاج (+۲)")
-                                                if (bd.aceCount > 0) add("${PersianDigits.format(bd.aceCount)} آس (+${PersianDigits.format(bd.aceCount)})")
-                                                if (bd.jackCount > 0) add("${PersianDigits.format(bd.jackCount)} سرباز (+${PersianDigits.format(bd.jackCount)})")
-                                                if (bd.normalSurCount > 0) add("${PersianDigits.format(bd.normalSurCount)} سور (+${PersianDigits.format(bd.normalSurCount * 5)})")
-                                                if (bd.jackSurCount > 0) add("${PersianDigits.format(bd.jackSurCount)} سور سرباز (+${PersianDigits.format(bd.jackSurCount * 10)})")
+
+                                            // چک‌لیست ساختاریافته امتیازات دست
+                                            FlowRow(
+                                                modifier = Modifier.fillMaxWidth(),
+                                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                                verticalArrangement = Arrangement.spacedBy(6.dp)
+                                            ) {
+                                                ChaharBargScoreChecklistChip(
+                                                    label = "هفت خاج (۷)",
+                                                    earned = bd.mostClubsPoints > 0,
+                                                    detail = "${PersianDigits.format(bd.clubCount)} گشنیز"
+                                                )
+                                                ChaharBargScoreChecklistChip(
+                                                    label = "۱۰ خشت (۳)",
+                                                    earned = bd.hasTenDiamonds
+                                                )
+                                                ChaharBargScoreChecklistChip(
+                                                    label = "۲ خاج (۲)",
+                                                    earned = bd.hasTwoClubs
+                                                )
+                                                ChaharBargScoreChecklistChip(
+                                                    label = "سرباز (${PersianDigits.format(bd.jackCount)})",
+                                                    earned = bd.jackCount > 0
+                                                )
+                                                ChaharBargScoreChecklistChip(
+                                                    label = "آس (${PersianDigits.format(bd.aceCount)})",
+                                                    earned = bd.aceCount > 0
+                                                )
+                                                ChaharBargScoreChecklistChip(
+                                                    label = "سور (${PersianDigits.format(bd.normalSurCount * 5)})",
+                                                    earned = bd.normalSurCount > 0,
+                                                    highlightGold = bd.normalSurCount > 0
+                                                )
+                                                if (bd.jackSurCount > 0 || cbState.config.allowJackSur) {
+                                                    ChaharBargScoreChecklistChip(
+                                                        label = "سور سرباز (${PersianDigits.format(bd.jackSurCount * 10)})",
+                                                        earned = bd.jackSurCount > 0,
+                                                        highlightGold = bd.jackSurCount > 0
+                                                    )
+                                                }
                                             }
-                                            Text(
-                                                text = parts.joinToString(" • "),
-                                                style = MaterialTheme.typography.bodySmall,
-                                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                                            )
+
+                                            if (scoringCards.isNotEmpty()) {
+                                                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+                                                Text(
+                                                    text = "کارت‌های امتیازآور جمع‌شده (${PersianDigits.format(scoringCards.size)} برگ از ${PersianDigits.format(bd.capturedCount)}):",
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                )
+                                                LazyRow(
+                                                    modifier = Modifier
+                                                        .fillMaxWidth()
+                                                        .testTag("cb_scoring_cards_strip_${bd.scorerKey}"),
+                                                    horizontalArrangement = Arrangement.spacedBy(5.dp)
+                                                ) {
+                                                    items(scoringCards) { card ->
+                                                        StandardPlayingCardFace(
+                                                            card = card,
+                                                            cardWidth = 38.dp,
+                                                            cardHeight = 54.dp
+                                                        )
+                                                    }
+                                                }
+                                            }
                                         }
                                     }
                                 }
@@ -443,6 +602,76 @@ fun ChaharBargEarlyTerminationBanner(
                     Text("ادامه بازی")
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun ChaharBargScoreChecklistChip(
+    label: String,
+    earned: Boolean,
+    detail: String? = null,
+    highlightGold: Boolean = false
+) {
+    val bgColor = when {
+        earned && highlightGold -> SaffronGold.copy(alpha = 0.22f)
+        earned -> ChaharBargSurEmerald.copy(alpha = 0.14f)
+        else -> MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f)
+    }
+    val textColor = when {
+        earned && highlightGold -> MaterialTheme.colorScheme.onSurface
+        earned -> ChaharBargSurEmerald
+        else -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.65f)
+    }
+    Surface(
+        shape = RoundedCornerShape(8.dp),
+        color = bgColor,
+        border = BorderStroke(
+            width = if (earned) 1.dp else 0.7.dp,
+            color = if (earned) textColor.copy(alpha = 0.6f) else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
+        )
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            if (earned) {
+                Icon(
+                    imageVector = Icons.Filled.Check,
+                    contentDescription = null,
+                    tint = textColor,
+                    modifier = Modifier.size(12.dp)
+                )
+            }
+            Text(
+                text = if (detail != null) "$label • $detail" else label,
+                style = MaterialTheme.typography.labelSmall,
+                fontWeight = if (earned) FontWeight.Bold else FontWeight.Normal,
+                color = textColor,
+                textAlign = TextAlign.Center,
+                maxLines = 1
+            )
+        }
+    }
+}
+
+private fun chaharBargScoringCardsForDisplay(
+    captured: List<StandardPlayingCard>
+): List<StandardPlayingCard> {
+    if (captured.isEmpty()) return emptyList()
+    return captured.filter { card ->
+        card.suit == PlayingSuit.CLUBS ||
+            card.rank == PlayingRank.ACE ||
+            card.rank == PlayingRank.JACK ||
+            (card.rank == PlayingRank.TEN && card.suit == PlayingSuit.DIAMONDS)
+    }.sortedBy { card ->
+        when {
+            card.rank == PlayingRank.TEN && card.suit == PlayingSuit.DIAMONDS -> 0
+            card.rank == PlayingRank.TWO && card.suit == PlayingSuit.CLUBS -> 1
+            card.rank == PlayingRank.JACK -> 2
+            card.rank == PlayingRank.ACE -> 3
+            else -> 4 + card.rank.numericOrder
         }
     }
 }

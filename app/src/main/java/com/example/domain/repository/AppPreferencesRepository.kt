@@ -1,6 +1,9 @@
 package com.example.domain.repository
 
 import com.example.domain.model.AppPreferences
+import com.example.domain.model.CardBackStyle
+import com.example.domain.model.ChaharBargTableStyle
+import com.example.domain.model.GameAnimationSpeed
 import com.example.ui.theme.AppThemeMode
 import kotlinx.coroutines.flow.Flow
 
@@ -10,4 +13,7 @@ interface AppPreferencesRepository {
     suspend fun setSoundEffectsEnabled(enabled: Boolean)
     suspend fun setHapticsEnabled(enabled: Boolean)
     suspend fun setTabletopAnimationsEnabled(enabled: Boolean) {}
+    suspend fun setAnimationSpeed(speed: GameAnimationSpeed) {}
+    suspend fun setCardBackStyle(style: CardBackStyle) {}
+    suspend fun setChaharBargTableStyle(style: ChaharBargTableStyle) {}
 }

@@ -1,6 +1,9 @@
 package com.example.data.repository
 
 import com.example.domain.model.AppPreferences
+import com.example.domain.model.CardBackStyle
+import com.example.domain.model.ChaharBargTableStyle
+import com.example.domain.model.GameAnimationSpeed
 import com.example.domain.repository.AppPreferencesRepository
 import com.example.ui.theme.AppThemeMode
 import kotlinx.coroutines.flow.Flow
@@ -32,5 +35,17 @@ class InMemoryAppPreferencesRepository(
 
     override suspend fun setTabletopAnimationsEnabled(enabled: Boolean) {
         state.update { it.copy(tabletopAnimationsEnabled = enabled) }
+    }
+
+    override suspend fun setAnimationSpeed(speed: GameAnimationSpeed) {
+        state.update { it.copy(animationSpeed = speed) }
+    }
+
+    override suspend fun setCardBackStyle(style: CardBackStyle) {
+        state.update { it.copy(cardBackStyle = style) }
+    }
+
+    override suspend fun setChaharBargTableStyle(style: ChaharBargTableStyle) {
+        state.update { it.copy(chaharBargTableStyle = style) }
     }
 }

@@ -39,6 +39,9 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import com.example.domain.model.CardBackStyle
+import com.example.domain.model.GameAnimationSpeed
+import com.example.ui.carddeck.CardBackPatternCanvas
 import com.example.ui.feedback.JamBaziFeedbackController
 import com.example.ui.feedback.JamBaziSoundEffect
 import com.example.ui.feedback.LocalJamBaziFeedback
@@ -290,7 +293,8 @@ class TabletopDealController internal constructor(
 fun rememberTabletopDealController(
     dealKey: String,
     plan: TabletopDealingPlan,
-    animationsEnabled: Boolean = LocalTabletopAnimationsEnabled.current
+    animationsEnabled: Boolean = LocalTabletopAnimationsEnabled.current,
+    animationSpeed: GameAnimationSpeed = LocalGameAnimationSpeed.current
 ): TabletopDealController {
     val feedback: JamBaziFeedbackController? = LocalJamBaziFeedback.current
     val view = LocalView.current
@@ -298,7 +302,7 @@ fun rememberTabletopDealController(
         TabletopDealController(plan = plan, animationsEnabled = animationsEnabled)
     }
 
-    LaunchedEffect(controller) {
+    LaunchedEffect(controller, animationSpeed) {
         if (!animationsEnabled || controller.plan.totalDurationMs <= 0 || controller.skipped) {
             controller.elapsedMs = controller.plan.totalDurationMs
             controller.skipped = true
@@ -308,7 +312,10 @@ fun rememberTabletopDealController(
         var lastFlickedSeq = -1
         anim.animateTo(
             targetValue = controller.plan.totalDurationMs.toFloat(),
-            animationSpec = tween(durationMillis = controller.plan.totalDurationMs, easing = LinearEasing)
+            animationSpec = tween(
+                durationMillis = animationSpeed.scaleDurationMs(controller.plan.totalDurationMs),
+                easing = LinearEasing
+            )
         ) {
             if (controller.skipped) return@animateTo
             val curMs = value.roundToInt()
@@ -341,6 +348,7 @@ fun TabletopDealingOverlay(
     if (!controller.isDealing) return
     val elapsedMs = controller.elapsedMs
     val localDensity = LocalDensity.current
+    val cardBackStyle: CardBackStyle = LocalCardBackStyle.current
 
     BoxWithConstraints(
         modifier = modifier
@@ -424,7 +432,19 @@ fun TabletopDealingOverlay(
                         .clip(RoundedCornerShape(8.dp))
                         .background(bodyFill)
                         .border(1.5.dp, rimColor, RoundedCornerShape(8.dp))
-                )
+                ) {
+                    if (!showFront && !isUnoStyle) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .background(PlayingCardIvoryFace)
+                                .padding(2.5.dp)
+                                .clip(RoundedCornerShape(6.dp))
+                        ) {
+                            CardBackPatternCanvas(style = cardBackStyle)
+                        }
+                    }
+                }
             }
         }
 

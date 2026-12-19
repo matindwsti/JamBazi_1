@@ -8,6 +8,9 @@ import com.example.core.gameapi.GameMetadata
 import com.example.core.gameapi.GameRegistry
 import com.example.data.repository.InMemoryAppPreferencesRepository
 import com.example.data.repository.InMemoryPartyStatsRepository
+import com.example.domain.model.CardBackStyle
+import com.example.domain.model.ChaharBargTableStyle
+import com.example.domain.model.GameAnimationSpeed
 import com.example.domain.repository.AppPreferencesRepository
 import com.example.domain.repository.PartyStatsRepository
 import com.example.ui.navigation.AppDestination
@@ -43,7 +46,10 @@ class HomeViewModel(
                         themeMode = prefs.themeMode,
                         soundEffectsEnabled = prefs.soundEffectsEnabled,
                         hapticsEnabled = prefs.hapticsEnabled,
-                        tabletopAnimationsEnabled = prefs.tabletopAnimationsEnabled
+                        tabletopAnimationsEnabled = prefs.tabletopAnimationsEnabled,
+                        animationSpeed = prefs.animationSpeed,
+                        cardBackStyle = prefs.cardBackStyle,
+                        chaharBargTableStyle = prefs.chaharBargTableStyle
                     )
                 }
             }
@@ -128,6 +134,27 @@ class HomeViewModel(
         _uiState.update { it.copy(tabletopAnimationsEnabled = enabled) }
         viewModelScope.launch {
             appPreferencesRepository.setTabletopAnimationsEnabled(enabled)
+        }
+    }
+
+    fun onAnimationSpeedSelected(speed: GameAnimationSpeed) {
+        _uiState.update { it.copy(animationSpeed = speed) }
+        viewModelScope.launch {
+            appPreferencesRepository.setAnimationSpeed(speed)
+        }
+    }
+
+    fun onCardBackStyleSelected(style: CardBackStyle) {
+        _uiState.update { it.copy(cardBackStyle = style) }
+        viewModelScope.launch {
+            appPreferencesRepository.setCardBackStyle(style)
+        }
+    }
+
+    fun onChaharBargTableStyleSelected(style: ChaharBargTableStyle) {
+        _uiState.update { it.copy(chaharBargTableStyle = style) }
+        viewModelScope.launch {
+            appPreferencesRepository.setChaharBargTableStyle(style)
         }
     }
 

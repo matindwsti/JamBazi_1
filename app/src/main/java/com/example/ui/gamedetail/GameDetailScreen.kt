@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.SmartToy
 import androidx.compose.material3.Button
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ElevatedCard
@@ -29,11 +30,16 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -45,6 +51,9 @@ import com.example.R
 import com.example.core.gameapi.GameMetadata
 import com.example.core.gameapi.GameSettingSpec
 import com.example.core.util.PersianDigits
+import com.example.game.chaharbarg.ChaharBargConfig
+import com.example.game.chaharbarg.ChaharBargConstants
+import com.example.ui.chaharbarg.SoloChaharBargSetupDialog
 import com.example.ui.components.SafeGameArtworkImage
 
 /**
@@ -57,8 +66,10 @@ fun GameDetailScreen(
     game: GameMetadata,
     onNavigateBack: () -> Unit,
     modifier: Modifier = Modifier,
-    onCreateRoomWithGame: (() -> Unit)? = null
+    onCreateRoomWithGame: (() -> Unit)? = null,
+    onStartSoloChaharBarg: ((botCount: Int, config: ChaharBargConfig) -> Unit)? = null
 ) {
+    var showSoloDialog by remember { mutableStateOf(false) }
     BackHandler(onBack = onNavigateBack)
 
     Scaffold(
@@ -143,6 +154,29 @@ fun GameDetailScreen(
                     }
                 }
 
+                if (game.id == ChaharBargConstants.GAME_ID && onStartSoloChaharBarg != null) {
+                    item(key = "start_solo_bot_cta") {
+                        OutlinedButton(
+                            onClick = { showSoloDialog = true },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = 50.dp)
+                                .testTag("game_detail_solo_bot_button")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.SmartToy,
+                                contentDescription = null,
+                                modifier = Modifier.size(20.dp)
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(
+                                text = "بازی تک‌نفره با هوش مصنوعی (چهاربرگ)",
+                                style = MaterialTheme.typography.titleSmall
+                            )
+                        }
+                    }
+                }
+
                 item(key = "rules_header") {
                     Text(
                         text = stringResource(R.string.game_detail_rules_title),
@@ -213,6 +247,16 @@ fun GameDetailScreen(
                 }
             }
         }
+    }
+
+    if (showSoloDialog && onStartSoloChaharBarg != null) {
+        SoloChaharBargSetupDialog(
+            onStartSoloMatch = { botCount, config ->
+                showSoloDialog = false
+                onStartSoloChaharBarg(botCount, config)
+            },
+            onDismiss = { showSoloDialog = false }
+        )
     }
 }
 
@@ -286,5 +330,15 @@ private fun ExplainedSettingCard(spec: GameSettingSpec) {
                 )
             }
         }
+    }
+
+    if (showSoloDialog && onStartSoloChaharBarg != null) {
+        SoloChaharBargSetupDialog(
+            onStartSoloMatch = { botCount, config ->
+                showSoloDialog = false
+                onStartSoloChaharBarg(botCount, config)
+            },
+            onDismiss = { showSoloDialog = false }
+        )
     }
 }

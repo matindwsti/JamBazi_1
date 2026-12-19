@@ -30,11 +30,17 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.example.domain.model.CardBackStyle
+import com.example.domain.model.ChaharBargTableStyle
+import com.example.domain.model.GameAnimationSpeed
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
 
 val LocalTabletopAnimationsEnabled = staticCompositionLocalOf { true }
+val LocalGameAnimationSpeed = staticCompositionLocalOf { GameAnimationSpeed.NORMAL }
+val LocalCardBackStyle = staticCompositionLocalOf { CardBackStyle.CLASSIC_RED }
+val LocalChaharBargTableStyle = staticCompositionLocalOf { ChaharBargTableStyle.NAVY_TERMEH }
 
 /**
  * درخشش ملایم و کم‌مصرف برای نشان‌گر نوبت فعال بازیکن بدون جابه‌جایی چیدمان.

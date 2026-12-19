@@ -172,6 +172,10 @@ fun ChaharBargSettingsSheet(
                                         onClick = {
                                             config = ChaharBargConfig.presetForMode(mode).copy(
                                                 allowJackSurTenPoints = config.allowJackSurTenPoints,
+                                                requireSingleJackForJackSur = config.requireSingleJackForJackSur,
+                                                cancelOpponentSurOnSur = config.cancelOpponentSurOnSur,
+                                                allowSurOnLastCardOfWave = config.allowSurOnLastCardOfWave,
+                                                allowSurOnFinalWave = config.allowSurOnFinalWave,
                                                 limitMaxThreeCardsPerCapture = config.limitMaxThreeCardsPerCapture,
                                                 turnTimerSeconds = config.turnTimerSeconds
                                             )
@@ -240,7 +244,7 @@ fun ChaharBargSettingsSheet(
                                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                                 verticalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
-                                listOf(0, 62, 104).forEach { score ->
+                                listOf(0, 62, 63, 64, 65, 100, 104).forEach { score ->
                                     val selected = config.targetWinScore == score
                                     val label = if (score == 0) {
                                         "تک‌دستی"
@@ -317,10 +321,45 @@ fun ChaharBargSettingsSheet(
                 item(key = "cb_toggle_jack_sur_card") {
                     ChaharBargToggleCard(
                         title = "سور سرباز (+۱۰ امتیاز)",
-                        subtitle = "خالی کردن زمین با سرباز ۱۰ امتیاز سور حساب شود (به‌طور استاندارد خاموش است).",
+                        subtitle = "اگر روی زمین دقیقاً یک سرباز باشد، زدن آن با سرباز ۱۰ امتیاز سور حساب شود.",
                         checked = config.allowJackSurTenPoints,
-                        onCheckedChange = { config = config.copy(allowJackSurTenPoints = it) },
+                        onCheckedChange = { enabled ->
+                            config = config.copy(
+                                allowJackSurTenPoints = enabled,
+                                requireSingleJackForJackSur = true
+                            )
+                        },
                         testTag = "cb_toggle_jack_sur_ten"
+                    )
+                }
+
+                item(key = "cb_toggle_cancel_opp_sur_card") {
+                    ChaharBargToggleCard(
+                        title = "حذف سورهای حریف در صورت سور زدن",
+                        subtitle = "در صورت زدن سور، یک سور ثبت‌شده حریف در همین دست سوزانده می‌شود.",
+                        checked = config.cancelOpponentSurOnSur,
+                        onCheckedChange = { config = config.copy(cancelOpponentSurOnSur = it) },
+                        testTag = "cb_toggle_cancel_opp_sur"
+                    )
+                }
+
+                item(key = "cb_toggle_sur_last_card_wave_card") {
+                    ChaharBargToggleCard(
+                        title = "سور در برگ آخر موج",
+                        subtitle = "خالی کردن زمین با آخرین کارت یک موج میانی سور محسوب شود (پیش‌فرض روشن).",
+                        checked = config.allowSurOnLastCardOfWave,
+                        onCheckedChange = { config = config.copy(allowSurOnLastCardOfWave = it) },
+                        testTag = "cb_toggle_sur_last_card_wave"
+                    )
+                }
+
+                item(key = "cb_toggle_sur_final_wave_card") {
+                    ChaharBargToggleCard(
+                        title = "سور در دست (موج) آخر",
+                        subtitle = "خالی کردن زمین پیش از برگ نهایی در موج ششم/آخر سور محسوب شود (پیش‌فرض خاموش).",
+                        checked = config.allowSurOnFinalWave,
+                        onCheckedChange = { config = config.copy(allowSurOnFinalWave = it) },
+                        testTag = "cb_toggle_sur_final_wave"
                     )
                 }
 

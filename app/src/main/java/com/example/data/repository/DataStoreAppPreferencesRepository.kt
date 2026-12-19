@@ -6,6 +6,9 @@ import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.emptyPreferences
 import com.example.data.local.preferences.AppPreferencesKeys
 import com.example.domain.model.AppPreferences
+import com.example.domain.model.CardBackStyle
+import com.example.domain.model.ChaharBargTableStyle
+import com.example.domain.model.GameAnimationSpeed
 import com.example.domain.repository.AppPreferencesRepository
 import com.example.ui.theme.AppThemeMode
 import java.io.IOException
@@ -34,7 +37,10 @@ class DataStoreAppPreferencesRepository(
                 themeMode = parseThemeMode(prefs[AppPreferencesKeys.THEME_MODE]),
                 soundEffectsEnabled = prefs[AppPreferencesKeys.SOUND_EFFECTS_ENABLED] ?: true,
                 hapticsEnabled = prefs[AppPreferencesKeys.HAPTICS_ENABLED] ?: true,
-                tabletopAnimationsEnabled = prefs[AppPreferencesKeys.TABLETOP_ANIMATIONS_ENABLED] ?: true
+                tabletopAnimationsEnabled = prefs[AppPreferencesKeys.TABLETOP_ANIMATIONS_ENABLED] ?: true,
+                animationSpeed = GameAnimationSpeed.fromWireCode(prefs[AppPreferencesKeys.GAME_ANIMATION_SPEED]),
+                cardBackStyle = CardBackStyle.fromWireCode(prefs[AppPreferencesKeys.CARD_BACK_STYLE]),
+                chaharBargTableStyle = ChaharBargTableStyle.fromWireCode(prefs[AppPreferencesKeys.CHAHAR_BARG_TABLE_STYLE])
             )
         }
 
@@ -59,6 +65,24 @@ class DataStoreAppPreferencesRepository(
     override suspend fun setTabletopAnimationsEnabled(enabled: Boolean) {
         dataStore.edit { prefs ->
             prefs[AppPreferencesKeys.TABLETOP_ANIMATIONS_ENABLED] = enabled
+        }
+    }
+
+    override suspend fun setAnimationSpeed(speed: GameAnimationSpeed) {
+        dataStore.edit { prefs ->
+            prefs[AppPreferencesKeys.GAME_ANIMATION_SPEED] = speed.wireCode
+        }
+    }
+
+    override suspend fun setCardBackStyle(style: CardBackStyle) {
+        dataStore.edit { prefs ->
+            prefs[AppPreferencesKeys.CARD_BACK_STYLE] = style.wireCode
+        }
+    }
+
+    override suspend fun setChaharBargTableStyle(style: ChaharBargTableStyle) {
+        dataStore.edit { prefs ->
+            prefs[AppPreferencesKeys.CHAHAR_BARG_TABLE_STYLE] = style.wireCode
         }
     }
 

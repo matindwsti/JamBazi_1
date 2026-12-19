@@ -1,6 +1,8 @@
 package com.example.session
 
 import com.example.core.gameapi.GameRegistry
+import com.example.domain.model.GameAnimationSpeed
+import com.example.game.bot.BotPlayerCatalog
 import com.example.game.codenames.CodenamesBinaryCodec
 import com.example.game.codenames.CodenamesCommand
 import com.example.game.codenames.CodenamesDealGenerator
@@ -33,8 +35,12 @@ import com.example.game.spy.SpyRoundPhase
 import com.example.game.carddeck.DeckSlotRef
 import com.example.game.carddeck.PlayingSuit
 import com.example.game.carddeck.SecretCardSlotEntry
+import com.example.game.carddeck.StandardPlayingCard
 import com.example.game.chaharbarg.ChaharBargBinaryCodec
+import com.example.game.chaharbarg.ChaharBargBotAi
 import com.example.game.chaharbarg.ChaharBargCommand
+import com.example.game.chaharbarg.ChaharBargConfig
+import com.example.game.chaharbarg.ChaharBargConstants
 import com.example.game.chaharbarg.ChaharBargDealGenerator
 import com.example.game.chaharbarg.ChaharBargLocalCardEntry
 import com.example.game.chaharbarg.ChaharBargMatchState
@@ -63,6 +69,7 @@ import com.example.game.yogi.YogiMatchState
 import com.example.game.yogi.YogiPhase
 import com.example.governance.LobbySettings
 import com.example.governance.PlayerId
+import com.example.governance.ReadyLockState
 import com.example.governance.RoomGovernanceCodec
 import com.example.governance.RoomGovernanceCommand
 import com.example.governance.RoomGovernanceMode
@@ -216,6 +223,16 @@ class LiveSessionRuntimeController(
     )
 
     private var pendingCreateRoom: PendingCreateRoom? = null
+    private data class PendingSoloSetup(
+        val targetBotCount: Int,
+        var autoStarted: Boolean = false
+    )
+    private var pendingSoloSetup: PendingSoloSetup? = null
+    @Volatile
+    private var botThinkDelayMs: Long = GameAnimationSpeed.NORMAL.botThinkDelayMs()
+    private var scheduledBotTurnKey: String? = null
+    private var scheduledBotTurnReadyAtMs: Long = 0L
+    private val lastBotGovProposedMs = HashMap<String, Long>()
     private var joiningAsGuest: Boolean = false
     private var joinRequestActionId: ActionId? = null
     private var joinTargetHostPeerId: PeerId? = null
@@ -354,6 +371,92 @@ class LiveSessionRuntimeController(
         startTickLoopIfNeeded()
         publishSnapshot()
         Result.success(endpoint)
+    }
+
+    fun setBotThinkSpeed(speed: GameAnimationSpeed) {
+        botThinkDelayMs = speed.botThinkDelayMs()
+    }
+
+    suspend fun createSoloChaharBargRoom(
+        roomId: RoomId,
+        displayName: String,
+        avatarToken: String = "",
+        botCount: Int = 1,
+        config: ChaharBargConfig = ChaharBargConfig()
+    ): Result<ListeningEndpoint> {
+        val clampedBots = botCount.coerceIn(1, 3)
+        val totalSeats = 1 + clampedBots
+        val resolvedName = displayName.trim().ifEmpty { "شما" }
+        onActor {
+            pendingSoloSetup = PendingSoloSetup(targetBotCount = clampedBots)
+        }
+        return createRoom(
+            roomId = roomId,
+            displayName = resolvedName,
+            mode = RoomGovernanceMode.PLAYER_HOST,
+            settings = LobbySettings(
+                selectedGameId = ChaharBargConstants.GAME_ID,
+                maxPlayers = totalSeats,
+                minPlayersToStart = totalSeats,
+                customOptions = config.toRawConfigMap()
+            ),
+            avatarToken = avatarToken
+        )
+    }
+
+    suspend fun addLobbyBotPlayer(): Result<ActionId> = onActor {
+        val room = stateMachine?.roomState
+            ?: return@onActor Result.failure(IllegalStateException("اتاق فعالی وجود ندارد."))
+        if (room.phase != RoomPhase.LOBBY) {
+            return@onActor Result.failure(IllegalStateException("افزودن ربات فقط در لابی امکان‌پذیر است."))
+        }
+        val settings = room.settings
+            ?: return@onActor Result.failure(IllegalStateException("تنظیمات اتاق هنوز آماده نیست."))
+        if (settings.selectedGameId != ChaharBargConstants.GAME_ID) {
+            return@onActor Result.failure(IllegalStateException("ربات هوشمند فعلاً برای بازی «چهاربرگ / پاسور» فعال است."))
+        }
+        val occupiedCount = room.seatedParticipants.size
+        val maxAllowed = minOf(settings.maxPlayers, ChaharBargConstants.MAX_PLAYERS)
+        if (occupiedCount >= maxAllowed) {
+            return@onActor Result.failure(IllegalStateException("تمام صندلی‌های مجاز چهاربرگ پر شده‌اند."))
+        }
+        val bot = BotPlayerCatalog.nextAvailableBot(room.participants.keys)
+            ?: return@onActor Result.failure(IllegalStateException("حداکثر تعداد ربات‌های مجاز اضافه شده است."))
+        peerAvatarTokens[bot.playerId] = bot.avatarToken
+        val actionId = nextActionId("add-bot")
+        enqueueCommandOnActor(
+            actionId,
+            RoomGovernanceCodec.encodeToEnvelope(
+                RoomGovernanceCommand.JoinRoom(
+                    playerId = bot.playerId,
+                    nodeId = bot.nodeId,
+                    displayName = bot.displayNameFa
+                )
+            )
+        )
+        publishSnapshot()
+        Result.success(actionId)
+    }
+
+    suspend fun removeLobbyBotPlayer(botPlayerId: PlayerId): Result<ActionId> = onActor {
+        if (!BotPlayerCatalog.isBotPlayerId(botPlayerId)) {
+            return@onActor Result.failure(IllegalArgumentException("بازیکن انتخاب‌شده ربات نیست."))
+        }
+        val room = stateMachine?.roomState
+            ?: return@onActor Result.failure(IllegalStateException("اتاق فعالی وجود ندارد."))
+        val existing = room.participants[botPlayerId]
+        if (existing == null || !existing.occupiesSeat) {
+            return@onActor Result.failure(IllegalStateException("این ربات در اتاق حضور ندارد."))
+        }
+        val actionId = nextActionId("remove-bot")
+        enqueueCommandOnActor(
+            actionId,
+            RoomGovernanceCodec.encodeToEnvelope(
+                RoomGovernanceCommand.LeaveRoom(playerId = botPlayerId)
+            )
+        )
+        publishSnapshot()
+        Result.success(actionId)
     }
 
     suspend fun startDiscovery(): Result<Unit> = onActor {
@@ -1847,6 +1950,7 @@ class LiveSessionRuntimeController(
             node.tick()
             drivePendingCreateRoomOnActor(node)
             drivePendingAdmissionsOnActor(node)
+            driveBotLobbyAndGovernanceOnActor(node)
             driveLogicalTimeoutsOnActor(node)
             syncDraftLifecycleWithEsmFamilOnActor()
             driveSpyLifecycleOnActor(node)
@@ -4531,6 +4635,237 @@ class LiveSessionRuntimeController(
                     enqueueCommandOnActor(waveActionId, ChaharBargBinaryCodec.encodeToEnvelope(cmd))
                 }.onFailure { err ->
                     lastErrorFa = "خطا در پخش موج $nextWave چهاربرگ: ${err.message}"
+                }
+            }
+        }
+
+        // ۵. اجرای خودکار نوبت ربات‌های هوشمند توسط رهبر فنی/دیلر اتاق
+        if (node.role == RaftRole.LEADER &&
+            node.noOpCommittedInCurrentTerm &&
+            cb.dealerPlayerId == localPlayerId &&
+            (cb.phase == ChaharBargPhase.WAVE_ROUBAZ_EXPOSE || cb.phase == ChaharBargPhase.PLAYING)
+        ) {
+            val bundleKey = "${cb.matchId}:h${cb.handIndex}"
+            val entriesBySlotRef = chaharBargDealerSecretEntries[bundleKey]
+                ?: ChaharBargDealGenerator.openDealerSlotEntries(
+                    roomId = roomId,
+                    matchState = cb,
+                    dealerPlayerId = localPlayerId,
+                    dealerHpkeKeyPair = localHpkeKeyPair,
+                    sealerHook = hpkeSealerHook
+                ).getOrNull()?.toMutableMap()?.also {
+                    chaharBargDealerSecretEntries[bundleKey] = it
+                }
+                ?: return
+
+            when (cb.phase) {
+                ChaharBargPhase.WAVE_ROUBAZ_EXPOSE -> {
+                    val pendingBotId = cb.activePlayerIds
+                        .filter { BotPlayerCatalog.isBotPlayerId(it) && it !in cb.roubazExposedCardsByPlayer.keys }
+                        .minByOrNull { it.value }
+                    if (pendingBotId != null) {
+                        val turnKey = "roubaz:${cb.matchId}:h${cb.handIndex}:w${cb.currentWaveIndex}:${pendingBotId.value}"
+                        if (scheduledBotTurnKey != turnKey) {
+                            scheduledBotTurnKey = turnKey
+                            val dealGrace = if (cb.currentWaveIndex == 1) 700L else 500L
+                            scheduledBotTurnReadyAtMs = nowMs + botThinkDelayMs + dealGrace
+                        }
+                        if (nowMs >= scheduledBotTurnReadyAtMs) {
+                            val botEntries = cb.handSlotRefsByPlayer[pendingBotId].orEmpty().mapNotNull { slotRef ->
+                                entriesBySlotRef[slotRef]?.toChaharBargLocalCardEntry()
+                            }
+                            val chosen = ChaharBargBotAi.chooseRoubazSlot(botEntries)
+                            if (chosen != null) {
+                                val actionId = ActionId(
+                                    "cb-bot-roubaz-${cb.matchId}-h${cb.handIndex}-w${cb.currentWaveIndex}-${pendingBotId.value}"
+                                )
+                                if (!node.stateMachine.isActionApplied(actionId) && actionId !in pendingForwards) {
+                                    val cmd = ChaharBargCommand.ExposeRoubazCard(
+                                        playerId = pendingBotId,
+                                        waveIndex = cb.currentWaveIndex,
+                                        entry = chosen.toSecretEntry(),
+                                        nowLogicalMs = maxOf(cb.lastEventLogicalMs + 1L, nowMs)
+                                    )
+                                    enqueueCommandOnActor(actionId, ChaharBargBinaryCodec.encodeToEnvelope(cmd))
+                                }
+                            }
+                        }
+                    } else {
+                        scheduledBotTurnKey = null
+                    }
+                }
+                ChaharBargPhase.PLAYING -> {
+                    val turnBotId = cb.currentTurnPlayerId?.takeIf { BotPlayerCatalog.isBotPlayerId(it) }
+                    if (turnBotId != null) {
+                        val turnKey = "play:${cb.matchId}:h${cb.handIndex}:w${cb.currentWaveIndex}:t${cb.turnCounter}:${turnBotId.value}"
+                        if (scheduledBotTurnKey != turnKey) {
+                            scheduledBotTurnKey = turnKey
+                            val dealGrace = if (cb.turnCounter <= 1) 650L else 0L
+                            scheduledBotTurnReadyAtMs = nowMs + botThinkDelayMs + dealGrace
+                        }
+                        if (nowMs >= scheduledBotTurnReadyAtMs) {
+                            val botEntries = cb.handSlotRefsByPlayer[turnBotId].orEmpty().mapNotNull { slotRef ->
+                                entriesBySlotRef[slotRef]?.toChaharBargLocalCardEntry()
+                            }
+                            val decision = ChaharBargBotAi.choosePlayMove(cb, botEntries)
+                            if (decision != null) {
+                                val actionId = ActionId(
+                                    "cb-bot-play-${cb.matchId}-h${cb.handIndex}-w${cb.currentWaveIndex}-t${cb.turnCounter}-${turnBotId.value}"
+                                )
+                                if (!node.stateMachine.isActionApplied(actionId) && actionId !in pendingForwards) {
+                                    val cmd = ChaharBargCommand.PlayCard(
+                                        playerId = turnBotId,
+                                        entry = decision.cardEntry.toSecretEntry(),
+                                        capturedTableSlotRefs = decision.captureTableSlotRefs,
+                                        nowLogicalMs = maxOf(cb.lastEventLogicalMs + 1L, nowMs)
+                                    )
+                                    enqueueCommandOnActor(actionId, ChaharBargBinaryCodec.encodeToEnvelope(cmd))
+                                }
+                            }
+                        }
+                    } else {
+                        scheduledBotTurnKey = null
+                    }
+                }
+                else -> {
+                    scheduledBotTurnKey = null
+                }
+            }
+        } else {
+            scheduledBotTurnKey = null
+        }
+    }
+
+    private fun SecretCardSlotEntry.toChaharBargLocalCardEntry(): ChaharBargLocalCardEntry =
+        ChaharBargLocalCardEntry(
+            slotRef = slotRef,
+            card = StandardPlayingCard.fromCode(cardCode),
+            salt = salt
+        )
+
+    private fun driveBotLobbyAndGovernanceOnActor(node: RaftNode) {
+        val roomId = activeRoomId ?: return
+        val room = stateMachine?.roomState ?: return
+        if (room.phase == RoomPhase.UNINITIALIZED || room.phase == RoomPhase.CLOSED) return
+
+        val nowMs = clock.nowMs()
+        // همگام‌سازی آواتار و کلید HPKE ربات‌های حاضر در اتاق
+        val botsInRoom = room.activeParticipants.filter { BotPlayerCatalog.isBotPlayerId(it.playerId) }
+        for (botParticipant in botsInRoom) {
+            BotPlayerCatalog.avatarTokenFor(botParticipant.playerId)?.let { token ->
+                peerAvatarTokens.putIfAbsent(botParticipant.playerId, token)
+            }
+            if (node.role == RaftRole.LEADER) {
+                verifiedHpkePublicKeys[botParticipant.playerId] = localHpkePublicKey
+            }
+        }
+
+        if (node.role != RaftRole.LEADER || !node.noOpCommittedInCurrentTerm) return
+
+        // افزودن خودکار ربات‌ها در حالت بازی تک‌نفره
+        val solo = pendingSoloSetup
+        if (solo != null && !solo.autoStarted && room.phase == RoomPhase.LOBBY) {
+            if (botsInRoom.size < solo.targetBotCount) {
+                val nextBot = BotPlayerCatalog.nextAvailableBot(room.participants.keys)
+                if (nextBot != null) {
+                    val key = "solo-join:${nextBot.playerId.value}"
+                    if (nowMs - (lastBotGovProposedMs[key] ?: 0L) >= 500L) {
+                        peerAvatarTokens[nextBot.playerId] = nextBot.avatarToken
+                        verifiedHpkePublicKeys[nextBot.playerId] = localHpkePublicKey
+                        val joinId = nextActionId("solo-bot-join")
+                        lastBotGovProposedMs[key] = nowMs
+                        enqueueCommandOnActor(
+                            joinId,
+                            RoomGovernanceCodec.encodeToEnvelope(
+                                RoomGovernanceCommand.JoinRoom(
+                                    playerId = nextBot.playerId,
+                                    nodeId = nextBot.nodeId,
+                                    displayName = nextBot.displayNameFa
+                                )
+                            )
+                        )
+                        return
+                    }
+                }
+            }
+        }
+
+        // آماده نگه‌داشتن خودکار ربات‌ها در لابی
+        if (room.phase == RoomPhase.LOBBY) {
+            for (botParticipant in botsInRoom) {
+                if (!botParticipant.isReady) {
+                    val key = "ready:${botParticipant.playerId.value}"
+                    if (nowMs - (lastBotGovProposedMs[key] ?: 0L) >= 500L) {
+                        val readyId = nextActionId("bot-ready")
+                        lastBotGovProposedMs[key] = nowMs
+                        enqueueCommandOnActor(
+                            readyId,
+                            RoomGovernanceCodec.encodeToEnvelope(
+                                RoomGovernanceCommand.SetPlayerReady(
+                                    playerId = botParticipant.playerId,
+                                    ready = true
+                                )
+                            )
+                        )
+                        return
+                    }
+                }
+            }
+
+            if (solo != null && !solo.autoStarted && room.activeParticipants.size >= 1 + solo.targetBotCount) {
+                val localParticipant = room.participants[localPlayerId]
+                if (localParticipant != null && localParticipant.isActive && !localParticipant.isReady) {
+                    val key = "solo-self-ready:${room.completedMatchCount}"
+                    if (nowMs - (lastBotGovProposedMs[key] ?: 0L) >= 500L) {
+                        lastBotGovProposedMs[key] = nowMs
+                        enqueueCommandOnActor(
+                            nextActionId("solo-self-ready"),
+                            RoomGovernanceCodec.encodeToEnvelope(
+                                RoomGovernanceCommand.SetPlayerReady(
+                                    playerId = localPlayerId,
+                                    ready = true
+                                )
+                            )
+                        )
+                        return
+                    }
+                }
+                if (room.readyLockState == ReadyLockState.LOCKED && room.activeParticipants.all { it.isReady }) {
+                    val key = "solo-start:${room.completedMatchCount}"
+                    if (nowMs - (lastBotGovProposedMs[key] ?: 0L) >= 500L) {
+                        lastBotGovProposedMs[key] = nowMs
+                        enqueueCommandOnActor(
+                            nextActionId("solo-start"),
+                            RoomGovernanceCodec.encodeToEnvelope(
+                                RoomGovernanceCommand.StartMatch(actorPlayerId = localPlayerId)
+                            )
+                        )
+                        solo.autoStarted = true
+                    }
+                }
+            }
+        }
+
+        // همراهی ربات‌ها در رأی‌گیری پایان زودهنگام (در صورت باز شدن رأی‌گیری)
+        val openVote = room.activeVote?.takeIf { it.isOpen }
+        if (room.phase == RoomPhase.IN_MATCH && openVote != null) {
+            for (botParticipant in botsInRoom) {
+                if (botParticipant.playerId in openVote.eligibleVoters &&
+                    botParticipant.playerId !in openVote.votes
+                ) {
+                    val voteActionId = ActionId("bot-vote-${openVote.voteId}-${botParticipant.playerId.value}")
+                    if (!node.stateMachine.isActionApplied(voteActionId) && voteActionId !in pendingForwards) {
+                        enqueueCommandOnActor(
+                            voteActionId,
+                            RoomGovernanceCodec.encodeToEnvelope(
+                                RoomGovernanceCommand.CastEarlyTerminationVote(
+                                    voteId = openVote.voteId,
+                                    voterPlayerId = botParticipant.playerId,
+                                    approve = true
+                                )
+                            )
+                        )
+                    }
                 }
             }
         }

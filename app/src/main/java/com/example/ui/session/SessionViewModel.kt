@@ -7,6 +7,7 @@ import com.example.core.gameapi.DefaultGameRegistry
 import com.example.core.gameapi.GameRegistry
 import com.example.core.profile.PlayerAvatarCatalog
 import com.example.core.profile.PlayerAvatarSpec
+import com.example.domain.model.GameAnimationSpeed
 import com.example.domain.model.PartyMatchRecord
 import com.example.domain.model.SavedGameConfigPreset
 import com.example.domain.repository.GameConfigPresetRepository
@@ -288,6 +289,74 @@ class SessionViewModel(
     fun clearLocalError() {
         _uiState.update { it.copy(localErrorFa = null, statusMessageFa = null) }
         viewModelScope.launch { sessionGateway.clearError() }
+    }
+
+    fun onAnimationSpeedUpdated(speed: GameAnimationSpeed) {
+        sessionGateway.setBotThinkSpeed(speed)
+    }
+
+    fun createSoloChaharBargRoom(
+        botCount: Int,
+        config: ChaharBargConfig = ChaharBargConfig(),
+        onEnteredSession: () -> Unit
+    ) {
+        val current = _uiState.value
+        val name = current.displayNameInput.trim().ifEmpty { "شما" }
+        viewModelScope.launch {
+            _uiState.update { it.copy(isBusy = true, localErrorFa = null) }
+            val avatarToken = currentAvatarToken()
+            if (current.displayNameInput.isNotBlank()) {
+                persistProfile(name, avatarToken)
+            }
+            val result = sessionGateway.createSoloChaharBargRoom(
+                displayName = name,
+                avatarToken = avatarToken,
+                botCount = botCount,
+                config = config
+            )
+            if (result.isSuccess) {
+                _uiState.update { it.copy(isBusy = false, localErrorFa = null) }
+                onEnteredSession()
+            } else {
+                _uiState.update {
+                    it.copy(
+                        isBusy = false,
+                        localErrorFa = result.exceptionOrNull()?.message
+                            ?: "امکان شروع بازی تک‌نفره وجود ندارد."
+                    )
+                }
+            }
+        }
+    }
+
+    fun addLobbyBotPlayer() {
+        viewModelScope.launch {
+            _uiState.update { it.copy(localErrorFa = null) }
+            val result = sessionGateway.addLobbyBotPlayer()
+            if (result.isFailure) {
+                _uiState.update {
+                    it.copy(
+                        localErrorFa = result.exceptionOrNull()?.message
+                            ?: "امکان افزودن ربات هوشمند وجود ندارد."
+                    )
+                }
+            }
+        }
+    }
+
+    fun removeLobbyBotPlayer(botPlayerId: PlayerId) {
+        viewModelScope.launch {
+            _uiState.update { it.copy(localErrorFa = null) }
+            val result = sessionGateway.removeLobbyBotPlayer(botPlayerId)
+            if (result.isFailure) {
+                _uiState.update {
+                    it.copy(
+                        localErrorFa = result.exceptionOrNull()?.message
+                            ?: "امکان حذف ربات وجود ندارد."
+                    )
+                }
+            }
+        }
     }
 
     fun createRoom(onEnteredSession: () -> Unit) {

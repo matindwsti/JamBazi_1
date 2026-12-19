@@ -12,4 +12,7 @@ object AppPreferencesKeys {
     val SOUND_EFFECTS_ENABLED = booleanPreferencesKey("sound_effects_enabled")
     val HAPTICS_ENABLED = booleanPreferencesKey("haptics_enabled")
     val TABLETOP_ANIMATIONS_ENABLED = booleanPreferencesKey("tabletop_animations_enabled")
+    val GAME_ANIMATION_SPEED = stringPreferencesKey("game_animation_speed")
+    val CARD_BACK_STYLE = stringPreferencesKey("card_back_style")
+    val CHAHAR_BARG_TABLE_STYLE = stringPreferencesKey("chahar_barg_table_style")
 }

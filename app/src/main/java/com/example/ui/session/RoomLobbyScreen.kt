@@ -39,6 +39,7 @@ import androidx.compose.material.icons.filled.LockOpen
 import androidx.compose.material.icons.filled.PersonRemove
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.RadioButtonUnchecked
+import androidx.compose.material.icons.filled.SmartToy
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.SwapHoriz
 import androidx.compose.material.icons.filled.Tune
@@ -79,6 +80,7 @@ import androidx.compose.ui.unit.dp
 import com.example.core.gameapi.DefaultGameRegistry
 import com.example.core.gameapi.GameMetadata
 import com.example.core.util.PersianDigits
+import com.example.game.bot.BotPlayerCatalog
 import com.example.game.chaharbarg.ChaharBargConfig
 import com.example.game.chaharbarg.ChaharBargConstants
 import com.example.game.codenames.CodenamesConfig
@@ -124,7 +126,9 @@ fun RoomLobbyScreen(
     modifier: Modifier = Modifier,
     availableGames: List<GameMetadata> = DefaultGameRegistry.create().catalogGames(),
     onSelectGame: (String) -> Unit = {},
-    onOpenPartyStats: (() -> Unit)? = null
+    onOpenPartyStats: (() -> Unit)? = null,
+    onAddBotPlayer: (() -> Unit)? = null,
+    onRemoveBotPlayer: ((PlayerId) -> Unit)? = null
 ) {
     val context = LocalContext.current
     val snackbarHostState = remember { SnackbarHostState() }
@@ -787,23 +791,46 @@ fun RoomLobbyScreen(
                     }
                 }
 
-                // عنوان فهرست بازیکنان
+                // عنوان فهرست بازیکنان + افزودن ربات برای چهاربرگ
                 item(key = "roster_header") {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(
-                            text = "بازیکنان اتاق",
-                            style = MaterialTheme.typography.titleMedium
-                        )
-                        Text(
-                            text = "${PersianDigits.format(participants.size)} از ${PersianDigits.format(maxPlayers)} صندلی",
-                            style = MaterialTheme.typography.labelLarge,
-                            color = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.testTag("lobby_player_count")
-                        )
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = "بازیکنان اتاق",
+                                style = MaterialTheme.typography.titleMedium
+                            )
+                            Text(
+                                text = "${PersianDigits.format(participants.size)} از ${PersianDigits.format(maxPlayers)} صندلی",
+                                style = MaterialTheme.typography.labelLarge,
+                                color = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.testTag("lobby_player_count")
+                            )
+                        }
+                        val canAddBot = onAddBotPlayer != null &&
+                            selectedGameId == ChaharBargConstants.GAME_ID &&
+                            participants.size < minOf(maxPlayers, ChaharBargConstants.MAX_PLAYERS) &&
+                            (room.mode == RoomGovernanceMode.HOSTLESS_READY_LOCK || isLocalHumanHost)
+                        if (canAddBot) {
+                            OutlinedButton(
+                                onClick = { onAddBotPlayer?.invoke() },
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .heightIn(min = 48.dp)
+                                    .testTag("lobby_add_bot_button")
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.SmartToy,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text("افزودن ربات هوشمند به صندلی خالی (چهاربرگ)")
+                            }
+                        }
                     }
                 }
 
@@ -811,18 +838,25 @@ fun RoomLobbyScreen(
                     items = participants,
                     key = { it.playerId.value }
                 ) { participant ->
+                    val isBot = BotPlayerCatalog.isBotPlayerId(participant.playerId)
                     val resolvedAvatarToken = snapshot.participantAvatars[participant.playerId]
+                        ?: BotPlayerCatalog.avatarTokenFor(participant.playerId)
                         ?: if (participant.playerId == snapshot.localPlayerId) snapshot.localAvatarToken else null
+                    val canRemoveBot = isBot && onRemoveBotPlayer != null &&
+                        (room.mode == RoomGovernanceMode.HOSTLESS_READY_LOCK || isLocalHumanHost)
                     ParticipantRosterRow(
                         participant = participant,
                         avatarToken = resolvedAvatarToken,
                         isYou = participant.playerId == snapshot.localPlayerId,
+                        isBot = isBot,
                         isHumanHost = room.mode == RoomGovernanceMode.PLAYER_HOST &&
                             room.humanHostPlayerId == participant.playerId,
-                        isTechnicalLeader = snapshot.technicalRaftLeaderId == participant.nodeId,
-                        canManagePlayer = isLocalHumanHost && participant.playerId != snapshot.localPlayerId,
+                        isTechnicalLeader = !isBot && snapshot.technicalRaftLeaderId == participant.nodeId,
+                        canManagePlayer = !isBot && isLocalHumanHost && participant.playerId != snapshot.localPlayerId,
+                        canRemoveBot = canRemoveBot,
                         onKick = { onKickPlayer(participant.playerId) },
-                        onTransferHost = { onTransferHost(participant.playerId) }
+                        onTransferHost = { onTransferHost(participant.playerId) },
+                        onRemoveBot = { onRemoveBotPlayer?.invoke(participant.playerId) }
                     )
                 }
 
@@ -980,11 +1014,14 @@ private fun ParticipantRosterRow(
     participant: RoomParticipant,
     avatarToken: String?,
     isYou: Boolean,
+    isBot: Boolean = false,
     isHumanHost: Boolean,
     isTechnicalLeader: Boolean,
     canManagePlayer: Boolean,
+    canRemoveBot: Boolean = false,
     onKick: () -> Unit,
-    onTransferHost: () -> Unit
+    onTransferHost: () -> Unit,
+    onRemoveBot: () -> Unit = {}
 ) {
     ElevatedCard(
         modifier = Modifier
@@ -1062,11 +1099,30 @@ private fun ParticipantRosterRow(
                 if (isYou) {
                     SmallRoleTag(label = "شما", highlight = true)
                 }
+                if (isBot) {
+                    SmallRoleTag(label = "ربات هوشمند", highlight = false, icon = Icons.Filled.SmartToy)
+                }
                 if (isHumanHost) {
                     SmallRoleTag(label = "میزبان", highlight = true, icon = Icons.Filled.Star)
                 }
                 if (isTechnicalLeader) {
                     SmallRoleTag(label = "هماهنگ‌کننده فنی", highlight = false, icon = Icons.Filled.Gavel)
+                }
+            }
+
+            if (canRemoveBot) {
+                OutlinedButton(
+                    onClick = onRemoveBot,
+                    colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.6f)),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 48.dp)
+                        .testTag("lobby_remove_bot_${participant.playerId.value}")
+                ) {
+                    Icon(Icons.Filled.PersonRemove, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text("حذف ربات از میز", style = MaterialTheme.typography.labelMedium)
                 }
             }
 

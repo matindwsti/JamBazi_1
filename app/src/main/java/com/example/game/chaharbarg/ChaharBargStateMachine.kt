@@ -617,32 +617,63 @@ class ChaharBargStateMachine(
         var newSurEvent: ChaharBargLastSurEvent? = null
 
         val tableCleared = capturedTableCards.isNotEmpty() && remainingTableCards.isEmpty()
-        if (tableCleared && !isFinalTurnOfHand) {
+        val isFinalWave = !hasMoreWaves
+        val isLastCardOfCurrentWave = allActiveHandsEmpty
+        val eligibleForSur = tableCleared &&
+            !isFinalTurnOfHand &&
+            (current.config.allowSurOnFinalWave || !isFinalWave) &&
+            (current.config.allowSurOnLastCardOfWave || !isLastCardOfCurrentWave)
+
+        if (eligibleForSur) {
             val blockedBySixtyTwoRule =
                 current.config.targetWinScore == 62 &&
                     (current.cumulativeScoresByScorer[scorerKey] ?: 0) >= ChaharBargConstants.SUR_DISABLE_THRESHOLD_62
             if (!blockedBySixtyTwoRule) {
                 if (playedCard.rank == PlayingRank.JACK) {
-                    if (current.config.allowJackSurTenPoints) {
-                        updatedJackSurs[scorerKey] = (updatedJackSurs[scorerKey] ?: 0) + 1
+                    val singleTableJack = current.tableCards.size == 1 &&
+                        current.tableCards.first().card.rank == PlayingRank.JACK
+                    val jackEligible = current.config.allowJackSurTenPoints &&
+                        (!current.config.requireSingleJackForJackSur || singleTableJack)
+                    if (jackEligible) {
+                        val opponentToCancel = if (current.config.cancelOpponentSurOnSur) {
+                            allScorerKeys.firstOrNull { key ->
+                                key != scorerKey && (updatedJackSurs[key] ?: 0) > 0
+                            }
+                        } else null
+                        if (opponentToCancel != null) {
+                            updatedJackSurs[opponentToCancel] = (updatedJackSurs[opponentToCancel] ?: 1) - 1
+                        } else {
+                            updatedJackSurs[scorerKey] = (updatedJackSurs[scorerKey] ?: 0) + 1
+                        }
                         newSurEvent = ChaharBargLastSurEvent(
                             playerId = cmd.playerId,
                             scorerKey = scorerKey,
                             pointsAwarded = ChaharBargConstants.SUR_JACK_POINTS,
                             isJackSur = true,
                             waveIndex = current.currentWaveIndex,
-                            turnCounter = nextTurnCounter
+                            turnCounter = nextTurnCounter,
+                            cancelledOpponentSur = opponentToCancel != null
                         )
                     }
                 } else {
-                    updatedNormalSurs[scorerKey] = (updatedNormalSurs[scorerKey] ?: 0) + 1
+                    val opponentToCancel = if (current.config.cancelOpponentSurOnSur) {
+                        allScorerKeys.firstOrNull { key ->
+                            key != scorerKey && (updatedNormalSurs[key] ?: 0) > 0
+                        }
+                    } else null
+                    if (opponentToCancel != null) {
+                        updatedNormalSurs[opponentToCancel] = (updatedNormalSurs[opponentToCancel] ?: 1) - 1
+                    } else {
+                        updatedNormalSurs[scorerKey] = (updatedNormalSurs[scorerKey] ?: 0) + 1
+                    }
                     newSurEvent = ChaharBargLastSurEvent(
                         playerId = cmd.playerId,
                         scorerKey = scorerKey,
                         pointsAwarded = ChaharBargConstants.SUR_STANDARD_POINTS,
                         isJackSur = false,
                         waveIndex = current.currentWaveIndex,
-                        turnCounter = nextTurnCounter
+                        turnCounter = nextTurnCounter,
+                        cancelledOpponentSur = opponentToCancel != null
                     )
                 }
             }
@@ -655,10 +686,15 @@ class ChaharBargStateMachine(
             } else {
                 append(" با ${capturedTableCards.size} کارت زمین جمع شد")
                 if (newSurEvent != null) {
-                    if (newSurEvent.isJackSur) {
-                        append(" — سور سرباز (+۱۰ امتیاز)!")
-                    } else {
-                        append(" — سور (+۵ امتیاز)!")
+                    when {
+                        newSurEvent.cancelledOpponentSur && newSurEvent.isJackSur ->
+                            append(" — سور سرباز (حذف سور حریف)!")
+                        newSurEvent.cancelledOpponentSur ->
+                            append(" — سور (حذف سور حریف)!")
+                        newSurEvent.isJackSur ->
+                            append(" — سور سرباز (+۱۰ امتیاز)!")
+                        else ->
+                            append(" — سور (+۵ امتیاز)!")
                     }
                 } else {
                     append(".")

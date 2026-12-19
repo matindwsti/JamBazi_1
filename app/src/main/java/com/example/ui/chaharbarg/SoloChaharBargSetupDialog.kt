@@ -1,0 +1,165 @@
+package com.example.ui.chaharbarg
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.SmartToy
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import com.example.core.util.PersianDigits
+import com.example.game.chaharbarg.ChaharBargConfig
+
+/**
+ * پنجره راه‌اندازی فوری بازی تک‌نفره چهاربرگ / پاسور با هوش مصنوعی (بدون نیاز به وای‌فای یا هات‌اسپات).
+ */
+@Composable
+fun SoloChaharBargSetupDialog(
+    onStartSoloMatch: (botCount: Int, config: ChaharBargConfig) -> Unit,
+    onDismiss: () -> Unit
+) {
+    var botCount by remember { mutableIntStateOf(1) }
+    var targetScore by remember { mutableIntStateOf(64) }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        modifier = Modifier.testTag("solo_chahar_barg_dialog"),
+        icon = {
+            Icon(
+                imageVector = Icons.Filled.SmartToy,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.primary
+            )
+        },
+        title = {
+            Text(
+                text = "بازی تک‌نفره چهاربرگ با ربات",
+                style = MaterialTheme.typography.titleLarge,
+                fontWeight = FontWeight.Bold
+            )
+        },
+        text = {
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Text(
+                    text = "بدون نیاز به وای‌فای، بلوتوث یا هات‌اسپات؛ بلافاصله با هوش مصنوعی بازی کنید.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+
+                Text(
+                    text = "تعداد بازیکنان میز",
+                    style = MaterialTheme.typography.titleSmall,
+                    color = MaterialTheme.colorScheme.primary
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    FilterChip(
+                        selected = botCount == 1,
+                        onClick = { botCount = 1 },
+                        label = {
+                            Text(
+                                text = "۲ نفره (۱ ربات)",
+                                style = MaterialTheme.typography.labelMedium,
+                                maxLines = 1
+                            )
+                        },
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("solo_cb_2p_chip")
+                    )
+                    FilterChip(
+                        selected = botCount == 3,
+                        onClick = { botCount = 3 },
+                        label = {
+                            Text(
+                                text = "۴ نفره شراکتی (۳ ربات)",
+                                style = MaterialTheme.typography.labelMedium,
+                                maxLines = 1
+                            )
+                        },
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("solo_cb_4p_chip")
+                    )
+                }
+
+                Text(
+                    text = "امتیاز پایان بازی",
+                    style = MaterialTheme.typography.titleSmall,
+                    color = MaterialTheme.colorScheme.primary
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    listOf(64, 100, 0).forEach { value ->
+                        val label = when (value) {
+                            0 -> "تک‌دستی"
+                            64 -> "۶۴ (اصلی)"
+                            else -> PersianDigits.format(value)
+                        }
+                        FilterChip(
+                            selected = targetScore == value,
+                            onClick = { targetScore = value },
+                            label = {
+                                Text(
+                                    text = label,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    maxLines = 1
+                                )
+                            },
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("solo_cb_target_$value")
+                        )
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = {
+                    onStartSoloMatch(
+                        botCount,
+                        ChaharBargConfig(targetWinScore = targetScore)
+                    )
+                },
+                modifier = Modifier.testTag("solo_cb_start_button")
+            ) {
+                Icon(Icons.Filled.PlayArrow, contentDescription = null, modifier = Modifier.size(18.dp))
+                Spacer(modifier = Modifier.width(6.dp))
+                Text("شروع فوری بازی")
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text("انصراف")
+            }
+        }
+    )
+}

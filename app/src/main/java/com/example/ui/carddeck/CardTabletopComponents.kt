@@ -43,6 +43,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
+import com.example.ui.components.LocalCardBackStyle
 import com.example.ui.theme.PersianCarpetCrimsonDeep
 import com.example.ui.theme.PersianCarpetCrimsonLight
 import com.example.ui.theme.PersianCarpetGoldThread
@@ -51,6 +52,7 @@ import com.example.ui.theme.PersianCarpetIndigoToranj
 import com.example.ui.theme.PersianCarpetIvoryThread
 import com.example.ui.theme.PlayingCardBackGoldTrim
 import com.example.ui.theme.PlayingCardBackIndigo
+import com.example.ui.theme.PlayingCardIvoryFace
 import com.example.ui.theme.UnoCardIvoryRim
 import com.example.ui.theme.UnoFlipDarkArenaBack
 import com.example.ui.theme.UnoFlipDarkArenaRim
@@ -384,6 +386,7 @@ fun FannedMiniatureCardBacks(
         else -> PlayingCardBackGoldTrim
     }
 
+    val cardBackStyle = LocalCardBackStyle.current
     val miniW = 14.dp
     val miniH = 20.dp
     val step = 6.dp
@@ -396,25 +399,47 @@ fun FannedMiniatureCardBacks(
     ) {
         for (i in 0 until visibleCount) {
             val angle = (i - mid) * 7f
-            Box(
-                modifier = Modifier
-                    .offset(x = step * i + 2.dp, y = (-1).dp)
-                    .zIndex(i.toFloat())
-                    .graphicsLayer { rotationZ = angle }
-                    .size(width = miniW, height = miniH)
-                    .clip(RoundedCornerShape(3.dp))
-                    .background(backColor)
-                    .border(1.dp, borderColor.copy(alpha = 0.85f), RoundedCornerShape(3.dp)),
-                contentAlignment = Alignment.Center
-            ) {
+            if (!isUnoStyle) {
                 Box(
                     modifier = Modifier
-                        .size(width = 7.dp, height = 4.dp)
-                        .graphicsLayer { rotationZ = -20f }
-                        .clip(CircleShape)
-                        .background(accentColor.copy(alpha = 0.9f))
-                        .border(0.6.dp, if (isUnoStyle && !isDarkFlipSide) UnoYellowVivid else borderColor, CircleShape)
-                )
+                        .offset(x = step * i + 2.dp, y = (-1).dp)
+                        .zIndex(i.toFloat())
+                        .graphicsLayer { rotationZ = angle }
+                        .size(width = miniW, height = miniH)
+                        .clip(RoundedCornerShape(3.dp))
+                        .background(PlayingCardIvoryFace)
+                        .border(0.8.dp, Color(0xFFD0C5B0), RoundedCornerShape(3.dp))
+                        .padding(1.2.dp)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .clip(RoundedCornerShape(2.dp))
+                    ) {
+                        CardBackPatternCanvas(style = cardBackStyle)
+                    }
+                }
+            } else {
+                Box(
+                    modifier = Modifier
+                        .offset(x = step * i + 2.dp, y = (-1).dp)
+                        .zIndex(i.toFloat())
+                        .graphicsLayer { rotationZ = angle }
+                        .size(width = miniW, height = miniH)
+                        .clip(RoundedCornerShape(3.dp))
+                        .background(backColor)
+                        .border(1.dp, borderColor.copy(alpha = 0.85f), RoundedCornerShape(3.dp)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(width = 7.dp, height = 4.dp)
+                            .graphicsLayer { rotationZ = -20f }
+                            .clip(CircleShape)
+                            .background(accentColor.copy(alpha = 0.9f))
+                            .border(0.6.dp, if (!isDarkFlipSide) UnoYellowVivid else borderColor, CircleShape)
+                    )
+                }
             }
         }
     }

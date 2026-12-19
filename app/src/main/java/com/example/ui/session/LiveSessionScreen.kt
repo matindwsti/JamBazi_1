@@ -199,6 +199,8 @@ fun LiveSessionScreen(
     onSendChatMessage: (String) -> Unit = {},
     onOpenPartyStatsSheet: (() -> Unit)? = null,
     onClosePartyStatsSheet: () -> Unit = {},
+    onAddBotPlayer: (() -> Unit)? = null,
+    onRemoveBotPlayer: ((PlayerId) -> Unit)? = null,
     onDismissError: () -> Unit = {}
 ) {
     val snapshot = uiState.liveSnapshot
@@ -809,6 +811,8 @@ fun LiveSessionScreen(
             availableGames = availableGames,
             onSelectGame = onSelectLobbyGame,
             onOpenPartyStats = onOpenPartyStatsSheet,
+            onAddBotPlayer = onAddBotPlayer,
+            onRemoveBotPlayer = onRemoveBotPlayer,
             modifier = modifier
         )
     }

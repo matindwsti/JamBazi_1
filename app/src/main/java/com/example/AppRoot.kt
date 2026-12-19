@@ -17,6 +17,9 @@ import com.example.data.repository.DataStoreAppPreferencesRepository
 import com.example.domain.repository.AppPreferencesRepository
 import com.example.session.JamBaziSessionManager
 import com.example.session.SessionGateway
+import com.example.ui.components.LocalCardBackStyle
+import com.example.ui.components.LocalChaharBargTableStyle
+import com.example.ui.components.LocalGameAnimationSpeed
 import com.example.ui.components.LocalTabletopAnimationsEnabled
 import com.example.ui.feedback.JamBaziFeedbackController
 import com.example.ui.feedback.LocalJamBaziFeedback
@@ -92,13 +95,19 @@ fun AppRoot(
         feedbackController.soundEnabled = homeState.soundEffectsEnabled
         feedbackController.hapticsEnabled = homeState.hapticsEnabled
     }
+    LaunchedEffect(homeState.animationSpeed) {
+        resolvedSessionViewModel.onAnimationSpeedUpdated(homeState.animationSpeed)
+    }
     DisposableEffect(feedbackController) {
         onDispose { feedbackController.release() }
     }
 
     CompositionLocalProvider(
         LocalJamBaziFeedback provides feedbackController,
-        LocalTabletopAnimationsEnabled provides homeState.tabletopAnimationsEnabled
+        LocalTabletopAnimationsEnabled provides homeState.tabletopAnimationsEnabled,
+        LocalGameAnimationSpeed provides homeState.animationSpeed,
+        LocalCardBackStyle provides homeState.cardBackStyle,
+        LocalChaharBargTableStyle provides homeState.chaharBargTableStyle
     ) {
     JamBaziTheme(themeMode = homeState.themeMode) {
         when (val destination = homeState.destination) {
@@ -109,7 +118,14 @@ fun AppRoot(
                     onJoinRoomClick = resolvedHomeViewModel::onJoinRoomClicked,
                     onOpenSettings = resolvedHomeViewModel::onOpenSettings,
                     onGameClick = resolvedHomeViewModel::onOpenGameDetail,
-                    onOpenPartyStats = resolvedHomeViewModel::onOpenPartyStats
+                    onOpenPartyStats = resolvedHomeViewModel::onOpenPartyStats,
+                    onStartSoloChaharBarg = { botCount, config ->
+                        resolvedSessionViewModel.createSoloChaharBargRoom(
+                            botCount = botCount,
+                            config = config,
+                            onEnteredSession = resolvedHomeViewModel::onOpenLiveSession
+                        )
+                    }
                 )
             }
             AppDestination.PartyStats -> {
@@ -129,7 +145,13 @@ fun AppRoot(
                     hapticsEnabled = homeState.hapticsEnabled,
                     onHapticsToggled = resolvedHomeViewModel::onHapticsToggled,
                     tabletopAnimationsEnabled = homeState.tabletopAnimationsEnabled,
-                    onTabletopAnimationsToggled = resolvedHomeViewModel::onTabletopAnimationsToggled
+                    onTabletopAnimationsToggled = resolvedHomeViewModel::onTabletopAnimationsToggled,
+                    animationSpeed = homeState.animationSpeed,
+                    onAnimationSpeedSelected = resolvedHomeViewModel::onAnimationSpeedSelected,
+                    cardBackStyle = homeState.cardBackStyle,
+                    onCardBackStyleSelected = resolvedHomeViewModel::onCardBackStyleSelected,
+                    chaharBargTableStyle = homeState.chaharBargTableStyle,
+                    onChaharBargTableStyleSelected = resolvedHomeViewModel::onChaharBargTableStyleSelected
                 )
             }
             is AppDestination.GameDetail -> {
@@ -141,6 +163,14 @@ fun AppRoot(
                         onCreateRoomWithGame = {
                             resolvedSessionViewModel.onPreselectGame(game.id)
                             resolvedHomeViewModel.onCreateRoomForGame(game.id)
+                        },
+                        onStartSoloChaharBarg = { botCount, config ->
+                            resolvedSessionViewModel.onPreselectGame(game.id)
+                            resolvedSessionViewModel.createSoloChaharBargRoom(
+                                botCount = botCount,
+                                config = config,
+                                onEnteredSession = resolvedHomeViewModel::onOpenLiveSession
+                            )
                         }
                     )
                 } else {
@@ -150,7 +180,14 @@ fun AppRoot(
                         onJoinRoomClick = resolvedHomeViewModel::onJoinRoomClicked,
                         onOpenSettings = resolvedHomeViewModel::onOpenSettings,
                         onGameClick = resolvedHomeViewModel::onOpenGameDetail,
-                        onOpenPartyStats = resolvedHomeViewModel::onOpenPartyStats
+                        onOpenPartyStats = resolvedHomeViewModel::onOpenPartyStats,
+                        onStartSoloChaharBarg = { botCount, config ->
+                            resolvedSessionViewModel.createSoloChaharBargRoom(
+                                botCount = botCount,
+                                config = config,
+                                onEnteredSession = resolvedHomeViewModel::onOpenLiveSession
+                            )
+                        }
                     )
                 }
             }
@@ -305,6 +342,8 @@ fun AppRoot(
                     onSendChatMessage = resolvedSessionViewModel::sendChatMessage,
                     onOpenPartyStatsSheet = resolvedSessionViewModel::openPartyStatsSheet,
                     onClosePartyStatsSheet = resolvedSessionViewModel::closePartyStatsSheet,
+                    onAddBotPlayer = resolvedSessionViewModel::addLobbyBotPlayer,
+                    onRemoveBotPlayer = resolvedSessionViewModel::removeLobbyBotPlayer,
                     onDismissError = resolvedSessionViewModel::clearLocalError
                 )
             }

@@ -6,6 +6,9 @@ import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.edit
 import com.example.data.local.preferences.AppPreferencesKeys
 import com.example.domain.model.AppPreferences
+import com.example.domain.model.CardBackStyle
+import com.example.domain.model.ChaharBargTableStyle
+import com.example.domain.model.GameAnimationSpeed
 import com.example.ui.theme.AppThemeMode
 import java.io.File
 import java.io.IOException
@@ -85,12 +88,23 @@ class DataStoreAppPreferencesRepositoryTest {
             assertEquals(false, afterHaptics.hapticsEnabled)
 
             repo.setThemeMode(AppThemeMode.LIGHT)
+            repo.setAnimationSpeed(GameAnimationSpeed.FAST)
+            repo.setCardBackStyle(CardBackStyle.ROYAL_GOLD)
+            repo.setChaharBargTableStyle(ChaharBargTableStyle.CRIMSON_CARPET)
             val latest = withTimeout(5_000L) {
-                repo.preferences.first { it.themeMode == AppThemeMode.LIGHT }
+                repo.preferences.first {
+                    it.themeMode == AppThemeMode.LIGHT &&
+                        it.animationSpeed == GameAnimationSpeed.FAST &&
+                        it.cardBackStyle == CardBackStyle.ROYAL_GOLD &&
+                        it.chaharBargTableStyle == ChaharBargTableStyle.CRIMSON_CARPET
+                }
             }
             assertEquals(AppThemeMode.LIGHT, latest.themeMode)
             assertEquals(false, latest.soundEffectsEnabled)
             assertEquals(false, latest.hapticsEnabled)
+            assertEquals(GameAnimationSpeed.FAST, latest.animationSpeed)
+            assertEquals(CardBackStyle.ROYAL_GOLD, latest.cardBackStyle)
+            assertEquals(ChaharBargTableStyle.CRIMSON_CARPET, latest.chaharBargTableStyle)
         } finally {
             scope.cancel()
         }

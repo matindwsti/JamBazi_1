@@ -1,6 +1,9 @@
 package com.example.ui.home
 
 import com.example.core.gameapi.GameMetadata
+import com.example.domain.model.CardBackStyle
+import com.example.domain.model.ChaharBargTableStyle
+import com.example.domain.model.GameAnimationSpeed
 import com.example.domain.model.PartyMatchRecord
 import com.example.ui.navigation.AppDestination
 import com.example.ui.theme.AppThemeMode
@@ -14,6 +17,9 @@ data class HomeUiState(
     val soundEffectsEnabled: Boolean = true,
     val hapticsEnabled: Boolean = true,
     val tabletopAnimationsEnabled: Boolean = true,
+    val animationSpeed: GameAnimationSpeed = GameAnimationSpeed.NORMAL,
+    val cardBackStyle: CardBackStyle = CardBackStyle.CLASSIC_RED,
+    val chaharBargTableStyle: ChaharBargTableStyle = ChaharBargTableStyle.NAVY_TERMEH,
     val partyMatches: List<PartyMatchRecord> = emptyList(),
     val destination: AppDestination = AppDestination.Home
 )

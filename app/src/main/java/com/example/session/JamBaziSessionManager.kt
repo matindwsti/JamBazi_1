@@ -7,8 +7,10 @@ import com.example.core.gameapi.GameRegistry
 import com.example.data.local.raft.RaftLogDatabase
 import com.example.data.local.raft.RoomRaftStorage
 import com.example.data.security.AndroidKeyStoreIdentityStore
+import com.example.domain.model.GameAnimationSpeed
 import com.example.game.carddeck.DeckSlotRef
 import com.example.game.carddeck.PlayingSuit
+import com.example.game.chaharbarg.ChaharBargConfig
 import com.example.game.codenames.CodenamesTeamRole
 import com.example.game.dotsandboxes.BoardEdge
 import com.example.game.esmfamil.EsmFamilConstants
@@ -241,6 +243,18 @@ interface SessionGateway {
         Result.failure(UnsupportedOperationException("sendReaction not implemented"))
     suspend fun sendChatMessage(text: String): Result<Unit> =
         Result.failure(UnsupportedOperationException("sendChatMessage not implemented"))
+    suspend fun createSoloChaharBargRoom(
+        displayName: String,
+        avatarToken: String = "",
+        botCount: Int = 1,
+        config: ChaharBargConfig = ChaharBargConfig()
+    ): Result<ListeningEndpoint> =
+        Result.failure(UnsupportedOperationException("createSoloChaharBargRoom not implemented"))
+    suspend fun addLobbyBotPlayer(): Result<Unit> =
+        Result.failure(UnsupportedOperationException("addLobbyBotPlayer not implemented"))
+    suspend fun removeLobbyBotPlayer(botPlayerId: PlayerId): Result<Unit> =
+        Result.failure(UnsupportedOperationException("removeLobbyBotPlayer not implemented"))
+    fun setBotThinkSpeed(speed: GameAnimationSpeed) {}
     suspend fun leaveRoomGracefully(): Result<Unit>
 }
 
@@ -289,6 +303,8 @@ class JamBaziSessionManager(
     private var activeRaftDatabaseName: String? = null
     private var cachedIdentityHandle: DeviceIdentityHandle? = null
     private var cachedHpkeKeyPair: PrivatePayloadSealer.HpkeRecipientKeyPair? = null
+    @Volatile
+    private var currentBotAnimationSpeed: GameAnimationSpeed = GameAnimationSpeed.NORMAL
 
     private val _selectedTransportMode = MutableStateFlow(TransportMode.AUTO)
     override val selectedTransportMode: StateFlow<TransportMode> = _selectedTransportMode.asStateFlow()
@@ -362,6 +378,33 @@ class JamBaziSessionManager(
         } else {
             teardownActiveSessionLocked()
         cleanupStaleRoomRaftDatabases(appContext, excludeDatabaseName = activeRaftDatabaseName)
+        }
+        result
+    }
+
+    override suspend fun createSoloChaharBargRoom(
+        displayName: String,
+        avatarToken: String,
+        botCount: Int,
+        config: ChaharBargConfig
+    ): Result<ListeningEndpoint> = lifecycleMutex.withLock {
+        val controller = resetAndCreateControllerLocked(
+            kind = TransportKind.TCP_LAN,
+            soloLoopback = true
+        ).getOrElse { err ->
+            return@withLock Result.failure(err)
+        }
+        val roomId = generateRoomId()
+        val result = controller.createSoloChaharBargRoom(
+            roomId = roomId,
+            displayName = displayName,
+            avatarToken = avatarToken,
+            botCount = botCount,
+            config = config
+        )
+        if (result.isFailure) {
+            teardownActiveSessionLocked()
+            cleanupStaleRoomRaftDatabases(appContext, excludeDatabaseName = activeRaftDatabaseName)
         }
         result
     }
@@ -741,6 +784,19 @@ class JamBaziSessionManager(
         activeController?.sendChatMessage(text)
             ?: Result.failure(IllegalStateException("نشست فعالی وجود ندارد."))
 
+    override suspend fun addLobbyBotPlayer(): Result<Unit> =
+        activeController?.addLobbyBotPlayer()?.map {}
+            ?: Result.failure(IllegalStateException("نشست فعالی وجود ندارد."))
+
+    override suspend fun removeLobbyBotPlayer(botPlayerId: PlayerId): Result<Unit> =
+        activeController?.removeLobbyBotPlayer(botPlayerId)?.map {}
+            ?: Result.failure(IllegalStateException("نشست فعالی وجود ندارد."))
+
+    override fun setBotThinkSpeed(speed: GameAnimationSpeed) {
+        currentBotAnimationSpeed = speed
+        activeController?.setBotThinkSpeed(speed)
+    }
+
     override suspend fun leaveRoomGracefully(): Result<Unit> = lifecycleMutex.withLock {
         val controller = activeController
         if (controller != null) {
@@ -765,29 +821,35 @@ class JamBaziSessionManager(
     }
 
     private suspend fun resetAndCreateControllerLocked(
-        kind: TransportKind
+        kind: TransportKind,
+        soloLoopback: Boolean = false
     ): Result<LiveSessionRuntimeController> {
         teardownActiveSessionLocked()
         cleanupStaleRoomRaftDatabases(appContext, excludeDatabaseName = activeRaftDatabaseName)
-        val effectiveKind = when (kind) {
-            TransportKind.BLUETOOTH_RFCOMM -> TransportKind.BLUETOOTH_RFCOMM
+        val effectiveKind = when {
+            soloLoopback -> TransportKind.TCP_LAN
+            kind == TransportKind.BLUETOOTH_RFCOMM -> TransportKind.BLUETOOTH_RFCOMM
             else -> TransportKind.TCP_LAN
         }
         return runCatching {
             val netStatus = networkAddressProvider.inspect()
             _localNetworkStatus.value = netStatus
 
-            val lanDiscovery = CompositeLanDiscoveryBackend(
-                listOf(
-                    AndroidNsdDiscoveryAdapter(appContext),
-                    UdpLanDiscoveryBeacon(context = appContext)
+            val lanDiscovery = if (soloLoopback) {
+                null
+            } else {
+                CompositeLanDiscoveryBackend(
+                    listOf(
+                        AndroidNsdDiscoveryAdapter(appContext),
+                        UdpLanDiscoveryBeacon(context = appContext)
+                    )
                 )
-            )
+            }
             val tcpTransport = TcpLocalPeerTransport(
                 config = TcpTransportConfig(
-                    bindHost = "0.0.0.0",
+                    bindHost = if (soloLoopback) "127.0.0.1" else "0.0.0.0",
                     preferredPort = 0,
-                    advertisedHostOverride = netStatus.primaryIpv4
+                    advertisedHostOverride = if (soloLoopback) "127.0.0.1" else netStatus.primaryIpv4
                 ),
                 discoveryBackend = lanDiscovery
             )
@@ -823,7 +885,9 @@ class JamBaziSessionManager(
                 },
                 trustStore = trustStore,
                 localHpkeKeyPair = hpkeKeyPair
-            )
+            ).apply {
+                setBotThinkSpeed(currentBotAnimationSpeed)
+            }
             activeOrchestrator = orchestrator
             activeController = controller
             activeSnapshotCollector = managerScope.launch {

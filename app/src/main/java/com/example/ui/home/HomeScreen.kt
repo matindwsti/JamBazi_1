@@ -30,6 +30,7 @@ import androidx.compose.material.icons.filled.AddCircle
 import androidx.compose.material.icons.filled.EmojiEvents
 import androidx.compose.material.icons.filled.Extension
 import androidx.compose.material.icons.filled.Groups
+import androidx.compose.material.icons.filled.SmartToy
 import androidx.compose.material.icons.filled.WifiOff
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material3.AssistChip
@@ -48,6 +49,10 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -63,6 +68,8 @@ import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.core.gameapi.GameMetadata
 import com.example.core.util.PersianDigits
+import com.example.game.chaharbarg.ChaharBargConfig
+import com.example.ui.chaharbarg.SoloChaharBargSetupDialog
 import com.example.ui.components.SafeGameArtworkImage
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -74,8 +81,10 @@ fun HomeScreen(
     onOpenSettings: () -> Unit,
     onGameClick: (String) -> Unit,
     modifier: Modifier = Modifier,
-    onOpenPartyStats: () -> Unit = {}
+    onOpenPartyStats: () -> Unit = {},
+    onStartSoloChaharBarg: ((botCount: Int, config: ChaharBargConfig) -> Unit)? = null
 ) {
+    var showSoloDialog by remember { mutableStateOf(false) }
     Scaffold(
         modifier = modifier.fillMaxSize(),
         containerColor = MaterialTheme.colorScheme.background,
@@ -151,7 +160,10 @@ fun HomeScreen(
                 item(key = "room_actions") {
                     RoomActionsSection(
                         onCreateRoomClick = onCreateRoomClick,
-                        onJoinRoomClick = onJoinRoomClick
+                        onJoinRoomClick = onJoinRoomClick,
+                        onSoloClick = if (onStartSoloChaharBarg != null) {
+                            { showSoloDialog = true }
+                        } else null
                     )
                 }
 
@@ -180,6 +192,16 @@ fun HomeScreen(
                 }
             }
         }
+    }
+
+    if (showSoloDialog && onStartSoloChaharBarg != null) {
+        SoloChaharBargSetupDialog(
+            onStartSoloMatch = { botCount, config ->
+                showSoloDialog = false
+                onStartSoloChaharBarg(botCount, config)
+            },
+            onDismiss = { showSoloDialog = false }
+        )
     }
 }
 
@@ -263,7 +285,8 @@ private fun HeroBannerCard() {
 @Composable
 private fun RoomActionsSection(
     onCreateRoomClick: () -> Unit,
-    onJoinRoomClick: () -> Unit
+    onJoinRoomClick: () -> Unit,
+    onSoloClick: (() -> Unit)? = null
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         RoomActionCard(
@@ -286,6 +309,18 @@ private fun RoomActionsSection(
             testTag = "join_room_button",
             onClick = onJoinRoomClick
         )
+        if (onSoloClick != null) {
+            RoomActionCard(
+                title = "بازی تک‌نفره با هوش مصنوعی",
+                subtitle = "چهاربرگ / پاسور فوری ۲ یا ۴ نفره (بدون نیاز به وای‌فای و هات‌اسپات)",
+                icon = Icons.Filled.SmartToy,
+                containerColor = MaterialTheme.colorScheme.tertiaryContainer,
+                contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
+                iconBadgeColor = MaterialTheme.colorScheme.tertiary.copy(alpha = 0.16f),
+                testTag = "solo_chahar_barg_button",
+                onClick = onSoloClick
+            )
+        }
     }
 }
 
