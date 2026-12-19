@@ -42,23 +42,56 @@ jobs:
           fi
 
       - name: Run unit tests and assemble debug APK
-        run: ./gradlew :app:testDebugUnitTest :app:assembleDebug --console=plain
+        run: |
+          set -o pipefail
+          ./gradlew :app:testDebugUnitTest :app:assembleDebug --console=plain 2>&1 | tee ci-gradle.log
 
-      - name: Print failing unit test details
+      - name: Print failing build and unit test details
         if: failure()
         run: |
           python3 - <<'PY'
-          import glob, xml.etree.ElementTree as ET
+          import glob, os, re, xml.etree.ElementTree as ET
+
+          workspace = os.getcwd().rstrip("/") + "/"
+          emitted = 0
+
+          if os.path.exists("ci-gradle.log"):
+              with open("ci-gradle.log", "r", encoding="utf-8", errors="replace") as f:
+                  for raw in f:
+                      line = raw.rstrip("\r\n")
+                      m = re.match(r"^e:\s+(?:file://)?(/[^:]+):(\d+):(\d+)\s*(.*)$", line)
+                      if m:
+                          fpath, ln, col, msg = m.groups()
+                          rel = fpath.replace(workspace, "")
+                          if rel.startswith("/") and "/app/" in rel:
+                              rel = "app/" + rel.split("/app/", 1)[1]
+                          print(line)
+                          if emitted < 40:
+                              print(f"::error file={rel},line={ln},col={col}::{msg}")
+                              emitted += 1
+                      elif line.startswith("e: ") or line.startswith("> Task ") and "FAILED" in line:
+                          print(line)
+                          if emitted < 40:
+                              print(f"::error::{line}")
+                              emitted += 1
+
           for path in sorted(glob.glob("app/build/test-results/testDebugUnitTest/*.xml")):
               root = ET.parse(path).getroot()
               for tc in root.findall("testcase"):
                   for tag in ("failure", "error"):
                       node = tc.find(tag)
                       if node is not None:
-                          print(f"=== {tc.attrib.get('classname')} > {tc.attrib.get('name')} ===")
-                          print(node.attrib.get("message", ""))
+                          cls = tc.attrib.get("classname", "")
+                          name = tc.attrib.get("name", "")
+                          msg = node.attrib.get("message", "")
+                          print(f"=== {cls} > {name} ===")
+                          print(msg)
                           if node.text:
                               print(node.text.strip())
+                          if emitted < 40:
+                              first_line = (msg or (node.text or "").strip()).splitlines()[0] if (msg or node.text) else "Test failed"
+                              print(f"::error::{cls} > {name}: {first_line}")
+                              emitted += 1
           PY
 
       - name: Upload unit test report on failure

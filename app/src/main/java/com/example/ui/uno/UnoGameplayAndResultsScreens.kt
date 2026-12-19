@@ -20,20 +20,21 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ExitToApp
+import androidx.compose.material.icons.automirrored.filled.RotateLeft
+import androidx.compose.material.icons.automirrored.filled.RotateRight
 import androidx.compose.material.icons.filled.Campaign
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
@@ -41,8 +42,7 @@ import androidx.compose.material.icons.filled.EmojiEvents
 import androidx.compose.material.icons.filled.Flag
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material.icons.filled.RotateLeft
-import androidx.compose.material.icons.filled.RotateRight
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.SwapHoriz
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.AlertDialog
@@ -52,7 +52,6 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ElevatedCard
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -65,6 +64,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -72,15 +72,24 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.zIndex
 import com.example.core.util.PersianDigits
+import com.example.game.bot.BotPlayerCatalog
 import com.example.game.carddeck.DeckSlotRef
+import com.example.game.uno.UnoCard
 import com.example.game.uno.UnoCardColor
 import com.example.game.uno.UnoCardValue
 import com.example.game.uno.UnoFlipSide
@@ -91,20 +100,23 @@ import com.example.game.uno.UnoPhase
 import com.example.game.uno.UnoPlayDirection
 import com.example.governance.EarlyTerminationVoteState
 import com.example.governance.PlayerId
+import com.example.governance.RoomGovernanceMode
 import com.example.session.LiveSessionUiSnapshot
 import com.example.session.SyncedTimerKeys
 import com.example.ui.carddeck.FannedCardsRow
-import com.example.ui.carddeck.FannedMiniatureCardBacks
-import com.example.ui.carddeck.TabletopOpponentsPerimeter
+import com.example.ui.carddeck.TabletopSidePeripheralSeat
+import com.example.ui.carddeck.TabletopTopPeripheralSeat
 import com.example.ui.carddeck.UnoRadialPartyTable
+import com.example.ui.carddeck.partitionPeripheralOpponents
+import com.example.ui.carddeck.peripheralSeatAnchorNorm
+import com.example.ui.carddeck.rotateOpponentsFromLocal
 import com.example.ui.components.GameBackdropScaffold
+import com.example.ui.components.LocalGameAnimationSpeed
 import com.example.ui.components.LocalTabletopAnimationsEnabled
-import com.example.ui.components.PlayerAvatarBadge
 import com.example.ui.components.RadialBurstEffectOverlay
 import com.example.ui.components.SyncedCountdownPill
 import com.example.ui.components.TabletopDealingOverlay
 import com.example.ui.components.TabletopDealingPlanner
-import com.example.ui.components.activeTurnGlow
 import com.example.ui.components.rememberSyncedCountdownRemainingMs
 import com.example.ui.components.rememberTabletopDealController
 import com.example.ui.components.rememberTabletopImpactShakePx
@@ -120,6 +132,7 @@ import com.example.ui.theme.UnoPenaltyCrimson
 import com.example.ui.theme.UnoRedVivid
 import com.example.ui.theme.UnoYellowInk
 import com.example.ui.theme.UnoYellowVivid
+import kotlin.math.roundToInt
 
 @Composable
 fun UnoDealingPendingScreen(
@@ -292,10 +305,13 @@ fun UnoGameplayScreen(
     )
 
     val opponents = remember(unoState.seatOrder, localId) {
-        unoState.seatOrder.filter { it != localId }
+        rotateOpponentsFromLocal(unoState.seatOrder, localId)
     }
     val activeOpponents = remember(opponents, unoState.eliminatedPlayerIds) {
         opponents.filter { it !in unoState.eliminatedPlayerIds }
+    }
+    val seatPartition = remember(opponents) {
+        partitionPeripheralOpponents(opponents)
     }
 
     val hasPlayableInHand = remember(localHand, unoState) {
@@ -366,45 +382,124 @@ fun UnoGameplayScreen(
         "uno_wild:${unoState.roundIndex}:${unoState.turnCounter}:${topUnoCard.value}"
     } else null
 
+    // ثبت آخرین بازیگر برای انیمیشن پرواز کارت بین جایگاه پیرامونی و وسط میز
+    var prevTurnPlayer by remember(dealKey) { mutableStateOf(unoState.currentTurnPlayerId) }
+    var prevTurnCounter by remember(dealKey) { mutableStateOf(unoState.turnCounter) }
+    var flightEvent by remember(dealKey) { mutableStateOf<UnoFlightEvent?>(null) }
+    LaunchedEffect(unoState.turnCounter, unoState.topDiscardCard, unoState.discardPileSlots.size) {
+        val actor = prevTurnPlayer ?: localId
+        val nextCounter = unoState.turnCounter
+        if (nextCounter > prevTurnCounter && unoState.phase == UnoPhase.PLAYING) {
+            val top = unoState.topDiscardCard
+            val startNorm = peripheralSeatAnchorNorm(actor, localId, opponents)
+            val isDrawMove = unoState.lastActionBannerFa?.contains("کشید") == true && top == null
+            if (top != null && !isDrawMove) {
+                flightEvent = UnoFlightEvent(
+                    key = "${dealKey}:$nextCounter:${unoState.discardPileSlots.size}",
+                    card = top,
+                    startNorm = startNorm,
+                    endNorm = Offset(0.54f, 0.44f),
+                    isFaceDown = false
+                )
+            }
+        }
+        prevTurnPlayer = unoState.currentTurnPlayerId
+        prevTurnCounter = nextCounter
+    }
+
     GameBackdropScaffold(
         gameId = "uno",
         ambientTintColor = animatedRingColor
     ) {
-    Scaffold(
+    BoxWithConstraints(
         modifier = modifier
             .fillMaxSize()
             .graphicsLayer { translationX = unoShakePx }
-            .testTag("uno_gameplay_screen"),
-        containerColor = Color.Transparent,
-        contentWindowInsets = WindowInsets.safeDrawing,
-        topBar = {
-            TopAppBar(
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = Color.Transparent
-                ),
-                title = {
-                    Column {
+            .statusBarsPadding()
+            .navigationBarsPadding()
+            .testTag("uno_gameplay_screen")
+    ) {
+        val isCompactViewport = maxHeight < 500.dp || maxWidth < 360.dp
+        val isTwoRowHand = localHand.size > 12
+        val hasSideSeats = seatPartition.leftSeat != null || seatPartition.rightSeat != null
+        val centerCardWidth = when {
+            isCompactViewport && isTwoRowHand -> 50.dp
+            isCompactViewport -> 58.dp
+            else -> 82.dp
+        }
+        val centerCardHeight = when {
+            isCompactViewport && isTwoRowHand -> 70.dp
+            isCompactViewport -> 82.dp
+            else -> 116.dp
+        }
+        val handCardWidth = when {
+            isTwoRowHand && isCompactViewport -> 46.dp
+            isTwoRowHand -> 58.dp
+            isCompactViewport -> 56.dp
+            else -> 70.dp
+        }
+        val handCardHeight = when {
+            isTwoRowHand && isCompactViewport -> 64.dp
+            isTwoRowHand -> 84.dp
+            isCompactViewport -> 82.dp
+            else -> 102.dp
+        }
+        val denseTopArc = seatPartition.topArcSeats.size >= 3
+
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .widthIn(max = 760.dp)
+                .align(Alignment.TopCenter)
+                .padding(horizontal = 6.dp, vertical = if (isCompactViewport) 2.dp else 4.dp),
+            verticalArrangement = Arrangement.spacedBy(if (isCompactViewport) 3.dp else 6.dp)
+        ) {
+            // نوار HUD فشرده بالا (بدون گرفتن ارتفاع زیاد)
+            val scoreLabel = if (unoState.config.targetWinScore == 0) {
+                "تک‌دستی"
+            } else {
+                "هدف ${PersianDigits.format(unoState.config.targetWinScore)}"
+            }
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Surface(
+                    shape = RoundedCornerShape(10.dp),
+                    color = Color(0xCC0A0F1A),
+                    border = BorderStroke(0.8.dp, Color(0x44FFFFFF)),
+                    modifier = Modifier.weight(1f, fill = false)
+                ) {
+                    Column(
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                    ) {
                         Text(
                             text = "اونو • راند ${PersianDigits.format(unoState.roundIndex)}",
-                            style = MaterialTheme.typography.titleMedium,
+                            style = if (isCompactViewport) MaterialTheme.typography.labelLarge else MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = Color.White,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
-                        val scoreLabel = if (unoState.config.targetWinScore == 0) {
-                            "تک‌دستی"
-                        } else {
-                            "هدف ${PersianDigits.format(unoState.config.targetWinScore)} امتیاز"
+                        if (!isTwoRowHand) {
+                            Text(
+                                text = "${unoState.config.mode.titleFa} • $scoreLabel",
+                                style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
+                                color = Color(0xFFD6DEEC),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
                         }
-                        Text(
-                            text = "${unoState.config.mode.titleFa} • $scoreLabel",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
                     }
-                },
-                actions = {
+                }
+
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
                     LocalSessionChatAction.current?.invoke()
                     if (liveRemainingMs != null) {
                         SyncedCountdownPill(
@@ -416,155 +511,110 @@ fun UnoGameplayScreen(
                             shape = MaterialTheme.shapes.small,
                             textStyle = MaterialTheme.typography.labelMedium,
                             iconSizeDp = 14,
-                            testTag = "uno_turn_timer_chip",
-                            modifier = Modifier.padding(end = 4.dp)
+                            testTag = "uno_turn_timer_chip"
                         )
                     }
-                    IconButton(
-                        onClick = onProposeEarlyTermination,
-                        modifier = Modifier
-                            .size(48.dp)
-                            .testTag("uno_propose_early_term_button")
-                    ) {
-                        Icon(
-                            imageVector = Icons.Filled.Flag,
-                            contentDescription = "پیشنهاد پایان زودهنگام بازی"
-                        )
-                    }
-                    IconButton(
-                        onClick = { showLeaveDialog = true },
-                        modifier = Modifier
-                            .size(48.dp)
-                            .testTag("uno_leave_room_button")
-                    ) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Filled.ExitToApp,
-                            contentDescription = "خروج امن از اتاق"
-                        )
-                    }
-                }
-            )
-        },
-        floatingActionButton = {
-            if (showCallUnoFab) {
-                FloatingActionButton(
-                    onClick = onCallUno,
-                    containerColor = UnoRedVivid,
-                    contentColor = UnoYellowVivid,
-                    modifier = Modifier
-                        .heightIn(min = 52.dp)
-                        .testTag("uno_call_uno_button")
-                ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 16.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        Icon(Icons.Filled.Campaign, contentDescription = null)
-                        Text(
-                            text = "تک کارت!",
-                            style = MaterialTheme.typography.titleSmall,
-                            fontWeight = FontWeight.Black
-                        )
-                    }
-                }
-            }
-        }
-    ) { innerPadding ->
-        BoxWithConstraints(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(innerPadding),
-            contentAlignment = Alignment.TopCenter
-        ) {
-            val isCompactViewport = maxHeight < 500.dp
-            val centerCardWidth = if (isCompactViewport) 62.dp else 88.dp
-            val centerCardHeight = if (isCompactViewport) 90.dp else 124.dp
-            val isTwoRowHand = localHand.size > 12
-            val handCardWidth = when {
-                isTwoRowHand && isCompactViewport -> 54.dp
-                isTwoRowHand -> 62.dp
-                isCompactViewport -> 60.dp
-                else -> 72.dp
-            }
-            val handCardHeight = when {
-                isTwoRowHand && isCompactViewport -> 78.dp
-                isTwoRowHand -> 90.dp
-                isCompactViewport -> 88.dp
-                else -> 106.dp
-            }
-            val sectionGap = if (isCompactViewport) 6.dp else 8.dp
-
-            Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .widthIn(max = 760.dp)
-                    .navigationBarsPadding()
-                    .verticalScroll(rememberScrollState())
-                    .padding(horizontal = 12.dp, vertical = if (isCompactViewport) 4.dp else 6.dp),
-                verticalArrangement = Arrangement.spacedBy(sectionGap)
-            ) {
-                if (room.activeVote?.isOpen == true) {
-                    UnoEarlyTerminationBanner(
-                        vote = room.activeVote,
-                        localPlayerId = localId,
-                        onVote = onCastEarlyTerminationVote
-                    )
-                }
-
-                if (unoState.dealerUnavailable) {
                     Surface(
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = MaterialTheme.shapes.medium,
-                        color = MaterialTheme.colorScheme.errorContainer
+                        shape = RoundedCornerShape(10.dp),
+                        color = Color(0xB80A0F1A),
+                        border = BorderStroke(0.8.dp, Color(0x3DFFFFFF))
                     ) {
-                        Row(
-                            modifier = Modifier.padding(10.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            Icon(
-                                Icons.Filled.Warning,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.error
-                            )
-                            Text(
-                                text = "پخش‌کننده کارت‌ها از اتاق خارج شده است؛ بازی با امتیازهای قبلی بسته می‌شود.",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onErrorContainer
-                            )
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            IconButton(
+                                onClick = onProposeEarlyTermination,
+                                modifier = Modifier
+                                    .size(if (isCompactViewport) 38.dp else 44.dp)
+                                    .testTag("uno_propose_early_term_button")
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.Flag,
+                                    contentDescription = "پیشنهاد پایان زودهنگام بازی",
+                                    tint = Color.White,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
+                            IconButton(
+                                onClick = { showLeaveDialog = true },
+                                modifier = Modifier
+                                    .size(if (isCompactViewport) 38.dp else 44.dp)
+                                    .testTag("uno_leave_room_button")
+                            ) {
+                                Icon(
+                                    imageVector = Icons.AutoMirrored.Filled.ExitToApp,
+                                    contentDescription = "خروج امن از اتاق",
+                                    tint = Color.White,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
                         }
                     }
                 }
+            }
 
-                if (!errorFa.isNullOrBlank()) {
-                    ErrorMessageCard(message = errorFa, testTag = "uno_error_banner")
-                }
+            if (room.activeVote?.isOpen == true) {
+                UnoEarlyTerminationBanner(
+                    vote = room.activeVote,
+                    localPlayerId = localId,
+                    onVote = onCastEarlyTerminationVote
+                )
+            }
 
-                if (isLocalEliminated) {
-                    Surface(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("uno_local_eliminated_banner"),
-                        shape = MaterialTheme.shapes.medium,
-                        color = MaterialTheme.colorScheme.errorContainer
+            if (unoState.dealerUnavailable) {
+                Surface(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = MaterialTheme.shapes.medium,
+                    color = MaterialTheme.colorScheme.errorContainer
+                ) {
+                    Row(
+                        modifier = Modifier.padding(8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
+                        Icon(
+                            Icons.Filled.Warning,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.error
+                        )
                         Text(
-                            text = "شما به دلیل رسیدن به سقف ${PersianDigits.format(unoState.config.mercyHandLimit)} کارت از این راند حذف شدید (تماشاگر تا پایان راند).",
+                            text = "پخش‌کننده کارت‌ها از اتاق خارج شده است؛ بازی با امتیازهای قبلی بسته می‌شود.",
                             style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onErrorContainer,
-                            modifier = Modifier.padding(10.dp)
+                            color = MaterialTheme.colorScheme.onErrorContainer
                         )
                     }
                 }
+            }
 
-                // ۱. چیدمان پیرامونی صندلی حریفان در بالا (انفرادی، بدون نمایش یار، همراه پشت‌کارت بادبزنی)
-                TabletopOpponentsPerimeter(
-                    opponentCount = opponents.size,
-                    modifier = Modifier.testTag("uno_opponents_strip")
-                ) { idx, seatMod ->
-                    val oppId = opponents[idx]
-                    val oppName = room.participants[oppId]?.displayName ?: oppId.value.take(10)
+            if (!errorFa.isNullOrBlank()) {
+                ErrorMessageCard(message = errorFa, testTag = "uno_error_banner")
+            }
+
+            if (isLocalEliminated) {
+                Surface(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("uno_local_eliminated_banner"),
+                    shape = MaterialTheme.shapes.medium,
+                    color = MaterialTheme.colorScheme.errorContainer
+                ) {
+                    Text(
+                        text = "شما به دلیل رسیدن به سقف ${PersianDigits.format(unoState.config.mercyHandLimit)} کارت از این راند حذف شدید (تماشاگر تا پایان راند).",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onErrorContainer,
+                        modifier = Modifier.padding(8.dp)
+                    )
+                }
+            }
+
+            // ۱. قوس بالای حریفان (۲ تا ۱۰ بازیکن بدون شلوغی)
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("uno_opponents_strip"),
+                horizontalArrangement = Arrangement.SpaceEvenly,
+                verticalAlignment = Alignment.Top
+            ) {
+                seatPartition.topArcSeats.forEach { oppId ->
+                    val rawName = room.participants[oppId]?.displayName ?: oppId.value.take(10)
                     val count = unoState.handCountsByPlayer[oppId] ?: 0
                     val isEliminated = oppId in unoState.eliminatedPlayerIds
                     val isTurn = !isEliminated && unoState.currentTurnPlayerId == oppId
@@ -575,145 +625,132 @@ fun UnoGameplayScreen(
                         !calledUno &&
                         unoState.config.enforceUnoCallout &&
                         !hasPendingDealOp
+                    val scoreVal = unoState.cumulativeScores[oppId] ?: 0
 
-                    Surface(
-                        shape = RoundedCornerShape(14.dp),
-                        color = when {
-                            isEliminated -> MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f)
-                            isTurn -> SaffronGold.copy(alpha = 0.22f)
-                            else -> MaterialTheme.colorScheme.surface
-                        },
-                        border = BorderStroke(
-                            width = if (isTurn) 2.dp else 1.dp,
-                            color = if (isTurn) SaffronGold else MaterialTheme.colorScheme.outlineVariant
-                        ),
-                        shadowElevation = if (isTurn) 4.dp else 1.dp,
-                        modifier = seatMod
-                            .activeTurnGlow(isTurn = isTurn, glowColor = SaffronGold, cornerRadius = 14.dp)
-                            .testTag("uno_opponent_badge_${oppId.value}")
-                    ) {
-                        Column(
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                            verticalArrangement = Arrangement.spacedBy(4.dp)
-                        ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(6.dp)
-                            ) {
-                                PlayerAvatarBadge(
-                                    avatarToken = snapshot.participantAvatars[oppId],
-                                    displayName = oppName,
-                                    fallbackSeed = oppId.value,
-                                    size = 24.dp,
-                                    isTurn = isTurn
-                                )
-                                FannedMiniatureCardBacks(
-                                    cardCount = if (isEliminated) 0 else count,
-                                    isUnoStyle = true,
-                                    isDarkFlipSide = isFlipDark
-                                )
-                                Column(modifier = Modifier.weight(1f, fill = false)) {
-                                    Text(
-                                        text = oppName,
-                                        style = MaterialTheme.typography.labelMedium,
-                                        fontWeight = FontWeight.Bold,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                    Text(
-                                        text = "${PersianDigits.format(count)} کارت",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = if (isEliminated) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
-                                        maxLines = 1
-                                    )
-                                }
-                            }
-                            if (isEliminated || isTurn || calledUno) {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                                ) {
-                                    if (isEliminated) {
-                                        Surface(
-                                            shape = RoundedCornerShape(6.dp),
-                                            color = MaterialTheme.colorScheme.errorContainer,
-                                            modifier = Modifier
-                                                .semantics(mergeDescendants = true) {}
-                                                .testTag("uno_eliminated_badge_${oppId.value}")
-                                        ) {
-                                            Text(
-                                                text = "حذف شد (${PersianDigits.format(unoState.config.mercyHandLimit)}+ کارت)",
-                                                style = MaterialTheme.typography.labelSmall,
-                                                fontWeight = FontWeight.Bold,
-                                                color = MaterialTheme.colorScheme.onErrorContainer,
-                                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
-                                            )
-                                        }
-                                    } else {
-                                        if (isTurn) {
-                                            Text(
-                                                text = "نوبت بازی",
-                                                style = MaterialTheme.typography.labelSmall,
-                                                color = MaterialTheme.colorScheme.primary,
-                                                fontWeight = FontWeight.Bold
-                                            )
-                                        }
-                                        if (calledUno) {
-                                            Surface(
-                                                shape = RoundedCornerShape(6.dp),
-                                                color = UnoRedVivid
-                                            ) {
-                                                Text(
-                                                    text = "تک کارت!",
-                                                    style = MaterialTheme.typography.labelSmall,
-                                                    color = UnoCardOnColor,
-                                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp)
-                                                )
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-                            if (isVulnerable) {
-                                Button(
-                                    onClick = { onCatchForgotUno(oppId) },
-                                    colors = ButtonDefaults.buttonColors(
-                                        containerColor = UnoPenaltyCrimson,
-                                        contentColor = UnoCardOnColor
-                                    ),
-                                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
-                                    modifier = Modifier
-                                        .heightIn(min = 48.dp)
-                                        .testTag("uno_catch_button_${oppId.value}")
-                                ) {
-                                    Text(
-                                        text = "مچ‌گیری تک‌کارت!",
-                                        style = MaterialTheme.typography.labelMedium,
-                                        fontWeight = FontWeight.Bold
-                                    )
-                                }
-                            }
-                        }
-                    }
+                    TabletopTopPeripheralSeat(
+                        playerId = oppId,
+                        rawName = rawName,
+                        avatarToken = snapshot.participantAvatars[oppId]
+                            ?: BotPlayerCatalog.avatarTokenFor(oppId),
+                        cardCount = count,
+                        isTurn = isTurn,
+                        isUnoStyle = true,
+                        isDarkFlipSide = isFlipDark,
+                        compactMode = isCompactViewport,
+                        denseArc = denseTopArc,
+                        seatTag = "uno_opponent_badge_${oppId.value}",
+                        scoreSuffix = "${PersianDigits.format(scoreVal)} ام",
+                        statusBadgeText = if (calledUno) "تک کارت!" else null,
+                        statusBadgeColor = UnoRedVivid,
+                        isEliminated = isEliminated,
+                        eliminatedTag = "uno_eliminated_badge_${oppId.value}",
+                        catchButtonTag = if (isVulnerable) "uno_catch_button_${oppId.value}" else null,
+                        catchButtonLabel = "مچ‌گیری!",
+                        onCatchClick = if (isVulnerable) {
+                            { onCatchForgotUno(oppId) }
+                        } else null,
+                        modifier = Modifier.weight(1f, fill = false)
+                    )
+                }
+            }
+
+            // ۲. میانه انعطاف‌پذیر میز: صندلی‌های راست/چپ + میز شعاعی مرکزی
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
+            ) {
+                seatPartition.rightSeat?.let { oppId ->
+                    val rawName = room.participants[oppId]?.displayName ?: oppId.value.take(10)
+                    val count = unoState.handCountsByPlayer[oppId] ?: 0
+                    val isEliminated = oppId in unoState.eliminatedPlayerIds
+                    val isTurn = !isEliminated && unoState.currentTurnPlayerId == oppId
+                    val calledUno = !isEliminated && oppId in unoState.unoCalledPlayers
+                    val isVulnerable = !isEliminated &&
+                        unoState.unoVulnerablePlayerId == oppId &&
+                        count == 1 &&
+                        !calledUno &&
+                        unoState.config.enforceUnoCallout &&
+                        !hasPendingDealOp
+                    TabletopSidePeripheralSeat(
+                        playerId = oppId,
+                        rawName = rawName,
+                        cardCount = count,
+                        isTurn = isTurn,
+                        isLeftEdge = false,
+                        isUnoStyle = true,
+                        isDarkFlipSide = isFlipDark,
+                        compactMode = isCompactViewport,
+                        seatTag = "uno_opponent_badge_${oppId.value}",
+                        scoreSuffix = "${PersianDigits.format(unoState.cumulativeScores[oppId] ?: 0)} ام",
+                        statusBadgeText = if (calledUno) "اونو!" else null,
+                        statusBadgeColor = UnoRedVivid,
+                        isEliminated = isEliminated,
+                        eliminatedTag = "uno_eliminated_badge_${oppId.value}",
+                        catchButtonTag = if (isVulnerable) "uno_catch_button_${oppId.value}" else null,
+                        catchButtonLabel = "مچ‌گیری!",
+                        onCatchClick = if (isVulnerable) {
+                            { onCatchForgotUno(oppId) }
+                        } else null,
+                        modifier = Modifier.align(Alignment.CenterEnd)
+                    )
                 }
 
-                // ۲. میز شعاعی پرانرژی اونو با کمان‌های جهت چرخش پیرامون کارت‌های وسط
+                seatPartition.leftSeat?.let { oppId ->
+                    val rawName = room.participants[oppId]?.displayName ?: oppId.value.take(10)
+                    val count = unoState.handCountsByPlayer[oppId] ?: 0
+                    val isEliminated = oppId in unoState.eliminatedPlayerIds
+                    val isTurn = !isEliminated && unoState.currentTurnPlayerId == oppId
+                    val calledUno = !isEliminated && oppId in unoState.unoCalledPlayers
+                    val isVulnerable = !isEliminated &&
+                        unoState.unoVulnerablePlayerId == oppId &&
+                        count == 1 &&
+                        !calledUno &&
+                        unoState.config.enforceUnoCallout &&
+                        !hasPendingDealOp
+                    TabletopSidePeripheralSeat(
+                        playerId = oppId,
+                        rawName = rawName,
+                        cardCount = count,
+                        isTurn = isTurn,
+                        isLeftEdge = true,
+                        isUnoStyle = true,
+                        isDarkFlipSide = isFlipDark,
+                        compactMode = isCompactViewport,
+                        seatTag = "uno_opponent_badge_${oppId.value}",
+                        scoreSuffix = "${PersianDigits.format(unoState.cumulativeScores[oppId] ?: 0)} ام",
+                        statusBadgeText = if (calledUno) "اونو!" else null,
+                        statusBadgeColor = UnoRedVivid,
+                        isEliminated = isEliminated,
+                        eliminatedTag = "uno_eliminated_badge_${oppId.value}",
+                        catchButtonTag = if (isVulnerable) "uno_catch_button_${oppId.value}" else null,
+                        catchButtonLabel = "مچ‌گیری!",
+                        onCatchClick = if (isVulnerable) {
+                            { onCatchForgotUno(oppId) }
+                        } else null,
+                        modifier = Modifier.align(Alignment.CenterStart)
+                    )
+                }
+
+                val sideClearance = if (hasSideSeats) (if (isCompactViewport) 44.dp else 62.dp) else 4.dp
                 UnoRadialPartyTable(
                     activeRingColor = animatedRingColor,
                     isClockwise = unoState.playDirection == UnoPlayDirection.CLOCKWISE,
                     isDarkFlipSide = isFlipDark,
                     modifier = Modifier
+                        .align(Alignment.Center)
                         .fillMaxWidth()
+                        .padding(horizontal = sideClearance, vertical = 2.dp)
                         .testTag("uno_center_arena")
                 ) {
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(if (isCompactViewport) 12.dp else 16.dp),
+                            .padding(if (isCompactViewport) 8.dp else 14.dp),
                         horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(if (isCompactViewport) 6.dp else 10.dp)
+                        verticalArrangement = Arrangement.spacedBy(if (isCompactViewport) 4.dp else 8.dp)
                     ) {
-                        // نوار رنگ فعال + سمت فلیپ/سقف بی‌رحمی + جهت
+                        // نوار رنگ فعال + سمت فلیپ / سقف بی‌رحمی + جهت چرخش
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceBetween,
@@ -725,19 +762,20 @@ fun UnoGameplayScreen(
                                 else -> "رنگ فعال: ${unoState.activeColor?.titleFa ?: "انتخاب نشده"}"
                             }
                             Surface(
-                                shape = RoundedCornerShape(12.dp),
+                                shape = RoundedCornerShape(10.dp),
                                 color = animatedRingColor,
-                                border = BorderStroke(1.5.dp, MaterialTheme.colorScheme.outlineVariant),
+                                border = BorderStroke(1.2.dp, Color.White.copy(alpha = 0.72f)),
                                 modifier = Modifier
                                     .semantics(mergeDescendants = true) {}
                                     .testTag("uno_active_color_badge")
                             ) {
                                 Text(
                                     text = activeColorLabel,
-                                    style = MaterialTheme.typography.labelLarge,
+                                    style = if (isCompactViewport) MaterialTheme.typography.labelMedium else MaterialTheme.typography.labelLarge,
                                     fontWeight = FontWeight.Bold,
                                     color = activeColorStyle.onFill,
-                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                                    maxLines = 1,
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
                                 )
                             }
                             Row(
@@ -746,7 +784,7 @@ fun UnoGameplayScreen(
                             ) {
                                 if (isFlipMode) {
                                     Surface(
-                                        shape = RoundedCornerShape(12.dp),
+                                        shape = RoundedCornerShape(10.dp),
                                         color = if (isFlipDark) UnoFlipDarkArenaBack else MaterialTheme.colorScheme.secondaryContainer,
                                         border = if (isFlipDark) BorderStroke(1.dp, UnoFlipDarkArenaRim) else null,
                                         modifier = Modifier
@@ -755,15 +793,16 @@ fun UnoGameplayScreen(
                                     ) {
                                         Text(
                                             text = unoState.activeFlipSide.titleFa,
-                                            style = MaterialTheme.typography.labelMedium,
+                                            style = MaterialTheme.typography.labelSmall,
                                             fontWeight = FontWeight.Bold,
                                             color = if (isFlipDark) UnoCardOnColor else MaterialTheme.colorScheme.onSecondaryContainer,
-                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp)
+                                            maxLines = 1,
+                                            modifier = Modifier.padding(horizontal = 7.dp, vertical = 4.dp)
                                         )
                                     }
                                 } else if (unoState.config.mode == UnoMode.NO_MERCY) {
                                     Surface(
-                                        shape = RoundedCornerShape(12.dp),
+                                        shape = RoundedCornerShape(10.dp),
                                         color = MaterialTheme.colorScheme.errorContainer,
                                         modifier = Modifier
                                             .semantics(mergeDescendants = true) {}
@@ -771,21 +810,23 @@ fun UnoGameplayScreen(
                                     ) {
                                         Text(
                                             text = "سقف حذف: ${PersianDigits.format(unoState.config.mercyHandLimit)}",
-                                            style = MaterialTheme.typography.labelMedium,
+                                            style = MaterialTheme.typography.labelSmall,
                                             fontWeight = FontWeight.Bold,
                                             color = MaterialTheme.colorScheme.onErrorContainer,
-                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp)
+                                            maxLines = 1,
+                                            modifier = Modifier.padding(horizontal = 7.dp, vertical = 4.dp)
                                         )
                                     }
                                 }
                                 val dirPulse by animateFloatAsState(
-                                    targetValue = if (unoState.playDirection == UnoPlayDirection.CLOCKWISE) 1f else 1.06f,
+                                    targetValue = if (unoState.playDirection == UnoPlayDirection.CLOCKWISE) 1f else 1.05f,
                                     animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy),
                                     label = "unoDirPulse"
                                 )
                                 Surface(
-                                    shape = RoundedCornerShape(12.dp),
-                                    color = MaterialTheme.colorScheme.surface,
+                                    shape = RoundedCornerShape(10.dp),
+                                    color = Color(0xD80A0F1A),
+                                    border = BorderStroke(0.8.dp, Color(0x44FFFFFF)),
                                     modifier = Modifier
                                         .graphicsLayer {
                                             scaleX = dirPulse
@@ -794,165 +835,102 @@ fun UnoGameplayScreen(
                                         .testTag("uno_direction_badge")
                                 ) {
                                     Row(
-                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
                                         verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                        horizontalArrangement = Arrangement.spacedBy(3.dp)
                                     ) {
                                         val isCw = unoState.playDirection == UnoPlayDirection.CLOCKWISE
-                                        Icon(
-                                            imageVector = if (isCw) Icons.Filled.RotateRight else Icons.Filled.RotateLeft,
-                                            contentDescription = null,
-                                            tint = MaterialTheme.colorScheme.onSurface,
-                                            modifier = Modifier.size(15.dp)
-                                        )
-                                        Text(
-                                            text = if (isCw) "ساعت‌گرد" else "پادساعت‌گرد",
-                                            style = MaterialTheme.typography.labelMedium,
-                                            fontWeight = FontWeight.Bold,
-                                            color = MaterialTheme.colorScheme.onSurface
-                                        )
+                                        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                                            Icon(
+                                                imageVector = if (isCw) {
+                                                    Icons.AutoMirrored.Filled.RotateRight
+                                                } else {
+                                                    Icons.AutoMirrored.Filled.RotateLeft
+                                                },
+                                                contentDescription = null,
+                                                tint = Color.White,
+                                                modifier = Modifier.size(14.dp)
+                                            )
+                                        }
+                                        if (!isCompactViewport || !isTwoRowHand) {
+                                            Text(
+                                                text = if (isCw) "ساعت‌گرد" else "پادساعت‌گرد",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                fontWeight = FontWeight.Bold,
+                                                color = Color.White,
+                                                maxLines = 1
+                                            )
+                                        }
                                     }
                                 }
                             }
                         }
 
-                        if (!unoState.lastActionBannerFa.isNullOrBlank()) {
-                            Surface(
-                                shape = RoundedCornerShape(10.dp),
-                                color = MaterialTheme.colorScheme.surface.copy(alpha = 0.88f),
-                                modifier = Modifier.fillMaxWidth()
-                            ) {
-                                Text(
-                                    text = unoState.lastActionBannerFa,
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurface,
-                                    maxLines = 2,
-                                    overflow = TextOverflow.Ellipsis,
-                                    modifier = Modifier
-                                        .padding(horizontal = 10.dp, vertical = 5.dp)
-                                        .testTag("uno_action_banner")
-                                )
-                            }
-                        }
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(if (isCompactViewport) 14.dp else 18.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            val drawPileClickable = isMyTurn &&
+                                unoState.phase == UnoPhase.PLAYING &&
+                                !hasPendingDealOp &&
+                                drawnChoice == null &&
+                                unoState.pendingColorRouletteTargetId == null
+                            MattelUnoCardBack(
+                                remainingSlots = unoState.currentEpoch?.remainingDrawSlots ?: 0,
+                                pendingDrawCount = unoState.pendingDrawCount,
+                                pendingSkipPassActive = unoState.pendingSkipPassActive,
+                                enabled = drawPileClickable,
+                                onClick = {
+                                    if (unoState.pendingDrawCount > 0 || unoState.pendingSkipPassActive) {
+                                        onAcceptPenalty()
+                                    } else {
+                                        onDrawCard()
+                                    }
+                                },
+                                cardWidth = centerCardWidth,
+                                cardHeight = centerCardHeight,
+                                isDarkFlipSide = isFlipDark,
+                                modifier = Modifier.testTag("uno_draw_pile_button")
+                            )
 
-                        val hasTablePrompt = (unoState.phase == UnoPhase.OPENING_WILD_COLOR && isMyTurn) ||
-                            isRouletteChoiceForMe
-
-                        val renderCenterPiles: @Composable () -> Unit = {
-                            Row(
-                                horizontalArrangement = Arrangement.spacedBy(18.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                val drawPileClickable = isMyTurn &&
-                                    unoState.phase == UnoPhase.PLAYING &&
-                                    !hasPendingDealOp &&
-                                    drawnChoice == null &&
-                                    unoState.pendingColorRouletteTargetId == null
-                                MattelUnoCardBack(
-                                    remainingSlots = unoState.currentEpoch?.remainingDrawSlots ?: 0,
-                                    pendingDrawCount = unoState.pendingDrawCount,
-                                    pendingSkipPassActive = unoState.pendingSkipPassActive,
-                                    enabled = drawPileClickable,
-                                    onClick = {
-                                        if (unoState.pendingDrawCount > 0 || unoState.pendingSkipPassActive) {
-                                            onAcceptPenalty()
-                                        } else {
-                                            onDrawCard()
-                                        }
-                                    },
+                            val topCard = unoState.topDiscardCard
+                            if (topCard != null) {
+                                val topVisible = dealController.isTableCardRevealed(0)
+                                MattelUnoCardFace(
+                                    card = topCard,
+                                    isPlayable = false,
                                     cardWidth = centerCardWidth,
                                     cardHeight = centerCardHeight,
                                     isDarkFlipSide = isFlipDark,
-                                    modifier = Modifier.testTag("uno_draw_pile_button")
-                                )
-
-                                val topCard = unoState.topDiscardCard
-                                if (topCard != null) {
-                                    MattelUnoCardFace(
-                                        card = topCard,
-                                        isPlayable = false,
-                                        cardWidth = centerCardWidth,
-                                        cardHeight = centerCardHeight,
-                                        isDarkFlipSide = isFlipDark,
-                                        modifier = Modifier.testTag("uno_discard_pile_card")
-                                    )
-                                }
-                            }
-                        }
-
-                        if (!hasTablePrompt) {
-                            renderCenterPiles()
-                        }
-
-                        if (unoState.phase == UnoPhase.OPENING_WILD_COLOR) {
-                            if (isMyTurn) {
-                                Surface(
-                                    shape = RoundedCornerShape(14.dp),
-                                    color = MaterialTheme.colorScheme.surface.copy(alpha = 0.94f),
                                     modifier = Modifier
-                                        .fillMaxWidth()
-                                        .testTag("uno_opening_color_picker")
-                                ) {
-                                    Column(
-                                        modifier = Modifier.padding(10.dp),
-                                        verticalArrangement = Arrangement.spacedBy(6.dp)
-                                    ) {
-                                        Text(
-                                            text = "کارت اول تغییر رنگ است — رنگ شروع میز را انتخاب کنید:",
-                                            style = MaterialTheme.typography.labelLarge
-                                        )
-                                        UnoColorGridSelector(
-                                            testTagPrefix = "uno_opening_color",
-                                            colors = sideColors,
-                                            onSelectColor = onChooseOpeningWildColor
-                                        )
-                                    }
-                                }
-                            } else {
-                                Surface(
-                                    shape = RoundedCornerShape(10.dp),
-                                    color = MaterialTheme.colorScheme.surface.copy(alpha = 0.9f)
-                                ) {
-                                    Text(
-                                        text = "در انتظار انتخاب رنگ شروع توسط بازیکن اول...",
-                                        style = MaterialTheme.typography.bodySmall,
-                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
-                                    )
-                                }
+                                        .graphicsLayer { alpha = if (topVisible) 1f else 0f }
+                                        .testTag("uno_discard_pile_card")
+                                )
                             }
-                        } else if (isRouletteChoiceForMe) {
+                        }
+
+                        if (unoState.phase == UnoPhase.OPENING_WILD_COLOR && !isMyTurn) {
                             Surface(
-                                shape = RoundedCornerShape(14.dp),
-                                color = MaterialTheme.colorScheme.surface.copy(alpha = 0.94f),
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .testTag("uno_roulette_color_picker")
+                                shape = RoundedCornerShape(10.dp),
+                                color = Color(0xD40A0F1A)
                             ) {
-                                Column(
-                                    modifier = Modifier.padding(10.dp),
-                                    verticalArrangement = Arrangement.spacedBy(6.dp)
-                                ) {
-                                    Text(
-                                        text = "رولت رنگ! یکی از رنگ‌ها را انتخاب کنید تا کارت‌ها تا رسیدن به همان رنگ کشیده شوند:",
-                                        style = MaterialTheme.typography.labelLarge,
-                                        color = MaterialTheme.colorScheme.error
-                                    )
-                                    UnoColorGridSelector(
-                                        testTagPrefix = "uno_roulette_color",
-                                        colors = sideColors,
-                                        onSelectColor = onChooseColorRouletteColor
-                                    )
-                                }
+                                Text(
+                                    text = "در انتظار انتخاب رنگ شروع توسط بازیکن اول...",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = Color.White,
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                                )
                             }
                         } else if (isRouletteWaiting) {
                             Surface(
                                 shape = RoundedCornerShape(10.dp),
-                                color = MaterialTheme.colorScheme.surface.copy(alpha = 0.9f)
+                                color = Color(0xD40A0F1A)
                             ) {
                                 Text(
                                     text = "در انتظار انتخاب رنگ رولت توسط بازیکن هدف...",
                                     style = MaterialTheme.typography.bodySmall,
-                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                                    color = Color.White,
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
                                 )
                             }
                         } else if (isMyTurn &&
@@ -974,52 +952,36 @@ fun UnoGameplayScreen(
                                 ),
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .heightIn(min = 48.dp)
+                                    .heightIn(min = 44.dp)
                                     .testTag("uno_accept_penalty_button")
                             ) {
                                 Text(penaltyText, fontWeight = FontWeight.Bold)
                             }
                         } else {
                             val turnOwnerName = unoState.currentTurnPlayerId?.let { pid ->
-                                if (pid == localId) "نوبت شماست!" else "نوبت ${room.participants[pid]?.displayName ?: pid.value.take(8)}"
+                                if (pid == localId) {
+                                    "نوبت شماست!"
+                                } else {
+                                    "نوبت ${room.participants[pid]?.displayName ?: pid.value.take(8)}"
+                                }
                             } ?: ""
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
                             ) {
                                 Surface(
-                                    shape = MaterialTheme.shapes.small,
-                                    color = if (isMyTurn) {
-                                        MaterialTheme.colorScheme.primary
-                                    } else {
-                                        MaterialTheme.colorScheme.surface
-                                    },
+                                    shape = RoundedCornerShape(8.dp),
+                                    color = if (isMyTurn) Color(0xEB154734) else Color(0xD40A0F1A),
+                                    border = if (isMyTurn) BorderStroke(1.dp, SaffronGold) else null,
                                     modifier = Modifier.testTag("uno_turn_banner")
                                 ) {
                                     Text(
                                         text = if (hasPendingDealOp) "در حال پخش کارت..." else turnOwnerName,
-                                        style = MaterialTheme.typography.labelLarge,
-                                        color = if (isMyTurn) {
-                                            MaterialTheme.colorScheme.onPrimary
-                                        } else {
-                                            MaterialTheme.colorScheme.onSurface
-                                        },
-                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+                                        style = MaterialTheme.typography.labelMedium,
+                                        fontWeight = FontWeight.Bold,
+                                        color = if (isMyTurn) Color(0xFFF6E7C1) else Color.White,
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
                                     )
-                                }
-                                if (localId in unoState.unoCalledPlayers) {
-                                    Surface(
-                                        shape = MaterialTheme.shapes.small,
-                                        color = UnoYellowVivid
-                                    ) {
-                                        Text(
-                                            text = "تک کارت اعلام شد ✓",
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = UnoYellowInk,
-                                            fontWeight = FontWeight.Bold,
-                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
-                                        )
-                                    }
                                 }
                                 val oneCardHolders = unoState.handCountsByPlayer
                                     .filter { (pid, c) -> c == 1 && pid !in unoState.eliminatedPlayerIds }
@@ -1029,7 +991,7 @@ fun UnoGameplayScreen(
                                     val unoAnimEnabled = LocalTabletopAnimationsEnabled.current
                                     LaunchedEffect(oneCardHolders, unoAnimEnabled) {
                                         if (unoAnimEnabled) {
-                                            unoAlertScale.snapTo(1.32f)
+                                            unoAlertScale.snapTo(1.28f)
                                             unoAlertScale.animateTo(
                                                 targetValue = 1f,
                                                 animationSpec = spring(
@@ -1056,219 +1018,364 @@ fun UnoGameplayScreen(
                                             style = MaterialTheme.typography.labelMedium,
                                             color = UnoCardOnColor,
                                             fontWeight = FontWeight.ExtraBold,
-                                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                                            modifier = Modifier.padding(horizontal = 9.dp, vertical = 3.dp)
                                         )
                                     }
                                 }
                             }
                         }
-
-                        if (hasTablePrompt) {
-                            renderCenterPiles()
-                        }
                     }
                 }
+            }
 
-                // نوار تصمیم پس از کشیدن کارت یا نوار تأیید لمس دوم کارت انتخاب‌شده بالای دست
-                if (drawnChoice != null && isMyTurn) {
-                    val drawnCard = drawnEntry?.card
-                    val canPlayDrawn = drawnCard != null &&
-                        unoState.isPlayableCard(drawnCard, forDrawnOnlyCheck = true)
-                    Surface(
-                        shape = MaterialTheme.shapes.large,
-                        color = MaterialTheme.colorScheme.surface,
-                        border = BorderStroke(1.5.dp, CardSelectionEmerald.copy(alpha = 0.7f)),
-                        shadowElevation = 3.dp,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("uno_drawn_choice_bar")
+            // نوار تصمیم پس از کشیدن کارت یا نوار تأیید لمس دوم کارت انتخاب‌شده بالای دست
+            if (drawnChoice != null && isMyTurn) {
+                val drawnCard = drawnEntry?.card
+                val canPlayDrawn = drawnCard != null &&
+                    unoState.isPlayableCard(drawnCard, forDrawnOnlyCheck = true)
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = MaterialTheme.colorScheme.surface,
+                    border = BorderStroke(1.5.dp, CardSelectionEmerald),
+                    shadowElevation = 3.dp,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("uno_drawn_choice_bar")
+                ) {
+                    Column(
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
-                        Column(
-                            modifier = Modifier.padding(10.dp),
-                            verticalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            Text(
-                                text = if (drawnCard != null) {
-                                    "کارت کشیده‌شده: ${drawnCard.displayTitleFa()}"
-                                } else {
-                                    "در حال آماده‌سازی کارت کشیده‌شده..."
-                                },
-                                style = MaterialTheme.typography.titleSmall,
-                                fontWeight = FontWeight.Bold
-                            )
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                Button(
-                                    onClick = {
-                                        val entry = drawnEntry ?: return@Button
-                                        triggerPlayUnoEntry(entry, true)
-                                    },
-                                    enabled = canPlayDrawn,
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .heightIn(min = 48.dp)
-                                        .testTag("uno_play_drawn_button")
-                                ) {
-                                    Text("بازی کردن کارت")
-                                }
-                                OutlinedButton(
-                                    onClick = onPassAfterDraw,
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .heightIn(min = 48.dp)
-                                        .testTag("uno_pass_after_draw_button")
-                                ) {
-                                    Text("رد کردن نوبت")
-                                }
-                            }
-                        }
-                    }
-                } else if (selectedHandEntry != null && canPlaySelectedEntry) {
-                    Surface(
-                        shape = RoundedCornerShape(14.dp),
-                        color = MaterialTheme.colorScheme.surface,
-                        border = BorderStroke(1.5.dp, CardSelectionEmerald),
-                        shadowElevation = 2.dp,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("uno_selected_card_bar")
-                    ) {
+                        Text(
+                            text = if (drawnCard != null) {
+                                "کارت کشیده‌شده: ${drawnCard.displayTitleFa()}"
+                            } else {
+                                "در حال آماده‌سازی کارت کشیده‌شده..."
+                            },
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.Bold
+                        )
                         Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 10.dp, vertical = 6.dp),
-                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            Text(
-                                text = "انتخاب: ${selectedHandEntry.card.displayTitleFa()} (برای بازی دوباره لمس کنید)",
-                                style = MaterialTheme.typography.bodySmall,
-                                fontWeight = FontWeight.Bold,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.weight(1f)
-                            )
                             Button(
-                                onClick = { triggerPlayUnoEntry(selectedHandEntry, false) },
-                                colors = ButtonDefaults.buttonColors(
-                                    containerColor = ChaharBargSurEmerald,
-                                    contentColor = Color.White
-                                ),
-                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                                onClick = {
+                                    val entry = drawnEntry ?: return@Button
+                                    triggerPlayUnoEntry(entry, true)
+                                },
+                                enabled = canPlayDrawn,
                                 modifier = Modifier
-                                    .heightIn(min = 48.dp)
-                                    .testTag("uno_play_selected_button")
+                                    .weight(1f)
+                                    .heightIn(min = 42.dp)
+                                    .testTag("uno_play_drawn_button")
                             ) {
-                                Icon(Icons.Filled.Check, contentDescription = null, modifier = Modifier.size(16.dp))
-                                Spacer(modifier = Modifier.width(4.dp))
-                                Text("بازی کردن", maxLines = 1)
+                                Text("بازی کردن کارت")
+                            }
+                            OutlinedButton(
+                                onClick = onPassAfterDraw,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .heightIn(min = 42.dp)
+                                    .testTag("uno_pass_after_draw_button")
+                            ) {
+                                Text("رد کردن نوبت")
+                            }
+                        }
+                    }
+                }
+            } else if (selectedHandEntry != null && canPlaySelectedEntry) {
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = Color(0xEB0A0F1A),
+                    border = BorderStroke(1.2.dp, SaffronGold),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("uno_selected_card_bar")
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 10.dp, vertical = 5.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Text(
+                            text = "انتخاب: ${selectedHandEntry.card.displayTitleFa()} (برای بازی دوباره لمس کنید)",
+                            style = MaterialTheme.typography.bodySmall,
+                            fontWeight = FontWeight.Bold,
+                            color = Color.White,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f)
+                        )
+                        Button(
+                            onClick = { triggerPlayUnoEntry(selectedHandEntry, false) },
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = ChaharBargSurEmerald,
+                                contentColor = Color.White
+                            ),
+                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
+                            modifier = Modifier
+                                .heightIn(min = 38.dp)
+                                .testTag("uno_play_selected_button")
+                        ) {
+                            Icon(Icons.Filled.Check, contentDescription = null, modifier = Modifier.size(15.dp))
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text("بازی کردن", maxLines = 1)
+                        }
+                    }
+                }
+            }
+
+            // نوار وضعیت زنده بالای دست + دکمه غیرهم‌پوشان تک‌کارت
+            val hasActionBanner = !unoState.lastActionBannerFa.isNullOrBlank()
+            val statusText = when {
+                hasPendingDealOp -> "در حال پردازش کارت‌های جدید..."
+                hasActionBanner -> unoState.lastActionBannerFa!!
+                isMyTurn && hasPlayableInHand -> "نوبت شماست — یک کارت مجاز را انتخاب کنید"
+                isMyTurn -> "نوبت شماست — کارت مجاز ندارید؛ از دسته بکشید"
+                else -> {
+                    val activeName = unoState.currentTurnPlayerId?.let { pid ->
+                        room.participants[pid]?.displayName ?: pid.value.take(8)
+                    } ?: "حریف"
+                    "در انتظار حرکت $activeName..."
+                }
+            }
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 6.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Surface(
+                    shape = RoundedCornerShape(10.dp),
+                    color = Color(0xD80A0F1A),
+                    border = BorderStroke(0.8.dp, Color(0x44FFFFFF)),
+                    modifier = Modifier
+                        .weight(1f)
+                        .testTag("uno_live_status_pill")
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Text(
+                            text = statusText,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = Color.White,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier
+                                .weight(1f)
+                                .let { if (hasActionBanner) it.testTag("uno_action_banner") else it }
+                        )
+                        if (localId in unoState.unoCalledPlayers) {
+                            Surface(
+                                shape = RoundedCornerShape(6.dp),
+                                color = UnoYellowVivid
+                            ) {
+                                Text(
+                                    text = "تک کارت ✓",
+                                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp),
+                                    color = UnoYellowInk,
+                                    fontWeight = FontWeight.Bold,
+                                    modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp)
+                                )
                             }
                         }
                     }
                 }
 
-                // ۳. بادبزن کارت‌های بازیکن در پایین (برای دست‌های بیش از ۱۲ کارت در No Mercy دو ردیف می‌شود)
-                Column(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalArrangement = Arrangement.spacedBy(2.dp)
-                ) {
-                    Text(
-                        text = "دست شما (${PersianDigits.format(localHand.size)} کارت)",
-                        style = MaterialTheme.typography.labelLarge,
-                        fontWeight = FontWeight.Bold
-                    )
-                    val drawnCanPlay = drawnEntry?.card?.let {
-                        unoState.isPlayableCard(it, forDrawnOnlyCheck = true)
-                    } == true
-                    val renderHandFanRow: @Composable (List<UnoLocalCardEntry>, Int, Modifier) -> Unit = { slice, baseOffset, rowMod ->
-                        FannedCardsRow(
-                            items = slice,
-                            cardWidth = handCardWidth,
-                            cardHeight = handCardHeight,
-                            isSelected = {
-                                selectedHandSlotRef == it.slotRef || (isMyTurn && drawnChoice?.drawnSlotRef == it.slotRef)
-                            },
-                            isPlayable = { entry ->
-                                isMyTurn &&
-                                    unoState.phase == UnoPhase.PLAYING &&
-                                    !hasPendingDealOp &&
-                                    unoState.pendingColorRouletteTargetId == null && (
-                                    (drawnChoice == null && unoState.isPlayableCard(entry.card)) ||
-                                        (drawnChoice?.drawnSlotRef == entry.slotRef && drawnCanPlay)
-                                    )
-                            },
-                            modifier = rowMod
-                        ) { localIdx, entry ->
-                            val globalIdx = baseOffset + localIdx
-                            val isDrawnEntry = isMyTurn && drawnChoice?.drawnSlotRef == entry.slotRef
-                            val canPlayCard = isMyTurn &&
-                                unoState.phase == UnoPhase.PLAYING &&
-                                !hasPendingDealOp &&
-                                drawnChoice == null &&
-                                unoState.pendingColorRouletteTargetId == null &&
-                                unoState.isPlayableCard(entry.card)
-                            val isSelected = selectedHandSlotRef == entry.slotRef
-                            val isRevealed = dealController.isLocalCardRevealed(globalIdx, localHand.size)
-                            MattelUnoCardFace(
-                                card = entry.card,
-                                isSelected = isSelected || isDrawnEntry,
-                                isPlayable = (canPlayCard && !isSelected) || (isDrawnEntry && drawnCanPlay),
-                                isDimmed = (isMyTurn && drawnChoice != null && !isDrawnEntry) ||
-                                    (isMyTurn && !canPlayCard && drawnChoice == null) ||
-                                    (selectedHandSlotRef != null && !isSelected),
-                                cardWidth = handCardWidth,
-                                cardHeight = handCardHeight,
-                                oppositeSideCard = entry.oppositeSideCard,
-                                isDarkFlipSide = isFlipDark,
-                                onClick = if (canPlayCard) {
-                                    {
-                                        if (isSelected) {
-                                            triggerPlayUnoEntry(entry, false)
-                                        } else {
-                                            selectedHandSlotRef = entry.slotRef
-                                        }
-                                    }
-                                } else null,
-                                modifier = Modifier
-                                    .graphicsLayer { alpha = if (isRevealed) 1f else 0f }
-                                    .testTag("uno_hand_card_$globalIdx")
-                            )
-                        }
-                    }
-
-                    if (isTwoRowHand) {
-                        val splitAt = localHand.size / 2
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .testTag("uno_local_hand_list"),
-                            verticalArrangement = Arrangement.spacedBy(2.dp)
-                        ) {
-                            renderHandFanRow(localHand.take(splitAt), 0, Modifier)
-                            renderHandFanRow(localHand.drop(splitAt), splitAt, Modifier)
-                        }
-                    } else {
-                        renderHandFanRow(
-                            localHand,
-                            0,
-                            Modifier.testTag("uno_local_hand_list")
+                if (showCallUnoFab) {
+                    Button(
+                        onClick = onCallUno,
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = UnoRedVivid,
+                            contentColor = UnoYellowVivid
+                        ),
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
+                        modifier = Modifier
+                            .heightIn(min = 38.dp)
+                            .testTag("uno_call_uno_button")
+                    ) {
+                        Icon(Icons.Filled.Campaign, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text(
+                            text = "تک کارت!",
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.Black,
+                            maxLines = 1
                         )
                     }
                 }
             }
+
+            // ۳. بادبزن کارت‌های بازیکن در پایین (حداکثر ۱۲ کارت یک ردیف، بیش از ۱۲ کارت دو ردیف)
+            val drawnCanPlay = drawnEntry?.card?.let {
+                unoState.isPlayableCard(it, forDrawnOnlyCheck = true)
+            } == true
+            val renderHandFanRow: @Composable (List<UnoLocalCardEntry>, Int, Modifier) -> Unit = { slice, baseOffset, rowMod ->
+                FannedCardsRow(
+                    items = slice,
+                    cardWidth = handCardWidth,
+                    cardHeight = handCardHeight,
+                    liftHeadroom = if (isTwoRowHand && isCompactViewport) 8.dp else 14.dp,
+                    forceLtrFan = true,
+                    preserveLtrNaturalZOrder = true,
+                    isSelected = {
+                        selectedHandSlotRef == it.slotRef || (isMyTurn && drawnChoice?.drawnSlotRef == it.slotRef)
+                    },
+                    isPlayable = { entry ->
+                        isMyTurn &&
+                            unoState.phase == UnoPhase.PLAYING &&
+                            !hasPendingDealOp &&
+                            unoState.pendingColorRouletteTargetId == null && (
+                            (drawnChoice == null && unoState.isPlayableCard(entry.card)) ||
+                                (drawnChoice?.drawnSlotRef == entry.slotRef && drawnCanPlay)
+                            )
+                    },
+                    modifier = rowMod
+                ) { localIdx, entry ->
+                    val globalIdx = baseOffset + localIdx
+                    val isDrawnEntry = isMyTurn && drawnChoice?.drawnSlotRef == entry.slotRef
+                    val canPlayCard = isMyTurn &&
+                        unoState.phase == UnoPhase.PLAYING &&
+                        !hasPendingDealOp &&
+                        drawnChoice == null &&
+                        unoState.pendingColorRouletteTargetId == null &&
+                        unoState.isPlayableCard(entry.card)
+                    val isSelected = selectedHandSlotRef == entry.slotRef
+                    val isRevealed = dealController.isLocalCardRevealed(globalIdx, localHand.size)
+                    MattelUnoCardFace(
+                        card = entry.card,
+                        isSelected = isSelected || isDrawnEntry,
+                        isPlayable = (canPlayCard && !isSelected) || (isDrawnEntry && drawnCanPlay),
+                        isDimmed = (isMyTurn && drawnChoice != null && !isDrawnEntry) ||
+                            (isMyTurn && !canPlayCard && drawnChoice == null) ||
+                            (selectedHandSlotRef != null && !isSelected),
+                        cardWidth = handCardWidth,
+                        cardHeight = handCardHeight,
+                        oppositeSideCard = entry.oppositeSideCard,
+                        isDarkFlipSide = isFlipDark,
+                        onClick = if (canPlayCard) {
+                            {
+                                if (isSelected) {
+                                    triggerPlayUnoEntry(entry, false)
+                                } else {
+                                    selectedHandSlotRef = entry.slotRef
+                                }
+                            }
+                        } else null,
+                        modifier = Modifier
+                            .graphicsLayer { alpha = if (isRevealed) 1f else 0f }
+                            .testTag("uno_hand_card_$globalIdx")
+                    )
+                }
+            }
+
+            if (isTwoRowHand) {
+                val splitAt = localHand.size / 2
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("uno_local_hand_list"),
+                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                ) {
+                    renderHandFanRow(localHand.take(splitAt), 0, Modifier)
+                    renderHandFanRow(localHand.drop(splitAt), splitAt, Modifier)
+                }
+            } else {
+                renderHandFanRow(
+                    localHand,
+                    0,
+                    Modifier.testTag("uno_local_hand_list")
+                )
+            }
+        }
+
+        UnoCardFlightOverlay(
+            flight = flightEvent,
+            cardWidth = centerCardWidth * 0.85f,
+            cardHeight = centerCardHeight * 0.85f,
+            isDarkFlipSide = isFlipDark
+        )
+        RadialBurstEffectOverlay(
+            triggerKey = wildBurstTrigger,
+            colors = listOf(UnoRedVivid, Color(0xFF1976D2), UnoYellowVivid, Color(0xFF2E9B47))
+        )
+        TabletopDealingOverlay(
+            controller = dealController,
+            isUnoStyle = true,
+            unoAmbientTint = animatedRingColor,
+            peripheralSideSeats = true
+        )
+
+        if (unoState.phase == UnoPhase.OPENING_WILD_COLOR && isMyTurn) {
+            Surface(
+                shape = RoundedCornerShape(14.dp),
+                color = MaterialTheme.colorScheme.surface.copy(alpha = 0.97f),
+                shadowElevation = 10.dp,
+                border = BorderStroke(1.4.dp, SaffronGold),
+                modifier = Modifier
+                    .align(Alignment.Center)
+                    .fillMaxWidth()
+                    .widthIn(max = 360.dp)
+                    .padding(horizontal = 16.dp)
+                    .zIndex(60f)
+                    .testTag("uno_opening_color_picker")
+            ) {
+                Column(
+                    modifier = Modifier.padding(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Text(
+                        text = "کارت اول تغییر رنگ است — رنگ شروع میز را انتخاب کنید:",
+                        style = MaterialTheme.typography.labelLarge
+                    )
+                    UnoColorGridSelector(
+                        testTagPrefix = "uno_opening_color",
+                        colors = sideColors,
+                        compact = true,
+                        onSelectColor = onChooseOpeningWildColor
+                    )
+                }
+            }
+        } else if (isRouletteChoiceForMe) {
+            Surface(
+                shape = RoundedCornerShape(14.dp),
+                color = MaterialTheme.colorScheme.surface.copy(alpha = 0.97f),
+                shadowElevation = 10.dp,
+                border = BorderStroke(1.4.dp, MaterialTheme.colorScheme.error),
+                modifier = Modifier
+                    .align(Alignment.Center)
+                    .fillMaxWidth()
+                    .widthIn(max = 360.dp)
+                    .padding(horizontal = 16.dp)
+                    .zIndex(60f)
+                    .testTag("uno_roulette_color_picker")
+            ) {
+                Column(
+                    modifier = Modifier.padding(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Text(
+                        text = "رولت رنگ! یکی از رنگ‌ها را انتخاب کنید تا کارت‌ها تا رسیدن به همان رنگ کشیده شوند:",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.error
+                    )
+                    UnoColorGridSelector(
+                        testTagPrefix = "uno_roulette_color",
+                        colors = sideColors,
+                        compact = true,
+                        onSelectColor = onChooseColorRouletteColor
+                    )
+                }
+            }
         }
     }
-    RadialBurstEffectOverlay(
-        triggerKey = wildBurstTrigger,
-        colors = listOf(UnoRedVivid, Color(0xFF1976D2), UnoYellowVivid, Color(0xFF2E9B47))
-    )
-    TabletopDealingOverlay(
-        controller = dealController,
-        isUnoStyle = true,
-        unoAmbientTint = animatedRingColor
-    )
     }
 
     // دیالوگ انتخاب رنگ برای کارت‌های Wild / +4 وحشی / +۲ وحشی فلیپ
@@ -1393,6 +1500,7 @@ fun UnoResultsScreen(
     unoState: UnoMatchState,
     onAdvanceNextRound: () -> Unit,
     onReturnToLobby: () -> Unit,
+    onReplaySoloMatch: () -> Unit = {},
     onCastEarlyTerminationVote: (Boolean) -> Unit,
     onRequestLeaveRoom: () -> Unit,
     modifier: Modifier = Modifier
@@ -1402,9 +1510,12 @@ fun UnoResultsScreen(
 
     val room = snapshot.roomState
     val isMatchFinished = unoState.phase == UnoPhase.MATCH_FINISHED
-    val isHumanHost = room.mode == com.example.governance.RoomGovernanceMode.PLAYER_HOST &&
+    val isHumanHost = room.mode == RoomGovernanceMode.PLAYER_HOST &&
         room.humanHostPlayerId == snapshot.localPlayerId
-    val canControlMatch = room.mode != com.example.governance.RoomGovernanceMode.PLAYER_HOST || isHumanHost
+    val canControlMatch = room.mode != RoomGovernanceMode.PLAYER_HOST || isHumanHost
+    val isSoloAiSession = room.participants.values.any {
+        it.playerId != snapshot.localPlayerId && BotPlayerCatalog.isBotPlayerId(it.playerId)
+    } && room.participants.values.count { !BotPlayerCatalog.isBotPlayerId(it.playerId) } <= 1
     val lastRound = unoState.completedRounds.lastOrNull()
 
     GameBackdropScaffold(gameId = "uno") {
@@ -1481,7 +1592,8 @@ fun UnoResultsScreen(
                             .testTag("uno_winner_banner"),
                         shape = MaterialTheme.shapes.extraLarge,
                         colors = CardDefaults.elevatedCardColors(
-                            containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.6f)
+                            containerColor = Color(0xEB0E1E24),
+                            contentColor = Color.White
                         )
                     ) {
                         Column(
@@ -1497,7 +1609,7 @@ fun UnoResultsScreen(
                                 Icon(
                                     imageVector = Icons.Filled.EmojiEvents,
                                     contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.primary
+                                    tint = SaffronGold
                                 )
                                 Text(
                                     text = if (isMatchFinished) {
@@ -1505,13 +1617,16 @@ fun UnoResultsScreen(
                                     } else {
                                         "برنده راند ${PersianDigits.format(unoState.roundIndex)}: $winnerName"
                                     },
-                                    style = MaterialTheme.typography.headlineSmall
+                                    style = MaterialTheme.typography.headlineSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = Color.White
                                 )
                             }
                             if (lastRound != null) {
                                 Text(
                                     text = "${lastRound.finishReasonFa} • +${PersianDigits.format(lastRound.pointsAwarded)} امتیاز از کارت‌های باقی‌مانده",
-                                    style = MaterialTheme.typography.bodyMedium
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = Color(0xFFE0E9EE)
                                 )
                             }
                         }
@@ -1629,16 +1744,46 @@ fun UnoResultsScreen(
                 // دکمه‌های اقدام
                 item(key = "uno_results_actions") {
                     if (isMatchFinished) {
-                        Button(
-                            onClick = onReturnToLobby,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .heightIn(min = 52.dp)
-                                .testTag("uno_return_to_lobby_button")
-                        ) {
-                            Icon(Icons.Filled.Home, contentDescription = null)
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text("بازگشت به لابی اتاق")
+                        if (isSoloAiSession) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                Button(
+                                    onClick = onReplaySoloMatch,
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .heightIn(min = 52.dp)
+                                        .testTag("uno_replay_solo_button")
+                                ) {
+                                    Icon(Icons.Filled.Refresh, contentDescription = null)
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Text("بازی مجدد")
+                                }
+                                OutlinedButton(
+                                    onClick = onRequestLeaveRoom,
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .heightIn(min = 52.dp)
+                                        .testTag("uno_return_home_button")
+                                ) {
+                                    Icon(Icons.Filled.Home, contentDescription = null)
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Text("بازگشت به خانه")
+                                }
+                            }
+                        } else {
+                            Button(
+                                onClick = onReturnToLobby,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .heightIn(min = 52.dp)
+                                    .testTag("uno_return_to_lobby_button")
+                            ) {
+                                Icon(Icons.Filled.Home, contentDescription = null)
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text("بازگشت به لابی اتاق")
+                            }
                         }
                     } else {
                         Button(
@@ -1763,4 +1908,72 @@ internal fun UnoLeaveConfirmDialog(
             }
         }
     )
+}
+
+private data class UnoFlightEvent(
+    val key: String,
+    val card: UnoCard,
+    val startNorm: Offset,
+    val endNorm: Offset,
+    val isFaceDown: Boolean
+)
+
+@Composable
+private fun UnoCardFlightOverlay(
+    flight: UnoFlightEvent?,
+    cardWidth: Dp,
+    cardHeight: Dp,
+    isDarkFlipSide: Boolean
+) {
+    if (flight == null) return
+    val animEnabled = LocalTabletopAnimationsEnabled.current
+    val animSpeed = LocalGameAnimationSpeed.current
+    if (!animEnabled) return
+
+    val progress = remember(flight.key) { Animatable(0f) }
+    LaunchedEffect(flight.key, animSpeed) {
+        progress.snapTo(0f)
+        progress.animateTo(
+            targetValue = 1f,
+            animationSpec = tween(durationMillis = animSpeed.scaleDurationMs(400))
+        )
+    }
+
+    val t = progress.value
+    if (t >= 0.999f) return
+
+    BoxWithConstraints(
+        modifier = Modifier
+            .fillMaxSize()
+            .zIndex(50f)
+    ) {
+        val wPx = constraints.maxWidth.toFloat()
+        val hPx = constraints.maxHeight.toFloat()
+        val curX = flight.startNorm.x * wPx + (flight.endNorm.x - flight.startNorm.x) * wPx * t
+        val curY = flight.startNorm.y * hPx + (flight.endNorm.y - flight.startNorm.y) * hPx * t -
+            (kotlin.math.sin(t * kotlin.math.PI).toFloat() * hPx * 0.05f)
+        Box(
+            modifier = Modifier
+                .offset {
+                    IntOffset(
+                        (curX - cardWidth.toPx() / 2f).roundToInt(),
+                        (curY - cardHeight.toPx() / 2f).roundToInt()
+                    )
+                }
+                .graphicsLayer {
+                    val rot = (1f - t) * 14f
+                    rotationZ = rot
+                    val scale = 0.85f + 0.15f * t
+                    scaleX = scale
+                    scaleY = scale
+                }
+        ) {
+            MattelUnoCardFace(
+                card = flight.card,
+                cardWidth = cardWidth,
+                cardHeight = cardHeight,
+                isDarkFlipSide = isDarkFlipSide
+            )
+        }
+    }
 }

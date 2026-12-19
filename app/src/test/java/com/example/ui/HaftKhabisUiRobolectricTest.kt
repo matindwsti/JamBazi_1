@@ -13,7 +13,6 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
-import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
 import androidx.test.core.app.ApplicationProvider
 import com.example.AppRoot
@@ -292,8 +291,8 @@ class HaftKhabisUiRobolectricTest {
         assertEquals(p2, caughtPlayer)
 
         // With 2 cards + my turn + playable card -> Tek Kart FAB is visible; also drawing from deck is blocked!
-        composeRule.onNodeWithTag("hk_draw_blocked_hint").performScrollTo().assertIsDisplayed()
-        composeRule.onNodeWithTag("hk_draw_pile_button").performScrollTo().performClick()
+        composeRule.onNodeWithTag("hk_draw_blocked_hint").assertIsDisplayed()
+        composeRule.onNodeWithTag("hk_draw_pile_button").performClick()
         composeRule.waitForIdle()
         assertFalse(drawCalled)
 
@@ -302,11 +301,11 @@ class HaftKhabisUiRobolectricTest {
         assertTrue(calledSingle)
 
         // Two-step tap on Jack -> 1st tap selects/lifts without opening dialog -> 2nd tap opens suit picker -> choose SPADES
-        composeRule.onNodeWithTag("hk_hand_card_0").performScrollTo().performClick()
+        composeRule.onNodeWithTag("hk_hand_card_0").performClick()
         composeRule.waitForIdle()
-        composeRule.onNodeWithTag("hk_selected_card_bar").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("hk_selected_card_bar").assertIsDisplayed()
         composeRule.onNodeWithTag("hk_suit_picker_dialog").assertDoesNotExist()
-        composeRule.onNodeWithTag("hk_hand_card_0").performScrollTo().performClick()
+        composeRule.onNodeWithTag("hk_hand_card_0").performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("hk_suit_picker_dialog").assertIsDisplayed()
         composeRule.onNodeWithTag("hk_pick_suit_S").performClick()
@@ -314,10 +313,10 @@ class HaftKhabisUiRobolectricTest {
         assertEquals(Triple(slotJack, PlayingSuit.SPADES, null), playedArgs)
 
         // Two-step tap on 2 -> 1st tap selects -> tap hk_play_selected_button -> opens target picker -> choose P3
-        composeRule.onNodeWithTag("hk_hand_card_1").performScrollTo().performClick()
+        composeRule.onNodeWithTag("hk_hand_card_1").performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("hk_two_target_dialog").assertDoesNotExist()
-        composeRule.onNodeWithTag("hk_play_selected_button").performScrollTo().performClick()
+        composeRule.onNodeWithTag("hk_play_selected_button").performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("hk_two_target_dialog").assertIsDisplayed()
         composeRule.onNodeWithTag("hk_pick_two_target_${p3.value}").performClick()
@@ -337,7 +336,7 @@ class HaftKhabisUiRobolectricTest {
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("hk_call_single_card_button").assertDoesNotExist()
         composeRule.onNodeWithTag("hk_draw_blocked_hint").assertDoesNotExist()
-        composeRule.onNodeWithTag("hk_draw_pile_button").performScrollTo().performClick()
+        composeRule.onNodeWithTag("hk_draw_pile_button").performClick()
         composeRule.waitForIdle()
         assertTrue(drawCalled)
 
@@ -355,10 +354,10 @@ class HaftKhabisUiRobolectricTest {
             )
         )
         composeRule.waitForIdle()
-        composeRule.onNodeWithTag("hk_top_discard_card").performScrollTo().assertIsDisplayed()
-        composeRule.onNodeWithTag("hk_drawn_choice_bar").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("hk_top_discard_card").assertIsDisplayed()
+        composeRule.onNodeWithTag("hk_drawn_choice_bar").assertIsDisplayed()
         composeRule.onNodeWithTag("hk_call_single_card_button").assertDoesNotExist()
-        composeRule.onNodeWithTag("hk_pass_after_draw_button").performScrollTo().performClick()
+        composeRule.onNodeWithTag("hk_pass_after_draw_button").performClick()
         composeRule.waitForIdle()
         assertTrue(passedAfterDraw)
 

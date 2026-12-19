@@ -41,6 +41,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -50,18 +51,21 @@ import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import com.example.core.util.PersianDigits
 import com.example.game.uno.UnoCard
 import com.example.game.uno.UnoCardColor
-import com.example.game.uno.UnoCardValue
 import com.example.game.uno.UnoWildDrawFourChallengeState
 import com.example.governance.PlayerId
 import com.example.governance.RoomParticipant
@@ -74,7 +78,6 @@ import com.example.ui.theme.UnoBlueVivid
 import com.example.ui.theme.UnoCardIvoryRim
 import com.example.ui.theme.UnoCardOnColor
 import com.example.ui.theme.UnoFlipDarkArenaBack
-import com.example.ui.theme.UnoFlipDarkArenaRim
 import com.example.ui.theme.UnoGreenDeep
 import com.example.ui.theme.UnoGreenTintDark
 import com.example.ui.theme.UnoGreenTintLight
@@ -193,17 +196,37 @@ internal fun MattelUnoCardFace(
 ) {
     val style = unoColorStyle(card.color)
     val dimMixTarget = Color(0xFF232732)
-    val cardFill = if (isDimmed) lerp(style.fill, dimMixTarget, 0.54f) else style.fill
-    val cardOnFill = if (isDimmed) lerp(style.onFill, Color(0xFFB8BECB), 0.32f) else style.onFill
-    val innerRimColor = when {
-        isSelected -> CardSelectionEmerald
-        isDimmed -> Color(0xFF7B8292)
-        isDarkFlipSide -> UnoFlipDarkArenaRim.copy(alpha = 0.85f)
-        else -> UnoCardIvoryRim.copy(alpha = 0.85f)
+    val cardFill = if (isDimmed) lerp(style.fill, dimMixTarget, 0.56f) else style.fill
+    val cardOnFill = if (isDimmed) lerp(style.onFill, Color(0xFFCDD2DC), 0.32f) else style.onFill
+    val outerWhiteFrame = when {
+        isDimmed -> Color(0xFFC5C9D2)
+        isDarkFlipSide -> Color(0xFFDFE4EE)
+        else -> Color.White
     }
+    val cornerRadius = if (cardHeight < 76.dp) 6.dp else 8.dp
+    val innerCornerRadius = if (cardHeight < 76.dp) 4.dp else 6.dp
+    val whiteMargin = if (cardWidth < 58.dp) 2.dp else 3.dp
+    val ovalFillColor = when {
+        card.value.isWild -> if (isDimmed) lerp(UnoObsidianBack, dimMixTarget, 0.35f) else UnoObsidianBack
+        isDarkFlipSide -> if (isDimmed) Color(0xFF262B3A) else Color(0xFF141824)
+        isDimmed -> Color(0xFFDFE2EA)
+        else -> Color.White
+    }
+    val centerInkColor = when {
+        card.value.isWild -> cardOnFill
+        isDarkFlipSide -> cardFill
+        card.color == UnoCardColor.YELLOW -> if (isDimmed) lerp(UnoYellowDeep, dimMixTarget, 0.45f) else UnoYellowDeep
+        else -> cardFill
+    }
+    val ovalRimColor = when {
+        card.value.isWild -> if (isDimmed) Color(0xFFB5BBC7) else Color.White
+        isDarkFlipSide -> cardFill
+        else -> style.deepBorder
+    }
+
     val targetLift = when {
-        isSelected -> (-16).dp
-        isPlayable -> (-5).dp
+        isSelected -> (-14).dp
+        isPlayable -> (-4).dp
         else -> 0.dp
     }
     val liftOffset by animateDpAsState(
@@ -212,174 +235,190 @@ internal fun MattelUnoCardFace(
         label = "unoCardLift"
     )
     val outerBorder = when {
-        isSelected -> BorderStroke(3.dp, CardSelectionGold)
-        isPlayable -> BorderStroke(2.5.dp, UnoCardIvoryRim)
-        isDimmed -> BorderStroke(1.5.dp, lerp(style.deepBorder, Color(0xFF454B59), 0.45f))
-        isDarkFlipSide -> BorderStroke(1.5.dp, UnoFlipDarkArenaRim.copy(alpha = 0.7f))
-        else -> BorderStroke(1.5.dp, style.deepBorder)
+        isSelected -> BorderStroke(2.5.dp, CardSelectionGold)
+        isPlayable -> BorderStroke(1.5.dp, Color(0xFF1C2029))
+        isDimmed -> BorderStroke(1.dp, Color(0xFF424754))
+        else -> BorderStroke(1.dp, Color(0xFF23262E))
     }
 
     val badgeText = card.value.shortBadge
-    val centerFontSize = when {
-        badgeText.length >= 4 -> 13.sp
-        badgeText.length == 3 -> 15.sp
-        badgeText.length == 2 -> 19.sp
-        else -> 28.sp
-    }
-    val cornerFontSize = if (badgeText.length >= 3) 9.5.sp else 12.sp
+    val compactScale = (cardHeight.value / 114f).coerceIn(0.58f, 1.15f)
+    val centerFontSize = (
+        when {
+            badgeText.length >= 4 -> 13f
+            badgeText.length == 3 -> 15.5f
+            badgeText.length == 2 -> 20f
+            else -> 28f
+        } * compactScale
+    ).coerceAtLeast(10f).sp
+    val cornerFontSize = ((if (badgeText.length >= 3) 9.5f else 12f) * compactScale).coerceAtLeast(7.5f).sp
+    val a11yDescription = card.displayTitleFa()
 
     val cardContent: @Composable () -> Unit = {
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(cardFill)
-                .padding(5.dp)
-                .border(
-                    width = if (isSelected) 2.dp else 1.5.dp,
-                    color = innerRimColor,
-                    shape = RoundedCornerShape(12.dp)
-                )
-                .padding(5.dp)
-        ) {
-            // نشانگر گوشه بالا
-            Text(
-                text = badgeText,
-                style = MaterialTheme.typography.labelMedium,
-                fontSize = cornerFontSize,
-                fontWeight = FontWeight.Black,
-                color = cardOnFill,
-                maxLines = 1,
-                modifier = Modifier.align(Alignment.TopStart)
-            )
-
-            // نشان تیک واضح در صورت انتخاب کارت
-            if (isSelected) {
-                Surface(
-                    shape = CircleShape,
-                    color = CardSelectionEmerald,
-                    border = BorderStroke(1.5.dp, UnoCardIvoryRim),
-                    shadowElevation = 2.dp,
-                    modifier = Modifier
-                        .align(if (oppositeSideCard != null) Alignment.BottomStart else Alignment.TopEnd)
-                        .size(18.dp)
-                ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Icon(
-                            imageVector = Icons.Filled.Check,
-                            contentDescription = "انتخاب‌شده",
-                            tint = Color.White,
-                            modifier = Modifier.size(12.dp)
-                        )
-                    }
-                }
-            }
-
-            // پیش‌نمایش سمت مقابل کارت در حالت فلیپ (فقط برای دست خود بازیکن)
-            if (oppositeSideCard != null) {
-                val oppStyle = unoColorStyle(oppositeSideCard.color)
-                val oppFill = if (isDimmed) lerp(oppStyle.fill, dimMixTarget, 0.54f) else oppStyle.fill
-                val oppOnFill = if (isDimmed) lerp(oppStyle.onFill, Color(0xFFB8BECB), 0.32f) else oppStyle.onFill
-                Surface(
-                    shape = RoundedCornerShape(6.dp),
-                    color = oppFill,
-                    border = BorderStroke(1.dp, innerRimColor),
-                    modifier = Modifier.align(Alignment.TopEnd)
-                ) {
-                    Text(
-                        text = oppositeSideCard.value.shortBadge,
-                        fontSize = 8.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = oppOnFill,
-                        maxLines = 1,
-                        modifier = Modifier.padding(horizontal = 3.dp, vertical = 1.dp)
-                    )
-                }
-            }
-
-            // مدال بیضی مرکزی الهام‌گرفته از Mattel UNO (کاملاً مات بدون نفوذ کارت‌های مجاور)
-            val ovalFillColor = when {
-                card.value.isWild -> if (isDimmed) lerp(UnoObsidianBack, dimMixTarget, 0.35f) else UnoObsidianBack
-                isDarkFlipSide -> lerp(cardFill, UnoFlipDarkArenaBack, 0.35f)
-                else -> lerp(cardFill, Color.White, if (isDimmed) 0.12f else 0.22f)
-            }
+        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
             Box(
                 modifier = Modifier
-                    .align(Alignment.Center)
-                    .size(width = cardWidth * 0.72f, height = cardHeight * 0.56f)
-                    .rotate(-18f)
-                    .clip(RoundedCornerShape(50))
-                    .background(ovalFillColor)
-                    .border(
-                        width = 1.5.dp,
-                        color = if (isDimmed) innerRimColor else UnoCardIvoryRim.copy(alpha = 0.9f),
-                        shape = RoundedCornerShape(50)
-                    ),
-                contentAlignment = Alignment.Center
+                    .fillMaxSize()
+                    .background(outerWhiteFrame)
+                    .padding(whiteMargin)
+                    .clip(RoundedCornerShape(innerCornerRadius))
+                    .background(cardFill)
+                    .padding(horizontal = 4.dp, vertical = 3.dp)
             ) {
-                if (card.value.isWild) {
-                    UnoWildQuadrantsMiniBadge(
-                        isDarkSide = isDarkFlipSide || card.color.isDarkColor,
-                        isMuted = true,
-                        modifier = Modifier.fillMaxSize()
-                    )
+                // نشانگر گوشه بالا-چپ (صاف در حالت LTR)
+                Text(
+                    text = badgeText,
+                    style = MaterialTheme.typography.labelMedium,
+                    fontSize = cornerFontSize,
+                    lineHeight = cornerFontSize,
+                    fontWeight = FontWeight.Black,
+                    color = cardOnFill,
+                    maxLines = 1,
+                    modifier = Modifier.align(Alignment.TopStart)
+                )
+
+                // نشان تیک واضح در صورت انتخاب کارت
+                if (isSelected) {
+                    Surface(
+                        shape = CircleShape,
+                        color = CardSelectionEmerald,
+                        border = BorderStroke(1.5.dp, Color.White),
+                        shadowElevation = 2.dp,
+                        modifier = Modifier
+                            .align(if (oppositeSideCard != null) Alignment.BottomStart else Alignment.TopEnd)
+                            .size(16.dp)
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                imageVector = Icons.Filled.Check,
+                                contentDescription = "انتخاب‌شده",
+                                tint = Color.White,
+                                modifier = Modifier.size(11.dp)
+                            )
+                        }
+                    }
                 }
-                Column(
-                    modifier = Modifier
-                        .rotate(18f)
-                        .padding(horizontal = 8.dp, vertical = 4.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.Center
-                ) {
-                    Text(
-                        text = badgeText,
-                        fontSize = centerFontSize,
-                        lineHeight = centerFontSize,
-                        fontWeight = FontWeight.Black,
-                        color = cardOnFill,
-                        textAlign = TextAlign.Center,
-                        maxLines = 1
-                    )
-                    if (card.value.isActionOrWild) {
+
+                // پیش‌نمایش سمت مقابل کارت در حالت فلیپ
+                if (oppositeSideCard != null) {
+                    val oppStyle = unoColorStyle(oppositeSideCard.color)
+                    val oppFill = if (isDimmed) lerp(oppStyle.fill, dimMixTarget, 0.54f) else oppStyle.fill
+                    val oppOnFill = if (isDimmed) lerp(oppStyle.onFill, Color(0xFFB8BECB), 0.32f) else oppStyle.onFill
+                    Surface(
+                        shape = RoundedCornerShape(4.dp),
+                        color = oppFill,
+                        border = BorderStroke(1.dp, outerWhiteFrame),
+                        modifier = Modifier.align(Alignment.TopEnd)
+                    ) {
                         Text(
-                            text = card.value.titleFa,
-                            style = MaterialTheme.typography.labelSmall,
-                            fontSize = 8.sp,
-                            lineHeight = 9.5.sp,
+                            text = oppositeSideCard.value.shortBadge,
+                            fontSize = 7.5.sp,
                             fontWeight = FontWeight.Bold,
-                            color = cardOnFill,
+                            color = oppOnFill,
                             maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
+                            modifier = Modifier.padding(horizontal = 3.dp, vertical = 1.dp)
                         )
                     }
                 }
-            }
 
-            // نشانگر گوشه پایین
-            Text(
-                text = badgeText,
-                style = MaterialTheme.typography.labelMedium,
-                fontSize = cornerFontSize,
-                fontWeight = FontWeight.Black,
-                color = cardOnFill,
-                maxLines = 1,
-                modifier = Modifier.align(Alignment.BottomEnd)
-            )
+                // بیضی کلاسیک کج مرکزی (سفید درخشان روی کارت رنگی / چهاررنگ روی وحشی)
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.Center)
+                        .size(width = cardWidth * 0.68f, height = cardHeight * 0.52f)
+                        .rotate(-22f)
+                        .clip(RoundedCornerShape(50))
+                        .background(ovalFillColor)
+                        .border(
+                            width = if (cardWidth < 60.dp) 1.dp else 1.5.dp,
+                            color = ovalRimColor,
+                            shape = RoundedCornerShape(50)
+                        ),
+                    contentAlignment = Alignment.Center
+                ) {
+                    if (card.value.isWild) {
+                        UnoWildQuadrantsMiniBadge(
+                            isDarkSide = isDarkFlipSide || card.color.isDarkColor,
+                            isMuted = isDimmed,
+                            modifier = Modifier.fillMaxSize()
+                        )
+                    }
+                    Box(
+                        modifier = Modifier
+                            .rotate(22f)
+                            .then(
+                                if (card.value.isWild) {
+                                    Modifier
+                                        .clip(RoundedCornerShape(8.dp))
+                                        .background(if (isDimmed) Color(0xFF282B36) else Color(0xFF14161D))
+                                        .border(1.dp, Color.White, RoundedCornerShape(8.dp))
+                                        .padding(horizontal = 5.dp, vertical = 2.dp)
+                                } else {
+                                    Modifier.padding(horizontal = 4.dp, vertical = 2.dp)
+                                }
+                            ),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.Center
+                        ) {
+                            Text(
+                                text = badgeText,
+                                fontSize = if (card.value.isWild) (centerFontSize.value * 0.84f).coerceAtLeast(9.5f).sp else centerFontSize,
+                                lineHeight = centerFontSize,
+                                fontWeight = FontWeight.Black,
+                                color = centerInkColor,
+                                textAlign = TextAlign.Center,
+                                maxLines = 1
+                            )
+                            if (card.value.isActionOrWild && cardHeight >= 92.dp && !card.value.isWild) {
+                                Text(
+                                    text = card.value.titleFa,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontSize = 7.5.sp,
+                                    lineHeight = 9.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = centerInkColor,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+                    }
+                }
+
+                // نشانگر گوشه پایین-راست (معکوس ۱۸۰ درجه مشابه کارت واقعی اونو)
+                Text(
+                    text = badgeText,
+                    style = MaterialTheme.typography.labelMedium,
+                    fontSize = cornerFontSize,
+                    lineHeight = cornerFontSize,
+                    fontWeight = FontWeight.Black,
+                    color = cardOnFill,
+                    maxLines = 1,
+                    modifier = Modifier
+                        .align(Alignment.BottomEnd)
+                        .rotate(180f)
+                )
+            }
         }
     }
 
     if (onClick != null) {
         Surface(
             onClick = onClick,
-            shape = RoundedCornerShape(16.dp),
-            color = cardFill,
+            shape = RoundedCornerShape(cornerRadius),
+            color = outerWhiteFrame,
             border = outerBorder,
             shadowElevation = when {
-                isSelected -> 12.dp
-                isPlayable -> 7.dp
+                isSelected -> 10.dp
+                isPlayable -> 6.dp
                 isDimmed -> 1.dp
                 else -> 2.dp
             },
             modifier = modifier
+                .semantics { contentDescription = a11yDescription }
                 .offset(y = liftOffset)
                 .size(width = cardWidth, height = cardHeight)
         ) {
@@ -387,11 +426,12 @@ internal fun MattelUnoCardFace(
         }
     } else {
         Surface(
-            shape = RoundedCornerShape(16.dp),
-            color = cardFill,
+            shape = RoundedCornerShape(cornerRadius),
+            color = outerWhiteFrame,
             border = outerBorder,
             shadowElevation = if (isDimmed) 1.dp else 4.dp,
             modifier = modifier
+                .semantics { contentDescription = a11yDescription }
                 .size(width = cardWidth, height = cardHeight)
         ) {
             cardContent()
@@ -411,87 +451,92 @@ internal fun MattelUnoCardBack(
     cardHeight: Dp = 136.dp,
     isDarkFlipSide: Boolean = false
 ) {
-    val backBg = if (isDarkFlipSide) UnoFlipDarkArenaBack else UnoObsidianBack
-    val rimColor = if (isDarkFlipSide) UnoFlipDarkArenaRim else UnoCardIvoryRim
+    val outerWhiteFrame = if (isDarkFlipSide) Color(0xFFDDE2EC) else Color.White
+    val backBg = if (isDarkFlipSide) UnoFlipDarkArenaBack else Color(0xFF14161D)
     val ovalBg = if (isDarkFlipSide) UnoPurpleVivid else UnoRedVivid
     val ovalBorder = if (isDarkFlipSide) UnoTealVivid else UnoYellowVivid
+    val cornerRadius = if (cardHeight < 76.dp) 6.dp else 8.dp
+    val innerCornerRadius = if (cardHeight < 76.dp) 4.dp else 6.dp
+    val whiteMargin = if (cardWidth < 60.dp) 2.dp else 3.dp
     Box(modifier = Modifier.size(width = cardWidth, height = cardHeight)) {
         Surface(
             onClick = onClick,
             enabled = enabled,
-            shape = RoundedCornerShape(16.dp),
-            color = backBg,
+            shape = RoundedCornerShape(cornerRadius),
+            color = outerWhiteFrame,
             border = BorderStroke(
-                width = if (enabled) 2.5.dp else 1.5.dp,
-                color = if (enabled) ovalBorder else rimColor.copy(alpha = 0.6f)
+                width = if (enabled) 1.5.dp else 1.dp,
+                color = if (enabled) ovalBorder else Color(0xFF282B36)
             ),
             shadowElevation = if (enabled) 6.dp else 2.dp,
             modifier = modifier.fillMaxSize()
         ) {
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(6.dp)
-                    .border(
-                        width = 1.5.dp,
-                        color = rimColor.copy(alpha = 0.8f),
-                        shape = RoundedCornerShape(12.dp)
-                    )
-            ) {
+            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
                 Box(
                     modifier = Modifier
-                        .align(Alignment.Center)
-                        .size(width = cardWidth * 0.75f, height = cardHeight * 0.37f)
-                        .rotate(-18f)
-                        .clip(RoundedCornerShape(50))
-                        .background(ovalBg)
-                        .border(1.5.dp, ovalBorder, RoundedCornerShape(50)),
-                    contentAlignment = Alignment.Center
+                        .fillMaxSize()
+                        .background(outerWhiteFrame)
+                        .padding(whiteMargin)
+                        .clip(RoundedCornerShape(innerCornerRadius))
+                        .background(backBg)
+                        .padding(4.dp)
                 ) {
-                    Text(
-                        text = if (isDarkFlipSide) "تاریک" else "اونو",
-                        style = if (cardHeight < 110.dp) {
-                            MaterialTheme.typography.titleSmall
-                        } else {
-                            MaterialTheme.typography.titleMedium
-                        },
-                        fontWeight = FontWeight.Black,
-                        color = if (isDarkFlipSide) UnoCardOnColor else UnoYellowVivid,
-                        modifier = Modifier.rotate(18f)
-                    )
-                }
-
-                if (pendingDrawCount <= 0 && pendingSkipPassActive) {
-                    Surface(
-                        shape = RoundedCornerShape(8.dp),
-                        color = UnoYellowVivid,
+                    Box(
                         modifier = Modifier
-                            .align(Alignment.TopEnd)
-                            .padding(4.dp)
+                            .align(Alignment.Center)
+                            .size(width = cardWidth * 0.72f, height = cardHeight * 0.36f)
+                            .rotate(-20f)
+                            .clip(RoundedCornerShape(50))
+                            .background(ovalBg)
+                            .border(1.5.dp, ovalBorder, RoundedCornerShape(50)),
+                        contentAlignment = Alignment.Center
                     ) {
                         Text(
-                            text = "پرش ⊘",
-                            style = MaterialTheme.typography.labelSmall,
-                            fontWeight = FontWeight.Bold,
-                            color = UnoYellowInk,
-                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                            text = if (isDarkFlipSide) "تاریک" else "اونو",
+                            style = if (cardHeight < 104.dp) {
+                                MaterialTheme.typography.titleSmall
+                            } else {
+                                MaterialTheme.typography.titleMedium
+                            },
+                            fontWeight = FontWeight.Black,
+                            color = if (isDarkFlipSide) UnoCardOnColor else UnoYellowVivid,
+                            modifier = Modifier.rotate(20f)
                         )
                     }
-                }
 
-                Text(
-                    text = if (pendingDrawCount > 0 || pendingSkipPassActive) {
-                        "پذیرش جریمه"
-                    } else {
-                        "${PersianDigits.format(remainingSlots)} کارت"
-                    },
-                    style = MaterialTheme.typography.labelSmall,
-                    color = UnoCardIvoryRim,
-                    maxLines = 1,
-                    modifier = Modifier
-                        .align(Alignment.BottomCenter)
-                        .padding(bottom = 5.dp)
-                )
+                    if (pendingDrawCount <= 0 && pendingSkipPassActive) {
+                        Surface(
+                            shape = RoundedCornerShape(6.dp),
+                            color = UnoYellowVivid,
+                            modifier = Modifier
+                                .align(Alignment.TopEnd)
+                                .padding(2.dp)
+                        ) {
+                            Text(
+                                text = "پرش ⊘",
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = UnoYellowInk,
+                                modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp)
+                            )
+                        }
+                    }
+
+                    Text(
+                        text = if (pendingDrawCount > 0 || pendingSkipPassActive) {
+                            "پذیرش جریمه"
+                        } else {
+                            "${PersianDigits.format(remainingSlots)} کارت"
+                        },
+                        style = MaterialTheme.typography.labelSmall,
+                        fontSize = if (cardHeight < 96.dp) 9.sp else 11.sp,
+                        color = UnoCardIvoryRim,
+                        maxLines = 1,
+                        modifier = Modifier
+                            .align(Alignment.BottomCenter)
+                            .padding(bottom = 3.dp)
+                    )
+                }
             }
         }
 
@@ -499,7 +544,7 @@ internal fun MattelUnoCardBack(
             Surface(
                 shape = CircleShape,
                 color = UnoPenaltyCrimson,
-                border = BorderStroke(1.5.dp, UnoCardIvoryRim),
+                border = BorderStroke(1.5.dp, Color.White),
                 modifier = Modifier
                     .align(Alignment.TopEnd)
                     .padding(4.dp)
@@ -584,14 +629,17 @@ internal fun UnoWildColorPickerDialog(
 internal fun UnoColorGridSelector(
     testTagPrefix: String,
     colors: List<UnoCardColor> = UnoCardColor.PLAYABLE_COLORS,
+    compact: Boolean = false,
     onSelectColor: (UnoCardColor) -> Unit
 ) {
     val rows = remember(colors) { colors.chunked(2) }
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    val gap = if (compact) 6.dp else 8.dp
+    val btnHeight = if (compact) 40.dp else 54.dp
+    Column(verticalArrangement = Arrangement.spacedBy(gap)) {
         rows.forEach { pair ->
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                horizontalArrangement = Arrangement.spacedBy(gap)
             ) {
                 pair.forEach { color ->
                     val style = unoColorStyle(color)
@@ -601,10 +649,10 @@ internal fun UnoColorGridSelector(
                             containerColor = style.fill,
                             contentColor = style.onFill
                         ),
-                        shape = RoundedCornerShape(14.dp),
+                        shape = RoundedCornerShape(if (compact) 10.dp else 14.dp),
                         modifier = Modifier
                             .weight(1f)
-                            .heightIn(min = 54.dp)
+                            .heightIn(min = btnHeight)
                             .testTag("${testTagPrefix}_${color.wireCode}")
                     ) {
                         Text(

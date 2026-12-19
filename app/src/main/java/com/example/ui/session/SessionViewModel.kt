@@ -300,6 +300,50 @@ class SessionViewModel(
         config: ChaharBargConfig = ChaharBargConfig(),
         onEnteredSession: () -> Unit
     ) {
+        launchSoloRoom(onEnteredSession) { name, avatarToken ->
+            sessionGateway.createSoloChaharBargRoom(
+                displayName = name,
+                avatarToken = avatarToken,
+                botCount = botCount,
+                config = config
+            )
+        }
+    }
+
+    fun createSoloHaftKhabisRoom(
+        botCount: Int,
+        config: HaftKhabisConfig = HaftKhabisConfig(),
+        onEnteredSession: () -> Unit
+    ) {
+        launchSoloRoom(onEnteredSession) { name, avatarToken ->
+            sessionGateway.createSoloHaftKhabisRoom(
+                displayName = name,
+                avatarToken = avatarToken,
+                botCount = botCount,
+                config = config
+            )
+        }
+    }
+
+    fun createSoloUnoRoom(
+        botCount: Int,
+        config: UnoConfig = UnoConfig(),
+        onEnteredSession: () -> Unit
+    ) {
+        launchSoloRoom(onEnteredSession) { name, avatarToken ->
+            sessionGateway.createSoloUnoRoom(
+                displayName = name,
+                avatarToken = avatarToken,
+                botCount = botCount,
+                config = config
+            )
+        }
+    }
+
+    private fun launchSoloRoom(
+        onEnteredSession: () -> Unit,
+        launcher: suspend (displayName: String, avatarToken: String) -> Result<*>
+    ) {
         val current = _uiState.value
         val name = current.displayNameInput.trim().ifEmpty { "شما" }
         viewModelScope.launch {
@@ -308,12 +352,7 @@ class SessionViewModel(
             if (current.displayNameInput.isNotBlank()) {
                 persistProfile(name, avatarToken)
             }
-            val result = sessionGateway.createSoloChaharBargRoom(
-                displayName = name,
-                avatarToken = avatarToken,
-                botCount = botCount,
-                config = config
-            )
+            val result = launcher(name, avatarToken)
             if (result.isSuccess) {
                 _uiState.update { it.copy(isBusy = false, localErrorFa = null) }
                 onEnteredSession()
@@ -1187,8 +1226,12 @@ class SessionViewModel(
     }
 
     fun replaySoloChaharBargMatch() {
+        replaySoloMatch()
+    }
+
+    fun replaySoloMatch() {
         viewModelScope.launch {
-            val res = sessionGateway.replaySoloChaharBargMatch()
+            val res = sessionGateway.replaySoloMatch()
             if (res.isFailure) {
                 _uiState.update { it.copy(localErrorFa = res.exceptionOrNull()?.message) }
             }

@@ -11,15 +11,24 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.SmartToy
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -29,6 +38,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
@@ -39,14 +49,28 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
+import com.example.core.util.PersianDigits
+import com.example.game.bot.BotPlayerCatalog
+import com.example.governance.PlayerId
 import com.example.ui.components.LocalCardBackStyle
+import com.example.ui.components.PlayerAvatarBadge
+import com.example.ui.components.activeTurnGlow
+import com.example.ui.theme.SaffronGold
+import com.example.ui.theme.UnoCardOnColor
 import com.example.ui.theme.PersianCarpetCrimsonDeep
 import com.example.ui.theme.PersianCarpetCrimsonLight
 import com.example.ui.theme.PersianCarpetGoldThread
@@ -507,11 +531,560 @@ fun TabletopOpponentsPerimeter(
                         horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
                         verticalAlignment = Alignment.Top
                     ) {
-                        rowIndices.forEach { idx ->
+                    rowIndices.forEach { idx ->
                             itemContent(idx, Modifier.weight(1f))
                         }
                     }
                 }
+            }
+        }
+    }
+}
+
+data class PeripheralSeatPartition<T>(
+    val rightSeat: T?,
+    val topArcSeats: List<T>,
+    val leftSeat: T?
+)
+
+fun shortTabletopPlayerName(rawName: String, playerId: PlayerId): Pair<String, Boolean> {
+    val isBot = BotPlayerCatalog.isBotPlayerId(playerId) || rawName.contains("(ربات)")
+    val cleaned = rawName
+        .replace("(ربات)", "")
+        .trim()
+        .ifEmpty { playerId.value.take(6) }
+    return cleaned to isBot
+}
+
+fun rotateOpponentsFromLocal(seatOrder: List<PlayerId>, localId: PlayerId): List<PlayerId> {
+    val idx = seatOrder.indexOf(localId)
+    return if (idx >= 0) {
+        (1 until seatOrder.size).map { offset ->
+            seatOrder[(idx + offset) % seatOrder.size]
+        }
+    } else {
+        seatOrder.filter { it != localId }
+    }
+}
+
+/**
+ * توزیع متوازن ۲ تا ۱۰ بازیکن در لبه‌های صفحه بدون شلوغی:
+ * - ۲ نفر: ۱ حریف در بالا
+ * - ۳ نفر: ۲ حریف در کمان بالا
+ * - ۴ نفر: راست، بالا، چپ
+ * - ۵ تا ۱۰ نفر: راست، چپ و بقیه در قوس بالای میز
+ */
+fun <T> partitionPeripheralOpponents(opponents: List<T>): PeripheralSeatPartition<T> = when (opponents.size) {
+    0 -> PeripheralSeatPartition(null, emptyList(), null)
+    1 -> PeripheralSeatPartition(null, listOf(opponents[0]), null)
+    2 -> PeripheralSeatPartition(null, listOf(opponents[1], opponents[0]), null)
+    3 -> PeripheralSeatPartition(opponents[0], listOf(opponents[1]), opponents[2])
+    else -> PeripheralSeatPartition(
+        rightSeat = opponents.first(),
+        topArcSeats = opponents.subList(1, opponents.lastIndex),
+        leftSeat = opponents.last()
+    )
+}
+
+fun peripheralSeatAnchorNorm(
+    actorId: PlayerId,
+    localId: PlayerId,
+    opponents: List<PlayerId>
+): Offset {
+    if (actorId == localId) return Offset(0.50f, 0.86f)
+    val part = partitionPeripheralOpponents(opponents)
+    if (part.rightSeat == actorId) return Offset(0.95f, 0.45f)
+    if (part.leftSeat == actorId) return Offset(0.05f, 0.45f)
+    val topIdx = part.topArcSeats.indexOf(actorId)
+    if (topIdx >= 0) {
+        val frac = (topIdx + 0.5f) / part.topArcSeats.size.coerceAtLeast(1)
+        return Offset(0.18f + 0.64f * frac, 0.06f)
+    }
+    return Offset(0.50f, 0.06f)
+}
+
+fun Modifier.rotatedSeatBoundsLayout(degrees: Float): Modifier =
+    this.layout { measurable, constraints ->
+        val placeable = measurable.measure(
+            Constraints(
+                minWidth = 0,
+                maxWidth = constraints.maxHeight,
+                minHeight = 0,
+                maxHeight = constraints.maxWidth
+            )
+        )
+        layout(placeable.height, placeable.width) {
+            placeable.placeWithLayer(
+                x = (placeable.height - placeable.width) / 2,
+                y = (placeable.width - placeable.height) / 2
+            ) {
+                rotationZ = degrees
+            }
+        }
+    }
+
+@Composable
+fun ClassicUnoMiniBackCard(
+    cardWidth: Dp,
+    cardHeight: Dp,
+    isDarkFlipSide: Boolean,
+    modifier: Modifier = Modifier
+) {
+    val backColor = if (isDarkFlipSide) UnoFlipDarkArenaBack else UnoObsidianBack
+    val ovalColor = if (isDarkFlipSide) UnoPurpleVivid else UnoRedVivid
+    val rimAccent = if (isDarkFlipSide) UnoFlipDarkArenaRim else UnoYellowVivid
+    val shape = RoundedCornerShape(5.dp)
+
+    Box(
+        modifier = modifier
+            .size(width = cardWidth, height = cardHeight)
+            .clip(shape)
+            .background(Color.White)
+            .border(0.8.dp, Color(0xFF282B33), shape)
+            .padding(2.dp)
+            .clip(RoundedCornerShape(3.5.dp))
+            .background(backColor),
+        contentAlignment = Alignment.Center
+    ) {
+        Box(
+            modifier = Modifier
+                .size(width = cardWidth * 0.72f, height = cardHeight * 0.44f)
+                .graphicsLayer { rotationZ = -22f }
+                .clip(CircleShape)
+                .background(ovalColor)
+                .border(0.8.dp, rimAccent, CircleShape),
+            contentAlignment = Alignment.Center
+        ) {
+            if (cardWidth >= 26.dp) {
+                Text(
+                    text = "UNO",
+                    fontSize = (cardWidth.value * 0.22f).coerceIn(6f, 10f).sp,
+                    fontWeight = FontWeight.Black,
+                    color = rimAccent,
+                    maxLines = 1
+                )
+            }
+        }
+    }
+}
+
+@Composable
+fun TabletopTopPeripheralSeat(
+    playerId: PlayerId,
+    rawName: String,
+    avatarToken: String?,
+    cardCount: Int,
+    isTurn: Boolean,
+    isUnoStyle: Boolean,
+    isDarkFlipSide: Boolean,
+    compactMode: Boolean,
+    denseArc: Boolean,
+    seatTag: String,
+    modifier: Modifier = Modifier,
+    scoreSuffix: String? = null,
+    statusBadgeText: String? = null,
+    statusBadgeColor: Color = Color(0xFFD32F2F),
+    isEliminated: Boolean = false,
+    eliminatedTag: String? = null,
+    catchButtonTag: String? = null,
+    catchButtonLabel: String? = null,
+    onCatchClick: (() -> Unit)? = null
+) {
+    val (shortName, isBot) = shortTabletopPlayerName(rawName, playerId)
+    val backStyle = LocalCardBackStyle.current
+    val visibleBacks = if (isEliminated) 0 else cardCount.coerceIn(0, if (denseArc) 3 else 4)
+    val cardW = when {
+        denseArc && compactMode -> 24.dp
+        denseArc -> 28.dp
+        compactMode -> 32.dp
+        else -> 42.dp
+    }
+    val cardH = (cardW.value * 1.42f).dp
+    val clipH = cardH * if (denseArc) 0.48f else 0.54f
+
+    Column(
+        modifier = modifier,
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(2.dp)
+    ) {
+        Box(contentAlignment = Alignment.BottomCenter) {
+            if (visibleBacks > 0) {
+                CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy((-cardW.value * 0.34f).dp),
+                        modifier = Modifier
+                            .padding(bottom = 8.dp)
+                            .height(clipH)
+                            .clipToBounds()
+                    ) {
+                        repeat(visibleBacks) {
+                            Box(modifier = Modifier.offset(y = -(cardH * 0.40f))) {
+                                if (isUnoStyle) {
+                                    ClassicUnoMiniBackCard(
+                                        cardWidth = cardW,
+                                        cardHeight = cardH,
+                                        isDarkFlipSide = isDarkFlipSide
+                                    )
+                                } else {
+                                    StandardPlayingCardBack(
+                                        cardWidth = cardW,
+                                        cardHeight = cardH,
+                                        backStyle = backStyle
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            Surface(
+                shape = RoundedCornerShape(8.dp),
+                color = when {
+                    isEliminated -> Color(0x99262A34)
+                    isTurn -> Color(0xEB2E230B)
+                    else -> Color(0xCC070B14)
+                },
+                border = BorderStroke(
+                    width = if (isTurn && !isEliminated) 1.6.dp else 0.8.dp,
+                    color = if (isTurn && !isEliminated) SaffronGold else Color(0x55FFFFFF)
+                ),
+                modifier = Modifier
+                    .activeTurnGlow(isTurn = isTurn && !isEliminated, glowColor = SaffronGold, cornerRadius = 8.dp)
+                    .semantics(mergeDescendants = true) {
+                        contentDescription = "$shortName، ${PersianDigits.format(cardCount)} برگ" +
+                            if (isTurn) "، نوبت" else ""
+                    }
+                    .testTag(seatTag)
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(3.dp),
+                    modifier = Modifier.padding(
+                        horizontal = if (denseArc) 5.dp else 7.dp,
+                        vertical = if (compactMode || denseArc) 2.5.dp else 3.5.dp
+                    )
+                ) {
+                    if (isBot) {
+                        Icon(
+                            imageVector = Icons.Filled.SmartToy,
+                            contentDescription = null,
+                            tint = if (isTurn) SaffronGold else Color(0xFFB8C4D8),
+                            modifier = Modifier.size(10.dp)
+                        )
+                    } else if (!denseArc) {
+                        PlayerAvatarBadge(
+                            avatarToken = avatarToken,
+                            displayName = shortName,
+                            fallbackSeed = playerId.value,
+                            size = if (compactMode) 14.dp else 16.dp,
+                            isTurn = isTurn && !isEliminated
+                        )
+                    }
+                    Text(
+                        text = shortName,
+                        style = MaterialTheme.typography.labelSmall.copy(
+                            fontSize = if (denseArc || compactMode) 9.5.sp else 11.sp
+                        ),
+                        fontWeight = FontWeight.Bold,
+                        color = if (isTurn && !isEliminated) SaffronGold else Color.White,
+                        maxLines = 1,
+                        softWrap = false,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    if (!isEliminated) {
+                        Surface(
+                            shape = RoundedCornerShape(4.dp),
+                            color = Color(0x3DFFFFFF)
+                        ) {
+                            Text(
+                                text = PersianDigits.format(cardCount),
+                                style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp),
+                                fontWeight = FontWeight.Black,
+                                color = Color(0xFFF6E7C1),
+                                maxLines = 1,
+                                modifier = Modifier.padding(horizontal = 4.dp, vertical = 0.5.dp)
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        if (!scoreSuffix.isNullOrBlank()) {
+            Text(
+                text = scoreSuffix,
+                style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp),
+                color = Color(0xFFE0E6F2),
+                maxLines = 1,
+                softWrap = false
+            )
+        }
+
+        if (isEliminated && eliminatedTag != null) {
+            Surface(
+                shape = RoundedCornerShape(6.dp),
+                color = Color(0xC8B71C1C),
+                modifier = Modifier
+                    .semantics(mergeDescendants = true) {}
+                    .testTag(eliminatedTag)
+            ) {
+                Text(
+                    text = "حذف شد",
+                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp),
+                    fontWeight = FontWeight.Bold,
+                    color = Color.White,
+                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp)
+                )
+            }
+        }
+
+        if (!statusBadgeText.isNullOrBlank() && !isEliminated) {
+            Surface(
+                shape = RoundedCornerShape(6.dp),
+                color = statusBadgeColor
+            ) {
+                Text(
+                    text = statusBadgeText,
+                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp),
+                    fontWeight = FontWeight.Bold,
+                    color = Color.White,
+                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp)
+                )
+            }
+        }
+
+        if (catchButtonTag != null && catchButtonLabel != null && onCatchClick != null && !isEliminated) {
+            Button(
+                onClick = onCatchClick,
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = Color(0xFFC62828),
+                    contentColor = UnoCardOnColor
+                ),
+                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
+                modifier = Modifier
+                    .heightIn(min = 32.dp)
+                    .testTag(catchButtonTag)
+            ) {
+                Text(
+                    text = catchButtonLabel,
+                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1
+                )
+            }
+        }
+    }
+}
+
+@Composable
+fun TabletopSidePeripheralSeat(
+    playerId: PlayerId,
+    rawName: String,
+    cardCount: Int,
+    isTurn: Boolean,
+    isLeftEdge: Boolean,
+    isUnoStyle: Boolean,
+    isDarkFlipSide: Boolean,
+    compactMode: Boolean,
+    seatTag: String,
+    modifier: Modifier = Modifier,
+    scoreSuffix: String? = null,
+    statusBadgeText: String? = null,
+    statusBadgeColor: Color = Color(0xFFD32F2F),
+    isEliminated: Boolean = false,
+    eliminatedTag: String? = null,
+    catchButtonTag: String? = null,
+    catchButtonLabel: String? = null,
+    onCatchClick: (() -> Unit)? = null
+) {
+    val (shortName, isBot) = shortTabletopPlayerName(rawName, playerId)
+    val backStyle = LocalCardBackStyle.current
+    val visibleCount = if (isEliminated) 0 else cardCount.coerceIn(0, 4)
+
+    val cardShort = if (compactMode) 24.dp else 34.dp
+    val cardLong = if (compactMode) 36.dp else 48.dp
+    val cardEdgeHide = if (compactMode) 14.dp else 18.dp
+    val cardRot = if (isLeftEdge) 90f else -90f
+    val containerW = (cardLong - cardEdgeHide + 8.dp).coerceAtLeast(24.dp)
+
+    Column(
+        modifier = modifier,
+        horizontalAlignment = if (isLeftEdge) Alignment.Start else Alignment.End,
+        verticalArrangement = Arrangement.spacedBy(3.dp)
+    ) {
+        Box(
+            modifier = Modifier
+                .widthIn(min = containerW)
+                .clipToBounds(),
+            contentAlignment = if (isLeftEdge) Alignment.CenterStart else Alignment.CenterEnd
+        ) {
+            if (visibleCount > 0) {
+                Column(
+                    verticalArrangement = Arrangement.spacedBy(if (compactMode) (-14).dp else (-20).dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    modifier = Modifier
+                        .wrapContentWidth(
+                            align = if (isLeftEdge) Alignment.Start else Alignment.End,
+                            unbounded = true
+                        )
+                        .offset(x = if (isLeftEdge) -cardEdgeHide else cardEdgeHide)
+                ) {
+                    repeat(visibleCount) {
+                        Box(modifier = Modifier.rotatedSeatBoundsLayout(cardRot)) {
+                            if (isUnoStyle) {
+                                ClassicUnoMiniBackCard(
+                                    cardWidth = cardShort,
+                                    cardHeight = cardLong,
+                                    isDarkFlipSide = isDarkFlipSide
+                                )
+                            } else {
+                                StandardPlayingCardBack(
+                                    cardWidth = cardShort,
+                                    cardHeight = cardLong,
+                                    backStyle = backStyle
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            Surface(
+                shape = RoundedCornerShape(
+                    topStart = if (isLeftEdge) 0.dp else 7.dp,
+                    bottomStart = if (isLeftEdge) 0.dp else 7.dp,
+                    topEnd = if (isLeftEdge) 7.dp else 0.dp,
+                    bottomEnd = if (isLeftEdge) 7.dp else 0.dp
+                ),
+                color = when {
+                    isEliminated -> Color(0x99262A34)
+                    isTurn -> Color(0xEB2E230B)
+                    else -> Color(0xCC070B14)
+                },
+                border = BorderStroke(
+                    width = if (isTurn && !isEliminated) 1.6.dp else 0.8.dp,
+                    color = if (isTurn && !isEliminated) SaffronGold else Color(0x55FFFFFF)
+                ),
+                modifier = Modifier
+                    .align(if (isLeftEdge) Alignment.CenterStart else Alignment.CenterEnd)
+                    .activeTurnGlow(isTurn = isTurn && !isEliminated, glowColor = SaffronGold, cornerRadius = 7.dp)
+                    .semantics(mergeDescendants = true) {
+                        contentDescription = "$shortName، ${PersianDigits.format(cardCount)} برگ" +
+                            if (isTurn) "، نوبت" else ""
+                    }
+                    .testTag(seatTag)
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(3.dp),
+                    modifier = Modifier
+                        .padding(horizontal = 3.dp, vertical = 6.dp)
+                        .rotatedSeatBoundsLayout(if (isLeftEdge) -90f else 90f)
+                ) {
+                    if (isBot) {
+                        Icon(
+                            imageVector = Icons.Filled.SmartToy,
+                            contentDescription = null,
+                            tint = if (isTurn) SaffronGold else Color(0xFFB8C4D8),
+                            modifier = Modifier.size(10.dp)
+                        )
+                    }
+                    Text(
+                        text = shortName,
+                        style = MaterialTheme.typography.labelSmall.copy(
+                            fontSize = if (compactMode) 9.5.sp else 10.5.sp
+                        ),
+                        fontWeight = FontWeight.Bold,
+                        color = if (isTurn && !isEliminated) SaffronGold else Color.White,
+                        maxLines = 1,
+                        softWrap = false,
+                        overflow = TextOverflow.Ellipsis,
+                        textAlign = TextAlign.Center
+                    )
+                    if (!isEliminated) {
+                        Text(
+                            text = PersianDigits.format(cardCount),
+                            style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp),
+                            fontWeight = FontWeight.Black,
+                            color = Color(0xFFF6E7C1),
+                            maxLines = 1
+                        )
+                    }
+                }
+            }
+        }
+
+        if (!scoreSuffix.isNullOrBlank()) {
+            Surface(
+                shape = RoundedCornerShape(5.dp),
+                color = Color(0x9E070B14),
+                modifier = Modifier.padding(horizontal = 2.dp)
+            ) {
+                Text(
+                    text = scoreSuffix,
+                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 8.5.sp),
+                    color = Color(0xFFE0E6F2),
+                    maxLines = 1,
+                    modifier = Modifier.padding(horizontal = 4.dp, vertical = 1.dp)
+                )
+            }
+        }
+
+        if (isEliminated && eliminatedTag != null) {
+            Surface(
+                shape = RoundedCornerShape(6.dp),
+                color = Color(0xC8B71C1C),
+                modifier = Modifier
+                    .padding(horizontal = 2.dp)
+                    .semantics(mergeDescendants = true) {}
+                    .testTag(eliminatedTag)
+            ) {
+                Text(
+                    text = "حذف شد",
+                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 8.5.sp),
+                    fontWeight = FontWeight.Bold,
+                    color = Color.White,
+                    modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp)
+                )
+            }
+        }
+
+        if (!statusBadgeText.isNullOrBlank() && !isEliminated) {
+            Surface(
+                shape = RoundedCornerShape(6.dp),
+                color = statusBadgeColor,
+                modifier = Modifier.padding(horizontal = 2.dp)
+            ) {
+                Text(
+                    text = statusBadgeText,
+                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 8.5.sp),
+                    fontWeight = FontWeight.Bold,
+                    color = Color.White,
+                    modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp)
+                )
+            }
+        }
+
+        if (catchButtonTag != null && catchButtonLabel != null && onCatchClick != null && !isEliminated) {
+            Button(
+                onClick = onCatchClick,
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = Color(0xFFC62828),
+                    contentColor = UnoCardOnColor
+                ),
+                contentPadding = PaddingValues(horizontal = 6.dp, vertical = 2.dp),
+                modifier = Modifier
+                    .padding(horizontal = 2.dp)
+                    .heightIn(min = 30.dp)
+                    .testTag(catchButtonTag)
+            ) {
+                Text(
+                    text = catchButtonLabel,
+                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp),
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1
+                )
             }
         }
     }

@@ -53,6 +53,10 @@ import com.example.core.gameapi.GameSettingSpec
 import com.example.core.util.PersianDigits
 import com.example.game.chaharbarg.ChaharBargConfig
 import com.example.game.chaharbarg.ChaharBargConstants
+import com.example.game.haftkhabis.HaftKhabisConfig
+import com.example.game.haftkhabis.HaftKhabisConstants
+import com.example.game.uno.UnoConfig
+import com.example.game.uno.UnoConstants
 import com.example.ui.chaharbarg.SoloChaharBargSetupDialog
 import com.example.ui.components.SafeGameArtworkImage
 
@@ -67,7 +71,9 @@ fun GameDetailScreen(
     onNavigateBack: () -> Unit,
     modifier: Modifier = Modifier,
     onCreateRoomWithGame: (() -> Unit)? = null,
-    onStartSoloChaharBarg: ((botCount: Int, config: ChaharBargConfig) -> Unit)? = null
+    onStartSoloChaharBarg: ((botCount: Int, config: ChaharBargConfig) -> Unit)? = null,
+    onStartSoloHaftKhabis: ((botCount: Int, config: HaftKhabisConfig) -> Unit)? = null,
+    onStartSoloUno: ((botCount: Int, config: UnoConfig) -> Unit)? = null
 ) {
     var showSoloDialog by remember { mutableStateOf(false) }
     BackHandler(onBack = onNavigateBack)
@@ -154,7 +160,19 @@ fun GameDetailScreen(
                     }
                 }
 
-                if (game.id == ChaharBargConstants.GAME_ID && onStartSoloChaharBarg != null) {
+                val supportsSolo = when (game.id) {
+                    ChaharBargConstants.GAME_ID -> onStartSoloChaharBarg != null
+                    HaftKhabisConstants.GAME_ID -> onStartSoloHaftKhabis != null
+                    UnoConstants.GAME_ID -> onStartSoloUno != null
+                    else -> false
+                }
+                if (supportsSolo) {
+                    val soloLabel = when (game.id) {
+                        ChaharBargConstants.GAME_ID -> "بازی تک‌نفره با هوش مصنوعی (چهاربرگ)"
+                        HaftKhabisConstants.GAME_ID -> "بازی تک‌نفره با هوش مصنوعی (هفت خبیث)"
+                        UnoConstants.GAME_ID -> "بازی تک‌نفره با هوش مصنوعی (اونو)"
+                        else -> "بازی تک‌نفره با هوش مصنوعی"
+                    }
                     item(key = "start_solo_bot_cta") {
                         OutlinedButton(
                             onClick = { showSoloDialog = true },
@@ -170,7 +188,7 @@ fun GameDetailScreen(
                             )
                             Spacer(modifier = Modifier.width(8.dp))
                             Text(
-                                text = "بازی تک‌نفره با هوش مصنوعی (چهاربرگ)",
+                                text = soloLabel,
                                 style = MaterialTheme.typography.titleSmall
                             )
                         }
@@ -249,14 +267,38 @@ fun GameDetailScreen(
         }
     }
 
-    if (showSoloDialog && onStartSoloChaharBarg != null) {
-        SoloChaharBargSetupDialog(
-            onStartSoloMatch = { botCount, config ->
-                showSoloDialog = false
-                onStartSoloChaharBarg(botCount, config)
-            },
-            onDismiss = { showSoloDialog = false }
-        )
+    if (showSoloDialog) {
+        when (game.id) {
+            ChaharBargConstants.GAME_ID -> if (onStartSoloChaharBarg != null) {
+                SoloChaharBargSetupDialog(
+                    onStartSoloMatch = { botCount, config ->
+                        showSoloDialog = false
+                        onStartSoloChaharBarg(botCount, config)
+                    },
+                    onDismiss = { showSoloDialog = false }
+                )
+            }
+            HaftKhabisConstants.GAME_ID -> if (onStartSoloHaftKhabis != null) {
+                SoloCardGameSetupDialog(
+                    gameId = HaftKhabisConstants.GAME_ID,
+                    onStartSoloHaftKhabis = { botCount, config ->
+                        showSoloDialog = false
+                        onStartSoloHaftKhabis(botCount, config)
+                    },
+                    onDismiss = { showSoloDialog = false }
+                )
+            }
+            UnoConstants.GAME_ID -> if (onStartSoloUno != null) {
+                SoloCardGameSetupDialog(
+                    gameId = UnoConstants.GAME_ID,
+                    onStartSoloUno = { botCount, config ->
+                        showSoloDialog = false
+                        onStartSoloUno(botCount, config)
+                    },
+                    onDismiss = { showSoloDialog = false }
+                )
+            }
+        }
     }
 }
 

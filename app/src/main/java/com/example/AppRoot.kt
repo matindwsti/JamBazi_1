@@ -171,6 +171,22 @@ fun AppRoot(
                                 config = config,
                                 onEnteredSession = resolvedHomeViewModel::onOpenLiveSession
                             )
+                        },
+                        onStartSoloHaftKhabis = { botCount, config ->
+                            resolvedSessionViewModel.onPreselectGame(game.id)
+                            resolvedSessionViewModel.createSoloHaftKhabisRoom(
+                                botCount = botCount,
+                                config = config,
+                                onEnteredSession = resolvedHomeViewModel::onOpenLiveSession
+                            )
+                        },
+                        onStartSoloUno = { botCount, config ->
+                            resolvedSessionViewModel.onPreselectGame(game.id)
+                            resolvedSessionViewModel.createSoloUnoRoom(
+                                botCount = botCount,
+                                config = config,
+                                onEnteredSession = resolvedHomeViewModel::onOpenLiveSession
+                            )
                         }
                     )
                 } else {
@@ -318,6 +334,7 @@ fun AppRoot(
                     onPlayChaharBargCard = resolvedSessionViewModel::playChaharBargCard,
                     onAdvanceChaharBargAfterHandResults = resolvedSessionViewModel::advanceChaharBargAfterHandResults,
                     onReplaySoloChaharBargMatch = resolvedSessionViewModel::replaySoloChaharBargMatch,
+                    onReplaySoloMatch = resolvedSessionViewModel::replaySoloMatch,
                     onSaveKhafashiConfig = resolvedSessionViewModel::saveKhafashiConfig,
                     onStartKhafashiCountingRound = resolvedSessionViewModel::startKhafashiCountingRound,
                     onCompleteKhafashiCountStep = resolvedSessionViewModel::completeKhafashiCountStep,

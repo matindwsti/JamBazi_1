@@ -9,7 +9,6 @@ import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
-import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
 import com.example.game.carddeck.DeckSlotRef
 import com.example.game.core.PlayerMatchStanding
@@ -170,10 +169,10 @@ class UnoVariantsUiRobolectricTest {
         }
 
         composeRule.onNodeWithTag("uno_flip_side_badge").assertIsDisplayed().assertTextContains("سمت تاریک")
-        composeRule.onNodeWithTag("uno_hand_card_0").performScrollTo().performClick()
+        composeRule.onNodeWithTag("uno_hand_card_0").performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("uno_wild_color_dialog").assertDoesNotExist()
-        composeRule.onNodeWithTag("uno_hand_card_0").performScrollTo().performClick()
+        composeRule.onNodeWithTag("uno_hand_card_0").performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("uno_wild_color_dialog").assertIsDisplayed()
         composeRule.onNodeWithTag("uno_wild_color_R").assertDoesNotExist()
@@ -243,9 +242,9 @@ class UnoVariantsUiRobolectricTest {
         composeRule.onNodeWithTag("uno_eliminated_badge_${p2.value}")
             .assertIsDisplayed()
             .assertTextContains("حذف شد", substring = true)
-        composeRule.onNodeWithTag("uno_hand_card_0").performScrollTo().performClick()
+        composeRule.onNodeWithTag("uno_hand_card_0").performClick()
         composeRule.waitForIdle()
-        composeRule.onNodeWithTag("uno_hand_card_0").performScrollTo().performClick()
+        composeRule.onNodeWithTag("uno_hand_card_0").performClick()
         composeRule.waitForIdle()
         assertEquals(slotDall, discardAllSlot)
 
@@ -262,7 +261,7 @@ class UnoVariantsUiRobolectricTest {
         )
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("uno_roulette_color_picker").assertIsDisplayed()
-        composeRule.onNodeWithTag("uno_roulette_color_G").performScrollTo().performClick()
+        composeRule.onNodeWithTag("uno_roulette_color_G").performClick()
         composeRule.waitForIdle()
         assertEquals(UnoCardColor.GREEN, rouletteChosen)
     }
@@ -321,17 +320,17 @@ class UnoVariantsUiRobolectricTest {
         composeRule.onNodeWithTag("uno_active_color_badge").assertTextContains("آزاد", substring = true)
 
         // 1. WILD_SKIP two-step tap plays directly without opening color picker!
-        composeRule.onNodeWithTag("uno_hand_card_0").performScrollTo().performClick()
+        composeRule.onNodeWithTag("uno_hand_card_0").performClick()
         composeRule.waitForIdle()
-        composeRule.onNodeWithTag("uno_hand_card_0").performScrollTo().performClick()
+        composeRule.onNodeWithTag("uno_hand_card_0").performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("uno_wild_color_dialog").assertDoesNotExist()
         assertEquals(Triple(slotSkip, null, null), played)
 
         // 2. WILD_TARGETED_DRAW_TWO two-step tap opens target dialog -> pick P2
-        composeRule.onNodeWithTag("uno_hand_card_1").performScrollTo().performClick()
+        composeRule.onNodeWithTag("uno_hand_card_1").performClick()
         composeRule.waitForIdle()
-        composeRule.onNodeWithTag("uno_hand_card_1").performScrollTo().performClick()
+        composeRule.onNodeWithTag("uno_hand_card_1").performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("uno_targeted_draw_dialog").assertIsDisplayed()
         composeRule.onNodeWithTag("uno_targeted_draw_target_${p2.value}").performClick()
@@ -339,9 +338,9 @@ class UnoVariantsUiRobolectricTest {
         assertEquals(Triple(slotTarget2, null, p2), played)
 
         // 3. WILD_FORCED_SWAP two-step tap opens forced swap dialog -> pick P3
-        composeRule.onNodeWithTag("uno_hand_card_2").performScrollTo().performClick()
+        composeRule.onNodeWithTag("uno_hand_card_2").performClick()
         composeRule.waitForIdle()
-        composeRule.onNodeWithTag("uno_hand_card_2").performScrollTo().performClick()
+        composeRule.onNodeWithTag("uno_hand_card_2").performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("uno_forced_swap_dialog").assertIsDisplayed()
         composeRule.onNodeWithTag("uno_forced_swap_target_${p3.value}").performClick()
@@ -396,7 +395,7 @@ class UnoVariantsUiRobolectricTest {
                 )
             }
         }
-        composeRule.onNodeWithTag("uno_local_hand_list").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("uno_local_hand_list").assertIsDisplayed()
         composeRule.onNodeWithTag("uno_hand_card_0").assertIsDisplayed()
         composeRule.onNodeWithTag("uno_hand_card_13").assertIsDisplayed()
     }

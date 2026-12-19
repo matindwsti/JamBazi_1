@@ -440,7 +440,7 @@ class ChaharBargBotAndRulesTest {
     @Test
     fun botPlayerCatalog_providesUniqueDeterministicProfiles_andDetection() {
         val ids = BotPlayerCatalog.catalog.map { it.playerId }.toSet()
-        assertEquals(3, ids.size)
+        assertEquals(7, ids.size)
         assertTrue(BotPlayerCatalog.catalog.all { BotPlayerCatalog.isBotPlayerId(it.playerId) })
         assertFalse(BotPlayerCatalog.isBotPlayerId(PlayerId("human-peer-1")))
 
