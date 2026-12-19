@@ -13,6 +13,7 @@ import com.example.game.carddeck.PlayingSuit
 import com.example.game.chaharbarg.ChaharBargConfig
 import com.example.game.codenames.CodenamesTeamRole
 import com.example.game.dotsandboxes.BoardEdge
+import com.example.game.dotsandboxes.DotsAndBoxesConfig
 import com.example.game.haftkhabis.HaftKhabisConfig
 import com.example.game.uno.UnoCardColor
 import com.example.game.uno.UnoConfig
@@ -265,6 +266,13 @@ interface SessionGateway {
         config: UnoConfig = UnoConfig()
     ): Result<ListeningEndpoint> =
         Result.failure(UnsupportedOperationException("createSoloUnoRoom not implemented"))
+    suspend fun createSoloDotsAndBoxesRoom(
+        displayName: String,
+        avatarToken: String = "",
+        botCount: Int = 1,
+        config: DotsAndBoxesConfig = DotsAndBoxesConfig()
+    ): Result<ListeningEndpoint> =
+        Result.failure(UnsupportedOperationException("createSoloDotsAndBoxesRoom not implemented"))
     suspend fun addLobbyBotPlayer(): Result<Unit> =
         Result.failure(UnsupportedOperationException("addLobbyBotPlayer not implemented"))
     suspend fun removeLobbyBotPlayer(botPlayerId: PlayerId): Result<Unit> =
@@ -438,6 +446,21 @@ class JamBaziSessionManager(
         config: UnoConfig
     ): Result<ListeningEndpoint> = createSoloRoomInternal { controller, roomId ->
         controller.createSoloUnoRoom(
+            roomId = roomId,
+            displayName = displayName,
+            avatarToken = avatarToken,
+            botCount = botCount,
+            config = config
+        )
+    }
+
+    override suspend fun createSoloDotsAndBoxesRoom(
+        displayName: String,
+        avatarToken: String,
+        botCount: Int,
+        config: DotsAndBoxesConfig
+    ): Result<ListeningEndpoint> = createSoloRoomInternal { controller, roomId ->
+        controller.createSoloDotsAndBoxesRoom(
             roomId = roomId,
             displayName = displayName,
             avatarToken = avatarToken,

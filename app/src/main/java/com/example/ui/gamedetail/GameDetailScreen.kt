@@ -53,6 +53,8 @@ import com.example.core.gameapi.GameSettingSpec
 import com.example.core.util.PersianDigits
 import com.example.game.chaharbarg.ChaharBargConfig
 import com.example.game.chaharbarg.ChaharBargConstants
+import com.example.game.dotsandboxes.DotsAndBoxesConfig
+import com.example.game.dotsandboxes.DotsAndBoxesConstants
 import com.example.game.haftkhabis.HaftKhabisConfig
 import com.example.game.haftkhabis.HaftKhabisConstants
 import com.example.game.uno.UnoConfig
@@ -73,7 +75,8 @@ fun GameDetailScreen(
     onCreateRoomWithGame: (() -> Unit)? = null,
     onStartSoloChaharBarg: ((botCount: Int, config: ChaharBargConfig) -> Unit)? = null,
     onStartSoloHaftKhabis: ((botCount: Int, config: HaftKhabisConfig) -> Unit)? = null,
-    onStartSoloUno: ((botCount: Int, config: UnoConfig) -> Unit)? = null
+    onStartSoloUno: ((botCount: Int, config: UnoConfig) -> Unit)? = null,
+    onStartSoloDotsAndBoxes: ((botCount: Int, config: DotsAndBoxesConfig) -> Unit)? = null
 ) {
     var showSoloDialog by remember { mutableStateOf(false) }
     BackHandler(onBack = onNavigateBack)
@@ -164,6 +167,7 @@ fun GameDetailScreen(
                     ChaharBargConstants.GAME_ID -> onStartSoloChaharBarg != null
                     HaftKhabisConstants.GAME_ID -> onStartSoloHaftKhabis != null
                     UnoConstants.GAME_ID -> onStartSoloUno != null
+                    DotsAndBoxesConstants.GAME_ID -> onStartSoloDotsAndBoxes != null
                     else -> false
                 }
                 if (supportsSolo) {
@@ -171,6 +175,7 @@ fun GameDetailScreen(
                         ChaharBargConstants.GAME_ID -> "بازی تک‌نفره با هوش مصنوعی (چهاربرگ)"
                         HaftKhabisConstants.GAME_ID -> "بازی تک‌نفره با هوش مصنوعی (هفت خبیث)"
                         UnoConstants.GAME_ID -> "بازی تک‌نفره با هوش مصنوعی (اونو)"
+                        DotsAndBoxesConstants.GAME_ID -> "بازی تک‌نفره با هوش مصنوعی (نقطه و خط)"
                         else -> "بازی تک‌نفره با هوش مصنوعی"
                     }
                     item(key = "start_solo_bot_cta") {
@@ -294,6 +299,16 @@ fun GameDetailScreen(
                     onStartSoloUno = { botCount, config ->
                         showSoloDialog = false
                         onStartSoloUno(botCount, config)
+                    },
+                    onDismiss = { showSoloDialog = false }
+                )
+            }
+            DotsAndBoxesConstants.GAME_ID -> if (onStartSoloDotsAndBoxes != null) {
+                SoloCardGameSetupDialog(
+                    gameId = DotsAndBoxesConstants.GAME_ID,
+                    onStartSoloDotsAndBoxes = { botCount, config ->
+                        showSoloDialog = false
+                        onStartSoloDotsAndBoxes(botCount, config)
                     },
                     onDismiss = { showSoloDialog = false }
                 )

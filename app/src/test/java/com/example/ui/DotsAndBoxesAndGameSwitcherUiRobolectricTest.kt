@@ -36,6 +36,8 @@ import com.example.game.dotsandboxes.DotsAndBoxesFinishReason
 import com.example.game.dotsandboxes.DotsAndBoxesMatchState
 import com.example.game.dotsandboxes.DotsAndBoxesPhase
 import com.example.game.dotsandboxes.EdgeOrientation
+import com.example.ui.gamedetail.GameDetailScreen
+import com.example.ui.session.RoomLobbyScreen
 import com.example.game.esmfamil.EsmFamilConstants
 import com.example.governance.LobbySettings
 import com.example.governance.ParticipantStatus
@@ -363,6 +365,161 @@ class DotsAndBoxesAndGameSwitcherUiRobolectricTest {
         composeRule.onNodeWithTag("db_standing_p2").assertIsDisplayed()
         composeRule.onNodeWithTag("db_return_to_lobby_button").performClick()
         assertTrue(returnedToLobby)
+    }
+
+    @Test
+    fun dotsAndBoxesGameplay_showsLiveStatusPillWithoutScroll_andSoloResultsShowReplayAndHome() {
+        var replayed = false
+        var returnedHome = false
+        val p1 = PlayerId("p1")
+        val pBot = PlayerId("bot-ai-majid")
+        val config = DotsAndBoxesConfig(dotsRows = 5, dotsCols = 5)
+        val participants = mapOf(
+            p1 to GameParticipantSnapshot(p1, "شما", 1L, ParticipantStatus.ACTIVE),
+            pBot to GameParticipantSnapshot(pBot, "مجید (ربات)", 2L, ParticipantStatus.ACTIVE)
+        )
+        val hEmpty = List(5) { List<PlayerId?>(4) { null } }
+        val vEmpty = List(4) { List<PlayerId?>(5) { null } }
+        val boxesEmpty = List(4) { List<PlayerId?>(4) { null } }
+
+        val activeSolo = DotsAndBoxesMatchState(
+            config = config,
+            phase = DotsAndBoxesPhase.PLAYING,
+            participants = participants,
+            turnOrder = listOf(p1, pBot),
+            currentTurnPlayerId = p1,
+            horizontalEdges = hEmpty,
+            verticalEdges = vEmpty,
+            boxOwners = boxesEmpty,
+            lastClaimedEdge = BoardEdge(EdgeOrientation.HORIZONTAL, 0, 0),
+            lastClaimedBy = pBot,
+            moveCount = 1,
+            scores = mapOf(p1 to 0, pBot to 0)
+        )
+        val finishedSolo = activeSolo.copy(
+            phase = DotsAndBoxesPhase.MATCH_FINISHED,
+            currentTurnPlayerId = null,
+            scores = mapOf(p1 to 10, pBot to 6),
+            standings = listOf(
+                PlayerMatchStanding(p1, 10, 1),
+                PlayerMatchStanding(pBot, 6, 2)
+            ),
+            finishReason = DotsAndBoxesFinishReason.ALL_BOXES_CLAIMED
+        )
+
+        var uiState by mutableStateOf(
+            SessionScreenUiState(liveSnapshot = buildDotsMatchSnapshot(activeSolo))
+        )
+
+        composeRule.setContent {
+            JamBaziTheme(themeMode = AppThemeMode.DARK) {
+                CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+                    LiveSessionScreen(
+                        uiState = uiState,
+                        onConfirmPeerSas = {},
+                        onRejectPeerSas = {},
+                        onDismissSecurityAlert = {},
+                        onToggleReady = {},
+                        onOpenEsmFamilSettings = {},
+                        onCloseEsmFamilSettings = {},
+                        onSaveEsmFamilConfig = {},
+                        onStartMatch = {},
+                        onKickPlayer = {},
+                        onTransferHost = {},
+                        onDraftChanged = { _, _ -> },
+                        onPressStop = {},
+                        onSetWordScore = { _, _, _ -> },
+                        onApproveScores = {},
+                        onNextRound = {},
+                        onReturnToLobby = {},
+                        onReplaySoloMatch = { replayed = true },
+                        onProposeEarlyTermination = {},
+                        onCastEarlyTerminationVote = {},
+                        onLeaveRoomGracefully = { returnedHome = true }
+                    )
+                }
+            }
+        }
+
+        composeRule.onNodeWithTag("dots_and_boxes_gameplay_screen").assertIsDisplayed()
+        composeRule.onNodeWithTag("db_score_strip").assertIsDisplayed()
+        composeRule.onNodeWithTag("db_board_canvas").assertIsDisplayed()
+        composeRule.onNodeWithTag("dab_live_status_pill")
+            .assertIsDisplayed()
+            .assertTextContains("مجید یک خط کشید", substring = true)
+
+        uiState = uiState.copy(liveSnapshot = buildDotsMatchSnapshot(finishedSolo))
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("db_results_screen").assertIsDisplayed()
+        composeRule.onNodeWithTag("db_return_to_lobby_button").assertDoesNotExist()
+        composeRule.onNodeWithTag("db_replay_solo_button").assertIsDisplayed().performClick()
+        assertTrue(replayed)
+        composeRule.onNodeWithTag("db_return_home_button").assertIsDisplayed().performClick()
+        assertTrue(returnedHome)
+    }
+
+    @Test
+    fun dotsAndBoxes_gameDetailSoloDialog_startsMatchWithSelectedGridAndBots() {
+        val context: Context = ApplicationProvider.getApplicationContext()
+        val registry = DefaultGameRegistry.create(AndroidDrawableResourceValidator(context))
+        val dabMeta = registry.catalogGames().first { it.id == DotsAndBoxesConstants.GAME_ID }
+        var startedSolo: Pair<Int, DotsAndBoxesConfig>? = null
+
+        composeRule.setContent {
+            JamBaziTheme {
+                GameDetailScreen(
+                    game = dabMeta,
+                    onNavigateBack = {},
+                    onCreateRoomWithGame = {},
+                    onStartSoloDotsAndBoxes = { bots, cfg -> startedSolo = bots to cfg }
+                )
+            }
+        }
+
+        composeRule.onNodeWithTag("game_detail_list")
+            .performScrollToNode(hasTestTag("game_detail_solo_bot_button"))
+        composeRule.onNodeWithTag("game_detail_solo_bot_button")
+            .assertIsDisplayed()
+            .performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("solo_dots_and_boxes_dialog").assertIsDisplayed()
+        composeRule.onNodeWithTag("solo_card_3p_chip").performClick()
+        composeRule.onNodeWithTag("solo_db_grid_6").performClick()
+        composeRule.onNodeWithTag("solo_card_start_button").performClick()
+        composeRule.waitForIdle()
+        assertEquals(2, startedSolo?.first)
+        assertEquals(6, startedSolo?.second?.dotsRows)
+    }
+
+    @Test
+    fun dotsAndBoxes_lobbyAddBotButton_addsBotToRoom() {
+        var addedLobbyBot = false
+        val lobbySnapshot = buildLobbySnapshot(
+            selectedGameId = DotsAndBoxesConstants.GAME_ID,
+            playerCount = 2
+        )
+        composeRule.setContent {
+            JamBaziTheme {
+                RoomLobbyScreen(
+                    snapshot = lobbySnapshot,
+                    errorFa = null,
+                    statusMessageFa = null,
+                    onToggleReady = {},
+                    onOpenGameSettings = {},
+                    onStartMatch = {},
+                    onKickPlayer = {},
+                    onTransferHost = {},
+                    onRequestLeaveRoom = {},
+                    onAddBotPlayer = { addedLobbyBot = true }
+                )
+            }
+        }
+        composeRule.onNodeWithTag("lobby_list")
+            .performScrollToNode(hasTestTag("lobby_add_bot_button"))
+        composeRule.onNodeWithTag("lobby_add_bot_button")
+            .assertIsDisplayed()
+            .performClick()
+        assertTrue(addedLobbyBot)
     }
 
     private fun buildLobbySnapshot(

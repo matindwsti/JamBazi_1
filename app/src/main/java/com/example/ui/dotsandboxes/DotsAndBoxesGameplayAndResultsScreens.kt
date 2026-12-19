@@ -1,5 +1,6 @@
 package com.example.ui.dotsandboxes
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.Spring
@@ -12,6 +13,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -23,30 +25,34 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ExitToApp
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.EmojiEvents
 import androidx.compose.material.icons.filled.Flag
 import androidx.compose.material.icons.filled.GridOn
+import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Replay
-import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.material.icons.filled.SmartToy
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -55,10 +61,11 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedCard
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
@@ -93,14 +100,10 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.zIndex
 import com.example.core.util.PersianDigits
+import com.example.game.bot.BotPlayerCatalog
 import com.example.game.dotsandboxes.BoardEdge
-import com.example.ui.components.GameBackdropScaffold
-import com.example.ui.components.LocalTabletopAnimationsEnabled
-import com.example.ui.components.PlayerAvatarBadge
-import com.example.ui.components.RadialBurstEffectOverlay
-import com.example.ui.components.activeTurnGlow
-import com.example.ui.session.LocalSessionChatAction
 import com.example.game.dotsandboxes.DotsAndBoxesFinishReason
 import com.example.game.dotsandboxes.DotsAndBoxesMatchState
 import com.example.game.dotsandboxes.DotsAndBoxesPhase
@@ -108,9 +111,18 @@ import com.example.game.dotsandboxes.EdgeOrientation
 import com.example.governance.PlayerId
 import com.example.session.LiveSessionUiSnapshot
 import com.example.session.SyncedTimerKeys
+import com.example.ui.carddeck.shortTabletopPlayerName
+import com.example.ui.components.GameBackdropScaffold
+import com.example.ui.components.LocalGameAnimationSpeed
+import com.example.ui.components.LocalTabletopAnimationsEnabled
+import com.example.ui.components.PlayerAvatarBadge
+import com.example.ui.components.RadialBurstEffectOverlay
 import com.example.ui.components.SyncedCountdownPill
+import com.example.ui.components.activeTurnGlow
 import com.example.ui.components.rememberSyncedCountdownRemainingMs
 import com.example.ui.esmfamil.EarlyTerminationVoteBanner
+import com.example.ui.session.LocalSessionChatAction
+import com.example.ui.theme.SaffronGold
 import kotlin.math.hypot
 import kotlin.math.roundToInt
 
@@ -121,9 +133,9 @@ private val DotsAndBoxesPlayerPalette: List<Color> = listOf(
     Color(0xFF0E7C7B), // فیروزه‌ای ایرانی
     Color(0xFFD64550), // سرخ اناری
     Color(0xFF2D8A4E), // سبز زمردی
-    Color(0xFFB45309), // زعفرانی طلایی با کنتراست بالا
-    Color(0xFF7B4BB7), // بنفش لاجوردی
-    Color(0xFF1F6FD5)  // آبی آسمانی
+    Color(0xFFF59E0B), // کهربایی طلایی
+    Color(0xFF8B5CF6), // بنفش لاجوردی
+    Color(0xFF2563EB)  // آبی آسمانی
 )
 
 private fun playerAccentColor(turnOrder: List<PlayerId>, playerId: PlayerId): Color {
@@ -131,17 +143,9 @@ private fun playerAccentColor(turnOrder: List<PlayerId>, playerId: PlayerId): Co
     return DotsAndBoxesPlayerPalette[index % DotsAndBoxesPlayerPalette.size]
 }
 
-private fun shortPlayerInitial(displayName: String): String {
-    val trimmed = displayName.trim()
-    if (trimmed.isEmpty()) return "؟"
-    return trimmed.take(2)
-}
-
 /**
- * صفحه گیم‌پلی زنده و تعاملی بازی «نقطه و خط» (Dots and Boxes).
- * همه خطوط، خانه‌ها، نوبت‌ها و امتیازها صرفاً از وضعیت تعهدشده Raft ([dbState]) رندر می‌شوند.
+ * صفحه گیم‌پلی تمام‌صفحه و قفل‌شده (بدون اسکرول عمودی) بازی «نقطه و خط» (Dots and Boxes).
  */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun DotsAndBoxesGameplayScreen(
     snapshot: LiveSessionUiSnapshot,
@@ -153,13 +157,21 @@ fun DotsAndBoxesGameplayScreen(
     modifier: Modifier = Modifier
 ) {
     var showMenu by remember { mutableStateOf(false) }
-    val isLocalTurn = dbState.currentTurnPlayerId == snapshot.localPlayerId
-    val currentTurnName = dbState.currentTurnPlayerId?.let { id ->
-        dbState.participants[id]?.displayName ?: id.value
-    } ?: "—"
-    val currentTurnColor = dbState.currentTurnPlayerId?.let { id ->
+    var showLeaveDialog by remember { mutableStateOf(false) }
+    BackHandler { showLeaveDialog = true }
+
+    val localId = snapshot.localPlayerId
+    val isLocalTurn = dbState.currentTurnPlayerId == localId
+    val currentTurnId = dbState.currentTurnPlayerId
+    val currentTurnRaw = currentTurnId?.let { id -> dbState.participants[id]?.displayName ?: id.value } ?: "—"
+    val (currentTurnShort, _) = if (currentTurnId != null) {
+        shortTabletopPlayerName(currentTurnRaw, currentTurnId)
+    } else {
+        "—" to false
+    }
+    val currentTurnColor = currentTurnId?.let { id ->
         playerAccentColor(dbState.turnOrder, id)
-    } ?: MaterialTheme.colorScheme.primary
+    } ?: SaffronGold
 
     val turnTimeLimitMs = dbState.config.turnTimeLimitMs
     val fallbackRemainingMs = turnTimeLimitMs?.let { limitMs ->
@@ -185,313 +197,258 @@ fun DotsAndBoxesGameplayScreen(
     val completedBoxCount = remember(dbState.boxOwners) {
         dbState.boxOwners.sumOf { row -> row.count { it != null } }
     }
-    val boxComboKey = if (completedBoxCount > 0) "db_box:${dbState.turnSequenceNumber}:$completedBoxCount" else null
+    val boxComboKey = if (completedBoxCount > 0 && dbState.lastCompletedBoxes.isNotEmpty()) {
+        "db_box:${dbState.turnSequenceNumber}:$completedBoxCount"
+    } else {
+        null
+    }
 
     GameBackdropScaffold(gameId = "dots_and_boxes") {
-    Scaffold(
-        modifier = modifier
-            .fillMaxSize()
-            .testTag("dots_and_boxes_gameplay_screen"),
-        containerColor = Color.Transparent,
-        contentWindowInsets = WindowInsets.safeDrawing,
-        topBar = {
-            TopAppBar(
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = Color.Transparent
-                ),
-                title = {
-                    Column {
-                        Text(
-                            text = "نقطه و خط",
-                            style = MaterialTheme.typography.titleLarge
-                        )
-                        Text(
-                            text = "صفحه ${PersianDigits.format(dbState.config.dotsRows)}×${PersianDigits.format(dbState.config.dotsCols)} • ${PersianDigits.format(dbState.remainingBoxesCount)} خانه باقی‌مانده",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.testTag("db_remaining_boxes_text")
-                        )
-                    }
-                },
-                actions = {
-                    LocalSessionChatAction.current?.invoke()
-                    if (liveRemainingMs != null) {
-                        SyncedCountdownPill(
-                            remainingMs = liveRemainingMs,
-                            urgentThresholdSec = 3,
-                            normalContainerColor = MaterialTheme.colorScheme.secondaryContainer,
-                            normalContentColor = MaterialTheme.colorScheme.onSecondaryContainer,
-                            unitSuffix = " ث",
-                            textStyle = MaterialTheme.typography.labelLarge,
-                            testTag = "db_turn_timer_chip",
-                            modifier = Modifier.padding(end = 4.dp)
-                        )
-                    }
-
-                    Box {
-                        IconButton(
-                            onClick = { showMenu = true },
-                            modifier = Modifier
-                                .size(48.dp)
-                                .testTag("db_menu_button")
-                        ) {
-                            Icon(Icons.Filled.MoreVert, contentDescription = "گزینه‌های مسابقه")
-                        }
-                        DropdownMenu(
-                            expanded = showMenu,
-                            onDismissRequest = { showMenu = false }
-                        ) {
-                            DropdownMenuItem(
-                                text = { Text("پیشنهاد پایان زودهنگام بازی") },
-                                leadingIcon = { Icon(Icons.Filled.Flag, contentDescription = null) },
-                                onClick = {
-                                    showMenu = false
-                                    onProposeEarlyTermination()
-                                },
-                                modifier = Modifier.testTag("db_propose_early_termination_item")
-                            )
-                            DropdownMenuItem(
-                                text = { Text("خروج امن از اتاق") },
-                                leadingIcon = {
-                                    Icon(
-                                        Icons.AutoMirrored.Filled.ExitToApp,
-                                        contentDescription = null,
-                                        tint = MaterialTheme.colorScheme.error
-                                    )
-                                },
-                                onClick = {
-                                    showMenu = false
-                                    onRequestLeaveRoom()
-                                },
-                                modifier = Modifier.testTag("db_leave_room_item")
-                            )
-                        }
-                    }
-                }
-            )
-        }
-    ) { innerPadding ->
-        Box(
-            modifier = Modifier
+        BoxWithConstraints(
+            modifier = modifier
                 .fillMaxSize()
-                .padding(innerPadding),
-            contentAlignment = Alignment.TopCenter
+                .statusBarsPadding()
+                .navigationBarsPadding()
+                .testTag("dots_and_boxes_gameplay_screen")
         ) {
+            val isCompactViewport = maxHeight < 520.dp || maxWidth < 360.dp
+
             Column(
                 modifier = Modifier
                     .fillMaxSize()
-                    .widthIn(max = 720.dp)
-                    .verticalScroll(rememberScrollState())
-                    .navigationBarsPadding()
-                    .padding(horizontal = 16.dp, vertical = 10.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
+                    .widthIn(max = 760.dp)
+                    .align(Alignment.TopCenter)
+                    .padding(horizontal = 8.dp, vertical = if (isCompactViewport) 4.dp else 6.dp),
+                verticalArrangement = Arrangement.spacedBy(if (isCompactViewport) 4.dp else 8.dp),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
-                EarlyTerminationVoteBanner(
-                    roomState = snapshot.roomState,
-                    localPlayerId = snapshot.localPlayerId,
-                    nowMonotonicMs = snapshot.currentMonotonicMs,
-                    onCastVote = onCastEarlyTerminationVote,
-                    syncedVoteRemainingMs = snapshot.syncedTimerRemainingMsByKey[SyncedTimerKeys.EARLY_TERMINATION_VOTE],
-                    syncedCooldownRemainingMs = snapshot.syncedTimerRemainingMsByKey[SyncedTimerKeys.EARLY_TERMINATION_COOLDOWN]
-                )
-
-                // بنر نوبت و جایزه تکمیل خانه
-                val bannerContainerColor = lerp(
-                    MaterialTheme.colorScheme.surface,
-                    currentTurnColor,
-                    if (isLocalTurn) 0.14f else 0.06f
-                )
-                OutlinedCard(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("db_turn_banner"),
-                    shape = MaterialTheme.shapes.large,
-                    colors = CardDefaults.outlinedCardColors(
-                        containerColor = bannerContainerColor
-                    ),
-                    border = BorderStroke(
-                        width = if (isLocalTurn) 1.5.dp else 1.dp,
-                        color = if (isLocalTurn) currentTurnColor else MaterialTheme.colorScheme.outlineVariant
-                    )
+                // ۱. نوار HUD فشرده بالا (عنوان، شمارنده خانه‌ها، چت، تایمر و منو)
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
                 ) {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 16.dp, vertical = 12.dp),
-                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    Surface(
+                        shape = RoundedCornerShape(12.dp),
+                        color = Color(0xCC0A0F1A),
+                        border = BorderStroke(0.9.dp, Color(0x44FFFFFF)),
+                        modifier = Modifier.weight(1f, fill = false)
                     ) {
                         Row(
-                            modifier = Modifier.fillMaxWidth(),
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            Row(
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .padding(end = 10.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(10.dp)
-                            ) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(14.dp)
-                                        .background(currentTurnColor, CircleShape)
+                            Column {
+                                Text(
+                                    text = "نقطه و خط",
+                                    style = if (isCompactViewport) MaterialTheme.typography.labelLarge else MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = Color.White,
+                                    maxLines = 1
                                 )
                                 Text(
-                                    text = if (isLocalTurn) {
-                                        "نوبت شماست! یک خط خالی را لمس کنید"
-                                    } else {
-                                        "نوبت $currentTurnName"
-                                    },
-                                    style = MaterialTheme.typography.titleMedium.copy(
-                                        fontWeight = FontWeight.Bold,
-                                        textDirection = TextDirection.Rtl
-                                    ),
-                                    color = MaterialTheme.colorScheme.onSurface,
-                                    maxLines = 2,
-                                    overflow = TextOverflow.Ellipsis
+                                    text = "صفحه ${PersianDigits.format(dbState.config.dotsRows)}×${PersianDigits.format(dbState.config.dotsCols)} • ${PersianDigits.format(dbState.remainingBoxesCount)} مانده",
+                                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
+                                    color = Color(0xFFD6DEEC),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.testTag("db_remaining_boxes_text")
                                 )
                             }
                             Surface(
                                 shape = CircleShape,
-                                color = MaterialTheme.colorScheme.surface,
-                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                                color = Color(0x33FFFFFF),
+                                border = BorderStroke(0.8.dp, Color(0x55FFFFFF)),
                                 modifier = Modifier.testTag("db_boxes_progress_pill")
                             ) {
                                 Row(
-                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
                                     verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(5.dp)
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
                                 ) {
                                     Icon(
                                         imageVector = Icons.Filled.GridOn,
                                         contentDescription = null,
-                                        modifier = Modifier.size(14.dp),
-                                        tint = MaterialTheme.colorScheme.primary
+                                        modifier = Modifier.size(12.dp),
+                                        tint = SaffronGold
                                     )
                                     Text(
                                         text = "${PersianDigits.format(dbState.claimedBoxesCount)}/${PersianDigits.format(dbState.config.totalBoxes)}",
-                                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
-                                        color = MaterialTheme.colorScheme.onSurface,
+                                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                        color = Color.White,
                                         maxLines = 1,
                                         softWrap = false
                                     )
                                 }
                             }
                         }
+                    }
 
-                        if (dbState.lastMoveGrantedBonusTurn && dbState.lastCompletedBoxes.isNotEmpty()) {
-                            val bonusCountFa = PersianDigits.format(dbState.lastCompletedBoxes.size)
-                            val bonusLabel = if (isLocalTurn) {
-                                "آفرین! $bonusCountFa خانه کامل شد — دوباره نوبت شماست!"
-                            } else {
-                                "$currentTurnName $bonusCountFa خانه کامل کرد و نوبت جایزه گرفت!"
-                            }
-                            Surface(
-                                shape = CircleShape,
-                                color = MaterialTheme.colorScheme.tertiaryContainer,
-                                modifier = Modifier.testTag("db_bonus_turn_badge")
-                            ) {
-                                Row(
-                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        LocalSessionChatAction.current?.invoke()
+                        if (liveRemainingMs != null) {
+                            SyncedCountdownPill(
+                                remainingMs = liveRemainingMs,
+                                urgentThresholdSec = 3,
+                                normalContainerColor = MaterialTheme.colorScheme.secondaryContainer,
+                                normalContentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                                unitSuffix = "ث",
+                                shape = MaterialTheme.shapes.small,
+                                textStyle = MaterialTheme.typography.labelMedium,
+                                iconSizeDp = 14,
+                                testTag = "db_turn_timer_chip"
+                            )
+                        }
+                        Surface(
+                            shape = RoundedCornerShape(10.dp),
+                            color = Color(0xCC0A0F1A),
+                            border = BorderStroke(0.8.dp, Color(0x44FFFFFF))
+                        ) {
+                            Box {
+                                IconButton(
+                                    onClick = { showMenu = true },
+                                    modifier = Modifier
+                                        .size(if (isCompactViewport) 38.dp else 44.dp)
+                                        .testTag("db_menu_button")
                                 ) {
                                     Icon(
-                                        imageVector = Icons.Filled.AutoAwesome,
-                                        contentDescription = null,
-                                        modifier = Modifier.size(16.dp),
-                                        tint = MaterialTheme.colorScheme.onTertiaryContainer
+                                        imageVector = Icons.Filled.MoreVert,
+                                        contentDescription = "گزینه‌های مسابقه",
+                                        tint = Color.White,
+                                        modifier = Modifier.size(18.dp)
                                     )
-                                    Text(
-                                        text = bonusLabel,
-                                        style = MaterialTheme.typography.labelMedium,
-                                        color = MaterialTheme.colorScheme.onTertiaryContainer
+                                }
+                                DropdownMenu(
+                                    expanded = showMenu,
+                                    onDismissRequest = { showMenu = false }
+                                ) {
+                                    DropdownMenuItem(
+                                        text = { Text("پیشنهاد پایان زودهنگام بازی") },
+                                        leadingIcon = { Icon(Icons.Filled.Flag, contentDescription = null) },
+                                        onClick = {
+                                            showMenu = false
+                                            onProposeEarlyTermination()
+                                        },
+                                        modifier = Modifier.testTag("db_propose_early_termination_item")
+                                    )
+                                    DropdownMenuItem(
+                                        text = { Text("خروج امن از اتاق") },
+                                        leadingIcon = {
+                                            Icon(
+                                                Icons.AutoMirrored.Filled.ExitToApp,
+                                                contentDescription = null,
+                                                tint = MaterialTheme.colorScheme.error
+                                            )
+                                        },
+                                        onClick = {
+                                            showMenu = false
+                                            showLeaveDialog = true
+                                        },
+                                        modifier = Modifier.testTag("db_leave_room_item")
                                     )
                                 }
                             }
-                        } else if (dbState.lastTurnTimedOutPlayerId != null) {
-                            val timedOutName = dbState.participants[dbState.lastTurnTimedOutPlayerId]?.displayName
-                                ?: dbState.lastTurnTimedOutPlayerId.value
-                            Text(
-                                text = "زمان نوبت $timedOutName به پایان رسید و نوبت به‌صورت خودکار منتقل شد.",
-                                style = MaterialTheme.typography.labelMedium,
-                                color = MaterialTheme.colorScheme.error,
-                                modifier = Modifier.testTag("db_timeout_notice")
-                            )
                         }
                     }
                 }
 
-                // نوار امتیاز بازیکنان (تا ۶ بازیکن)
+                EarlyTerminationVoteBanner(
+                    roomState = snapshot.roomState,
+                    localPlayerId = localId,
+                    nowMonotonicMs = snapshot.currentMonotonicMs,
+                    onCastVote = onCastEarlyTerminationVote,
+                    syncedVoteRemainingMs = snapshot.syncedTimerRemainingMsByKey[SyncedTimerKeys.EARLY_TERMINATION_VOTE],
+                    syncedCooldownRemainingMs = snapshot.syncedTimerRemainingMsByKey[SyncedTimerKeys.EARLY_TERMINATION_COOLDOWN]
+                )
+
+                // ۲. نوار امتیاز رنگ‌بندی‌شده بازیکنان در بالای تخته
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
                         .horizontalScroll(rememberScrollState())
                         .testTag("db_score_strip"),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally)
                 ) {
                     dbState.turnOrder.forEach { playerId ->
                         val participant = dbState.participants[playerId]
-                        val displayName = participant?.displayName ?: playerId.value
+                        val rawName = participant?.displayName ?: playerId.value
+                        val (shortName, isBot) = shortTabletopPlayerName(rawName, playerId)
                         val color = playerAccentColor(dbState.turnOrder, playerId)
                         val score = dbState.scores[playerId] ?: 0
                         val isTurn = dbState.currentTurnPlayerId == playerId
                         val isActive = participant?.isActive == true
+                        val isYou = playerId == localId
 
                         Surface(
-                            shape = MaterialTheme.shapes.medium,
+                            shape = RoundedCornerShape(12.dp),
                             color = if (isTurn) {
-                                color.copy(alpha = 0.16f)
+                                lerp(Color(0xE00A0F1A), color, 0.28f)
                             } else {
-                                MaterialTheme.colorScheme.surface
+                                Color(0xC20A0F1A)
                             },
                             border = BorderStroke(
-                                width = if (isTurn) 2.dp else 1.dp,
-                                color = if (isTurn) color else MaterialTheme.colorScheme.outlineVariant
+                                width = if (isTurn) 1.8.dp else 0.9.dp,
+                                color = if (isTurn) color else Color(0x4DFFFFFF)
                             ),
                             modifier = Modifier
                                 .activeTurnGlow(isTurn = isTurn, glowColor = color, cornerRadius = 12.dp)
                                 .testTag("db_player_score_${playerId.value}")
                         ) {
                             Row(
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                                modifier = Modifier.padding(
+                                    horizontal = if (isCompactViewport) 8.dp else 10.dp,
+                                    vertical = if (isCompactViewport) 4.dp else 6.dp
+                                ),
                                 verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
                             ) {
                                 PlayerAvatarBadge(
                                     avatarToken = snapshot.participantAvatars[playerId]
-                                        ?: if (playerId == snapshot.localPlayerId) snapshot.localAvatarToken else null,
-                                    displayName = displayName,
+                                        ?: if (isYou) snapshot.localAvatarToken else BotPlayerCatalog.avatarTokenFor(playerId),
+                                    displayName = shortName,
                                     fallbackSeed = playerId.value,
-                                    size = 28.dp,
+                                    size = if (isCompactViewport) 22.dp else 26.dp,
                                     isTurn = isTurn
                                 )
-                                Box(
-                                    modifier = Modifier
-                                        .size(10.dp)
-                                        .background(
-                                            if (isActive) color else MaterialTheme.colorScheme.surfaceVariant,
-                                            CircleShape
+                                Column {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(3.dp)
+                                    ) {
+                                        Box(
+                                            modifier = Modifier
+                                                .size(8.dp)
+                                                .background(if (isActive) color else Color.Gray, CircleShape)
                                         )
-                                )
-                                Column(modifier = Modifier.weight(1f, fill = false)) {
-                                    Text(
-                                        text = if (playerId == snapshot.localPlayerId) "$displayName (شما)" else displayName,
-                                        style = MaterialTheme.typography.labelMedium,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                        color = if (isActive) {
-                                            MaterialTheme.colorScheme.onSurface
-                                        } else {
-                                            MaterialTheme.colorScheme.onSurfaceVariant
+                                        if (isBot) {
+                                            Icon(
+                                                imageVector = Icons.Filled.SmartToy,
+                                                contentDescription = null,
+                                                tint = Color(0xFFDCE4F2),
+                                                modifier = Modifier.size(11.dp)
+                                            )
                                         }
-                                    )
+                                        Text(
+                                            text = if (isYou) "شما" else shortName,
+                                            style = MaterialTheme.typography.labelMedium,
+                                            fontWeight = if (isTurn) FontWeight.Bold else FontWeight.Medium,
+                                            maxLines = 1,
+                                            softWrap = false,
+                                            overflow = TextOverflow.Ellipsis,
+                                            color = if (isActive) Color.White else Color(0xFF9EA9BC)
+                                        )
+                                    }
                                     Text(
                                         text = "${PersianDigits.format(score)} خانه",
-                                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                                        color = color
+                                        style = MaterialTheme.typography.labelMedium.copy(
+                                            fontWeight = FontWeight.ExtraBold,
+                                            fontSize = if (isCompactViewport) 11.sp else 12.sp
+                                        ),
+                                        color = lerp(color, Color.White, 0.35f)
                                     )
                                 }
                             }
@@ -499,24 +456,227 @@ fun DotsAndBoxesGameplayScreen(
                     }
                 }
 
-                // صفحه تعاملی نقطه‌وخط
-                DotsAndBoxesInteractiveBoard(
-                    dbState = dbState,
-                    isLocalTurn = isLocalTurn,
-                    onClaimEdge = onClaimEdge,
+                // ۳. فضای میانی منعطف با تخته مربعی کاملاً متناسب با عرض و ارتفاع صفحه
+                BoxWithConstraints(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxWidth(),
+                    contentAlignment = Alignment.Center
+                ) {
+                    val boardSide = minOf(maxWidth, maxHeight, 520.dp)
+                    DotsAndBoxesInteractiveBoard(
+                        dbState = dbState,
+                        isLocalTurn = isLocalTurn,
+                        onClaimEdge = onClaimEdge,
+                        modifier = Modifier.size(boardSide)
+                    )
+
+                    // نشانگر شناور +۱ / +۲ هنگام تصاحب مربع و دریافت نوبت جایزه
+                    val bonusBoxesCount = dbState.lastCompletedBoxes.size
+                    val bonusPopupTrigger = if (bonusBoxesCount > 0) {
+                        "db_bonus_pop:${dbState.turnSequenceNumber}:$bonusBoxesCount"
+                    } else null
+                    val animationsEnabled = LocalTabletopAnimationsEnabled.current
+                    val animSpeed = LocalGameAnimationSpeed.current
+                    val popupAlpha = remember { Animatable(0f) }
+                    val popupOffsetY = remember { Animatable(0f) }
+                    var lastShownPopupKey by remember { mutableStateOf<String?>(null) }
+
+                    LaunchedEffect(bonusPopupTrigger, animationsEnabled) {
+                        if (animationsEnabled && bonusPopupTrigger != null && bonusPopupTrigger != lastShownPopupKey) {
+                            lastShownPopupKey = bonusPopupTrigger
+                            popupAlpha.snapTo(1f)
+                            popupOffsetY.snapTo(0f)
+                            popupOffsetY.animateTo(
+                                targetValue = -26f,
+                                animationSpec = tween(durationMillis = animSpeed.scaleDurationMs(750), easing = FastOutSlowInEasing)
+                            )
+                            popupAlpha.animateTo(0f, tween(durationMillis = animSpeed.scaleDurationMs(260)))
+                        } else {
+                            lastShownPopupKey = bonusPopupTrigger
+                            popupAlpha.snapTo(0f)
+                        }
+                    }
+
+                    if (popupAlpha.value > 0.02f && bonusBoxesCount > 0) {
+                        val claimerId = dbState.lastClaimedBy
+                        val claimerColor = claimerId?.let { playerAccentColor(dbState.turnOrder, it) } ?: SaffronGold
+                        Surface(
+                            shape = CircleShape,
+                            color = claimerColor,
+                            border = BorderStroke(1.5.dp, Color.White),
+                            shadowElevation = 6.dp,
+                            modifier = Modifier
+                                .align(Alignment.TopCenter)
+                                .padding(top = 6.dp)
+                                .zIndex(10f)
+                                .graphicsLayer {
+                                    alpha = popupAlpha.value
+                                    translationY = popupOffsetY.value
+                                }
+                        ) {
+                            Text(
+                                text = "\u2066+${PersianDigits.format(bonusBoxesCount)}\u2069 نوبت جایزه!",
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.ExtraBold,
+                                color = Color.White,
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp)
+                            )
+                        }
+                    }
+                }
+
+                // ۴. کپسول زنده گزارش وضعیت حرکت‌ها و نوبت در پایین صفحه
+                val lastClaimedId = dbState.lastClaimedBy
+                val lastClaimedShort = lastClaimedId?.let { pid ->
+                    val raw = dbState.participants[pid]?.displayName ?: pid.value
+                    shortTabletopPlayerName(raw, pid).first
+                }
+                val liveStatusText = when {
+                    dbState.lastTurnTimedOutPlayerId != null -> {
+                        val timedOutRaw = dbState.participants[dbState.lastTurnTimedOutPlayerId]?.displayName
+                            ?: dbState.lastTurnTimedOutPlayerId.value
+                        val timedOutShort = shortTabletopPlayerName(timedOutRaw, dbState.lastTurnTimedOutPlayerId).first
+                        "زمان نوبت $timedOutShort تمام شد • نوبت منتقل گردید"
+                    }
+                    dbState.lastCompletedBoxes.isNotEmpty() && lastClaimedId != null -> {
+                        val cntFa = PersianDigits.format(dbState.lastCompletedBoxes.size)
+                        if (lastClaimedId == localId) {
+                            if (dbState.lastMoveGrantedBonusTurn) {
+                                "شما $cntFa مربع گرفتید — نوبت دوباره شماست!"
+                            } else {
+                                "شما $cntFa مربع گرفتید!"
+                            }
+                        } else {
+                            if (dbState.lastMoveGrantedBonusTurn) {
+                                "$lastClaimedShort $cntFa مربع تصاحب کرد و دوباره نوبتش است!"
+                            } else {
+                                "$lastClaimedShort $cntFa مربع تصاحب کرد!"
+                            }
+                        }
+                    }
+                    lastClaimedId != null -> {
+                        when {
+                            isLocalTurn && lastClaimedId != localId -> "$lastClaimedShort یک خط کشید • نوبت شماست!"
+                            lastClaimedId == localId -> "شما یک خط کشیدید • نوبت $currentTurnShort"
+                            else -> "$lastClaimedShort یک خط کشید • نوبت $currentTurnShort"
+                        }
+                    }
+                    isLocalTurn -> "نوبت شماست — خط بین دو نقطه را لمس کنید"
+                    else -> "نوبت $currentTurnShort — در انتظار حرکت..."
+                }
+
+                Surface(
+                    shape = RoundedCornerShape(14.dp),
+                    color = lerp(Color(0xDA0A0F1A), currentTurnColor, if (isLocalTurn) 0.22f else 0.08f),
+                    border = BorderStroke(
+                        width = if (isLocalTurn) 1.4.dp else 0.9.dp,
+                        color = if (isLocalTurn) currentTurnColor else Color(0x44FFFFFF)
+                    ),
                     modifier = Modifier
                         .fillMaxWidth()
-                        .widthIn(max = 520.dp)
-                )
+                        .testTag("db_turn_banner")
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 12.dp, vertical = if (isCompactViewport) 6.dp else 8.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(10.dp)
+                                    .background(currentTurnColor, CircleShape)
+                            )
+                            Text(
+                                text = liveStatusText,
+                                style = MaterialTheme.typography.bodySmall.copy(
+                                    fontWeight = FontWeight.Bold,
+                                    textDirection = TextDirection.Rtl
+                                ),
+                                color = Color.White,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .testTag("dab_live_status_pill")
+                            )
+                            if (dbState.lastTurnTimedOutPlayerId != null) {
+                                Text(
+                                    text = "تایم‌اوت",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = Color(0xFFFF8A80),
+                                    modifier = Modifier.testTag("db_timeout_notice")
+                                )
+                            }
+                        }
 
-                Spacer(modifier = Modifier.height(8.dp))
+                        if (dbState.lastMoveGrantedBonusTurn && dbState.lastCompletedBoxes.isNotEmpty()) {
+                            val bonusCountFa = PersianDigits.format(dbState.lastCompletedBoxes.size)
+                            Surface(
+                                shape = CircleShape,
+                                color = Color(0x38FFCA3A),
+                                border = BorderStroke(0.8.dp, SaffronGold),
+                                modifier = Modifier.testTag("db_bonus_turn_badge")
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 2.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Filled.AutoAwesome,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(13.dp),
+                                        tint = SaffronGold
+                                    )
+                                    Text(
+                                        text = "جایزه +$bonusCountFa مربع و تکرار نوبت!",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = FontWeight.Bold,
+                                        color = SaffronGold
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
             }
+
+            RadialBurstEffectOverlay(
+                triggerKey = boxComboKey,
+                colors = listOf(currentTurnColor, Color(0xFFFFCA3A), Color(0xFF10B981))
+            )
         }
     }
-    RadialBurstEffectOverlay(
-        triggerKey = boxComboKey,
-        colors = listOf(currentTurnColor, Color(0xFFFFCA3A), Color(0xFF10B981))
-    )
+
+    if (showLeaveDialog) {
+        AlertDialog(
+            onDismissRequest = { showLeaveDialog = false },
+            title = { Text("خروج از بازی نقطه و خط؟") },
+            text = { Text("آیا مطمئن هستید می‌خواهید از میز فعلی خارج شوید؟") },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        showLeaveDialog = false
+                        onRequestLeaveRoom()
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)
+                ) {
+                    Text("بله، خروج")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showLeaveDialog = false }) {
+                    Text("ادامه بازی")
+                }
+            }
+        )
     }
 }
 
@@ -529,28 +689,35 @@ private fun DotsAndBoxesInteractiveBoard(
 ) {
     val dotsRows = dbState.config.dotsRows
     val dotsCols = dbState.config.dotsCols
-    val surfaceColor = MaterialTheme.colorScheme.surface
-    val unclaimedEdgeColor = if (isLocalTurn) {
-        MaterialTheme.colorScheme.outline.copy(alpha = 0.55f)
-    } else {
-        MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)
-    }
-    val dotColor = MaterialTheme.colorScheme.onSurface
-    val dotInnerColor = MaterialTheme.colorScheme.surface
-    val lastEdgeGlowColor = MaterialTheme.colorScheme.tertiary.copy(alpha = 0.38f)
-
     val isDark = isSystemInDarkTheme()
-    val onSurfaceColor = MaterialTheme.colorScheme.onSurface
+    val boardSurfaceColor = if (isDark) Color(0xEC111827) else Color(0xF5FBF8F1)
+    val onSurfaceColor = if (isDark) Color(0xFFF3F6FC) else Color(0xFF17202A)
+    val unclaimedEdgeColor = if (isLocalTurn) {
+        onSurfaceColor.copy(alpha = 0.28f)
+    } else {
+        onSurfaceColor.copy(alpha = 0.14f)
+    }
+    val dotColor = onSurfaceColor
+    val dotInnerColor = boardSurfaceColor
+    val lastEdgeColor = dbState.lastClaimedBy?.let { playerAccentColor(dbState.turnOrder, it) } ?: SaffronGold
+    val lastEdgeGlowColor = lastEdgeColor.copy(alpha = 0.36f)
 
     val animationsEnabled = LocalTabletopAnimationsEnabled.current
+    val animSpeed = LocalGameAnimationSpeed.current
     val lastEdgeAnim = remember { Animatable(1f) }
     var lastAnimatedEdgeKey by remember { mutableStateOf<String?>(null) }
     val currentLastEdgeKey = dbState.lastClaimedEdge?.let { "${it.orientation}:${it.row}:${it.col}" }
-    LaunchedEffect(currentLastEdgeKey, animationsEnabled) {
+    LaunchedEffect(currentLastEdgeKey, animationsEnabled, animSpeed) {
         if (animationsEnabled && currentLastEdgeKey != null && currentLastEdgeKey != lastAnimatedEdgeKey) {
             lastAnimatedEdgeKey = currentLastEdgeKey
             lastEdgeAnim.snapTo(0f)
-            lastEdgeAnim.animateTo(1f, tween(durationMillis = 220, easing = FastOutSlowInEasing))
+            lastEdgeAnim.animateTo(
+                targetValue = 1f,
+                animationSpec = tween(
+                    durationMillis = animSpeed.scaleDurationMs(260),
+                    easing = FastOutSlowInEasing
+                )
+            )
         } else {
             lastAnimatedEdgeKey = currentLastEdgeKey
             lastEdgeAnim.snapTo(1f)
@@ -559,21 +726,22 @@ private fun DotsAndBoxesInteractiveBoard(
 
     ElevatedCard(
         modifier = modifier.aspectRatio(1f),
-        shape = MaterialTheme.shapes.extraLarge,
-        colors = CardDefaults.elevatedCardColors(containerColor = surfaceColor.copy(alpha = 0.90f))
+        shape = RoundedCornerShape(22.dp),
+        colors = CardDefaults.elevatedCardColors(containerColor = boardSurfaceColor),
+        elevation = CardDefaults.elevatedCardElevation(defaultElevation = 8.dp)
     ) {
         // فضای مختصات بوم و لمس خطوط همواره چپ‌به‌راست (LTR) است تا کلیک‌ها و برچسب خانه‌ها آینه‌ای نشوند
         CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
             BoxWithConstraints(
                 modifier = Modifier
                     .fillMaxSize()
-                    .padding(12.dp)
+                    .padding(10.dp)
             ) {
                 val density = LocalDensity.current
                 val boardWidthPx = with(density) { maxWidth.toPx() }
                 val boardHeightPx = with(density) { maxHeight.toPx() }
                 val boardSidePx = minOf(boardWidthPx, boardHeightPx)
-                val edgePaddingPx = with(density) { 20.dp.toPx() }.coerceAtMost(boardSidePx * 0.15f)
+                val edgePaddingPx = with(density) { 18.dp.toPx() }.coerceAtMost(boardSidePx * 0.14f)
                 val usablePx = (boardSidePx - 2f * edgePaddingPx).coerceAtLeast(1f)
                 val stepPx = (usablePx / (dotsCols - 1).coerceAtLeast(1)).coerceAtLeast(1f)
                 val lineStrokePx = (stepPx * 0.14f).coerceIn(6f, 14f)
@@ -604,11 +772,11 @@ private fun DotsAndBoxesInteractiveBoard(
                         }
                 ) {
                     val canvasSide = minOf(size.width, size.height)
-                    val pad = edgePaddingPx.coerceAtMost(canvasSide * 0.15f)
+                    val pad = edgePaddingPx.coerceAtMost(canvasSide * 0.14f)
                     val step = ((canvasSide - 2f * pad) / (dotsCols - 1).coerceAtLeast(1)).coerceAtLeast(1f)
                     val lineStroke = (step * 0.14f).coerceIn(6f, 14f)
-                    val unclaimedStroke = (lineStroke * 0.48f).coerceIn(3f, 6f)
-                    val dotRadius = (step * 0.14f).coerceIn(6.5f, 13f)
+                    val unclaimedStroke = (lineStroke * 0.45f).coerceIn(3f, 6f)
+                    val dotRadius = (step * 0.14f).coerceIn(6f, 12.5f)
                     val dashEffect = PathEffect.dashPathEffect(floatArrayOf(step * 0.12f, step * 0.12f), 0f)
 
                     // ۱) پس‌زمینه خانه‌های کامل‌شده
@@ -618,7 +786,7 @@ private fun DotsAndBoxesInteractiveBoard(
                             val color = playerAccentColor(dbState.turnOrder, owner)
                             val inset = lineStroke * 0.55f
                             drawRoundRect(
-                                color = color.copy(alpha = if (isDark) 0.28f else 0.20f),
+                                color = color.copy(alpha = if (isDark) 0.30f else 0.22f),
                                 topLeft = Offset(pad + c * step + inset, pad + r * step + inset),
                                 size = Size((step - 2f * inset).coerceAtLeast(4f), (step - 2f * inset).coerceAtLeast(4f)),
                                 cornerRadius = CornerRadius(step * 0.16f, step * 0.16f)
@@ -654,7 +822,7 @@ private fun DotsAndBoxesInteractiveBoard(
                                         color = lastEdgeGlowColor,
                                         start = start,
                                         end = animatedEnd,
-                                        strokeWidth = lineStroke * 2.1f,
+                                        strokeWidth = lineStroke * 2.25f,
                                         cap = StrokeCap.Round
                                     )
                                 }
@@ -697,7 +865,7 @@ private fun DotsAndBoxesInteractiveBoard(
                                         color = lastEdgeGlowColor,
                                         start = start,
                                         end = animatedEnd,
-                                        strokeWidth = lineStroke * 2.1f,
+                                        strokeWidth = lineStroke * 2.25f,
                                         cap = StrokeCap.Round
                                     )
                                 }
@@ -722,7 +890,7 @@ private fun DotsAndBoxesInteractiveBoard(
                     }
                 }
 
-                // نمایش نام کامل بازیکن مالک در مرکز هر خانه کامل‌شده (حداکثر ۲ خط خوانا)
+                // نمایش نام کامل بازیکن مالک در مرکز هر خانه کامل‌شده با انیمیشن پاپ
                 for (r in 0 until dbState.config.boxRows) {
                     for (c in 0 until dbState.config.boxCols) {
                         val owner = dbState.boxOwners[r][c] ?: continue
@@ -796,9 +964,9 @@ private fun DotsAndBoxesInteractiveBoard(
                     }
                 }
 
-                // نواحی لمسی و دسترس‌پذیر دقیق برای تک‌تک اضلاع افقی و عمودی
-                val longAxisPx = (stepPx * 0.68f).coerceAtLeast(24f)
-                val shortAxisPx = (stepPx * 0.42f).coerceIn(22f, with(density) { 44.dp.toPx() })
+                // نواحی لمسی گسترده و دسترس‌پذیر برای تک‌تک اضلاع افقی و عمودی
+                val longAxisPx = (stepPx * 0.72f).coerceAtLeast(24f)
+                val shortAxisPx = (stepPx * 0.46f).coerceIn(24f, with(density) { 46.dp.toPx() })
                 val longAxisDp = with(density) { longAxisPx.toDp() }
                 val shortAxisDp = with(density) { shortAxisPx.toDp() }
 
@@ -874,7 +1042,7 @@ private fun findNearestUnclaimedEdge(
     edgePaddingPx: Float,
     stepPx: Float
 ): BoardEdge? {
-    val maxSnapRadius = (stepPx * 0.44f).coerceAtLeast(24f)
+    val maxSnapRadius = (stepPx * 0.48f).coerceAtLeast(26f)
     var bestEdge: BoardEdge? = null
     var bestDist = maxSnapRadius
 
@@ -906,7 +1074,7 @@ private fun findNearestUnclaimedEdge(
 }
 
 /**
- * صفحه نتایج نهایی بازی «نقطه و خط» با رتبه‌بندی مساوی‌دار (۱، ۱، ۳) و دکمه بازگشت به لابی.
+ * صفحه نتایج نهایی بازی «نقطه و خط» با کنتراست بالا و جریان اختصاصی بازی مجدد تک‌نفره.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -914,12 +1082,20 @@ fun DotsAndBoxesResultsScreen(
     snapshot: LiveSessionUiSnapshot,
     dbState: DotsAndBoxesMatchState,
     onReturnToLobby: () -> Unit,
+    onReplaySoloMatch: () -> Unit = {},
     onRequestLeaveRoom: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val winners = dbState.standings.filter { it.rank == 1 }
-    val winnerNames = winners.mapNotNull { dbState.participants[it.playerId]?.displayName }
-        .joinToString(" و ")
+    val winnerNames = winners.joinToString(" و ") { standing ->
+        val pid = standing.playerId
+        val raw = dbState.participants[pid]?.displayName ?: pid.value
+        shortTabletopPlayerName(raw, pid).first
+    }
+
+    val isSoloAiSession = snapshot.roomState.participants.values.any {
+        it.playerId != snapshot.localPlayerId && BotPlayerCatalog.isBotPlayerId(it.playerId)
+    } && snapshot.roomState.participants.values.count { !BotPlayerCatalog.isBotPlayerId(it.playerId) } <= 1
 
     val finishReasonText = when (dbState.finishReason) {
         DotsAndBoxesFinishReason.ALL_BOXES_CLAIMED ->
@@ -932,208 +1108,252 @@ fun DotsAndBoxesResultsScreen(
     }
 
     GameBackdropScaffold(gameId = "dots_and_boxes") {
-    Scaffold(
-        modifier = modifier
-            .fillMaxSize()
-            .testTag("db_results_screen"),
-        containerColor = Color.Transparent,
-        contentWindowInsets = WindowInsets.safeDrawing,
-        topBar = {
-            TopAppBar(
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = Color.Transparent
-                ),
-                title = {
-                    Column {
-                        Text(
-                            text = "نتیجه نهایی نقطه و خط",
-                            style = MaterialTheme.typography.titleLarge
-                        )
-                        Text(
-                            text = finishReasonText,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                },
-                actions = {
-                    IconButton(
-                        onClick = onRequestLeaveRoom,
-                        modifier = Modifier
-                            .size(48.dp)
-                            .testTag("db_results_leave_button")
-                    ) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Filled.ExitToApp,
-                            contentDescription = "خروج امن از اتاق",
-                            tint = MaterialTheme.colorScheme.error
-                        )
-                    }
-                }
-            )
-        },
-        bottomBar = {
-            Surface(
-                tonalElevation = 3.dp,
-                color = MaterialTheme.colorScheme.surface
-            ) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .navigationBarsPadding()
-                        .padding(16.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Button(
-                        onClick = onReturnToLobby,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .widthIn(max = 720.dp)
-                            .heightIn(min = 54.dp)
-                            .testTag("db_return_to_lobby_button")
-                    ) {
-                        Icon(
-                            imageVector = Icons.Filled.Replay,
-                            contentDescription = null,
-                            modifier = Modifier.size(20.dp)
-                        )
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text(
-                            text = "بازگشت به لابی / انتخاب بازی بعدی",
-                            style = MaterialTheme.typography.titleMedium
-                        )
-                    }
-                }
-            }
-        }
-    ) { innerPadding ->
-        Box(
-            modifier = Modifier
+        Scaffold(
+            modifier = modifier
                 .fillMaxSize()
-                .padding(innerPadding),
-            contentAlignment = Alignment.TopCenter
-        ) {
-            LazyColumn(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .widthIn(max = 720.dp)
-                    .testTag("db_results_list"),
-                contentPadding = PaddingValues(16.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                item(key = "winner_card") {
-                    ElevatedCard(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("db_winner_card"),
-                        shape = MaterialTheme.shapes.extraLarge,
-                        colors = CardDefaults.elevatedCardColors(
-                            containerColor = MaterialTheme.colorScheme.tertiaryContainer
-                        )
-                    ) {
-                        Row(
+                .testTag("db_results_screen"),
+            containerColor = Color.Transparent,
+            contentWindowInsets = WindowInsets.safeDrawing,
+            topBar = {
+                TopAppBar(
+                    colors = TopAppBarDefaults.topAppBarColors(
+                        containerColor = Color.Transparent
+                    ),
+                    title = {
+                        Column {
+                            Text(
+                                text = "نتیجه نهایی نقطه و خط",
+                                style = MaterialTheme.typography.titleLarge,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Text(
+                                text = finishReasonText,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    },
+                    actions = {
+                        IconButton(
+                            onClick = onRequestLeaveRoom,
                             modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(18.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                                .size(48.dp)
+                                .testTag("db_results_leave_button")
                         ) {
                             Icon(
-                                imageVector = Icons.Filled.EmojiEvents,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.onTertiaryContainer,
-                                modifier = Modifier.size(40.dp)
+                                imageVector = Icons.AutoMirrored.Filled.ExitToApp,
+                                contentDescription = "خروج امن از اتاق",
+                                tint = MaterialTheme.colorScheme.error
                             )
-                            Column {
-                                Text(
-                                    text = if (winners.size > 1) "برندگان مشترک مسابقه" else "برنده مسابقه",
-                                    style = MaterialTheme.typography.labelLarge,
-                                    color = MaterialTheme.colorScheme.onTertiaryContainer
+                        }
+                    }
+                )
+            },
+            bottomBar = {
+                Surface(
+                    tonalElevation = 4.dp,
+                    color = MaterialTheme.colorScheme.surface.copy(alpha = 0.96f)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .navigationBarsPadding()
+                            .padding(16.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        if (isSoloAiSession) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .widthIn(max = 720.dp),
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                Button(
+                                    onClick = onReplaySoloMatch,
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .heightIn(min = 52.dp)
+                                        .testTag("db_replay_solo_button")
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Filled.Refresh,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(20.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Text("بازی مجدد")
+                                }
+                                OutlinedButton(
+                                    onClick = onRequestLeaveRoom,
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .heightIn(min = 52.dp)
+                                        .testTag("db_return_home_button")
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Filled.Home,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(20.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Text("بازگشت به خانه")
+                                }
+                            }
+                        } else {
+                            Button(
+                                onClick = onReturnToLobby,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .widthIn(max = 720.dp)
+                                    .heightIn(min = 54.dp)
+                                    .testTag("db_return_to_lobby_button")
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.Replay,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(20.dp)
                                 )
+                                Spacer(modifier = Modifier.width(8.dp))
                                 Text(
-                                    text = winnerNames.ifBlank { "پایان مسابقه" },
-                                    style = MaterialTheme.typography.headlineSmall,
-                                    color = MaterialTheme.colorScheme.onTertiaryContainer
+                                    text = "بازگشت به لابی اتاق",
+                                    style = MaterialTheme.typography.titleMedium
                                 )
                             }
                         }
                     }
                 }
-
-                items(
-                    items = dbState.standings,
-                    key = { it.playerId.value }
-                ) { standing ->
-                    val name = dbState.participants[standing.playerId]?.displayName ?: standing.playerId.value
-                    val color = playerAccentColor(dbState.turnOrder, standing.playerId)
-                    val isWinner = standing.rank == 1
-                    val isYou = standing.playerId == snapshot.localPlayerId
-
-                    ElevatedCard(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("db_standing_${standing.playerId.value}"),
-                        shape = MaterialTheme.shapes.large,
-                        colors = CardDefaults.elevatedCardColors(
-                            containerColor = if (isWinner) {
-                                MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f)
-                            } else {
-                                MaterialTheme.colorScheme.surface
-                            }
-                        )
-                    ) {
-                        Row(
+            }
+        ) { innerPadding ->
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(innerPadding),
+                contentAlignment = Alignment.TopCenter
+            ) {
+                LazyColumn(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .widthIn(max = 720.dp)
+                        .testTag("db_results_list"),
+                    contentPadding = PaddingValues(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    item(key = "winner_card") {
+                        ElevatedCard(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(14.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween
+                                .testTag("db_winner_card"),
+                            shape = MaterialTheme.shapes.extraLarge,
+                            colors = CardDefaults.elevatedCardColors(
+                                containerColor = Color(0xEB0E1E24),
+                                contentColor = Color.White
+                            )
                         ) {
                             Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(18.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(12.dp)
                             ) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(40.dp)
-                                        .background(color, CircleShape)
-                                        .border(
-                                            width = if (isWinner) 2.dp else 0.dp,
-                                            color = if (isWinner) MaterialTheme.colorScheme.tertiary else Color.Transparent,
-                                            shape = CircleShape
-                                        ),
-                                    contentAlignment = Alignment.Center
-                                ) {
+                                Icon(
+                                    imageVector = Icons.Filled.EmojiEvents,
+                                    contentDescription = null,
+                                    tint = SaffronGold,
+                                    modifier = Modifier.size(40.dp)
+                                )
+                                Column {
                                     Text(
-                                        text = PersianDigits.format(standing.rank),
-                                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                                        text = if (winners.size > 1) "برندگان مشترک مسابقه" else "برنده مسابقه",
+                                        style = MaterialTheme.typography.labelLarge,
+                                        color = SaffronGold
+                                    )
+                                    Text(
+                                        text = winnerNames.ifBlank { "پایان مسابقه" },
+                                        style = MaterialTheme.typography.headlineSmall,
+                                        fontWeight = FontWeight.Bold,
                                         color = Color.White
                                     )
                                 }
-                                Column {
-                                    Text(
-                                        text = if (isYou) "$name (شما)" else name,
-                                        style = MaterialTheme.typography.titleMedium
-                                    )
-                                    Text(
-                                        text = "رتبه ${PersianDigits.format(standing.rank)}",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                }
                             }
+                        }
+                    }
 
-                            Text(
-                                text = "${PersianDigits.format(standing.totalScore)} خانه",
-                                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                                color = color,
-                                modifier = Modifier.testTag("db_standing_score_${standing.playerId.value}")
+                    items(
+                        items = dbState.standings,
+                        key = { it.playerId.value }
+                    ) { standing ->
+                        val name = dbState.participants[standing.playerId]?.displayName ?: standing.playerId.value
+                        val color = playerAccentColor(dbState.turnOrder, standing.playerId)
+                        val isWinner = standing.rank == 1
+                        val isYou = standing.playerId == snapshot.localPlayerId
+
+                        ElevatedCard(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("db_standing_${standing.playerId.value}"),
+                            shape = MaterialTheme.shapes.large,
+                            colors = CardDefaults.elevatedCardColors(
+                                containerColor = if (isWinner) {
+                                    MaterialTheme.colorScheme.surface.copy(alpha = 0.96f)
+                                } else {
+                                    MaterialTheme.colorScheme.surface.copy(alpha = 0.90f)
+                                }
                             )
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(14.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(40.dp)
+                                            .background(color, CircleShape)
+                                            .border(
+                                                width = if (isWinner) 2.dp else 0.dp,
+                                                color = if (isWinner) SaffronGold else Color.Transparent,
+                                                shape = CircleShape
+                                            ),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Text(
+                                            text = PersianDigits.format(standing.rank),
+                                            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                                            color = Color.White
+                                        )
+                                    }
+                                    Column {
+                                        Text(
+                                            text = if (isYou) "$name (شما)" else name,
+                                            style = MaterialTheme.typography.titleMedium,
+                                            fontWeight = if (isWinner) FontWeight.Bold else FontWeight.Medium
+                                        )
+                                        Text(
+                                            text = "رتبه ${PersianDigits.format(standing.rank)}",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
+                                }
+
+                                Text(
+                                    text = "${PersianDigits.format(standing.totalScore)} خانه",
+                                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                                    color = color,
+                                    modifier = Modifier.testTag("db_standing_score_${standing.playerId.value}")
+                                )
+                            }
                         }
                     }
                 }
             }
         }
-    }
     }
 }

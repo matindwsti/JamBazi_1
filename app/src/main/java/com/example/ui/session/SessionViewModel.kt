@@ -340,6 +340,21 @@ class SessionViewModel(
         }
     }
 
+    fun createSoloDotsAndBoxesRoom(
+        botCount: Int,
+        config: DotsAndBoxesConfig = DotsAndBoxesConfig(),
+        onEnteredSession: () -> Unit
+    ) {
+        launchSoloRoom(onEnteredSession) { name, avatarToken ->
+            sessionGateway.createSoloDotsAndBoxesRoom(
+                displayName = name,
+                avatarToken = avatarToken,
+                botCount = botCount,
+                config = config
+            )
+        }
+    }
+
     private fun launchSoloRoom(
         onEnteredSession: () -> Unit,
         launcher: suspend (displayName: String, avatarToken: String) -> Result<*>
