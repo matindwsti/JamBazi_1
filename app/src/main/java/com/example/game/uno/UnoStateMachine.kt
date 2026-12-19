@@ -1,5 +1,6 @@
 package com.example.game.uno
 
+import com.example.core.util.PersianDigits
 import com.example.game.carddeck.CardDeckCommitment
 import com.example.game.carddeck.CardDeckContext
 import com.example.game.carddeck.DeckSlotRef
@@ -1045,7 +1046,7 @@ class UnoStateMachine(
             ),
             nextDrawSeq = current.nextDrawSeq + 1,
             lastEventLogicalMs = cmd.nowLogicalMs,
-            lastActionBannerFa = "پذیرش +$count کارت جریمه..."
+            lastActionBannerFa = "پذیرش +${PersianDigits.format(count)} کارت جریمه..."
         )
         return GameTransitionOutcome.Applied("UNO_PENALTY_ACCEPTED:$count")
     }
@@ -1136,7 +1137,7 @@ class UnoStateMachine(
                 turnStartedAtLogicalMs = cmd.nowLogicalMs,
                 lastEventLogicalMs = cmd.nowLogicalMs,
                 turnCounter = current.turnCounter + 1,
-                lastActionBannerFa = "بلوف +۴ لو رفت! زننده +$offenderPenalty کارت جریمه می‌کشد."
+                lastActionBannerFa = "بلوف +۴ لو رفت! زننده +${PersianDigits.format(offenderPenalty)} کارت جریمه می‌کشد."
             )
             GameTransitionOutcome.Applied("UNO_WD4_BLUFF_CAUGHT")
         } else {
@@ -1383,7 +1384,7 @@ class UnoStateMachine(
             turnCounter = nextTurnCounter,
             turnStartedAtLogicalMs = nextTurnStart,
             lastEventLogicalMs = cmd.nowLogicalMs,
-            lastActionBannerFa = "${req.reason.titleFa} ($drawnCount کارت)"
+            lastActionBannerFa = "${req.reason.titleFa} (${PersianDigits.format(drawnCount)} کارت)"
         )
         return GameTransitionOutcome.Applied("UNO_SEALED_DRAW_FULFILLED")
     }
@@ -1519,9 +1520,9 @@ class UnoStateMachine(
         val matchWon = current.config.targetWinScore == 0 || winnerNewTotal >= current.config.targetWinScore
 
         val finishReason = if (isLastStanding) {
-            "تکمیل راند ${current.roundIndex} — آخرین بازمانده در قانون بی‌رحمی"
+            "تکمیل راند ${PersianDigits.format(current.roundIndex)} — آخرین بازمانده در قانون بی‌رحمی"
         } else {
-            "تکمیل راند ${current.roundIndex} با تخلیه کامل دست برنده"
+            "تکمیل راند ${PersianDigits.format(current.roundIndex)} با تخلیه کامل دست برنده"
         }
         val breakdown = UnoRoundScoreBreakdown(
             roundIndex = current.roundIndex,
@@ -1540,9 +1541,9 @@ class UnoStateMachine(
             standings = standings,
             lastEventLogicalMs = cmd.nowLogicalMs,
             lastActionBannerFa = if (matchWon) {
-                "مسابقه «اونو» با کسب $winnerNewTotal امتیاز به پایان رسید!"
+                "مسابقه «اونو» با کسب ${PersianDigits.format(winnerNewTotal)} امتیاز به پایان رسید!"
             } else {
-                "راند ${current.roundIndex} به پایان رسید (+$roundPoints امتیاز)."
+                "راند ${PersianDigits.format(current.roundIndex)} به پایان رسید (+${PersianDigits.format(roundPoints)} امتیاز)."
             }
         )
         return GameTransitionOutcome.Applied("UNO_ROUND_REVEALED")

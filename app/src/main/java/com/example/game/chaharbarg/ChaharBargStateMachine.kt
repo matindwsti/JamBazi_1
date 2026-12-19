@@ -1,5 +1,6 @@
 package com.example.game.chaharbarg
 
+import com.example.core.util.PersianDigits
 import com.example.game.carddeck.CardDeckCommitment
 import com.example.game.carddeck.CardDeckContext
 import com.example.game.carddeck.DeckSlotRef
@@ -382,9 +383,9 @@ class ChaharBargStateMachine(
             turnStartedAtLogicalMs = cmd.nowLogicalMs,
             lastEventLogicalMs = cmd.nowLogicalMs,
             lastActionBannerFa = if (nextPhase == ChaharBargPhase.WAVE_ROUBAZ_EXPOSE) {
-                "دست ${cmd.handIndex} پخش شد (موج ۱ از $totalWaves) — هر بازیکن یک کارت خود را رو کند."
+                "دست ${PersianDigits.format(cmd.handIndex)} پخش شد (موج ۱ از ${PersianDigits.format(totalWaves)}) — هر بازیکن یک کارت خود را رو کند."
             } else {
-                "دست ${cmd.handIndex} آغاز شد (موج ۱ از $totalWaves) — ۴ کارت روی زمین بدون سرباز."
+                "دست ${PersianDigits.format(cmd.handIndex)} آغاز شد (موج ۱ از ${PersianDigits.format(totalWaves)}) — ۴ کارت روی زمین بدون سرباز."
             }
         )
         return GameTransitionOutcome.Applied("CB_HAND_DEAL_COMMITTED")
@@ -454,9 +455,9 @@ class ChaharBargStateMachine(
             turnStartedAtLogicalMs = cmd.nowLogicalMs,
             lastEventLogicalMs = cmd.nowLogicalMs,
             lastActionBannerFa = if (nextPhase == ChaharBargPhase.WAVE_ROUBAZ_EXPOSE) {
-                "موج ${cmd.waveIndex} از ${current.totalWavesInHand} پخش شد — هر بازیکن یک کارت رو کند."
+                "موج ${PersianDigits.format(cmd.waveIndex)} از ${PersianDigits.format(current.totalWavesInHand)} پخش شد — هر بازیکن یک کارت رو کند."
             } else {
-                "موج ${cmd.waveIndex} از ${current.totalWavesInHand} برای همه بازیکنان پخش شد."
+                "موج ${PersianDigits.format(cmd.waveIndex)} از ${PersianDigits.format(current.totalWavesInHand)} برای همه بازیکنان پخش شد."
             }
         )
         return GameTransitionOutcome.Applied("CB_WAVE_COMMITTED:${cmd.waveIndex}")
@@ -511,7 +512,7 @@ class ChaharBargStateMachine(
             turnStartedAtLogicalMs = if (allExposed) cmd.nowLogicalMs else current.turnStartedAtLogicalMs,
             lastEventLogicalMs = cmd.nowLogicalMs,
             lastActionBannerFa = if (allExposed) {
-                "تمام کارت‌های روباز موج ${current.currentWaveIndex} مشخص شدند — نوبت بازی!"
+                "تمام کارت‌های روباز موج ${PersianDigits.format(current.currentWaveIndex)} مشخص شدند — نوبت بازی!"
             } else {
                 "کارت روباز ${exposedCard.displayTitleFa()} ثبت شد."
             }
@@ -693,7 +694,7 @@ class ChaharBargStateMachine(
                 currentTurnPlayerId = nextTurn,
                 roubazExposedCardsByPlayer = emptyMap(),
                 phaseStartedAtLogicalMs = cmd.nowLogicalMs,
-                lastActionBannerFa = "$bannerFa موج ${current.currentWaveIndex} پایان یافت — پخش موج بعدی..."
+                lastActionBannerFa = "$bannerFa موج ${PersianDigits.format(current.currentWaveIndex)} پایان یافت — پخش موج بعدی..."
             )
             return GameTransitionOutcome.Applied("CB_WAVE_COMPLETED:${current.currentWaveIndex}")
         }
@@ -707,7 +708,7 @@ class ChaharBargStateMachine(
             lastCapturerKey = nextLastCapturer,
             lastSurEvent = newSurEvent ?: current.lastSurEvent,
             nowLogicalMs = cmd.nowLogicalMs,
-            finishPrefixFa = "تکمیل دست ${current.handIndex}"
+            finishPrefixFa = "تکمیل دست ${PersianDigits.format(current.handIndex)}"
         )
         return GameTransitionOutcome.Applied("CB_HAND_COMPLETED:${current.handIndex}")
     }
@@ -834,7 +835,7 @@ class ChaharBargStateMachine(
             phaseStartedAtLogicalMs = cmd.nowLogicalMs,
             turnStartedAtLogicalMs = cmd.nowLogicalMs,
             lastEventLogicalMs = cmd.nowLogicalMs,
-            lastActionBannerFa = "آماده‌سازی دست $nextHand و چرخش نوبت..."
+            lastActionBannerFa = "آماده‌سازی دست ${PersianDigits.format(nextHand)} و چرخش نوبت..."
         )
         return GameTransitionOutcome.Applied("CB_ADVANCED_TO_HAND:$nextHand")
     }
@@ -932,7 +933,7 @@ class ChaharBargStateMachine(
             lastActionBannerFa = if (matchFinished) {
                 "مسابقه «چهاربرگ / پاسور» با تعیین برنده به پایان رسید!"
             } else {
-                "دست ${baseState.handIndex} پایان یافت — امتیازات ثبت شد و آماده دست بعدی است."
+                "دست ${PersianDigits.format(baseState.handIndex)} پایان یافت — امتیازات ثبت شد و آماده دست بعدی است."
             }
         )
     }

@@ -20,13 +20,6 @@
     <string name="home_settings_cd">تنظیمات برنامه</string>
     <string name="home_hero_image_cd">تصویر خوشامدگویی جمع‌بازی</string>
 
-    <!-- پیش‌نمایش‌های فاز ۱ (بدون پیاده‌سازی شبکه یا اتاق واقعی) -->
-    <string name="phase1_create_room_title">ساخت اتاق (در فازهای بعدی فعال می‌شود)</string>
-    <string name="phase1_create_room_body">در فاز اول صرفاً پوسته فارسی و قرارداد ماژولار بازی‌ها پیاده‌سازی شده است. ساخت اتاق واقعی با پشتیبانی از حداکثر ۱۲ بازیکن، حالت بدون میزبان انسانی (قفل آمادگی) و حالت میزبان بازیکن در فازهای آینده اضافه خواهد شد.</string>
-    <string name="phase1_join_room_title">پیوستن به اتاق (در فازهای بعدی فعال می‌شود)</string>
-    <string name="phase1_join_room_body">کشف خودکار اتاق در شبکه محلی، هات‌اسپات، اتصالات مستقیم آفلاین و تأیید امن هویت اتاق در فازهای بعدی شبکه و امنیت پیاده‌سازی خواهد شد.</string>
-    <string name="phase1_got_it">متوجه شدم</string>
-
     <!-- صفحه تنظیمات -->
     <string name="settings_title">تنظیمات</string>
     <string name="settings_back_cd">بازگشت به صفحه اصلی</string>
@@ -41,7 +34,7 @@
     <string name="settings_font_info_title">فونت فارسی محلی</string>
     <string name="settings_font_info_body">فونت فارسی وزیرمتن به‌صورت محلی درون بسته برنامه قرار گرفته و چیدمان راست‌به‌چپ در تمام بخش‌ها فعال است.</string>
     <string name="settings_version_title">نسخه و وضعیت توسعه</string>
-    <string name="settings_version_value">فاز ۷B — نسخه ۰٫۷٫۰ (شبکه محلی آفلاین و اسم فامیل زنده)</string>
+    <string name="settings_version_value">نسخه %1$s (آفلاین محلی)</string>
 
     <!-- صفحه جزئیات بازی (آماده برای پلاگین‌های آینده) -->
     <string name="game_detail_back_cd">بازگشت</string>

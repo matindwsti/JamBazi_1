@@ -27,6 +27,8 @@ import androidx.compose.material.icons.automirrored.filled.ExitToApp
 import androidx.compose.material.icons.filled.Campaign
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Flag
+import androidx.compose.material.icons.filled.RotateLeft
+import androidx.compose.material.icons.filled.RotateRight
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -51,7 +53,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.semantics
@@ -65,6 +66,7 @@ import com.example.game.carddeck.PlayingSuit
 import com.example.game.haftkhabis.HaftKhabisLocalCardEntry
 import com.example.game.haftkhabis.HaftKhabisMatchState
 import com.example.game.haftkhabis.HaftKhabisPhase
+import com.example.game.haftkhabis.HaftKhabisPlayDirection
 import com.example.governance.PlayerId
 import com.example.session.LiveSessionUiSnapshot
 import com.example.session.SyncedTimerKeys
@@ -75,9 +77,12 @@ import com.example.ui.carddeck.PlayingSuitChipBadge
 import com.example.ui.carddeck.StandardPlayingCardBack
 import com.example.ui.carddeck.StandardPlayingCardFace
 import com.example.ui.carddeck.TabletopOpponentsPerimeter
+import com.example.ui.components.PlayerAvatarBadge
 import com.example.ui.components.SyncedCountdownPill
+import com.example.ui.components.activeTurnGlow
 import com.example.ui.components.rememberSyncedCountdownRemainingMs
 import com.example.ui.session.ErrorMessageCard
+import com.example.ui.session.LocalSessionChatAction
 import com.example.ui.theme.CardSelectionEmerald
 import com.example.ui.theme.ChaharBargSurEmerald
 import com.example.ui.theme.HaftKhabisPenaltyRed
@@ -307,6 +312,7 @@ fun HaftKhabisGameplayScreen(
                     }
                 },
                 actions = {
+                    LocalSessionChatAction.current?.invoke()
                     if (liveRemainingMs != null) {
                         SyncedCountdownPill(
                             remainingMs = liveRemainingMs,
@@ -379,11 +385,30 @@ fun HaftKhabisGameplayScreen(
             contentAlignment = Alignment.TopCenter
         ) {
             val isCompactViewport = maxHeight < 500.dp
-            val centerCardWidth = if (isCompactViewport) 62.dp else 84.dp
-            val centerCardHeight = if (isCompactViewport) 90.dp else 120.dp
-            val handCardWidth = if (isCompactViewport) 60.dp else 72.dp
-            val handCardHeight = if (isCompactViewport) 88.dp else 106.dp
-            val sectionGap = if (isCompactViewport) 6.dp else 8.dp
+            val hasBottomBar = (drawnChoice != null && isMyTurn) || (selectedHandEntry != null && canPlaySelectedEntry)
+            val isTightBudget = maxHeight < 660.dp || hasBottomBar || !errorFa.isNullOrBlank() || room.activeVote?.isOpen == true
+            val centerCardWidth = when {
+                isCompactViewport -> 58.dp
+                isTightBudget -> 68.dp
+                else -> 78.dp
+            }
+            val centerCardHeight = when {
+                isCompactViewport -> 82.dp
+                isTightBudget -> 94.dp
+                else -> 108.dp
+            }
+            val handCardWidth = when {
+                isCompactViewport -> 56.dp
+                isTightBudget -> 62.dp
+                else -> 68.dp
+            }
+            val handCardHeight = when {
+                isCompactViewport -> 80.dp
+                isTightBudget -> 90.dp
+                else -> 100.dp
+            }
+            val handLiftHeadroom = if (isCompactViewport || isTightBudget) 12.dp else 16.dp
+            val sectionGap = if (isCompactViewport || isTightBudget) 4.dp else 7.dp
 
             Column(
                 modifier = Modifier
@@ -391,7 +416,7 @@ fun HaftKhabisGameplayScreen(
                     .widthIn(max = 760.dp)
                     .navigationBarsPadding()
                     .verticalScroll(rememberScrollState())
-                    .padding(horizontal = 12.dp, vertical = if (isCompactViewport) 4.dp else 6.dp),
+                    .padding(horizontal = 12.dp, vertical = if (isCompactViewport || isTightBudget) 4.dp else 6.dp),
                 verticalArrangement = Arrangement.spacedBy(sectionGap)
             ) {
                 if (room.activeVote?.isOpen == true) {
@@ -460,7 +485,9 @@ fun HaftKhabisGameplayScreen(
                             color = if (isTurn) SaffronGold else MaterialTheme.colorScheme.outlineVariant
                         ),
                         shadowElevation = if (isTurn) 4.dp else 1.dp,
-                        modifier = seatMod.testTag("hk_opponent_badge_${oppId.value}")
+                        modifier = seatMod
+                            .activeTurnGlow(isTurn = isTurn, glowColor = SaffronGold, cornerRadius = 14.dp)
+                            .testTag("hk_opponent_badge_${oppId.value}")
                     ) {
                         Column(
                             modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
@@ -470,11 +497,18 @@ fun HaftKhabisGameplayScreen(
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(6.dp)
                             ) {
+                                PlayerAvatarBadge(
+                                    avatarToken = snapshot.participantAvatars[oppId],
+                                    displayName = oppName,
+                                    fallbackSeed = oppId.value,
+                                    size = 24.dp,
+                                    isTurn = isTurn
+                                )
                                 FannedMiniatureCardBacks(
                                     cardCount = count,
                                     isUnoStyle = false
                                 )
-                                Column {
+                                Column(modifier = Modifier.weight(1f, fill = false)) {
                                     Text(
                                         text = oppName,
                                         style = MaterialTheme.typography.labelMedium,
@@ -483,8 +517,8 @@ fun HaftKhabisGameplayScreen(
                                         overflow = TextOverflow.Ellipsis
                                     )
                                     Text(
-                                        text = "${PersianDigits.format(count)} برگ" +
-                                            if (hkState.config.isMultiRound) " • ${PersianDigits.format(cumPts)} منفی" else "",
+                                        text = "${PersianDigits.format(count)} کارت" +
+                                            if (hkState.config.isMultiRound) " | ${PersianDigits.format(cumPts)} منفی" else "",
                                         style = MaterialTheme.typography.labelSmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                         maxLines = 1
@@ -552,9 +586,9 @@ fun HaftKhabisGameplayScreen(
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(if (isCompactViewport) 12.dp else 16.dp),
+                            .padding(if (isCompactViewport || isTightBudget) 10.dp else 14.dp),
                         horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(if (isCompactViewport) 6.dp else 10.dp)
+                        verticalArrangement = Arrangement.spacedBy(if (isCompactViewport || isTightBudget) 5.dp else 8.dp)
                     ) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
@@ -602,15 +636,28 @@ fun HaftKhabisGameplayScreen(
                                 }
                                 Surface(
                                     shape = RoundedCornerShape(12.dp),
-                                    color = MaterialTheme.colorScheme.surface.copy(alpha = 0.92f),
+                                    color = MaterialTheme.colorScheme.surface,
                                     modifier = Modifier.testTag("hk_direction_badge")
                                 ) {
-                                    Text(
-                                        text = hkState.playDirection.titleFa,
-                                        style = MaterialTheme.typography.labelLarge,
-                                        color = MaterialTheme.colorScheme.onSurface,
-                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
-                                    )
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                    ) {
+                                        val isCw = hkState.playDirection == HaftKhabisPlayDirection.CLOCKWISE
+                                        Icon(
+                                            imageVector = if (isCw) Icons.Filled.RotateRight else Icons.Filled.RotateLeft,
+                                            contentDescription = null,
+                                            tint = MaterialTheme.colorScheme.onSurface,
+                                            modifier = Modifier.size(15.dp)
+                                        )
+                                        Text(
+                                            text = if (isCw) "ساعت‌گرد" else "پادساعت‌گرد",
+                                            style = MaterialTheme.typography.labelMedium,
+                                            fontWeight = FontWeight.Bold,
+                                            color = MaterialTheme.colorScheme.onSurface
+                                        )
+                                    }
                                 }
                             }
                         }
@@ -681,6 +728,7 @@ fun HaftKhabisGameplayScreen(
                                         drawBlockedByPlayable -> "کارت دارید"
                                         else -> "کشیدن"
                                     },
+                                    isDimmed = drawBlockedByPlayable,
                                     onClick = if (drawClickable) {
                                         {
                                             if (hkState.pendingDrawCount > 0) {
@@ -690,9 +738,7 @@ fun HaftKhabisGameplayScreen(
                                             }
                                         }
                                     } else null,
-                                    modifier = Modifier
-                                        .alpha(if (drawBlockedByPlayable) 0.58f else 1f)
-                                        .testTag("hk_draw_pile_button")
+                                    modifier = Modifier.testTag("hk_draw_pile_button")
                                 )
 
                                 val topCard = hkState.topDiscardCard
@@ -965,13 +1011,24 @@ fun HaftKhabisGameplayScreen(
                         style = MaterialTheme.typography.labelLarge,
                         fontWeight = FontWeight.Bold
                     )
+                    val drawnCanBePlayed = drawnEntry?.card?.let { hkState.isCardPlayable(it) } == true
                     FannedCardsRow(
                         items = localHand,
                         cardWidth = handCardWidth,
                         cardHeight = handCardHeight,
-                        isSelected = { selectedHandSlotRef == it.slotRef },
+                        isSelected = {
+                            selectedHandSlotRef == it.slotRef || (isMyTurn && drawnChoice?.drawnSlotRef == it.slotRef)
+                        },
+                        isPlayable = { entry ->
+                            isMyTurn && hkState.phase == HaftKhabisPhase.PLAYING && !hasPendingDealOp && (
+                                (drawnChoice == null && hkState.isCardPlayable(entry.card)) ||
+                                    (drawnChoice?.drawnSlotRef == entry.slotRef && drawnCanBePlayed)
+                                )
+                        },
+                        liftHeadroom = handLiftHeadroom,
                         modifier = Modifier.testTag("hk_local_hand_list")
                     ) { idx, entry ->
+                        val isDrawnEntry = isMyTurn && drawnChoice?.drawnSlotRef == entry.slotRef
                         val canPlayCard = isMyTurn &&
                             hkState.phase == HaftKhabisPhase.PLAYING &&
                             !hasPendingDealOp &&
@@ -980,9 +1037,10 @@ fun HaftKhabisGameplayScreen(
                         val isSelected = selectedHandSlotRef == entry.slotRef
                         StandardPlayingCardFace(
                             card = entry.card,
-                            isSelected = isSelected,
-                            isPlayable = canPlayCard && !isSelected,
-                            isDimmed = (isMyTurn && !canPlayCard && drawnChoice == null) ||
+                            isSelected = isSelected || isDrawnEntry,
+                            isPlayable = (canPlayCard && !isSelected) || (isDrawnEntry && drawnCanBePlayed),
+                            isDimmed = (isMyTurn && drawnChoice != null && !isDrawnEntry) ||
+                                (isMyTurn && !canPlayCard && drawnChoice == null) ||
                                 (selectedHandSlotRef != null && !isSelected),
                             specialTagFa = HaftKhabisMatchState.specialCardBadgeFa(entry.card, hkState.config),
                             cardWidth = handCardWidth,

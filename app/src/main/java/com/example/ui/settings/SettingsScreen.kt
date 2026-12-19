@@ -17,11 +17,13 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.DarkMode
 import androidx.compose.material.icons.filled.FontDownload
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.LightMode
 import androidx.compose.material.icons.filled.PhoneAndroid
+import androidx.compose.material.icons.filled.Vibration
 import androidx.compose.material.icons.filled.WifiOff
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ElevatedCard
@@ -31,6 +33,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
@@ -41,7 +44,9 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import com.example.BuildConfig
 import com.example.R
+import com.example.core.util.PersianDigits
 import com.example.ui.theme.AppThemeMode
 
 /**
@@ -54,7 +59,11 @@ fun SettingsScreen(
     themeMode: AppThemeMode,
     onThemeModeSelected: (AppThemeMode) -> Unit,
     onNavigateBack: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    soundEffectsEnabled: Boolean = true,
+    onSoundEffectsToggled: (Boolean) -> Unit = {},
+    hapticsEnabled: Boolean = true,
+    onHapticsToggled: (Boolean) -> Unit = {}
 ) {
     BackHandler(onBack = onNavigateBack)
 
@@ -164,6 +173,48 @@ fun SettingsScreen(
                     }
                 }
 
+                item(key = "feedback_section") {
+                    Text(
+                        text = "صدا و بازخورد لمسی",
+                        style = MaterialTheme.typography.titleMedium,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                }
+
+                item(key = "feedback_card") {
+                    ElevatedCard(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = MaterialTheme.shapes.large,
+                        colors = CardDefaults.elevatedCardColors(
+                            containerColor = MaterialTheme.colorScheme.surface
+                        )
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(16.dp),
+                            verticalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            SettingsToggleRow(
+                                icon = Icons.AutoMirrored.Filled.VolumeUp,
+                                title = "افکت‌های صوتی بازی",
+                                subtitle = "پخش صدای کوتاه هنگام بازی کارت، نوبت و پایان مسابقه",
+                                checked = soundEffectsEnabled,
+                                onCheckedChange = onSoundEffectsToggled,
+                                testTag = "settings_sound_switch"
+                            )
+                            SettingsToggleRow(
+                                icon = Icons.Filled.Vibration,
+                                title = "بازخورد لمسی (لرزش)",
+                                subtitle = "لرزش ملایم هنگام نوبت شما، حرکت‌ها و هشدارها",
+                                checked = hapticsEnabled,
+                                onCheckedChange = onHapticsToggled,
+                                testTag = "settings_haptics_switch"
+                            )
+                        }
+                    }
+                }
+
                 item(key = "about_section") {
                     Text(
                         text = stringResource(R.string.settings_about_section),
@@ -189,10 +240,12 @@ fun SettingsScreen(
                 }
 
                 item(key = "version_info") {
+                    val versionFa = PersianDigits.toPersianDigits(BuildConfig.VERSION_NAME)
+                        .replace('.', '٫')
                     SettingsInfoCard(
                         icon = Icons.Filled.Info,
                         title = stringResource(R.string.settings_version_title),
-                        body = stringResource(R.string.settings_version_value)
+                        body = stringResource(R.string.settings_version_value, versionFa)
                     )
                 }
             }
@@ -228,6 +281,42 @@ private fun ThemeChoiceChip(
             )
         }
     )
+}
+
+@Composable
+private fun SettingsToggleRow(
+    icon: ImageVector,
+    title: String,
+    subtitle: String,
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+    testTag: String
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.secondary,
+            modifier = Modifier.size(24.dp)
+        )
+        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(text = title, style = MaterialTheme.typography.titleSmall)
+            Text(
+                text = subtitle,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+        Switch(
+            checked = checked,
+            onCheckedChange = onCheckedChange,
+            modifier = Modifier.testTag(testTag)
+        )
+    }
 }
 
 @Composable

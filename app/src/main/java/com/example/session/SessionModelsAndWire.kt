@@ -121,6 +121,56 @@ object SyncedTimerKeys {
 }
 
 /**
+ * نوع پیام اجتماعی لحظه‌ای و موقت درون کانال امن `JBS1` (بدون ثبت در لاگ Raft).
+ */
+enum class RoomSocialKind(val wireCode: Byte) {
+    REACTION(1),
+    CHAT(2);
+
+    companion object {
+        fun fromWireCode(code: Byte): RoomSocialKind =
+            entries.firstOrNull { it.wireCode == code }
+                ?: throw IllegalArgumentException("Unknown RoomSocialKind code: $code")
+    }
+}
+
+/**
+ * پیام چت کوتاه و موقت درون اتاق/بازی (صرفاً در RAM و محدود به سقف ایمن).
+ */
+data class RoomChatMessage(
+    val id: String,
+    val senderPlayerId: PlayerId,
+    val senderDisplayName: String,
+    val senderAvatarToken: String,
+    val text: String,
+    val sentAtMonotonicMs: Long,
+    val isLocal: Boolean = false
+)
+
+/**
+ * واکنش ایموجی شناور روی صفحه اتاق/بازی که به‌طور خودکار منقضی می‌شود.
+ */
+data class FloatingRoomReaction(
+    val id: String,
+    val senderPlayerId: PlayerId,
+    val senderDisplayName: String,
+    val emoji: String,
+    val receivedAtMonotonicMs: Long
+)
+
+object RoomSocialLimits {
+    val QUICK_REACTIONS: List<String> = listOf("😂", "👏", "🔥", "👀", "😡", "❤️", "🎉")
+    const val MAX_CHAT_TEXT_CHARS: Int = 160
+    const val MAX_CHAT_HISTORY: Int = 50
+    const val MAX_FLOATING_REACTIONS: Int = 8
+    const val REACTION_TTL_MS: Long = 2_800L
+    const val MIN_OUTBOUND_REACTION_INTERVAL_MS: Long = 450L
+    const val MIN_OUTBOUND_CHAT_INTERVAL_MS: Long = 700L
+    const val MIN_INBOUND_REACTION_INTERVAL_MS: Long = 300L
+    const val MIN_INBOUND_CHAT_INTERVAL_MS: Long = 500L
+}
+
+/**
  * تصویر واکنش‌گرا و ایمن‌نخ (Immutable Snapshot) از وضعیت کامل نشست زنده برای فاز ۷B (Compose UI) و آزمون‌ها.
  */
 data class LiveSessionUiSnapshot(
@@ -130,6 +180,10 @@ data class LiveSessionUiSnapshot(
     val localPeerId: PeerId,
     val localPlayerId: PlayerId,
     val localDisplayName: String = "",
+    val localAvatarToken: String = "",
+    val participantAvatars: Map<PlayerId, String> = emptyMap(),
+    val chatMessages: List<RoomChatMessage> = emptyList(),
+    val activeReactions: List<FloatingRoomReaction> = emptyList(),
     val listeningEndpoint: ListeningEndpoint? = null,
     val compactJoinCode: String? = null,
     val discoveredRooms: List<DiscoveredRoom> = emptyList(),
@@ -184,7 +238,8 @@ sealed interface EncryptedSessionMessage {
         val listeningHost: String,
         val listeningPort: Int,
         val hpkePublicKeysetBytes: ByteArray = ByteArray(0),
-        val hpkeKeyBindingSignature: ByteArray = ByteArray(0)
+        val hpkeKeyBindingSignature: ByteArray = ByteArray(0),
+        val avatarToken: String = ""
     ) : EncryptedSessionMessage {
         override fun equals(other: Any?): Boolean {
             if (this === other) return true
@@ -194,7 +249,8 @@ sealed interface EncryptedSessionMessage {
                 listeningHost == other.listeningHost &&
                 listeningPort == other.listeningPort &&
                 hpkePublicKeysetBytes.contentEquals(other.hpkePublicKeysetBytes) &&
-                hpkeKeyBindingSignature.contentEquals(other.hpkeKeyBindingSignature)
+                hpkeKeyBindingSignature.contentEquals(other.hpkeKeyBindingSignature) &&
+                avatarToken == other.avatarToken
         }
 
         override fun hashCode(): Int {
@@ -204,6 +260,7 @@ sealed interface EncryptedSessionMessage {
             r = 31 * r + listeningPort
             r = 31 * r + hpkePublicKeysetBytes.contentHashCode()
             r = 31 * r + hpkeKeyBindingSignature.contentHashCode()
+            r = 31 * r + avatarToken.hashCode()
             return r
         }
     }
@@ -216,7 +273,8 @@ sealed interface EncryptedSessionMessage {
         val listeningHost: String,
         val listeningPort: Int,
         val hpkePublicKeysetBytes: ByteArray = ByteArray(0),
-        val hpkeKeyBindingSignature: ByteArray = ByteArray(0)
+        val hpkeKeyBindingSignature: ByteArray = ByteArray(0),
+        val avatarToken: String = ""
     ) : EncryptedSessionMessage {
         override fun equals(other: Any?): Boolean {
             if (this === other) return true
@@ -228,7 +286,8 @@ sealed interface EncryptedSessionMessage {
                 listeningHost == other.listeningHost &&
                 listeningPort == other.listeningPort &&
                 hpkePublicKeysetBytes.contentEquals(other.hpkePublicKeysetBytes) &&
-                hpkeKeyBindingSignature.contentEquals(other.hpkeKeyBindingSignature)
+                hpkeKeyBindingSignature.contentEquals(other.hpkeKeyBindingSignature) &&
+                avatarToken == other.avatarToken
         }
 
         override fun hashCode(): Int {
@@ -240,6 +299,7 @@ sealed interface EncryptedSessionMessage {
             r = 31 * r + listeningPort
             r = 31 * r + hpkePublicKeysetBytes.contentHashCode()
             r = 31 * r + hpkeKeyBindingSignature.contentHashCode()
+            r = 31 * r + avatarToken.hashCode()
             return r
         }
     }
@@ -251,6 +311,13 @@ sealed interface EncryptedSessionMessage {
 
     data class PeerDirectoryGossip(
         val peers: List<PeerDirectoryEntry>
+    ) : EncryptedSessionMessage
+
+    data class RoomSocialEvent(
+        val messageId: String,
+        val senderPlayerId: PlayerId,
+        val kind: RoomSocialKind,
+        val payloadText: String
     ) : EncryptedSessionMessage
 }
 
@@ -266,6 +333,7 @@ object EncryptedSessionMessageCodec {
     private const val TYPE_JOIN_CLUSTER: Byte = 3
     private const val TYPE_CLIENT_ACTION: Byte = 4
     private const val TYPE_PEER_DIRECTORY: Byte = 5
+    private const val TYPE_ROOM_SOCIAL: Byte = 6
 
     private const val MAX_DIRECTORY_ENTRIES: Int = 32
     private const val MAX_BLOB_BYTES: Int = SecurityConstants.MAX_FRAME_SIZE_BYTES - 1_024
@@ -290,6 +358,9 @@ object EncryptedSessionMessageCodec {
                     out.writeInt(msg.listeningPort)
                     writeOptionalBytes(out, msg.hpkePublicKeysetBytes, HpkePublicKey.MAX_PUBLIC_KEYSET_BYTES)
                     writeOptionalBytes(out, msg.hpkeKeyBindingSignature, 512)
+                    if (msg.avatarToken.isNotEmpty()) {
+                        writeUtf8(out, msg.avatarToken)
+                    }
                 }
                 is EncryptedSessionMessage.JoinClusterRequest -> {
                     out.writeByte(TYPE_JOIN_CLUSTER.toInt())
@@ -301,6 +372,9 @@ object EncryptedSessionMessageCodec {
                     out.writeInt(msg.listeningPort)
                     writeOptionalBytes(out, msg.hpkePublicKeysetBytes, HpkePublicKey.MAX_PUBLIC_KEYSET_BYTES)
                     writeOptionalBytes(out, msg.hpkeKeyBindingSignature, 512)
+                    if (msg.avatarToken.isNotEmpty()) {
+                        writeUtf8(out, msg.avatarToken)
+                    }
                 }
                 is EncryptedSessionMessage.ClientActionForward -> {
                     out.writeByte(TYPE_CLIENT_ACTION.toInt())
@@ -318,6 +392,18 @@ object EncryptedSessionMessageCodec {
                         writeUtf8(out, entry.host)
                         out.writeInt(entry.port)
                     }
+                }
+                is EncryptedSessionMessage.RoomSocialEvent -> {
+                    val trimmed = msg.payloadText.trim()
+                    require(trimmed.isNotEmpty()) { "Social payload must not be empty" }
+                    val maxBytes = if (msg.kind == RoomSocialKind.REACTION) 16 else 512
+                    val payloadBytes = trimmed.toByteArray(Charsets.UTF_8)
+                    require(payloadBytes.size <= maxBytes) { "Social payload exceeds bound ($maxBytes bytes)" }
+                    out.writeByte(TYPE_ROOM_SOCIAL.toInt())
+                    writeUtf8(out, msg.messageId)
+                    writeUtf8(out, msg.senderPlayerId.value)
+                    out.writeByte(msg.kind.wireCode.toInt())
+                    writeOptionalBytes(out, payloadBytes, maxBytes)
                 }
             }
         }
@@ -355,7 +441,12 @@ object EncryptedSessionMessageCodec {
                 } else {
                     ByteArray(0)
                 }
-                EncryptedSessionMessage.PeerHelloMetadata(peerId, name, host, port, hpkePub, hpkeSig)
+                val avatarToken = if (bais.available() > 0) {
+                    readUtf8(input, allowEmpty = true)
+                } else {
+                    ""
+                }
+                EncryptedSessionMessage.PeerHelloMetadata(peerId, name, host, port, hpkePub, hpkeSig, avatarToken)
             }
             TYPE_JOIN_CLUSTER -> {
                 val actionId = ActionId(readUtf8(input))
@@ -375,7 +466,12 @@ object EncryptedSessionMessageCodec {
                 } else {
                     ByteArray(0)
                 }
-                EncryptedSessionMessage.JoinClusterRequest(actionId, playerId, peerId, name, host, port, hpkePub, hpkeSig)
+                val avatarToken = if (bais.available() > 0) {
+                    readUtf8(input, allowEmpty = true)
+                } else {
+                    ""
+                }
+                EncryptedSessionMessage.JoinClusterRequest(actionId, playerId, peerId, name, host, port, hpkePub, hpkeSig, avatarToken)
             }
             TYPE_CLIENT_ACTION -> {
                 val actionId = ActionId(readUtf8(input))
@@ -395,6 +491,23 @@ object EncryptedSessionMessageCodec {
                     peers += PeerDirectoryEntry(peerId, host, port)
                 }
                 EncryptedSessionMessage.PeerDirectoryGossip(peers)
+            }
+            TYPE_ROOM_SOCIAL -> {
+                val messageId = readUtf8(input)
+                require(messageId.length <= 64) { "Invalid social messageId length" }
+                val senderPlayerId = PlayerId(readUtf8(input))
+                val kind = RoomSocialKind.fromWireCode(input.readByte())
+                val maxBytes = if (kind == RoomSocialKind.REACTION) 16 else 512
+                val payloadBytes = readOptionalBoundedBytes(input, bais.available(), maxBytes)
+                require(payloadBytes.isNotEmpty()) { "Empty social payload" }
+                val text = String(payloadBytes, Charsets.UTF_8).trim()
+                require(text.isNotEmpty()) { "Blank social payload" }
+                EncryptedSessionMessage.RoomSocialEvent(
+                    messageId = messageId,
+                    senderPlayerId = senderPlayerId,
+                    kind = kind,
+                    payloadText = text
+                )
             }
             else -> throw IllegalArgumentException("Unknown JBSM type: $type")
         }

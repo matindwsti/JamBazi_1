@@ -39,9 +39,12 @@ class JamBaziSessionForegroundService : Service() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         val action = intent?.action ?: ACTION_START_SESSION
         if (action == ACTION_STOP_SESSION) {
+            val programmaticStop = intent?.getBooleanExtra(EXTRA_PROGRAMMATIC_STOP, false) == true
             _isRunning.value = false
             _activeRoomLabel.value = null
-            onStopRequestedCallback?.invoke()
+            if (!programmaticStop) {
+                onStopRequestedCallback?.invoke()
+            }
             ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
             stopSelf()
             return START_NOT_STICKY
@@ -116,6 +119,7 @@ class JamBaziSessionForegroundService : Service() {
         const val ACTION_STOP_SESSION: String = "com.example.session.ACTION_STOP_SESSION"
         const val EXTRA_ROOM_LABEL: String = "extra_room_label"
         const val EXTRA_PEER_COUNT: String = "extra_peer_count"
+        const val EXTRA_PROGRAMMATIC_STOP: String = "extra_programmatic_stop"
         private const val STOP_ACTION_REQUEST_CODE: Int = 7002
 
         private val _isRunning = MutableStateFlow(false)
@@ -140,6 +144,11 @@ class JamBaziSessionForegroundService : Service() {
         fun buildStopIntent(context: Context): Intent =
             Intent(context, JamBaziSessionForegroundService::class.java).apply {
                 action = ACTION_STOP_SESSION
+            }
+
+        fun buildProgrammaticStopIntent(context: Context): Intent =
+            buildStopIntent(context).apply {
+                putExtra(EXTRA_PROGRAMMATIC_STOP, true)
             }
     }
 }

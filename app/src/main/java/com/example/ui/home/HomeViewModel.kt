@@ -7,7 +7,9 @@ import com.example.core.gameapi.DefaultGameRegistry
 import com.example.core.gameapi.GameMetadata
 import com.example.core.gameapi.GameRegistry
 import com.example.data.repository.InMemoryAppPreferencesRepository
+import com.example.data.repository.InMemoryPartyStatsRepository
 import com.example.domain.repository.AppPreferencesRepository
+import com.example.domain.repository.PartyStatsRepository
 import com.example.ui.navigation.AppDestination
 import com.example.ui.theme.AppThemeMode
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -24,7 +26,8 @@ import kotlinx.coroutines.launch
  */
 class HomeViewModel(
     private val gameRegistry: GameRegistry = DefaultGameRegistry.create(),
-    private val appPreferencesRepository: AppPreferencesRepository = InMemoryAppPreferencesRepository()
+    private val appPreferencesRepository: AppPreferencesRepository = InMemoryAppPreferencesRepository(),
+    private val partyStatsRepository: PartyStatsRepository = InMemoryPartyStatsRepository()
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(
@@ -35,53 +38,58 @@ class HomeViewModel(
     init {
         viewModelScope.launch {
             appPreferencesRepository.preferences.collectLatest { prefs ->
-                _uiState.update { it.copy(themeMode = prefs.themeMode) }
+                _uiState.update {
+                    it.copy(
+                        themeMode = prefs.themeMode,
+                        soundEffectsEnabled = prefs.soundEffectsEnabled,
+                        hapticsEnabled = prefs.hapticsEnabled
+                    )
+                }
+            }
+        }
+        viewModelScope.launch {
+            partyStatsRepository.observeMatchHistory().collectLatest { matches ->
+                _uiState.update { it.copy(partyMatches = matches) }
             }
         }
     }
 
     fun onCreateRoomClicked() {
         _uiState.update {
-            it.copy(
-                activePlaceholderDialog = null,
-                destination = AppDestination.CreateRoom()
-            )
+            it.copy(destination = AppDestination.CreateRoom())
         }
     }
 
     fun onCreateRoomForGame(gameId: String) {
         _uiState.update {
-            it.copy(
-                activePlaceholderDialog = null,
-                destination = AppDestination.CreateRoom(preselectedGameId = gameId)
-            )
+            it.copy(destination = AppDestination.CreateRoom(preselectedGameId = gameId))
         }
     }
 
     fun onJoinRoomClicked() {
         _uiState.update {
-            it.copy(
-                activePlaceholderDialog = null,
-                destination = AppDestination.JoinRoom
-            )
+            it.copy(destination = AppDestination.JoinRoom)
         }
     }
 
     fun onOpenLiveSession() {
         _uiState.update {
-            it.copy(
-                activePlaceholderDialog = null,
-                destination = AppDestination.LiveSession
-            )
+            it.copy(destination = AppDestination.LiveSession)
         }
-    }
-
-    fun onDismissPlaceholderDialog() {
-        _uiState.update { it.copy(activePlaceholderDialog = null) }
     }
 
     fun onOpenSettings() {
         _uiState.update { it.copy(destination = AppDestination.Settings) }
+    }
+
+    fun onOpenPartyStats() {
+        _uiState.update { it.copy(destination = AppDestination.PartyStats) }
+    }
+
+    fun onClearPartyStats() {
+        viewModelScope.launch {
+            partyStatsRepository.clearAllStats()
+        }
     }
 
     fun onOpenGameDetail(gameId: String) {
@@ -101,6 +109,20 @@ class HomeViewModel(
         }
     }
 
+    fun onSoundEffectsToggled(enabled: Boolean) {
+        _uiState.update { it.copy(soundEffectsEnabled = enabled) }
+        viewModelScope.launch {
+            appPreferencesRepository.setSoundEffectsEnabled(enabled)
+        }
+    }
+
+    fun onHapticsToggled(enabled: Boolean) {
+        _uiState.update { it.copy(hapticsEnabled = enabled) }
+        viewModelScope.launch {
+            appPreferencesRepository.setHapticsEnabled(enabled)
+        }
+    }
+
     fun findGameMetadata(gameId: String): GameMetadata? {
         return gameRegistry.findById(gameId)?.metadata
     }
@@ -108,14 +130,16 @@ class HomeViewModel(
     companion object {
         fun factory(
             gameRegistry: GameRegistry,
-            appPreferencesRepository: AppPreferencesRepository = InMemoryAppPreferencesRepository()
+            appPreferencesRepository: AppPreferencesRepository = InMemoryAppPreferencesRepository(),
+            partyStatsRepository: PartyStatsRepository = InMemoryPartyStatsRepository()
         ): ViewModelProvider.Factory {
             return object : ViewModelProvider.Factory {
                 @Suppress("UNCHECKED_CAST")
                 override fun <T : ViewModel> create(modelClass: Class<T>): T {
                     return HomeViewModel(
                         gameRegistry = gameRegistry,
-                        appPreferencesRepository = appPreferencesRepository
+                        appPreferencesRepository = appPreferencesRepository,
+                        partyStatsRepository = partyStatsRepository
                     ) as T
                 }
             }

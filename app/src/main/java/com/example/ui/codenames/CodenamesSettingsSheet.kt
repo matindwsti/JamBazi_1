@@ -73,7 +73,8 @@ fun CodenamesSettingsSheet(
     playerCountForValidation: Int,
     onSave: (CodenamesConfig) -> Unit,
     onDismiss: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    presetsSection: (@Composable (Map<String, String>, (Map<String, String>) -> Unit) -> Unit)? = null
 ) {
     BackHandler(onBack = onDismiss)
 
@@ -142,6 +143,18 @@ fun CodenamesSettingsSheet(
                 contentPadding = PaddingValues(16.dp),
                 verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
+                if (presetsSection != null) {
+                    item(key = "presets_section") {
+                        presetsSection(config.toRawConfigMap()) { entries ->
+                            CodenamesConfig.fromRawConfigMap(entries).onSuccess { loaded ->
+                                config = loaded.copy(
+                                    mode = loaded.resolveModeForPlayerCount(initialPlayers),
+                                    isAutoMode = false
+                                )
+                            }
+                        }
+                    }
+                }
                 // ۱. انتخاب حالت بازی (کلاسیک تیمی یا دوئت همکاری)
                 item(key = "mode_card") {
                     ElevatedCard(

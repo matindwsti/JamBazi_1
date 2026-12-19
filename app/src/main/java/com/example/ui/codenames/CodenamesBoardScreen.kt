@@ -93,6 +93,7 @@ import com.example.governance.PlayerId
 import com.example.session.LiveSessionUiSnapshot
 import com.example.session.SyncedTimerKeys
 import com.example.ui.components.SyncedCountdownPill
+import com.example.ui.session.LocalSessionChatAction
 import com.example.ui.components.rememberSyncedCountdownRemainingMs
 import com.example.ui.session.ErrorMessageCard
 import com.example.ui.theme.CodenamesAssassinDarkFill
@@ -332,6 +333,7 @@ fun CodenamesBoardScreen(
                     }
                 },
                 actions = {
+                    LocalSessionChatAction.current?.invoke()
                     if (cnState.config.mode == CodenamesMode.DUET_COOP) {
                         IconButton(
                             onClick = { showDuetInfoTip = !showDuetInfoTip },

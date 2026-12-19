@@ -1,5 +1,6 @@
 package com.example.game.haftkhabis
 
+import com.example.core.util.PersianDigits
 import com.example.game.carddeck.CardDeckCommitment
 import com.example.game.carddeck.CardDeckContext
 import com.example.game.carddeck.DeckSlotRef
@@ -469,7 +470,7 @@ class HaftKhabisStateMachine(
             PlayingRank.SEVEN -> {
                 nextPendingDraw += 2
                 nextTurn = nextSeat(current.seatOrder, cmd.playerId, nextDirection, 1)
-                banner = "۷ خبیث! جریمه انباشتی به +$nextPendingDraw کارت رسید."
+                banner = "۷ خبیث! جریمه انباشتی به +${PersianDigits.format(nextPendingDraw)} کارت رسید."
             }
             PlayingRank.ACE -> {
                 nextTurn = if (current.seatOrder.size == 2) {
@@ -660,7 +661,7 @@ class HaftKhabisStateMachine(
             ),
             nextDrawSeq = current.nextDrawSeq + 1,
             lastEventLogicalMs = cmd.nowLogicalMs,
-            lastActionBannerFa = "جریمه +$countToDraw کارت پذیرفته شد؛ ارسال بسته HPKE..."
+            lastActionBannerFa = "جریمه +${PersianDigits.format(countToDraw)} کارت پذیرفته شد؛ ارسال بسته رمزنگاری..."
         )
         return GameTransitionOutcome.Applied("HK_PENALTY_ACCEPTED:$countToDraw")
     }
@@ -768,7 +769,7 @@ class HaftKhabisStateMachine(
         var nextTurn = current.currentTurnPlayerId
         var nextTurnCounter = current.turnCounter
         var nextChoice: HaftKhabisDrawnCardChoice? = null
-        var banner = "${req.count} کارت با رمزنگاری HPKE به بازیکن تحویل شد."
+        var banner = "${PersianDigits.format(req.count)} کارت با رمزنگاری امن به بازیکن تحویل شد."
 
         when (req.reason) {
             HaftKhabisDrawReason.VOLUNTARY_DRAW -> {
@@ -781,7 +782,7 @@ class HaftKhabisStateMachine(
             HaftKhabisDrawReason.PENALTY_SEVEN_STACK -> {
                 nextTurn = nextSeat(current.seatOrder, req.targetPlayerId, current.playDirection, 1)
                 nextTurnCounter += 1
-                banner = "جریمه +${req.count} کارت تحویل شد و نوبت به بازیکن بعدی رسید."
+                banner = "جریمه +${PersianDigits.format(req.count)} کارت تحویل شد و نوبت به بازیکن بعدی رسید."
             }
             HaftKhabisDrawReason.TARGET_TWO_PENALTY -> {
                 // نوبت از پیش هنگام بازی کردن کارت ۲ به نفر بعد منتقل شده است.

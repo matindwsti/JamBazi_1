@@ -59,6 +59,7 @@ import com.example.game.codenames.CodenamesTeamRole
 import com.example.governance.PlayerId
 import com.example.session.LiveSessionUiSnapshot
 import com.example.ui.session.ErrorMessageCard
+import com.example.ui.session.LocalSessionChatAction
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
@@ -111,6 +112,7 @@ fun CodenamesTeamSetupScreen(
                     }
                 },
                 actions = {
+                    LocalSessionChatAction.current?.invoke()
                     IconButton(
                         onClick = onProposeEarlyTermination,
                         modifier = Modifier

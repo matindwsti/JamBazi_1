@@ -178,9 +178,12 @@ class LiveSessionRuntimeController(
     private var phase: LiveSessionPhase = LiveSessionPhase.IDLE
     private var activeRoomId: RoomId? = null
     private var localDisplayName: String = ""
+    private var localAvatarToken: String = ""
     private var listeningEndpoint: ListeningEndpoint? = null
     private var compactJoinCode: String? = null
     private var lastErrorFa: String? = null
+    private var lastErrorIsTransientSecurity: Boolean = false
+    private var lastErrorSetAtMs: Long = 0L
     private var lastSecurityAlert: SecurityAlertInfo? = null
     private var successfulReconnections: Long = 0L
 
@@ -223,6 +226,15 @@ class LiveSessionRuntimeController(
     private val discoveredRoomsMap = LinkedHashMap<RoomId, DiscoveredRoom>()
     private val knownPeerEndpoints = LinkedHashMap<PeerId, PeerEndpointAddress.TcpAddress>()
     private val peerNames = LinkedHashMap<PeerId, String>()
+    private val peerAvatarTokens = LinkedHashMap<PlayerId, String>()
+    private val socialChatHistory = ArrayDeque<RoomChatMessage>()
+    private val activeSocialReactions = ArrayDeque<FloatingRoomReaction>()
+    private val seenSocialEventIds = HashSet<String>()
+    private val socialSeq = AtomicLong(0L)
+    private var lastOutboundReactionMs: Long = Long.MIN_VALUE
+    private var lastOutboundChatMs: Long = Long.MIN_VALUE
+    private val lastInboundReactionMsByPeer = HashMap<PeerId, Long>()
+    private val lastInboundChatMsByPeer = HashMap<PeerId, Long>()
     private val pendingAdmissions = LinkedHashMap<PeerId, PendingJoinerAdmission>()
     private val pendingForwards = LinkedHashMap<ActionId, PendingOutboundForward>()
     private val reconnectJobs = LinkedHashMap<PeerId, Job>()
@@ -299,12 +311,17 @@ class LiveSessionRuntimeController(
         roomId: RoomId,
         displayName: String,
         mode: RoomGovernanceMode,
-        settings: LobbySettings
+        settings: LobbySettings,
+        avatarToken: String = ""
     ): Result<ListeningEndpoint> = onActor {
         check(!isShutDown.get()) { "LiveSessionRuntimeController is shut down" }
         phase = LiveSessionPhase.STARTING_ROOM
         activeRoomId = roomId
         localDisplayName = displayName.trim().ifEmpty { "بازیکن" }
+        localAvatarToken = avatarToken.trim()
+        if (localAvatarToken.isNotEmpty()) {
+            peerAvatarTokens[localPlayerId] = localAvatarToken
+        }
         joiningAsGuest = false
         securityManager.setActiveRoom(roomId)
 
@@ -359,17 +376,20 @@ class LiveSessionRuntimeController(
 
     suspend fun joinDiscoveredRoom(
         room: DiscoveredRoom,
-        displayName: String
+        displayName: String,
+        avatarToken: String = ""
     ): Result<TransportConnectionId> = joinEndpointInternal(
         roomId = room.roomId,
         endpointAddress = room.endpointAddress,
-        displayName = displayName
+        displayName = displayName,
+        avatarToken = avatarToken
     )
 
     suspend fun joinByAddressOrCode(
         rawInput: String,
         displayName: String,
-        fallbackRoomId: RoomId? = null
+        fallbackRoomId: RoomId? = null,
+        avatarToken: String = ""
     ): Result<TransportConnectionId> {
         val parsed = CompactJoinCode.decode(rawInput).getOrElse { return Result.failure(it) }
         val targetRoomId = parsed.roomId ?: fallbackRoomId
@@ -377,7 +397,8 @@ class LiveSessionRuntimeController(
         return joinEndpointInternal(
             roomId = targetRoomId,
             endpointAddress = PeerEndpointAddress.TcpAddress(parsed.host, parsed.port),
-            displayName = displayName
+            displayName = displayName,
+            avatarToken = avatarToken
         )
     }
 
@@ -451,6 +472,7 @@ class LiveSessionRuntimeController(
 
     suspend fun clearError() = onActor {
         lastErrorFa = null
+        lastErrorIsTransientSecurity = false
         publishSnapshot()
     }
 
@@ -1721,12 +1743,17 @@ class LiveSessionRuntimeController(
     private suspend fun joinEndpointInternal(
         roomId: RoomId,
         endpointAddress: PeerEndpointAddress,
-        displayName: String
+        displayName: String,
+        avatarToken: String = ""
     ): Result<TransportConnectionId> = onActor {
         check(!isShutDown.get()) { "LiveSessionRuntimeController is shut down" }
         phase = LiveSessionPhase.CONNECTING
         activeRoomId = roomId
         localDisplayName = displayName.trim().ifEmpty { "بازیکن" }
+        localAvatarToken = avatarToken.trim()
+        if (localAvatarToken.isNotEmpty()) {
+            peerAvatarTokens[localPlayerId] = localAvatarToken
+        }
         joiningAsGuest = true
         joinRequestActionId = ActionId("join-${roomId.value}-${localPlayerId.value}")
         joinTargetAddress = endpointAddress
@@ -1831,6 +1858,11 @@ class LiveSessionRuntimeController(
             maybeGossipPeerDirectoryOnActor(node)
         }
         maybeResendJoinClusterRequestOnActor()
+        pruneExpiredSocialReactions(clock.nowMs())
+        if (lastErrorFa != null && lastErrorIsTransientSecurity && (clock.nowMs() - lastErrorSetAtMs) >= 4_500L) {
+            lastErrorFa = null
+            lastErrorIsTransientSecurity = false
+        }
         publishSnapshot()
     }
 
@@ -1892,11 +1924,10 @@ class LiveSessionRuntimeController(
                 is SecurityInboundOutcome.SecurityRejected -> {
                     val isKeyMismatch =
                         outcome.reason == com.example.security.SecurityRejectionReason.PEER_KEY_MISMATCH
-                    lastErrorFa = if (isKeyMismatch) {
-                        "هشدار امنیتی: کلید هویتی دستگاه همتا تغییر کرده و اتصال مسدود شد."
-                    } else {
-                        "رد امنیتی: ${outcome.reason.name}"
-                    }
+                    lastErrorFa = securityRejectionReasonToFa(outcome.reason)
+                    lastErrorIsTransientSecurity = !isKeyMismatch &&
+                        outcome.reason != com.example.security.SecurityRejectionReason.PEER_REJECTED
+                    lastErrorSetAtMs = clock.nowMs()
                     if (isKeyMismatch || outcome.reason == com.example.security.SecurityRejectionReason.PEER_REJECTED) {
                         lastSecurityAlert = SecurityAlertInfo(
                             peerId = securityManager.peerIdForConnection(outcome.connectionId),
@@ -1942,12 +1973,53 @@ class LiveSessionRuntimeController(
                 listeningHost = ep?.advertisedHost ?: "127.0.0.1",
                 listeningPort = ep?.port ?: 0,
                 hpkePublicKeysetBytes = localHpkePublicKey.keysetBytes,
-                hpkeKeyBindingSignature = bindingSig
+                hpkeKeyBindingSignature = bindingSig,
+                avatarToken = localAvatarToken
             )
         )
     }
 
+    private fun securityRejectionReasonToFa(reason: com.example.security.SecurityRejectionReason): String =
+        when (reason) {
+            com.example.security.SecurityRejectionReason.PEER_KEY_MISMATCH ->
+                "هشدار امنیتی: کلید هویتی دستگاه همتا تغییر کرده و اتصال مسدود شد."
+            com.example.security.SecurityRejectionReason.PEER_UNVERIFIED ->
+                "اتصال همتا هنوز تأیید امنیتی نشده است؛ در حال همگام‌سازی..."
+            com.example.security.SecurityRejectionReason.PEER_REJECTED ->
+                "تأیید امنیتی توسط همتا رد شد و اتصال بسته شد."
+            com.example.security.SecurityRejectionReason.PEER_IDENTITY_MISMATCH ->
+                "شناسه هویتی همتا با کلید امنیتی مطابقت ندارد."
+            com.example.security.SecurityRejectionReason.ROOM_OR_SESSION_MISMATCH ->
+                "بسته دریافتی مربوط به این اتاق یا نشست نیست."
+            com.example.security.SecurityRejectionReason.HANDSHAKE_TIMED_OUT ->
+                "زمان برقراری اتصال امن به پایان رسید؛ تلاش مجدد..."
+            com.example.security.SecurityRejectionReason.HANDSHAKE_INVALID_STATE ->
+                "وضعیت دست‌دادن امن نامعتبر بود؛ اتصال مجدد انجام می‌شود."
+            com.example.security.SecurityRejectionReason.REPLAY_DETECTED,
+            com.example.security.SecurityRejectionReason.STALE_SEQUENCE_OUTSIDE_WINDOW ->
+                "بسته تکراری یا قدیمی در کانال امن نادیده گرفته شد."
+            com.example.security.SecurityRejectionReason.AUTHENTICATION_TAG_FAILED ->
+                "اصالت بسته رمزنگاری‌شده تأیید نشد و رد گردید."
+            com.example.security.SecurityRejectionReason.INVALID_SIGNATURE,
+            com.example.security.SecurityRejectionReason.INVALID_EPHEMERAL_KEY ->
+                "امضای امنیتی پیام معتبر نبود."
+            com.example.security.SecurityRejectionReason.MALFORMED_FRAME,
+            com.example.security.SecurityRejectionReason.UNSUPPORTED_PROTOCOL_VERSION,
+            com.example.security.SecurityRejectionReason.FRAME_TOO_LARGE,
+            com.example.security.SecurityRejectionReason.INVALID_DIRECTION ->
+                "بسته شبکه نامعتبر بود و نادیده گرفته شد."
+            com.example.security.SecurityRejectionReason.NONCE_LIMIT_EXCEEDED ->
+                "سقف رمزنگاری نشست تکمیل شد؛ بازکلیدگذاری انجام می‌شود."
+            com.example.security.SecurityRejectionReason.SESSION_CLOSED,
+            com.example.security.SecurityRejectionReason.NO_ACTIVE_SESSION ->
+                "نشست امن هم‌اکنون فعال نیست."
+        }
+
     private fun onPeerChannelVerifiedOnActor(peerId: PeerId, wasAutoReconnect: Boolean) {
+        if (lastErrorIsTransientSecurity) {
+            lastErrorFa = null
+            lastErrorIsTransientSecurity = false
+        }
         connectingPeerIds.remove(peerId)
         reconnectJobs.remove(peerId)?.cancel()
         reconnectAttempts.remove(peerId)
@@ -1988,6 +2060,10 @@ class LiveSessionRuntimeController(
         senderPeerId: PeerId,
         message: EncryptedSessionMessage
     ) {
+        if (lastErrorIsTransientSecurity) {
+            lastErrorFa = null
+            lastErrorIsTransientSecurity = false
+        }
         when (message) {
             is EncryptedSessionMessage.RaftRpc -> {
                 // تضمین هویت فرستنده در مرز امنیتی: شناسه فرستنده مستقیماً از کانال AEAD احرازشده می‌آید.
@@ -2005,6 +2081,9 @@ class LiveSessionRuntimeController(
                 if (message.peerId != senderPeerId) return
                 val isFirstHelloOnChannel = helloReceivedFromPeers.add(senderPeerId)
                 peerNames[senderPeerId] = message.displayName
+                if (message.avatarToken.isNotBlank()) {
+                    peerAvatarTokens[PlayerId(senderPeerId.value)] = message.avatarToken
+                }
                 if (message.listeningPort in 1..65_535) {
                     knownPeerEndpoints[senderPeerId] = PeerEndpointAddress.TcpAddress(
                         host = message.listeningHost,
@@ -2024,6 +2103,9 @@ class LiveSessionRuntimeController(
             is EncryptedSessionMessage.JoinClusterRequest -> {
                 if (message.peerId != senderPeerId) return
                 peerNames[senderPeerId] = message.displayName
+                if (message.avatarToken.isNotBlank()) {
+                    peerAvatarTokens[message.playerId] = message.avatarToken
+                }
                 if (message.listeningPort in 1..65_535) {
                     knownPeerEndpoints[senderPeerId] = PeerEndpointAddress.TcpAddress(
                         host = message.listeningHost,
@@ -2058,6 +2140,9 @@ class LiveSessionRuntimeController(
                     knownPeerEndpoints[entry.peerId] = addr
                     maybeInitiateMeshConnectionOnActor(entry.peerId, addr)
                 }
+            }
+            is EncryptedSessionMessage.RoomSocialEvent -> {
+                handleInboundSocialEventOnActor(senderPeerId, message)
             }
         }
     }
@@ -2219,7 +2304,8 @@ class LiveSessionRuntimeController(
                 listeningHost = ep?.advertisedHost ?: "127.0.0.1",
                 listeningPort = ep?.port ?: 0,
                 hpkePublicKeysetBytes = localHpkePublicKey.keysetBytes,
-                hpkeKeyBindingSignature = bindingSig
+                hpkeKeyBindingSignature = bindingSig,
+                avatarToken = localAvatarToken
             )
         )
     }
@@ -4072,6 +4158,188 @@ class LiveSessionRuntimeController(
         }
     }
 
+    suspend fun sendReaction(emoji: String): Result<Unit> = onActor {
+        if (isShutDown.get() || phase != LiveSessionPhase.ACTIVE) {
+            return@onActor Result.failure(IllegalStateException("نشست فعال نیست."))
+        }
+        val clean = emoji.trim()
+        if (clean !in RoomSocialLimits.QUICK_REACTIONS) {
+            return@onActor Result.failure(IllegalArgumentException("واکنش انتخاب‌شده معتبر نیست."))
+        }
+        val nowMs = clock.nowMs()
+        if (lastOutboundReactionMs != Long.MIN_VALUE &&
+            nowMs - lastOutboundReactionMs < RoomSocialLimits.MIN_OUTBOUND_REACTION_INTERVAL_MS
+        ) {
+            return@onActor Result.failure(IllegalStateException("لطفاً کمی صبر کنید."))
+        }
+        lastOutboundReactionMs = nowMs
+        val msgId = "rx-${localPeerId.value.take(12)}-${socialSeq.incrementAndGet()}"
+        val event = EncryptedSessionMessage.RoomSocialEvent(
+            messageId = msgId,
+            senderPlayerId = localPlayerId,
+            kind = RoomSocialKind.REACTION,
+            payloadText = clean
+        )
+        broadcastSocialEventOnActor(event)
+        recordFloatingReactionOnActor(
+            id = msgId,
+            senderPlayerId = localPlayerId,
+            displayName = localDisplayName.ifBlank { "شما" },
+            emoji = clean,
+            nowMs = nowMs
+        )
+        publishSnapshot()
+        Result.success(Unit)
+    }
+
+    suspend fun sendChatMessage(rawText: String): Result<Unit> = onActor {
+        if (isShutDown.get() || phase != LiveSessionPhase.ACTIVE) {
+            return@onActor Result.failure(IllegalStateException("نشست فعال نیست."))
+        }
+        val clean = rawText.trim().take(RoomSocialLimits.MAX_CHAT_TEXT_CHARS)
+        if (clean.isEmpty()) {
+            return@onActor Result.failure(IllegalArgumentException("متن پیام خالی است."))
+        }
+        val nowMs = clock.nowMs()
+        if (lastOutboundChatMs != Long.MIN_VALUE &&
+            nowMs - lastOutboundChatMs < RoomSocialLimits.MIN_OUTBOUND_CHAT_INTERVAL_MS
+        ) {
+            return@onActor Result.failure(IllegalStateException("ارسال پیام خیلی سریع است؛ لحظه‌ای صبر کنید."))
+        }
+        lastOutboundChatMs = nowMs
+        val msgId = "ch-${localPeerId.value.take(12)}-${socialSeq.incrementAndGet()}"
+        val event = EncryptedSessionMessage.RoomSocialEvent(
+            messageId = msgId,
+            senderPlayerId = localPlayerId,
+            kind = RoomSocialKind.CHAT,
+            payloadText = clean
+        )
+        broadcastSocialEventOnActor(event)
+        recordChatMessageOnActor(
+            id = msgId,
+            senderPlayerId = localPlayerId,
+            displayName = localDisplayName.ifBlank { "شما" },
+            avatarToken = localAvatarToken,
+            text = clean,
+            nowMs = nowMs,
+            isLocal = true
+        )
+        publishSnapshot()
+        Result.success(Unit)
+    }
+
+    private fun broadcastSocialEventOnActor(event: EncryptedSessionMessage.RoomSocialEvent) {
+        seenSocialEventIds += event.messageId
+        if (seenSocialEventIds.size > 256) {
+            seenSocialEventIds.clear()
+        }
+        for (peerId in securityManager.verifiedPeerConnections().keys) {
+            sendEncryptedToPeer(peerId, event)
+        }
+    }
+
+    private fun handleInboundSocialEventOnActor(
+        senderPeerId: PeerId,
+        event: EncryptedSessionMessage.RoomSocialEvent
+    ) {
+        if (event.senderPlayerId.value != senderPeerId.value) return
+        if (!seenSocialEventIds.add(event.messageId)) return
+        if (seenSocialEventIds.size > 256) {
+            seenSocialEventIds.clear()
+        }
+        val nowMs = clock.nowMs()
+        val displayName = stateMachine?.roomState?.participants?.get(event.senderPlayerId)?.displayName
+            ?: peerNames[senderPeerId]
+            ?: "بازیکن"
+        when (event.kind) {
+            RoomSocialKind.REACTION -> {
+                val emoji = event.payloadText.trim()
+                if (emoji !in RoomSocialLimits.QUICK_REACTIONS) return
+                val prev = lastInboundReactionMsByPeer[senderPeerId]
+                if (prev != null && nowMs - prev < RoomSocialLimits.MIN_INBOUND_REACTION_INTERVAL_MS) return
+                lastInboundReactionMsByPeer[senderPeerId] = nowMs
+                recordFloatingReactionOnActor(
+                    id = event.messageId,
+                    senderPlayerId = event.senderPlayerId,
+                    displayName = displayName,
+                    emoji = emoji,
+                    nowMs = nowMs
+                )
+            }
+            RoomSocialKind.CHAT -> {
+                val text = event.payloadText.trim().take(RoomSocialLimits.MAX_CHAT_TEXT_CHARS)
+                if (text.isEmpty()) return
+                val prev = lastInboundChatMsByPeer[senderPeerId]
+                if (prev != null && nowMs - prev < RoomSocialLimits.MIN_INBOUND_CHAT_INTERVAL_MS) return
+                lastInboundChatMsByPeer[senderPeerId] = nowMs
+                recordChatMessageOnActor(
+                    id = event.messageId,
+                    senderPlayerId = event.senderPlayerId,
+                    displayName = displayName,
+                    avatarToken = peerAvatarTokens[event.senderPlayerId].orEmpty(),
+                    text = text,
+                    nowMs = nowMs,
+                    isLocal = false
+                )
+            }
+        }
+    }
+
+    private fun recordChatMessageOnActor(
+        id: String,
+        senderPlayerId: PlayerId,
+        displayName: String,
+        avatarToken: String,
+        text: String,
+        nowMs: Long,
+        isLocal: Boolean
+    ) {
+        while (socialChatHistory.size >= RoomSocialLimits.MAX_CHAT_HISTORY) {
+            socialChatHistory.removeFirst()
+        }
+        socialChatHistory.addLast(
+            RoomChatMessage(
+                id = id,
+                senderPlayerId = senderPlayerId,
+                senderDisplayName = displayName,
+                senderAvatarToken = avatarToken,
+                text = text,
+                sentAtMonotonicMs = nowMs,
+                isLocal = isLocal
+            )
+        )
+    }
+
+    private fun recordFloatingReactionOnActor(
+        id: String,
+        senderPlayerId: PlayerId,
+        displayName: String,
+        emoji: String,
+        nowMs: Long
+    ) {
+        pruneExpiredSocialReactions(nowMs)
+        while (activeSocialReactions.size >= RoomSocialLimits.MAX_FLOATING_REACTIONS) {
+            activeSocialReactions.removeFirst()
+        }
+        activeSocialReactions.addLast(
+            FloatingRoomReaction(
+                id = id,
+                senderPlayerId = senderPlayerId,
+                senderDisplayName = displayName,
+                emoji = emoji,
+                receivedAtMonotonicMs = nowMs
+            )
+        )
+    }
+
+    private fun pruneExpiredSocialReactions(nowMs: Long) {
+        while (activeSocialReactions.isNotEmpty() &&
+            nowMs - activeSocialReactions.first().receivedAtMonotonicMs >= RoomSocialLimits.REACTION_TTL_MS
+        ) {
+            activeSocialReactions.removeFirst()
+        }
+    }
+
     private fun sendEncryptedToPeer(peerId: PeerId, message: EncryptedSessionMessage) {
         val sealed = securityManager.sealForPeer(peerId, message) ?: return
         val (connId, wireBytes) = sealed
@@ -4324,6 +4592,7 @@ class LiveSessionRuntimeController(
             )
         }
         val nowMs = clock.nowMs()
+        pruneExpiredSocialReactions(nowMs)
         return LiveSessionUiSnapshot(
             phase = phase,
             transportKind = transport.kind,
@@ -4331,6 +4600,10 @@ class LiveSessionRuntimeController(
             localPeerId = localPeerId,
             localPlayerId = localPlayerId,
             localDisplayName = localDisplayName,
+            localAvatarToken = localAvatarToken,
+            participantAvatars = peerAvatarTokens.toMap(),
+            chatMessages = socialChatHistory.toList(),
+            activeReactions = activeSocialReactions.toList(),
             listeningEndpoint = listeningEndpoint,
             compactJoinCode = compactJoinCode,
             discoveredRooms = discoveredRoomsMap.values.toList(),

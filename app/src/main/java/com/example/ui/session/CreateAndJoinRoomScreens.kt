@@ -25,6 +25,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.Login
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Group
 import androidx.compose.material.icons.filled.Groups
 import androidx.compose.material.icons.filled.Person
@@ -53,6 +54,7 @@ import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -71,6 +73,7 @@ import com.example.governance.RoomGovernanceMode
 import com.example.transport.DiscoveredRoom
 import com.example.transport.PeerEndpointAddress
 import com.example.transport.TransportMode
+import com.example.ui.components.PlayerAvatarPickerCard
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -84,7 +87,9 @@ fun CreateRoomScreen(
     onRefreshNetwork: () -> Unit,
     onCreateRoomClick: () -> Unit,
     onNavigateBack: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    onAvatarSelected: (String) -> Unit = {},
+    onFrameSelected: (String) -> Unit = {}
 ) {
     BackHandler(onBack = onNavigateBack)
 
@@ -236,6 +241,16 @@ fun CreateRoomScreen(
                     }
                 }
 
+                item(key = "avatar_picker") {
+                    PlayerAvatarPickerCard(
+                        selectedAvatarId = uiState.selectedAvatarId,
+                        selectedFrameId = uiState.selectedFrameId,
+                        displayName = uiState.displayNameInput,
+                        onSelectAvatar = onAvatarSelected,
+                        onSelectFrame = onFrameSelected
+                    )
+                }
+
                 item(key = "governance_mode") {
                     ElevatedCard(
                         modifier = Modifier.fillMaxWidth(),
@@ -255,7 +270,7 @@ fun CreateRoomScreen(
                                 style = MaterialTheme.typography.titleMedium
                             )
                             GovernanceModeOptionCard(
-                                title = "حالت الف: بدون میزبان انسانی (قفل آمادگی / Ready-Lock)",
+                                title = "حالت الف: بدون میزبان انسانی (قفل آمادگی همگانی)",
                                 subtitle = "همه بازیکنان برابرند؛ هر تغییر تنظیمات وضعیت آمادگی را بازنشانی می‌کند و بازی پس از آماده شدن همه آغاز می‌شود.",
                                 selected = uiState.selectedGovernanceMode == RoomGovernanceMode.HOSTLESS_READY_LOCK,
                                 testTag = "mode_hostless_card",
@@ -470,7 +485,9 @@ fun JoinRoomScreen(
     onManualInputChange: (String) -> Unit,
     onJoinManualClick: () -> Unit,
     onNavigateBack: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    onAvatarSelected: (String) -> Unit = {},
+    onFrameSelected: (String) -> Unit = {}
 ) {
     BackHandler(onBack = onNavigateBack)
 
@@ -847,12 +864,16 @@ private fun DiscoveredRoomCard(
     }
 }
 
+val LocalSessionErrorDismissAction = compositionLocalOf<(() -> Unit)?> { null }
+
 @Composable
 fun ErrorMessageCard(
     message: String,
     testTag: String,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    onDismiss: (() -> Unit)? = null
 ) {
+    val effectiveDismiss = onDismiss ?: LocalSessionErrorDismissAction.current
     Surface(
         modifier = modifier
             .fillMaxWidth()
@@ -861,10 +882,35 @@ fun ErrorMessageCard(
         color = MaterialTheme.colorScheme.errorContainer,
         contentColor = MaterialTheme.colorScheme.onErrorContainer
     ) {
-        Text(
-            text = message,
-            style = MaterialTheme.typography.bodyMedium,
-            modifier = Modifier.padding(14.dp)
-        )
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(start = 12.dp, end = if (effectiveDismiss != null) 4.dp else 12.dp, top = 8.dp, bottom = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Text(
+                text = message,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onErrorContainer,
+                maxLines = 2,
+                modifier = Modifier.weight(1f)
+            )
+            if (effectiveDismiss != null) {
+                IconButton(
+                    onClick = effectiveDismiss,
+                    modifier = Modifier
+                        .size(36.dp)
+                        .testTag("${testTag}_dismiss")
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.Close,
+                        contentDescription = "بستن پیام",
+                        tint = MaterialTheme.colorScheme.onErrorContainer,
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
+            }
+        }
     }
 }

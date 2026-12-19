@@ -80,7 +80,8 @@ fun EsmFamilSettingsSheet(
     playerCountForValidation: Int,
     onSave: (EsmFamilConfig) -> Unit,
     onDismiss: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    presetsSection: (@Composable (Map<String, String>, (Map<String, String>) -> Unit) -> Unit)? = null
 ) {
     BackHandler(onBack = onDismiss)
 
@@ -148,6 +149,15 @@ fun EsmFamilSettingsSheet(
                 contentPadding = PaddingValues(16.dp),
                 verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
+                if (presetsSection != null) {
+                    item(key = "presets_section") {
+                        presetsSection(config.toRawConfigMap()) { entries ->
+                            EsmFamilConfig.fromRawConfigMap(entries).onSuccess { loaded ->
+                                config = loaded.copy(stopThreshold = loaded.stopThreshold.coerceIn(1, effectiveMaxStop))
+                            }
+                        }
+                    }
+                }
                 // تعداد راندها
                 item(key = "rounds_stepper") {
                     StepperSettingCard(

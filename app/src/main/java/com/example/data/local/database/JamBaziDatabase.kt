@@ -5,8 +5,11 @@ import androidx.room.Database
 import androidx.room.Room
 import androidx.room.RoomDatabase
 import com.example.data.local.dao.LocalPlayerProfileDao
+import com.example.data.local.dao.PartyStatsDao
 import com.example.data.local.dao.SavedGameConfigPresetDao
 import com.example.data.local.entity.LocalPlayerProfileEntity
+import com.example.data.local.entity.PartyMatchHistoryEntity
+import com.example.data.local.entity.PartyMatchPlayerScoreEntity
 import com.example.data.local.entity.SavedGameConfigEntryEntity
 import com.example.data.local.entity.SavedGameConfigPresetEntity
 import kotlinx.coroutines.Dispatchers
@@ -22,7 +25,9 @@ import kotlinx.coroutines.withContext
     entities = [
         LocalPlayerProfileEntity::class,
         SavedGameConfigPresetEntity::class,
-        SavedGameConfigEntryEntity::class
+        SavedGameConfigEntryEntity::class,
+        PartyMatchHistoryEntity::class,
+        PartyMatchPlayerScoreEntity::class
     ],
     version = JamBaziDatabaseMigrations.CURRENT_SCHEMA_VERSION,
     exportSchema = true
@@ -31,6 +36,7 @@ abstract class JamBaziDatabase : RoomDatabase() {
 
     abstract fun localPlayerProfileDao(): LocalPlayerProfileDao
     abstract fun savedGameConfigPresetDao(): SavedGameConfigPresetDao
+    abstract fun partyStatsDao(): PartyStatsDao
 
     suspend fun readDurabilityStatus(): DatabaseDurabilityStatus = withContext(Dispatchers.IO) {
         DurableWalSQLiteOpenHelperFactory.readDurabilityStatus(openHelper.writableDatabase)

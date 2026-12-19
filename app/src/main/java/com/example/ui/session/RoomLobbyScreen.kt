@@ -31,6 +31,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ExitToApp
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.ContentCopy
+import androidx.compose.material.icons.filled.EmojiEvents
 import androidx.compose.material.icons.filled.Gavel
 import androidx.compose.material.icons.filled.Hub
 import androidx.compose.material.icons.filled.Lock
@@ -104,6 +105,8 @@ import com.example.governance.RoomGovernanceMode
 import com.example.governance.RoomParticipant
 import com.example.session.LiveSessionPhase
 import com.example.session.LiveSessionUiSnapshot
+import com.example.ui.components.PlayerAvatarBadge
+import com.example.ui.session.LocalSessionChatAction
 import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
@@ -120,7 +123,8 @@ fun RoomLobbyScreen(
     onRequestLeaveRoom: () -> Unit,
     modifier: Modifier = Modifier,
     availableGames: List<GameMetadata> = DefaultGameRegistry.create().catalogGames(),
-    onSelectGame: (String) -> Unit = {}
+    onSelectGame: (String) -> Unit = {},
+    onOpenPartyStats: (() -> Unit)? = null
 ) {
     val context = LocalContext.current
     val snackbarHostState = remember { SnackbarHostState() }
@@ -238,6 +242,21 @@ fun RoomLobbyScreen(
                     }
                 },
                 actions = {
+                    LocalSessionChatAction.current?.invoke()
+                    if (onOpenPartyStats != null) {
+                        IconButton(
+                            onClick = onOpenPartyStats,
+                            modifier = Modifier
+                                .size(48.dp)
+                                .testTag("lobby_party_stats_button")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.EmojiEvents,
+                                contentDescription = "جام دورهمی و آمار",
+                                tint = MaterialTheme.colorScheme.secondary
+                            )
+                        }
+                    }
                     IconButton(
                         onClick = { showLeaveConfirm = true },
                         modifier = Modifier
@@ -792,8 +811,11 @@ fun RoomLobbyScreen(
                     items = participants,
                     key = { it.playerId.value }
                 ) { participant ->
+                    val resolvedAvatarToken = snapshot.participantAvatars[participant.playerId]
+                        ?: if (participant.playerId == snapshot.localPlayerId) snapshot.localAvatarToken else null
                     ParticipantRosterRow(
                         participant = participant,
+                        avatarToken = resolvedAvatarToken,
                         isYou = participant.playerId == snapshot.localPlayerId,
                         isHumanHost = room.mode == RoomGovernanceMode.PLAYER_HOST &&
                             room.humanHostPlayerId == participant.playerId,
@@ -956,6 +978,7 @@ fun RoomLobbyScreen(
 @Composable
 private fun ParticipantRosterRow(
     participant: RoomParticipant,
+    avatarToken: String?,
     isYou: Boolean,
     isHumanHost: Boolean,
     isTechnicalLeader: Boolean,
@@ -981,8 +1004,14 @@ private fun ParticipantRosterRow(
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
+                PlayerAvatarBadge(
+                    avatarToken = avatarToken,
+                    displayName = participant.displayName,
+                    fallbackSeed = participant.playerId.value,
+                    size = 42.dp
+                )
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
                         text = participant.displayName,

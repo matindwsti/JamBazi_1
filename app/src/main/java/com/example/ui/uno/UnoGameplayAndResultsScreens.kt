@@ -36,6 +36,8 @@ import androidx.compose.material.icons.filled.EmojiEvents
 import androidx.compose.material.icons.filled.Flag
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.RotateLeft
+import androidx.compose.material.icons.filled.RotateRight
 import androidx.compose.material.icons.filled.SwapHoriz
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.AlertDialog
@@ -89,9 +91,12 @@ import com.example.ui.carddeck.FannedCardsRow
 import com.example.ui.carddeck.FannedMiniatureCardBacks
 import com.example.ui.carddeck.TabletopOpponentsPerimeter
 import com.example.ui.carddeck.UnoRadialPartyTable
+import com.example.ui.components.PlayerAvatarBadge
 import com.example.ui.components.SyncedCountdownPill
+import com.example.ui.components.activeTurnGlow
 import com.example.ui.components.rememberSyncedCountdownRemainingMs
 import com.example.ui.session.ErrorMessageCard
+import com.example.ui.session.LocalSessionChatAction
 import com.example.ui.theme.CardSelectionEmerald
 import com.example.ui.theme.ChaharBargSurEmerald
 import com.example.ui.theme.SaffronGold
@@ -359,6 +364,7 @@ fun UnoGameplayScreen(
                     }
                 },
                 actions = {
+                    LocalSessionChatAction.current?.invoke()
                     if (liveRemainingMs != null) {
                         SyncedCountdownPill(
                             remainingMs = liveRemainingMs,
@@ -541,7 +547,9 @@ fun UnoGameplayScreen(
                             color = if (isTurn) SaffronGold else MaterialTheme.colorScheme.outlineVariant
                         ),
                         shadowElevation = if (isTurn) 4.dp else 1.dp,
-                        modifier = seatMod.testTag("uno_opponent_badge_${oppId.value}")
+                        modifier = seatMod
+                            .activeTurnGlow(isTurn = isTurn, glowColor = SaffronGold, cornerRadius = 14.dp)
+                            .testTag("uno_opponent_badge_${oppId.value}")
                     ) {
                         Column(
                             modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
@@ -551,12 +559,19 @@ fun UnoGameplayScreen(
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(6.dp)
                             ) {
+                                PlayerAvatarBadge(
+                                    avatarToken = snapshot.participantAvatars[oppId],
+                                    displayName = oppName,
+                                    fallbackSeed = oppId.value,
+                                    size = 24.dp,
+                                    isTurn = isTurn
+                                )
                                 FannedMiniatureCardBacks(
                                     cardCount = if (isEliminated) 0 else count,
                                     isUnoStyle = true,
                                     isDarkFlipSide = isFlipDark
                                 )
-                                Column {
+                                Column(modifier = Modifier.weight(1f, fill = false)) {
                                     Text(
                                         text = oppName,
                                         style = MaterialTheme.typography.labelMedium,
@@ -724,15 +739,28 @@ fun UnoGameplayScreen(
                                 }
                                 Surface(
                                     shape = RoundedCornerShape(12.dp),
-                                    color = MaterialTheme.colorScheme.surface.copy(alpha = 0.92f),
+                                    color = MaterialTheme.colorScheme.surface,
                                     modifier = Modifier.testTag("uno_direction_badge")
                                 ) {
-                                    Text(
-                                        text = unoState.playDirection.titleFa,
-                                        style = MaterialTheme.typography.labelLarge,
-                                        color = MaterialTheme.colorScheme.onSurface,
-                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
-                                    )
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                    ) {
+                                        val isCw = unoState.playDirection == UnoPlayDirection.CLOCKWISE
+                                        Icon(
+                                            imageVector = if (isCw) Icons.Filled.RotateRight else Icons.Filled.RotateLeft,
+                                            contentDescription = null,
+                                            tint = MaterialTheme.colorScheme.onSurface,
+                                            modifier = Modifier.size(15.dp)
+                                        )
+                                        Text(
+                                            text = if (isCw) "ساعت‌گرد" else "پادساعت‌گرد",
+                                            style = MaterialTheme.typography.labelMedium,
+                                            fontWeight = FontWeight.Bold,
+                                            color = MaterialTheme.colorScheme.onSurface
+                                        )
+                                    }
                                 }
                             }
                         }
@@ -1061,15 +1089,30 @@ fun UnoGameplayScreen(
                         style = MaterialTheme.typography.labelLarge,
                         fontWeight = FontWeight.Bold
                     )
+                    val drawnCanPlay = drawnEntry?.card?.let {
+                        unoState.isPlayableCard(it, forDrawnOnlyCheck = true)
+                    } == true
                     val renderHandFanRow: @Composable (List<UnoLocalCardEntry>, Int, Modifier) -> Unit = { slice, baseOffset, rowMod ->
                         FannedCardsRow(
                             items = slice,
                             cardWidth = handCardWidth,
                             cardHeight = handCardHeight,
-                            isSelected = { selectedHandSlotRef == it.slotRef },
+                            isSelected = {
+                                selectedHandSlotRef == it.slotRef || (isMyTurn && drawnChoice?.drawnSlotRef == it.slotRef)
+                            },
+                            isPlayable = { entry ->
+                                isMyTurn &&
+                                    unoState.phase == UnoPhase.PLAYING &&
+                                    !hasPendingDealOp &&
+                                    unoState.pendingColorRouletteTargetId == null && (
+                                    (drawnChoice == null && unoState.isPlayableCard(entry.card)) ||
+                                        (drawnChoice?.drawnSlotRef == entry.slotRef && drawnCanPlay)
+                                    )
+                            },
                             modifier = rowMod
                         ) { localIdx, entry ->
                             val globalIdx = baseOffset + localIdx
+                            val isDrawnEntry = isMyTurn && drawnChoice?.drawnSlotRef == entry.slotRef
                             val canPlayCard = isMyTurn &&
                                 unoState.phase == UnoPhase.PLAYING &&
                                 !hasPendingDealOp &&
@@ -1079,9 +1122,10 @@ fun UnoGameplayScreen(
                             val isSelected = selectedHandSlotRef == entry.slotRef
                             MattelUnoCardFace(
                                 card = entry.card,
-                                isSelected = isSelected,
-                                isPlayable = canPlayCard && !isSelected,
-                                isDimmed = (isMyTurn && !canPlayCard && drawnChoice == null) ||
+                                isSelected = isSelected || isDrawnEntry,
+                                isPlayable = (canPlayCard && !isSelected) || (isDrawnEntry && drawnCanPlay),
+                                isDimmed = (isMyTurn && drawnChoice != null && !isDrawnEntry) ||
+                                    (isMyTurn && !canPlayCard && drawnChoice == null) ||
                                     (selectedHandSlotRef != null && !isSelected),
                                 cardWidth = handCardWidth,
                                 cardHeight = handCardHeight,

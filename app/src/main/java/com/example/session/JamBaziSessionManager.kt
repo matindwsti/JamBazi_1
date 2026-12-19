@@ -76,7 +76,8 @@ interface SessionGateway {
     suspend fun createRoom(
         displayName: String,
         mode: RoomGovernanceMode,
-        settings: LobbySettings
+        settings: LobbySettings,
+        avatarToken: String = ""
     ): Result<ListeningEndpoint>
 
     suspend fun startDiscovery(): Result<Unit>
@@ -84,12 +85,14 @@ interface SessionGateway {
 
     suspend fun joinDiscoveredRoom(
         room: DiscoveredRoom,
-        displayName: String
+        displayName: String,
+        avatarToken: String = ""
     ): Result<TransportConnectionId>
 
     suspend fun joinByAddressOrCode(
         rawInput: String,
-        displayName: String
+        displayName: String,
+        avatarToken: String = ""
     ): Result<TransportConnectionId>
 
     suspend fun confirmPeerSas(peerId: PeerId): Result<Unit>
@@ -234,6 +237,10 @@ interface SessionGateway {
         proposeIfNone: Boolean
     ): Result<Unit>
 
+    suspend fun sendReaction(emoji: String): Result<Unit> =
+        Result.failure(UnsupportedOperationException("sendReaction not implemented"))
+    suspend fun sendChatMessage(text: String): Result<Unit> =
+        Result.failure(UnsupportedOperationException("sendChatMessage not implemented"))
     suspend fun leaveRoomGracefully(): Result<Unit>
 }
 
@@ -261,8 +268,7 @@ class JamBaziSessionManager(
     private val foregroundServiceStarter: (Context, Intent) -> Unit = { ctx, intent ->
         runCatching { ContextCompat.startForegroundService(ctx, intent) }
     },
-    private val foregroundServiceStopper: (Context, Intent) -> Unit = { ctx, intent ->
-        runCatching { ctx.startService(intent) }
+    private val foregroundServiceStopper: (Context, Intent) -> Unit = { ctx, _ ->
         runCatching { ctx.stopService(Intent(ctx, JamBaziSessionForegroundService::class.java)) }
     }
 ) : SessionGateway {
@@ -280,6 +286,7 @@ class JamBaziSessionManager(
     private var activeController: LiveSessionRuntimeController? = null
     private var activeSnapshotCollector: Job? = null
     private var activeStorageCloser: (() -> Unit)? = null
+    private var activeRaftDatabaseName: String? = null
     private var cachedIdentityHandle: DeviceIdentityHandle? = null
     private var cachedHpkeKeyPair: PrivatePayloadSealer.HpkeRecipientKeyPair? = null
 
@@ -308,8 +315,10 @@ class JamBaziSessionManager(
 
     init {
         JamBaziSessionForegroundService.onStopRequestedCallback = {
-            managerScope.launch {
-                leaveRoomGracefully()
+            if (_foregroundServiceActive.value || activeController != null) {
+                managerScope.launch {
+                    leaveRoomGracefully()
+                }
             }
         }
     }
@@ -330,7 +339,8 @@ class JamBaziSessionManager(
     override suspend fun createRoom(
         displayName: String,
         mode: RoomGovernanceMode,
-        settings: LobbySettings
+        settings: LobbySettings,
+        avatarToken: String
     ): Result<ListeningEndpoint> = lifecycleMutex.withLock {
         refreshCapabilitiesAndNetwork()
         val selectedKind = resolveKindOrFailure(_transportSelection.value).getOrElse { err ->
@@ -344,12 +354,14 @@ class JamBaziSessionManager(
             roomId = roomId,
             displayName = displayName,
             mode = mode,
-            settings = settings
+            settings = settings,
+            avatarToken = avatarToken
         )
         if (result.isSuccess) {
             startSessionForegroundService("اتاق ${displayName.trim().ifEmpty { "جمع‌بازی" }}", peerCount = 1)
         } else {
             teardownActiveSessionLocked()
+        cleanupStaleRoomRaftDatabases(appContext, excludeDatabaseName = activeRaftDatabaseName)
         }
         result
     }
@@ -381,14 +393,15 @@ class JamBaziSessionManager(
 
     override suspend fun joinDiscoveredRoom(
         room: DiscoveredRoom,
-        displayName: String
+        displayName: String,
+        avatarToken: String
     ): Result<TransportConnectionId> = lifecycleMutex.withLock {
         refreshCapabilitiesAndNetwork()
         val targetKind = room.endpointAddress.kind
         val controller = ensureJoinControllerLocked(targetKind).getOrElse { err ->
             return@withLock Result.failure(err)
         }
-        val result = controller.joinDiscoveredRoom(room, displayName)
+        val result = controller.joinDiscoveredRoom(room, displayName, avatarToken)
         if (result.isSuccess) {
             startSessionForegroundService(room.roomDisplayName, peerCount = 2)
         }
@@ -397,7 +410,8 @@ class JamBaziSessionManager(
 
     override suspend fun joinByAddressOrCode(
         rawInput: String,
-        displayName: String
+        displayName: String,
+        avatarToken: String
     ): Result<TransportConnectionId> = lifecycleMutex.withLock {
         refreshCapabilitiesAndNetwork()
         val controller = ensureJoinControllerLocked(TransportKind.TCP_LAN).getOrElse { err ->
@@ -406,7 +420,8 @@ class JamBaziSessionManager(
         val result = controller.joinByAddressOrCode(
             rawInput = rawInput,
             displayName = displayName,
-            fallbackRoomId = null
+            fallbackRoomId = null,
+            avatarToken = avatarToken
         )
         if (result.isSuccess) {
             startSessionForegroundService("نشست جمع‌بازی", peerCount = 2)
@@ -718,12 +733,21 @@ class JamBaziSessionManager(
         )?.map {}
             ?: Result.failure(IllegalStateException("نشست فعالی وجود ندارد."))
 
+    override suspend fun sendReaction(emoji: String): Result<Unit> =
+        activeController?.sendReaction(emoji)
+            ?: Result.failure(IllegalStateException("نشست فعالی وجود ندارد."))
+
+    override suspend fun sendChatMessage(text: String): Result<Unit> =
+        activeController?.sendChatMessage(text)
+            ?: Result.failure(IllegalStateException("نشست فعالی وجود ندارد."))
+
     override suspend fun leaveRoomGracefully(): Result<Unit> = lifecycleMutex.withLock {
         val controller = activeController
         if (controller != null) {
             runCatching { controller.leaveRoomGracefully() }
         }
         teardownActiveSessionLocked()
+        cleanupStaleRoomRaftDatabases(appContext, excludeDatabaseName = activeRaftDatabaseName)
         Result.success(Unit)
     }
 
@@ -744,6 +768,7 @@ class JamBaziSessionManager(
         kind: TransportKind
     ): Result<LiveSessionRuntimeController> {
         teardownActiveSessionLocked()
+        cleanupStaleRoomRaftDatabases(appContext, excludeDatabaseName = activeRaftDatabaseName)
         val effectiveKind = when (kind) {
             TransportKind.BLUETOOTH_RFCOMM -> TransportKind.BLUETOOTH_RFCOMM
             else -> TransportKind.TCP_LAN
@@ -789,6 +814,9 @@ class JamBaziSessionManager(
                 localIdentityHandle = identityHandle,
                 storageFactory = { roomId ->
                     activeStorageCloser?.invoke()
+                    val dbName = roomDatabaseNameFor(roomId)
+                    activeRaftDatabaseName = dbName
+                    cleanupStaleRoomRaftDatabases(appContext, excludeDatabaseName = dbName)
                     val (storage, closer) = raftStorageFactory(appContext, roomId)
                     activeStorageCloser = closer
                     storage
@@ -822,6 +850,8 @@ class JamBaziSessionManager(
         }
         activeStorageCloser?.invoke()
         activeStorageCloser = null
+        activeRaftDatabaseName = null
+        cleanupStaleRoomRaftDatabases(appContext)
         stopSessionForegroundService()
         _snapshot.value = null
     }
@@ -838,7 +868,7 @@ class JamBaziSessionManager(
 
     private fun stopSessionForegroundService() {
         if (!_foregroundServiceActive.value) return
-        val stopIntent = JamBaziSessionForegroundService.buildStopIntent(appContext)
+        val stopIntent = JamBaziSessionForegroundService.buildProgrammaticStopIntent(appContext)
         foregroundServiceStopper(appContext, stopIntent)
         _foregroundServiceActive.value = false
     }
@@ -929,14 +959,49 @@ class JamBaziSessionManager(
             }
         }
 
-        fun createRoomRaftStorage(context: Context, roomId: RoomId): Pair<RaftStorage, () -> Unit> {
+        fun roomDatabaseNameFor(roomId: RoomId): String {
             val safeName = roomId.value.replace(Regex("[^A-Za-z0-9_-]"), "_").take(32)
+            return "jambazi_raft_$safeName.db"
+        }
+
+        fun createRoomRaftStorage(context: Context, roomId: RoomId): Pair<RaftStorage, () -> Unit> {
             val db = RaftLogDatabase.create(
                 context = context.applicationContext,
-                databaseName = "jambazi_raft_$safeName.db"
+                databaseName = roomDatabaseNameFor(roomId)
             )
             val storage = RoomRaftStorage(db)
             return storage to { runCatching { db.close() } }
+        }
+
+        fun cleanupStaleRoomRaftDatabases(
+            context: Context,
+            excludeDatabaseName: String? = null,
+            maxRetained: Int = 3,
+            maxAgeMs: Long = 24L * 60L * 60L * 1000L,
+            nowMs: Long = System.currentTimeMillis()
+        ) {
+            runCatching {
+                val dbDir = context.applicationContext.getDatabasePath("jambazi_raft_placeholder.db").parentFile
+                    ?: return
+                if (!dbDir.isDirectory) return
+                val candidates = dbDir.listFiles { file ->
+                    file.isFile &&
+                        file.name.startsWith("jambazi_raft_") &&
+                        file.name.endsWith(".db") &&
+                        file.name != excludeDatabaseName
+                }?.sortedByDescending { it.lastModified() } ?: return
+
+                candidates.forEachIndexed { index, dbFile ->
+                    val isExpired = (nowMs - dbFile.lastModified()) >= maxAgeMs
+                    val exceedsRetention = index >= maxRetained
+                    if (isExpired || exceedsRetention) {
+                        dbFile.delete()
+                        java.io.File(dbDir, "${dbFile.name}-wal").delete()
+                        java.io.File(dbDir, "${dbFile.name}-shm").delete()
+                        java.io.File(dbDir, "${dbFile.name}-journal").delete()
+                    }
+                }
+            }
         }
     }
 }

@@ -553,13 +553,13 @@ class HaftKhabisUiRobolectricTest {
 
         override fun setTransportMode(mode: TransportMode) { selectedTransportMode.value = mode }
         override fun refreshCapabilitiesAndNetwork() = Unit
-        override suspend fun createRoom(displayName: String, mode: RoomGovernanceMode, settings: LobbySettings): Result<ListeningEndpoint> =
+        override suspend fun createRoom(displayName: String, mode: RoomGovernanceMode, settings: LobbySettings, avatarToken: String): Result<ListeningEndpoint> =
             Result.success(ListeningEndpoint(TransportKind.TCP_LAN, "0.0.0.0", 45123, "192.168.1.5"))
         override suspend fun startDiscovery(): Result<Unit> = Result.success(Unit)
         override suspend fun stopDiscovery() = Unit
-        override suspend fun joinDiscoveredRoom(room: DiscoveredRoom, displayName: String): Result<TransportConnectionId> =
+        override suspend fun joinDiscoveredRoom(room: DiscoveredRoom, displayName: String, avatarToken: String): Result<TransportConnectionId> =
             Result.success(TransportConnectionId("fake-1"))
-        override suspend fun joinByAddressOrCode(rawInput: String, displayName: String): Result<TransportConnectionId> =
+        override suspend fun joinByAddressOrCode(rawInput: String, displayName: String, avatarToken: String): Result<TransportConnectionId> =
             Result.success(TransportConnectionId("fake-2"))
         override suspend fun confirmPeerSas(peerId: PeerId): Result<Unit> = Result.success(Unit)
         override suspend fun rejectPeerSas(peerId: PeerId) = Unit

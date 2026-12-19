@@ -1,5 +1,25 @@
 # تاریخچه تغییرات (CHANGELOG)
 
+## [1.2.0-phase18] — فاز ۱۸ (A تا C — نسخه ۱.۲.۰): آواتارها، صدا و لرزش، پیش‌تنظیم‌ها، چت و واکنش‌ها، و جام دورهمی
+
+### افزوده‌شده و بهبودیافته
+- **پاک‌سازی پیش از فاز ۱۸ (`chore/pre-phase18-cleanup`):**
+  - نمایش پویا و فارسی نسخه برنامه در `SettingsScreen` از `BuildConfig.VERSION_NAME`.
+  - افزودن پاک‌سازی خودکار دیتابیس‌های منقضی `jambazi_raft_*.db` در `JamBaziSessionManager`.
+  - برطرف‌کردن حلقه تکراری توقف `JamBaziSessionForegroundService` با `EXTRA_PROGRAMMATIC_STOP`.
+  - تبدیل ۱۰ تصویر حجیم `.jpg` به `.webp` (کاهش ~۶٫۵ مگابایتی حجم APK) و حذف بقایای مرده فاز ۱.
+- **فاز ۱۸A — آواتار و قاب پروفایل، افکت‌های صوتی/لمسی و پیش‌تنظیم‌های بازی:**
+  - کاتالوگ ۱۰ آواتار برداری و ۶ قاب رنگی (`PlayerAvatarCatalog`, `PlayerAvatarComponents.kt`) متصل به `LocalPlayerProfile.avatarToken` و متادیتای اختیاری `PeerHelloMetadata`/`JoinClusterRequest` بدون تغییر در ساختار پایه سیم.
+  - کنترلر سبک صدا (`SoundPool`) و بازخورد لمسی (`JamBaziFeedbackController.kt`) با ۴ فایل WAV در `res/raw/` متصل به سوییچ‌های `soundEffectsEnabled` و `hapticsEnabled` در `SettingsScreen`.
+  - رابط کاربری `GameConfigPresetsCard` متصل به `RoomGameConfigPresetRepository` در صفحات تنظیمات تمام ۹ بازی.
+- **فاز ۱۸B — چت و واکنش‌های ایموجی محدودشده روی کانال `JBS1` و انیمیشن‌های کم‌مصرف:**
+  - پیام `EncryptedSessionMessage.RoomSocialEvent` (`TYPE_ROOM_SOCIAL = 6`) بدون ورود به لاگ Raft و دارای Rate-Limit دوطرفه، سقف ۵۰ پیام در RAM و انقضای ۲٫۸ ثانیه‌ای واکنش‌های شناور (`SessionChatAndReactionsOverlay.kt`).
+  - انیمیشن‌های کم‌مصرف `activeTurnGlow` و `VictoryCelebrationOverlay` در `TabletopMotion.kt`.
+- **فاز ۱۸C — «جام دورهمی و آمار» محلی (Room v2)، تست‌های جدید، GitHub Actions CI و انتشار `v1.2.0`:**
+  - ارتقای `JamBaziDatabase` به نسخه `2` با `MIGRATION_1_2` صریح و غیرمخرب (جداول `party_match_history` و `party_match_player_scores` با کلید یکتای `match_key` برای جلوگیری از ثبت تکراری).
+  - ثبت خودکار نتایج در پایان هر بازی از طریق `CompletedMatchRecordExtractor` و نمایش در صفحه «جام دورهمی و آمار» (`PartyStatsScreen.kt`) از صفحه اصلی و لابی اتاق.
+  - افزودن آزمون‌های `Phase18SocialAndAvatarCodecTest` و `PartyStatsAndMigrationTest`، فایل گردش‌کار `.github/workflows/android-ci.yml`، راهنمای `README.md` و ارتقای نسخه به `1.2.0` (`versionCode = 3`).
+
 ## [1.1.0-phase17c] — فاز ۱۷ (A تا C — نسخه ۱.۱.۰): اصلاحات دستگاه فیزیکی، بازطراحی بصری بازی‌های کارتی و یوگی، و همگام‌سازی تایمرها
 
 ### افزوده‌شده و بهبودیافته

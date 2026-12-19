@@ -1,6 +1,8 @@
 package com.example
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -15,6 +17,8 @@ import com.example.data.repository.DataStoreAppPreferencesRepository
 import com.example.domain.repository.AppPreferencesRepository
 import com.example.session.JamBaziSessionManager
 import com.example.session.SessionGateway
+import com.example.ui.feedback.JamBaziFeedbackController
+import com.example.ui.feedback.LocalJamBaziFeedback
 import com.example.ui.gamedetail.GameDetailScreen
 import com.example.ui.home.HomeScreen
 import com.example.ui.home.HomeViewModel
@@ -24,6 +28,7 @@ import com.example.ui.session.JoinRoomScreen
 import com.example.ui.session.LiveSessionScreen
 import com.example.ui.session.SessionViewModel
 import com.example.ui.settings.SettingsScreen
+import com.example.ui.stats.PartyStatsScreen
 import com.example.ui.theme.JamBaziTheme
 
 /**
@@ -64,20 +69,33 @@ fun AppRoot(
     val resolvedHomeViewModel = homeViewModel ?: viewModel(
         factory = HomeViewModel.factory(
             gameRegistry = resolvedRegistry,
-            appPreferencesRepository = resolvedPreferencesRepository
+            appPreferencesRepository = resolvedPreferencesRepository,
+            partyStatsRepository = appContainer?.partyStatsRepository ?: com.example.data.repository.InMemoryPartyStatsRepository()
         )
     )
     val resolvedSessionViewModel = sessionViewModel ?: viewModel(
         factory = SessionViewModel.factory(
             sessionGateway = resolvedSessionGateway,
             playerProfileRepository = appContainer?.localPlayerProfileRepository,
-            gameRegistry = resolvedRegistry
+            gameRegistry = resolvedRegistry,
+            gameConfigPresetRepository = appContainer?.gameConfigPresetRepository,
+            partyStatsRepository = appContainer?.partyStatsRepository
         )
     )
 
     val homeState by resolvedHomeViewModel.uiState.collectAsStateWithLifecycle()
     val sessionState by resolvedSessionViewModel.uiState.collectAsStateWithLifecycle()
 
+    val feedbackController = remember(context) { JamBaziFeedbackController(context) }
+    LaunchedEffect(homeState.soundEffectsEnabled, homeState.hapticsEnabled) {
+        feedbackController.soundEnabled = homeState.soundEffectsEnabled
+        feedbackController.hapticsEnabled = homeState.hapticsEnabled
+    }
+    DisposableEffect(feedbackController) {
+        onDispose { feedbackController.release() }
+    }
+
+    CompositionLocalProvider(LocalJamBaziFeedback provides feedbackController) {
     JamBaziTheme(themeMode = homeState.themeMode) {
         when (val destination = homeState.destination) {
             AppDestination.Home -> {
@@ -85,16 +103,27 @@ fun AppRoot(
                     uiState = homeState,
                     onCreateRoomClick = resolvedHomeViewModel::onCreateRoomClicked,
                     onJoinRoomClick = resolvedHomeViewModel::onJoinRoomClicked,
-                    onDismissPlaceholderDialog = resolvedHomeViewModel::onDismissPlaceholderDialog,
                     onOpenSettings = resolvedHomeViewModel::onOpenSettings,
-                    onGameClick = resolvedHomeViewModel::onOpenGameDetail
+                    onGameClick = resolvedHomeViewModel::onOpenGameDetail,
+                    onOpenPartyStats = resolvedHomeViewModel::onOpenPartyStats
+                )
+            }
+            AppDestination.PartyStats -> {
+                PartyStatsScreen(
+                    matches = homeState.partyMatches,
+                    onClearStats = resolvedHomeViewModel::onClearPartyStats,
+                    onNavigateBack = resolvedHomeViewModel::onNavigateHome
                 )
             }
             AppDestination.Settings -> {
                 SettingsScreen(
                     themeMode = homeState.themeMode,
                     onThemeModeSelected = resolvedHomeViewModel::onThemeModeSelected,
-                    onNavigateBack = resolvedHomeViewModel::onNavigateHome
+                    onNavigateBack = resolvedHomeViewModel::onNavigateHome,
+                    soundEffectsEnabled = homeState.soundEffectsEnabled,
+                    onSoundEffectsToggled = resolvedHomeViewModel::onSoundEffectsToggled,
+                    hapticsEnabled = homeState.hapticsEnabled,
+                    onHapticsToggled = resolvedHomeViewModel::onHapticsToggled
                 )
             }
             is AppDestination.GameDetail -> {
@@ -113,9 +142,9 @@ fun AppRoot(
                         uiState = homeState,
                         onCreateRoomClick = resolvedHomeViewModel::onCreateRoomClicked,
                         onJoinRoomClick = resolvedHomeViewModel::onJoinRoomClicked,
-                        onDismissPlaceholderDialog = resolvedHomeViewModel::onDismissPlaceholderDialog,
                         onOpenSettings = resolvedHomeViewModel::onOpenSettings,
-                        onGameClick = resolvedHomeViewModel::onOpenGameDetail
+                        onGameClick = resolvedHomeViewModel::onOpenGameDetail,
+                        onOpenPartyStats = resolvedHomeViewModel::onOpenPartyStats
                     )
                 }
             }
@@ -137,7 +166,9 @@ fun AppRoot(
                             onEnteredSession = resolvedHomeViewModel::onOpenLiveSession
                         )
                     },
-                    onNavigateBack = resolvedHomeViewModel::onNavigateHome
+                    onNavigateBack = resolvedHomeViewModel::onNavigateHome,
+                    onAvatarSelected = resolvedSessionViewModel::onAvatarSelected,
+                    onFrameSelected = resolvedSessionViewModel::onFrameSelected
                 )
             }
             AppDestination.JoinRoom -> {
@@ -164,7 +195,9 @@ fun AppRoot(
                             onEnteredSession = resolvedHomeViewModel::onOpenLiveSession
                         )
                     },
-                    onNavigateBack = resolvedHomeViewModel::onNavigateHome
+                    onNavigateBack = resolvedHomeViewModel::onNavigateHome,
+                    onAvatarSelected = resolvedSessionViewModel::onAvatarSelected,
+                    onFrameSelected = resolvedSessionViewModel::onFrameSelected
                 )
             }
             AppDestination.LiveSession -> {
@@ -255,9 +288,21 @@ fun AppRoot(
                     onReportYogiViolation = resolvedSessionViewModel::reportYogiViolation,
                     onConfirmYogiViolation = resolvedSessionViewModel::confirmYogiViolation,
                     onDismissYogiViolation = resolvedSessionViewModel::dismissYogiViolation,
-                    onDeclareYogiSharedVictory = resolvedSessionViewModel::declareYogiSharedVictory
+                    onDeclareYogiSharedVictory = resolvedSessionViewModel::declareYogiSharedVictory,
+                    onSaveGamePreset = resolvedSessionViewModel::saveGameConfigPreset,
+                    onDeleteGamePreset = resolvedSessionViewModel::deleteGameConfigPreset,
+                    isChatSheetOpen = sessionState.isChatSheetOpen,
+                    unreadChatCount = sessionState.unreadChatCount,
+                    onOpenChatSheet = resolvedSessionViewModel::openChatSheet,
+                    onCloseChatSheet = resolvedSessionViewModel::closeChatSheet,
+                    onSendReaction = resolvedSessionViewModel::sendQuickReaction,
+                    onSendChatMessage = resolvedSessionViewModel::sendChatMessage,
+                    onOpenPartyStatsSheet = resolvedSessionViewModel::openPartyStatsSheet,
+                    onClosePartyStatsSheet = resolvedSessionViewModel::closePartyStatsSheet,
+                    onDismissError = resolvedSessionViewModel::clearLocalError
                 )
             }
         }
+    }
     }
 }

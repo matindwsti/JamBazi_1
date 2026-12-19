@@ -67,12 +67,15 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.core.util.PersianDigits
 import com.example.game.khafashi.KhafashiConstants
+import com.example.ui.components.PlayerAvatarBadge
+import com.example.ui.components.activeTurnGlow
 import com.example.game.khafashi.KhafashiMatchState
 import com.example.game.khafashi.KhafashiPhase
 import com.example.game.khafashi.KhafashiStepExpectation
@@ -84,6 +87,7 @@ import com.example.ui.components.SyncedCountdownProgressBar
 import com.example.ui.components.rememberSyncedCountdownRemainingMs
 import com.example.ui.esmfamil.EarlyTerminationVoteBanner
 import com.example.ui.session.ErrorMessageCard
+import com.example.ui.session.LocalSessionChatAction
 import com.example.ui.theme.KhafashiAmberAccent
 import com.example.ui.theme.KhafashiAmberContainerDark
 import com.example.ui.theme.KhafashiAmberContainerLight
@@ -173,6 +177,7 @@ fun KhafashiGameplayScreen(
                     }
                 },
                 actions = {
+                    LocalSessionChatAction.current?.invoke()
                     if (liveRemainingMs != null && khState.phase == KhafashiPhase.COUNTING) {
                         SyncedCountdownPill(
                             remainingMs = liveRemainingMs,
@@ -293,18 +298,35 @@ fun KhafashiGameplayScreen(
                                         MaterialTheme.colorScheme.outlineVariant
                                     }
                                 ),
-                                modifier = Modifier.testTag("kh_player_pill_${pid.value}")
+                                modifier = Modifier
+                                    .activeTurnGlow(isTurn = isTurn, glowColor = KhafashiAmberAccent, cornerRadius = 12.dp)
+                                    .testTag("kh_player_pill_${pid.value}")
                             ) {
                                 Column(
                                     modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
                                     verticalArrangement = Arrangement.spacedBy(3.dp)
                                 ) {
-                                    Text(
-                                        text = if (isLocal) "${participant.displayName} (شما)" else participant.displayName,
-                                        style = MaterialTheme.typography.labelLarge,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                    ) {
+                                        PlayerAvatarBadge(
+                                            avatarToken = snapshot.participantAvatars[pid]
+                                                ?: if (isLocal) snapshot.localAvatarToken else null,
+                                            displayName = participant.displayName,
+                                            fallbackSeed = pid.value,
+                                            size = 24.dp,
+                                            isTurn = isTurn
+                                        )
+                                        Text(
+                                            text = if (isLocal) "${participant.displayName} (شما)" else participant.displayName,
+                                            style = MaterialTheme.typography.labelLarge,
+                                            color = MaterialTheme.colorScheme.onSurface,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                            modifier = Modifier.widthIn(max = 112.dp)
+                                        )
+                                    }
                                     Row(
                                         verticalAlignment = Alignment.CenterVertically,
                                         horizontalArrangement = Arrangement.spacedBy(2.dp)
@@ -597,7 +619,7 @@ fun KhafashiGameplayScreen(
                                                 onClick = { onReportMistake(khState.currentTurnPlayerId) },
                                                 colors = ButtonDefaults.buttonColors(
                                                     containerColor = KhafashiCrimsonMistake,
-                                                    contentColor = MaterialTheme.colorScheme.onError
+                                                    contentColor = Color.White
                                                 ),
                                                 modifier = Modifier
                                                     .weight(1f)
@@ -800,7 +822,7 @@ fun KhafashiGameplayScreen(
                                             onClick = onConfirmMistake,
                                             colors = ButtonDefaults.buttonColors(
                                                 containerColor = KhafashiCrimsonMistake,
-                                                contentColor = MaterialTheme.colorScheme.onError
+                                                contentColor = Color.White
                                             ),
                                             modifier = Modifier
                                                 .weight(1f)
