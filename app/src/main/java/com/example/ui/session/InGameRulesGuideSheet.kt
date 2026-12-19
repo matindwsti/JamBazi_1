@@ -76,44 +76,50 @@ fun InGameRulesGuideSheet(
         contentColor = GuideInkPrimary,
         modifier = Modifier.testTag("in_game_rules_guide_sheet")
     ) {
-        LazyColumn(
+        Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .testTag("rules_guide_list"),
-            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 28.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
+                .padding(horizontal = 16.dp)
         ) {
-            item(key = "header") {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(bottom = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.AutoMirrored.Filled.HelpOutline,
+                    contentDescription = null,
+                    tint = GuideCrimsonAccent,
+                    modifier = Modifier.size(22.dp)
+                )
+                Text(
+                    text = sheetTitle,
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.Bold,
+                    color = GuideInkPrimary,
+                    modifier = Modifier.weight(1f)
+                )
+                IconButton(
+                    onClick = onDismiss,
+                    modifier = Modifier.testTag("rules_guide_close_button")
                 ) {
                     Icon(
-                        imageVector = Icons.AutoMirrored.Filled.HelpOutline,
-                        contentDescription = null,
-                        tint = GuideCrimsonAccent,
-                        modifier = Modifier.size(22.dp)
+                        imageVector = Icons.Filled.Close,
+                        contentDescription = "بستن راهنما",
+                        tint = GuideInkPrimary
                     )
-                    Text(
-                        text = sheetTitle,
-                        style = MaterialTheme.typography.titleLarge,
-                        fontWeight = FontWeight.Bold,
-                        color = GuideInkPrimary,
-                        modifier = Modifier.weight(1f)
-                    )
-                    IconButton(
-                        onClick = onDismiss,
-                        modifier = Modifier.testTag("rules_guide_close_button")
-                    ) {
-                        Icon(
-                            imageVector = Icons.Filled.Close,
-                            contentDescription = "بستن راهنما",
-                            tint = GuideInkPrimary
-                        )
-                    }
                 }
             }
+            LazyColumn(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(1f, fill = false)
+                    .testTag("rules_guide_list"),
+                contentPadding = PaddingValues(bottom = 28.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
 
             when (gameId) {
                 ChaharBargConstants.GAME_ID -> {
@@ -249,6 +255,7 @@ fun InGameRulesGuideSheet(
                         }
                     }
                 }
+            }
             }
         }
     }
