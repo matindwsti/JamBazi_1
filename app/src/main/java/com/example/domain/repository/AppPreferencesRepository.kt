@@ -9,4 +9,5 @@ interface AppPreferencesRepository {
     suspend fun setThemeMode(mode: AppThemeMode)
     suspend fun setSoundEffectsEnabled(enabled: Boolean)
     suspend fun setHapticsEnabled(enabled: Boolean)
+    suspend fun setTabletopAnimationsEnabled(enabled: Boolean) {}
 }

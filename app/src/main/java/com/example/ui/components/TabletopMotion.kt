@@ -10,11 +10,15 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
 import androidx.compose.ui.draw.drawBehind
@@ -22,11 +26,15 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
+
+val LocalTabletopAnimationsEnabled = staticCompositionLocalOf { true }
 
 /**
  * درخشش ملایم و کم‌مصرف برای نشان‌گر نوبت فعال بازیکن بدون جابه‌جایی چیدمان.
@@ -151,6 +159,131 @@ fun VictoryCelebrationOverlay(
                     center = Offset(x, y)
                 )
             }
+        }
+    }
+}
+
+/**
+ * لرزش ضربه‌ای کوتاه و میرا روی تغییر [triggerKey] بدون هیچ Transition بی‌نهایت.
+ */
+@Composable
+fun rememberTabletopImpactShakePx(
+    triggerKey: Any?,
+    amplitudePx: Float = 14f,
+    enabled: Boolean = LocalTabletopAnimationsEnabled.current
+): Float {
+    val offset = remember { Animatable(0f) }
+    var seenFirst by remember { mutableStateOf(false) }
+    LaunchedEffect(triggerKey, enabled) {
+        if (!seenFirst) {
+            seenFirst = true
+            return@LaunchedEffect
+        }
+        if (!enabled || triggerKey == null) {
+            offset.snapTo(0f)
+            return@LaunchedEffect
+        }
+        val peaks = listOf(1f, -0.85f, 0.65f, -0.45f, 0.25f, 0f)
+        for (p in peaks) {
+            offset.animateTo(
+                targetValue = amplitudePx * p,
+                animationSpec = tween(durationMillis = 48, easing = FastOutSlowInEasing)
+            )
+        }
+    }
+    return offset.value
+}
+
+/**
+ * افکت برگرداندن سه‌بعدی کارت روی محور Y هنگام تغییر [flipKey].
+ */
+@Composable
+fun FlipRevealCardBox(
+    flipKey: Any?,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = LocalTabletopAnimationsEnabled.current,
+    backContent: (@Composable () -> Unit)? = null,
+    frontContent: @Composable () -> Unit
+) {
+    val rotation = remember { Animatable(if (enabled && flipKey != null) 180f else 0f) }
+    LaunchedEffect(flipKey, enabled) {
+        if (!enabled || flipKey == null) {
+            rotation.snapTo(0f)
+            return@LaunchedEffect
+        }
+        rotation.snapTo(180f)
+        rotation.animateTo(
+            targetValue = 0f,
+            animationSpec = tween(durationMillis = 320, easing = FastOutSlowInEasing)
+        )
+    }
+    val deg = rotation.value
+    Box(
+        modifier = modifier.graphicsLayer {
+            rotationY = deg
+            cameraDistance = 14f * density
+        }
+    ) {
+        if (deg > 90f && backContent != null) {
+            Box(
+                modifier = Modifier.graphicsLayer { rotationY = 180f }
+            ) {
+                backContent()
+            }
+        } else {
+            frontContent()
+        }
+    }
+}
+
+/**
+ * انفجار ذرات شعاعی رویدادمحور (برای سور چهاربرگ، Wild/+4 اونو، یا تکمیل خانه).
+ */
+@Composable
+fun RadialBurstEffectOverlay(
+    triggerKey: Any?,
+    colors: List<Color>,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = LocalTabletopAnimationsEnabled.current
+) {
+    val progress = remember { Animatable(1f) }
+    var seenInitial by remember { mutableStateOf(false) }
+    LaunchedEffect(triggerKey, enabled) {
+        if (!seenInitial) {
+            seenInitial = true
+            return@LaunchedEffect
+        }
+        if (!enabled || triggerKey == null) {
+            progress.snapTo(1f)
+            return@LaunchedEffect
+        }
+        progress.snapTo(0f)
+        progress.animateTo(
+            targetValue = 1f,
+            animationSpec = tween(durationMillis = 640, easing = FastOutSlowInEasing)
+        )
+    }
+
+    val t = progress.value
+    if (t >= 1f || colors.isEmpty()) return
+    val fadeAlpha = (1f - t).coerceIn(0f, 1f)
+
+    Canvas(modifier = modifier.fillMaxSize()) {
+        val cx = size.width * 0.5f
+        val cy = size.height * 0.44f
+        val maxR = minOf(size.width, size.height) * 0.46f
+        val count = 18
+        for (i in 0 until count) {
+            val angle = (2.0 * PI * i) / count
+            val radius = maxR * (0.2f + 0.8f * t) * (0.75f + (i % 3) * 0.12f)
+            val px = cx + (cos(angle) * radius).toFloat()
+            val py = cy + (sin(angle) * radius).toFloat()
+            val dotRadius = (5.5f - 2.5f * t).dp.toPx()
+            drawCircle(
+                color = colors[i % colors.size].copy(alpha = fadeAlpha * 0.9f),
+                radius = dotRadius,
+                center = Offset(px, py)
+            )
         }
     }
 }

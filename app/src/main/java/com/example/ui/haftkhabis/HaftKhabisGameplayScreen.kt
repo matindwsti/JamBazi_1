@@ -1,6 +1,8 @@
 package com.example.ui.haftkhabis
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -54,6 +56,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -77,10 +80,16 @@ import com.example.ui.carddeck.PlayingSuitChipBadge
 import com.example.ui.carddeck.StandardPlayingCardBack
 import com.example.ui.carddeck.StandardPlayingCardFace
 import com.example.ui.carddeck.TabletopOpponentsPerimeter
+import com.example.ui.components.GameBackdropScaffold
 import com.example.ui.components.PlayerAvatarBadge
+import com.example.ui.components.RadialBurstEffectOverlay
 import com.example.ui.components.SyncedCountdownPill
+import com.example.ui.components.TabletopDealingOverlay
+import com.example.ui.components.TabletopDealingPlanner
 import com.example.ui.components.activeTurnGlow
 import com.example.ui.components.rememberSyncedCountdownRemainingMs
+import com.example.ui.components.rememberTabletopDealController
+import com.example.ui.components.rememberTabletopImpactShakePx
 import com.example.ui.session.ErrorMessageCard
 import com.example.ui.session.LocalSessionChatAction
 import com.example.ui.theme.CardSelectionEmerald
@@ -101,11 +110,12 @@ fun HaftKhabisDealingPendingScreen(
     var showLeaveDialog by remember { mutableStateOf(false) }
     BackHandler { showLeaveDialog = true }
 
+    GameBackdropScaffold(gameId = "haft_khabis") {
     Scaffold(
         modifier = modifier
             .fillMaxSize()
             .testTag("haft_khabis_dealing_screen"),
-        containerColor = MaterialTheme.colorScheme.background,
+        containerColor = Color.Transparent,
         contentWindowInsets = WindowInsets.safeDrawing
     ) { innerPadding ->
         Box(
@@ -146,6 +156,7 @@ fun HaftKhabisDealingPendingScreen(
                 }
             }
         }
+    }
     }
 
     if (showLeaveDialog) {
@@ -278,16 +289,50 @@ fun HaftKhabisGameplayScreen(
         hasPlayableInHand &&
         localId !in hkState.singleCardCalledPlayers
 
+    val dealKey = "hk:${hkState.matchId}:${hkState.roundIndex}"
+    val dealPlan = remember(dealKey, localHand.size, opponents.size) {
+        TabletopDealingPlanner.buildRoundRobinDealPlan(
+            dealKey = dealKey,
+            localHandCount = localHand.size,
+            opponentHandCounts = opponents.map { hkState.handCountsByPlayer[it] ?: 7 },
+            includeStarterTableCard = true
+        )
+    }
+    val dealController = rememberTabletopDealController(dealKey = dealKey, plan = dealPlan)
+
+    val topRank = hkState.topDiscardCard?.rank
+    val isEvilCardActive = topRank == PlayingRank.SEVEN || topRank == PlayingRank.ACE || topRank == PlayingRank.JACK
+    val evilTriggerKey = if (isEvilCardActive && hkState.turnCounter > 0) {
+        "hk_evil:${hkState.roundIndex}:${hkState.turnCounter}:${hkState.topDiscardCard?.toCode()}"
+    } else null
+    val shakeOffsetPx = rememberTabletopImpactShakePx(triggerKey = evilTriggerKey)
+
+    val targetSuitTint = when (hkState.activeSuit) {
+        PlayingSuit.HEARTS, PlayingSuit.DIAMONDS -> PlayingCardRedSuit
+        PlayingSuit.SPADES, PlayingSuit.CLUBS -> SaffronGold
+        null -> Color.Transparent
+    }
+    val animatedSuitTint by animateColorAsState(
+        targetValue = targetSuitTint,
+        animationSpec = tween(durationMillis = 360),
+        label = "hkSuitAmbientTint"
+    )
+
+    GameBackdropScaffold(
+        gameId = "haft_khabis",
+        ambientTintColor = if (hkState.activeSuit != null) animatedSuitTint else null
+    ) {
     Scaffold(
         modifier = modifier
             .fillMaxSize()
+            .graphicsLayer { translationX = shakeOffsetPx }
             .testTag("haft_khabis_gameplay_screen"),
-        containerColor = MaterialTheme.colorScheme.background,
+        containerColor = Color.Transparent,
         contentWindowInsets = WindowInsets.safeDrawing,
         topBar = {
             TopAppBar(
                 colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.background
+                    containerColor = Color.Transparent
                 ),
                 title = {
                     Column {
@@ -1035,6 +1080,7 @@ fun HaftKhabisGameplayScreen(
                             drawnChoice == null &&
                             hkState.isCardPlayable(entry.card)
                         val isSelected = selectedHandSlotRef == entry.slotRef
+                        val isCardRevealed = dealController.isLocalCardRevealed(idx, localHand.size)
                         StandardPlayingCardFace(
                             card = entry.card,
                             isSelected = isSelected || isDrawnEntry,
@@ -1054,12 +1100,20 @@ fun HaftKhabisGameplayScreen(
                                     }
                                 }
                             } else null,
-                            modifier = Modifier.testTag("hk_hand_card_$idx")
+                            modifier = Modifier
+                                .graphicsLayer { alpha = if (isCardRevealed) 1f else 0f }
+                                .testTag("hk_hand_card_$idx")
                         )
                     }
                 }
             }
         }
+    }
+    RadialBurstEffectOverlay(
+        triggerKey = evilTriggerKey,
+        colors = listOf(HaftKhabisPenaltyRed, SaffronGold, PlayingCardIvoryFace)
+    )
+    TabletopDealingOverlay(controller = dealController, isUnoStyle = false)
     }
 
     val jackEntry = pendingJackEntry

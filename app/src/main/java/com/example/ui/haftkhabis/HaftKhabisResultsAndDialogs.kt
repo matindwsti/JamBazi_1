@@ -55,10 +55,12 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.example.core.util.PersianDigits
+import com.example.ui.components.GameBackdropScaffold
 import com.example.game.carddeck.PlayingSuit
 import com.example.game.haftkhabis.HaftKhabisMatchState
 import com.example.game.haftkhabis.HaftKhabisPhase
@@ -94,16 +96,17 @@ fun HaftKhabisResultsScreen(
     val canControlMatch = room.mode != RoomGovernanceMode.PLAYER_HOST || isHumanHost
     val lastRound = hkState.completedRounds.lastOrNull()
 
+    GameBackdropScaffold(gameId = "haft_khabis") {
     Scaffold(
         modifier = modifier
             .fillMaxSize()
             .testTag("haft_khabis_results_screen"),
-        containerColor = MaterialTheme.colorScheme.background,
+        containerColor = Color.Transparent,
         contentWindowInsets = WindowInsets.safeDrawing,
         topBar = {
             TopAppBar(
                 colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.background
+                    containerColor = Color.Transparent
                 ),
                 title = {
                     Text(
@@ -368,6 +371,7 @@ fun HaftKhabisResultsScreen(
                 }
             }
         }
+    }
     }
 
     if (showLeaveDialog) {

@@ -11,4 +11,5 @@ object AppPreferencesKeys {
     val THEME_MODE = stringPreferencesKey("theme_mode")
     val SOUND_EFFECTS_ENABLED = booleanPreferencesKey("sound_effects_enabled")
     val HAPTICS_ENABLED = booleanPreferencesKey("haptics_enabled")
+    val TABLETOP_ANIMATIONS_ENABLED = booleanPreferencesKey("tabletop_animations_enabled")
 }

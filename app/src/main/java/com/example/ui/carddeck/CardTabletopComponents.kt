@@ -74,20 +74,16 @@ fun PersianCarpetTableSurface(
     content: @Composable BoxScope.() -> Unit
 ) {
     val isDark = isSystemInDarkTheme()
-    val crimsonField = if (isDark) PersianCarpetCrimsonDeep else PersianCarpetCrimsonLight
-    val crimsonEdge = Color(0xFF3E0A10)
-    val indigoToranj = PersianCarpetIndigoToranj
-    val indigoSpandrel = PersianCarpetIndigoSpandrel
+    val glassFill = if (isDark) Color(0x520E1422) else Color(0x47FFFDF7)
     val goldThread = PersianCarpetGoldThread
     val ivoryThread = PersianCarpetIvoryThread
-    val centerVeilAlpha = if (isDark) 0.28f else 0.16f
 
     Surface(
         modifier = modifier,
         shape = shape,
-        color = crimsonField,
-        border = BorderStroke(2.dp, goldThread.copy(alpha = 0.85f)),
-        shadowElevation = 6.dp
+        color = Color.Transparent,
+        border = BorderStroke(1.2.dp, goldThread.copy(alpha = 0.52f)),
+        shadowElevation = 0.dp
     ) {
         Box(
             modifier = Modifier
@@ -98,150 +94,33 @@ fun PersianCarpetTableSurface(
                     val h = size.height
                     if (w <= 0f || h <= 0f) return@drawBehind
 
-                    // ۱. زمینه لاکی با گرادیان عمق بافت
+                    // حجاب شیشه‌ای نیمه‌شفاف تا تصویر تمام‌صفحه بازی به‌وضوح زیر میز دیده شود
                     drawRect(
                         brush = Brush.radialGradient(
-                            colors = listOf(crimsonField, crimsonEdge),
+                            colors = listOf(
+                                glassFill,
+                                if (isDark) Color(0x70090D18) else Color(0x5EF6F1E6)
+                            ),
                             center = Offset(w * 0.5f, h * 0.5f),
                             radius = maxOf(w, h) * 0.72f
                         )
                     )
 
-                    // ۲. بافت ریز تار و پود فرش
-                    val weaveStep = 14.dp.toPx()
-                    val weaveColor = Color.Black.copy(alpha = 0.08f)
-                    var x = 0f
-                    while (x < w) {
-                        drawLine(weaveColor, Offset(x, 0f), Offset(x, h), strokeWidth = 1f)
-                        x += weaveStep
-                    }
-                    var y = 0f
-                    while (y < h) {
-                        drawLine(weaveColor, Offset(0f, y), Offset(w, y), strokeWidth = 1f)
-                        y += weaveStep
-                    }
-
-                    // ۳. حاشیه سنتی لاجوردی با نقوش لوزی طلایی/عاجی
-                    val borderInset = 8.dp.toPx()
-                    val innerInset = 20.dp.toPx()
+                    val innerInset = 10.dp.toPx()
                     drawRoundRect(
-                        color = indigoToranj.copy(alpha = 0.92f),
-                        topLeft = Offset(borderInset, borderInset),
-                        size = Size((w - borderInset * 2).coerceAtLeast(0f), (h - borderInset * 2).coerceAtLeast(0f)),
-                        cornerRadius = CornerRadius(16.dp.toPx(), 16.dp.toPx()),
-                        style = Stroke(width = 10.dp.toPx())
-                    )
-                    drawRoundRect(
-                        color = goldThread.copy(alpha = 0.75f),
+                        color = goldThread.copy(alpha = 0.38f),
                         topLeft = Offset(innerInset, innerInset),
                         size = Size((w - innerInset * 2).coerceAtLeast(0f), (h - innerInset * 2).coerceAtLeast(0f)),
-                        cornerRadius = CornerRadius(12.dp.toPx(), 12.dp.toPx()),
-                        style = Stroke(width = 1.6.dp.toPx())
+                        cornerRadius = CornerRadius(16.dp.toPx(), 16.dp.toPx()),
+                        style = Stroke(width = 1.1.dp.toPx())
                     )
-                    drawRoundRect(
-                        color = ivoryThread.copy(alpha = 0.55f),
-                        topLeft = Offset(innerInset + 3.dp.toPx(), innerInset + 3.dp.toPx()),
-                        size = Size(
-                            (w - (innerInset + 3.dp.toPx()) * 2).coerceAtLeast(0f),
-                            (h - (innerInset + 3.dp.toPx()) * 2).coerceAtLeast(0f)
-                        ),
-                        cornerRadius = CornerRadius(10.dp.toPx(), 10.dp.toPx()),
-                        style = Stroke(width = 1.dp.toPx())
-                    )
-
-                    // نقطه‌بافی طلایی در حاشیه لاجوردی
-                    val motifSpacing = 18.dp.toPx()
-                    val dotRadius = 2.dp.toPx()
-                    var mx = innerInset
-                    while (mx <= w - innerInset) {
-                        drawCircle(goldThread.copy(alpha = 0.75f), dotRadius, Offset(mx, borderInset))
-                        drawCircle(goldThread.copy(alpha = 0.75f), dotRadius, Offset(mx, h - borderInset))
-                        mx += motifSpacing
-                    }
-                    var my = innerInset
-                    while (my <= h - innerInset) {
-                        drawCircle(goldThread.copy(alpha = 0.75f), dotRadius, Offset(borderInset, my))
-                        drawCircle(goldThread.copy(alpha = 0.75f), dotRadius, Offset(w - borderInset, my))
-                        my += motifSpacing
-                    }
-
-                    // ۴. لچک‌های چهار گوشه (Spandrels)
-                    val spandrelSize = minOf(w, h) * 0.16f
-                    val corners = listOf(
-                        Triple(Offset(innerInset, innerInset), Offset(innerInset + spandrelSize, innerInset), Offset(innerInset, innerInset + spandrelSize)),
-                        Triple(Offset(w - innerInset, innerInset), Offset(w - innerInset - spandrelSize, innerInset), Offset(w - innerInset, innerInset + spandrelSize)),
-                        Triple(Offset(innerInset, h - innerInset), Offset(innerInset + spandrelSize, h - innerInset), Offset(innerInset, h - innerInset - spandrelSize)),
-                        Triple(Offset(w - innerInset, h - innerInset), Offset(w - innerInset - spandrelSize, h - innerInset), Offset(w - innerInset, h - innerInset - spandrelSize))
-                    )
-                    corners.forEach { (a, b, c) ->
-                        val p = Path().apply {
-                            moveTo(a.x, a.y)
-                            lineTo(b.x, b.y)
-                            lineTo(c.x, c.y)
-                            close()
-                        }
-                        drawPath(p, indigoSpandrel.copy(alpha = 0.85f))
-                        drawPath(p, goldThread.copy(alpha = 0.65f), style = Stroke(width = 1.4.dp.toPx()))
-                    }
-
-                    // ۵. ترنج و سرترنج مرکزی لاجوردی با نقوش طلایی
                     val cx = w * 0.5f
                     val cy = h * 0.5f
-                    val rx = minOf(w * 0.25f, 88.dp.toPx())
-                    val ry = minOf(h * 0.28f, 68.dp.toPx())
-                    val toranjPath = Path().apply {
-                        moveTo(cx, cy - ry)
-                        cubicTo(cx + rx * 0.55f, cy - ry * 0.85f, cx + rx * 0.9f, cy - ry * 0.45f, cx + rx, cy)
-                        cubicTo(cx + rx * 0.9f, cy + ry * 0.45f, cx + rx * 0.55f, cy + ry * 0.85f, cx, cy + ry)
-                        cubicTo(cx - rx * 0.55f, cy + ry * 0.85f, cx - rx * 0.9f, cy + ry * 0.45f, cx - rx, cy)
-                        cubicTo(cx - rx * 0.9f, cy - ry * 0.45f, cx - rx * 0.55f, cy - ry * 0.85f, cx, cy - ry)
-                        close()
-                    }
-                    drawPath(toranjPath, indigoToranj.copy(alpha = 0.72f))
-                    drawPath(toranjPath, goldThread.copy(alpha = 0.65f), style = Stroke(width = 1.8.dp.toPx()))
-
-                    // سرترنج بالا و پایین
-                    val sarRadius = minOf(rx, ry) * 0.24f
-                    listOf(cy - ry - sarRadius * 0.85f, cy + ry + sarRadius * 0.85f).forEach { sy ->
-                        if (sy - sarRadius > innerInset && sy + sarRadius < h - innerInset) {
-                            drawCircle(indigoSpandrel.copy(alpha = 0.78f), sarRadius, Offset(cx, sy))
-                            drawCircle(goldThread.copy(alpha = 0.6f), sarRadius, Offset(cx, sy), style = Stroke(width = 1.2.dp.toPx()))
-                        }
-                    }
-
-                    // ۶. گل هشت‌پر ظریف درون ترنج
-                    val innerStarR = minOf(rx, ry) * 0.46f
-                    for (i in 0 until 8) {
-                        val angle = i * (PI / 4.0)
-                        val ex = cx + (cos(angle) * innerStarR).toFloat()
-                        val ey = cy + (sin(angle) * innerStarR).toFloat()
-                        drawLine(
-                            color = goldThread.copy(alpha = 0.45f),
-                            start = Offset(cx, cy),
-                            end = Offset(ex, ey),
-                            strokeWidth = 1.2.dp.toPx()
-                        )
-                    }
                     drawCircle(
-                        color = ivoryThread.copy(alpha = 0.4f),
-                        radius = innerStarR * 0.55f,
+                        color = ivoryThread.copy(alpha = if (isDark) 0.16f else 0.24f),
+                        radius = minOf(w, h) * 0.24f,
                         center = Offset(cx, cy),
                         style = Stroke(width = 1.dp.toPx())
-                    )
-
-                    // ۷. حجاب کنتراست ملایم در مرکز برای خوانایی کارت‌ها
-                    drawRoundRect(
-                        brush = Brush.radialGradient(
-                            colors = listOf(
-                                Color.Black.copy(alpha = centerVeilAlpha),
-                                Color.Transparent
-                            ),
-                            center = Offset(cx, cy),
-                            radius = maxOf(w, h) * 0.55f
-                        ),
-                        topLeft = Offset(innerInset, innerInset),
-                        size = Size((w - innerInset * 2).coerceAtLeast(0f), (h - innerInset * 2).coerceAtLeast(0f)),
-                        cornerRadius = CornerRadius(12.dp.toPx(), 12.dp.toPx())
                     )
                 },
             content = content
@@ -274,26 +153,26 @@ fun UnoRadialPartyTable(
     )
 
     val centerColor = if (isDarkFlipSide) {
-        UnoFlipDarkArenaBack
+        UnoFlipDarkArenaBack.copy(alpha = 0.48f)
     } else if (isDark) {
-        animatedCore.copy(alpha = 0.34f)
+        animatedCore.copy(alpha = 0.22f)
     } else {
-        animatedCore.copy(alpha = 0.24f)
+        animatedCore.copy(alpha = 0.16f)
     }
     val edgeColor = if (isDarkFlipSide) {
-        Color(0xFF0E081B)
+        Color(0x550E081B)
     } else if (isDark) {
-        Color(0xFF0E1422)
+        Color(0x450E1422)
     } else {
-        animatedCore.copy(alpha = 0.08f)
+        Color(0x35FFFDF7)
     }
 
     Surface(
         modifier = modifier,
         shape = MaterialTheme.shapes.extraLarge,
-        color = if (isDarkFlipSide) UnoFlipDarkArenaBack else MaterialTheme.colorScheme.surface,
-        border = BorderStroke(2.dp, animatedRim.copy(alpha = 0.85f)),
-        shadowElevation = 6.dp
+        color = Color.Transparent,
+        border = BorderStroke(1.5.dp, animatedRim.copy(alpha = 0.58f)),
+        shadowElevation = 0.dp
     ) {
         Box(
             modifier = Modifier

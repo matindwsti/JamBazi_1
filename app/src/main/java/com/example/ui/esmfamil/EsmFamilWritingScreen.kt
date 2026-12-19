@@ -1,6 +1,13 @@
 package com.example.ui.esmfamil
 
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -51,6 +58,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.font.FontWeight
@@ -64,9 +73,15 @@ import com.example.game.esmfamil.EsmFamilMatchState
 import com.example.game.esmfamil.EsmFamilRoundPhase
 import com.example.session.LiveSessionUiSnapshot
 import com.example.session.SyncedTimerKeys
+import com.example.ui.components.GameBackdropScaffold
+import com.example.ui.components.LocalTabletopAnimationsEnabled
 import com.example.ui.components.SyncedCountdownPill
 import com.example.ui.components.rememberSyncedCountdownRemainingMs
 import com.example.ui.session.LocalSessionChatAction
+
+private val PERSIAN_ALPHABET_WHEEL_LETTERS = listOf(
+    "ا", "ب", "پ", "ت", "ج", "چ", "د", "ر", "س", "ش", "ع", "ف", "ک", "گ", "ل", "م", "ن", "و", "ه", "ی"
+)
 
 /**
  * صفحه نوشتن پاسخ‌ها (`WRITING`) و حالت قفل هم‌زمان و جمع‌آوری (`LOCKED_COLLECTING`) بازی «اسم فامیل».
@@ -108,16 +123,53 @@ fun EsmFamilWritingScreen(
         isActive = esmState.phase == EsmFamilRoundPhase.WRITING && roundTimeLimitMs != null
     )
 
-    Scaffold(
+    val tabletopAnimationsEnabled = LocalTabletopAnimationsEnabled.current
+    var wheelSkipped by remember(round.roundIndex, round.startedAtLogicalMs) { mutableStateOf(false) }
+    val wheelProgress = remember(round.roundIndex, round.startedAtLogicalMs) { Animatable(0f) }
+    val badgePopScale = remember(round.roundIndex, round.startedAtLogicalMs) { Animatable(1f) }
+    LaunchedEffect(round.roundIndex, round.startedAtLogicalMs, tabletopAnimationsEnabled, wheelSkipped) {
+        if (!tabletopAnimationsEnabled || wheelSkipped || isLockedCollecting || hasLocalPressedStop) {
+            wheelProgress.snapTo(12f)
+            badgePopScale.snapTo(1f)
+        } else {
+            wheelProgress.snapTo(0f)
+            wheelProgress.animateTo(
+                targetValue = 12f,
+                animationSpec = tween(durationMillis = 780, easing = FastOutSlowInEasing)
+            )
+            badgePopScale.snapTo(1.18f)
+            badgePopScale.animateTo(
+                targetValue = 1f,
+                animationSpec = spring(
+                    dampingRatio = Spring.DampingRatioMediumBouncy,
+                    stiffness = Spring.StiffnessMediumLow
+                )
+            )
+        }
+    }
+    val wheelStep = wheelProgress.value.toInt().coerceIn(0, 12)
+    val wheelSpinning = tabletopAnimationsEnabled && !wheelSkipped && wheelStep < 12 && !isLockedCollecting && !hasLocalPressedStop
+    val wheelDisplayedLetter = if (wheelSpinning) {
+        val offset = (round.roundIndex * 3 + wheelStep) % PERSIAN_ALPHABET_WHEEL_LETTERS.size
+        PERSIAN_ALPHABET_WHEEL_LETTERS[offset]
+    } else {
+        round.letter
+    }
+
+    GameBackdropScaffold(
+        gameId = "esm_famil",
         modifier = modifier
+    ) {
+    Scaffold(
+        modifier = Modifier
             .fillMaxSize()
             .testTag("esm_famil_writing_screen"),
-        containerColor = MaterialTheme.colorScheme.background,
+        containerColor = Color.Transparent,
         contentWindowInsets = WindowInsets.safeDrawing,
         topBar = {
             TopAppBar(
                 colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.background
+                    containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.84f)
                 ),
                 title = {
                     Column {
@@ -186,7 +238,7 @@ fun EsmFamilWritingScreen(
         bottomBar = {
             Surface(
                 tonalElevation = 6.dp,
-                color = MaterialTheme.colorScheme.surface,
+                color = MaterialTheme.colorScheme.surface.copy(alpha = 0.90f),
                 modifier = Modifier
                     .fillMaxWidth()
                     .navigationBarsPadding()
@@ -258,13 +310,19 @@ fun EsmFamilWritingScreen(
                     )
                 }
 
-                // کارت بزرگ حرف هدف فارسی و پیشرفت استپ
+                // کارت بزرگ حرف هدف فارسی و پیشرفت استپ (با گردونه الفبای قابل رد کردن)
                 item(key = "letter_header") {
                     ElevatedCard(
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable(
+                                enabled = wheelSpinning,
+                                interactionSource = remember { MutableInteractionSource() },
+                                indication = null
+                            ) { wheelSkipped = true },
                         shape = MaterialTheme.shapes.extraLarge,
                         colors = CardDefaults.elevatedCardColors(
-                            containerColor = MaterialTheme.colorScheme.primaryContainer
+                            containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.94f)
                         )
                     ) {
                         Row(
@@ -278,11 +336,17 @@ fun EsmFamilWritingScreen(
                                 shape = CircleShape,
                                 color = MaterialTheme.colorScheme.primary,
                                 contentColor = MaterialTheme.colorScheme.onPrimary,
-                                modifier = Modifier.size(76.dp)
+                                modifier = Modifier
+                                    .size(76.dp)
+                                    .graphicsLayer {
+                                        val s = if (wheelSpinning) 0.95f else badgePopScale.value
+                                        scaleX = s
+                                        scaleY = s
+                                    }
                             ) {
                                 Box(contentAlignment = Alignment.Center) {
                                     Text(
-                                        text = round.letter,
+                                        text = wheelDisplayedLetter,
                                         style = MaterialTheme.typography.displaySmall.copy(
                                             fontSize = 38.sp,
                                             fontWeight = FontWeight.Bold
@@ -398,22 +462,30 @@ fun EsmFamilWritingScreen(
                         }
                     }
 
-                    OutlinedTextField(
-                        value = localFieldValue,
-                        onValueChange = { nextValue ->
-                            hasEditedLocally = true
-                            localFieldValue = nextValue
-                            onDraftChanged(category, nextValue.text)
-                        },
-                        enabled = inputsEnabled,
-                        singleLine = true,
-                        textStyle = LocalTextStyle.current.copy(textDirection = TextDirection.Rtl),
-                        label = { Text("${PersianDigits.format(index + 1)}. $category") },
-                        placeholder = { Text("واژه‌ای با حرف «${round.letter}»...") },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("draft_input_$index")
-                    )
+                    Surface(
+                        shape = MaterialTheme.shapes.medium,
+                        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.92f),
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        OutlinedTextField(
+                            value = localFieldValue,
+                            onValueChange = { nextValue ->
+                                hasEditedLocally = true
+                                localFieldValue = nextValue
+                                onDraftChanged(category, nextValue.text)
+                            },
+                            enabled = inputsEnabled,
+                            singleLine = true,
+                            textStyle = LocalTextStyle.current.copy(textDirection = TextDirection.Rtl),
+                            label = { Text("${PersianDigits.format(index + 1)}. $category") },
+                            placeholder = { Text("واژه‌ای با حرف «${round.letter}»...") },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 8.dp, vertical = 4.dp)
+                                .testTag("draft_input_$index")
+                        )
+                    }
                 }
 
                 item(key = "bottom_pad") {
@@ -421,5 +493,6 @@ fun EsmFamilWritingScreen(
                 }
             }
         }
+    }
     }
 }

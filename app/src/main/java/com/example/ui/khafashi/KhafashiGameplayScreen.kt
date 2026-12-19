@@ -1,6 +1,9 @@
 package com.example.ui.khafashi
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
@@ -61,6 +64,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -68,6 +72,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -84,7 +89,12 @@ import com.example.session.LiveSessionUiSnapshot
 import com.example.session.SyncedTimerKeys
 import com.example.ui.components.SyncedCountdownPill
 import com.example.ui.components.SyncedCountdownProgressBar
+import com.example.ui.components.FlipRevealCardBox
+import com.example.ui.components.GameBackdropScaffold
+import com.example.ui.components.LocalTabletopAnimationsEnabled
+import com.example.ui.components.RadialBurstEffectOverlay
 import com.example.ui.components.rememberSyncedCountdownRemainingMs
+import com.example.ui.components.rememberTabletopImpactShakePx
 import com.example.ui.esmfamil.EarlyTerminationVoteBanner
 import com.example.ui.session.ErrorMessageCard
 import com.example.ui.session.LocalSessionChatAction
@@ -151,16 +161,32 @@ fun KhafashiGameplayScreen(
     )
     val urgentThresholdSec = if ((totalTurnTimerMs ?: 0L) <= 5_000L) 1 else 3
 
+    val totalMistakes = remember(khState.mistakesByPlayer) { khState.mistakesByPlayer.values.sum() }
+    val animationsEnabled = LocalTabletopAnimationsEnabled.current
+    val stepPopScale = remember { Animatable(1f) }
+    LaunchedEffect(khState.currentStep, khState.turnSequenceNumber, animationsEnabled) {
+        if (animationsEnabled && khState.phase == KhafashiPhase.COUNTING) {
+            stepPopScale.snapTo(1.16f)
+            stepPopScale.animateTo(1f, spring(dampingRatio = Spring.DampingRatioMediumBouncy))
+        } else {
+            stepPopScale.snapTo(1f)
+        }
+    }
+    val mistakeTrigger = if (totalMistakes > 0) "kh_mistake:$totalMistakes" else null
+    val mistakeShakePx = rememberTabletopImpactShakePx(triggerKey = mistakeTrigger)
+
+    GameBackdropScaffold(gameId = "khafashi") {
     Scaffold(
         modifier = modifier
             .fillMaxSize()
+            .graphicsLayer { translationX = mistakeShakePx }
             .testTag("khafashi_gameplay_screen"),
-        containerColor = MaterialTheme.colorScheme.background,
+        containerColor = Color.Transparent,
         contentWindowInsets = WindowInsets.safeDrawing,
         topBar = {
             TopAppBar(
                 colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.background
+                    containerColor = Color.Transparent
                 ),
                 title = {
                     Column {
@@ -430,6 +456,7 @@ fun KhafashiGameplayScreen(
                     KhafashiPhase.NEW_RULE_REVEAL -> {
                         val newestMission = khState.latestVisibleRule
                         item(key = "kh_new_rule_reveal") {
+                            FlipRevealCardBox(flipKey = "kh_rule:${newestMission?.targetNumber}:${khState.unlockedMissionsCount}") {
                             OutlinedCard(
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -513,6 +540,7 @@ fun KhafashiGameplayScreen(
                                     }
                                 }
                             }
+                            }
                         }
                     }
 
@@ -554,7 +582,12 @@ fun KhafashiGameplayScreen(
                                                 2.dp,
                                                 if (isMyTurn) KhafashiAmberAccent else arenaBorder
                                             ),
-                                            modifier = Modifier.testTag("kh_current_step_badge")
+                                            modifier = Modifier
+                                                .graphicsLayer {
+                                                    scaleX = stepPopScale.value
+                                                    scaleY = stepPopScale.value
+                                                }
+                                                .testTag("kh_current_step_badge")
                                         ) {
                                             Column(
                                                 modifier = Modifier.padding(
@@ -854,6 +887,11 @@ fun KhafashiGameplayScreen(
                 }
             }
         }
+    }
+    RadialBurstEffectOverlay(
+        triggerKey = mistakeTrigger,
+        colors = listOf(KhafashiCrimsonMistake, KhafashiAmberAccent)
+    )
     }
 
     if (showLeaveDialog) {

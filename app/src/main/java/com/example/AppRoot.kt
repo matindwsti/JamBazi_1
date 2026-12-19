@@ -17,6 +17,7 @@ import com.example.data.repository.DataStoreAppPreferencesRepository
 import com.example.domain.repository.AppPreferencesRepository
 import com.example.session.JamBaziSessionManager
 import com.example.session.SessionGateway
+import com.example.ui.components.LocalTabletopAnimationsEnabled
 import com.example.ui.feedback.JamBaziFeedbackController
 import com.example.ui.feedback.LocalJamBaziFeedback
 import com.example.ui.gamedetail.GameDetailScreen
@@ -95,7 +96,10 @@ fun AppRoot(
         onDispose { feedbackController.release() }
     }
 
-    CompositionLocalProvider(LocalJamBaziFeedback provides feedbackController) {
+    CompositionLocalProvider(
+        LocalJamBaziFeedback provides feedbackController,
+        LocalTabletopAnimationsEnabled provides homeState.tabletopAnimationsEnabled
+    ) {
     JamBaziTheme(themeMode = homeState.themeMode) {
         when (val destination = homeState.destination) {
             AppDestination.Home -> {
@@ -123,7 +127,9 @@ fun AppRoot(
                     soundEffectsEnabled = homeState.soundEffectsEnabled,
                     onSoundEffectsToggled = resolvedHomeViewModel::onSoundEffectsToggled,
                     hapticsEnabled = homeState.hapticsEnabled,
-                    onHapticsToggled = resolvedHomeViewModel::onHapticsToggled
+                    onHapticsToggled = resolvedHomeViewModel::onHapticsToggled,
+                    tabletopAnimationsEnabled = homeState.tabletopAnimationsEnabled,
+                    onTabletopAnimationsToggled = resolvedHomeViewModel::onTabletopAnimationsToggled
                 )
             }
             is AppDestination.GameDetail -> {

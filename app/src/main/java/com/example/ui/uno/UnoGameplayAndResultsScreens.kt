@@ -2,6 +2,11 @@ package com.example.ui.uno
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -68,6 +73,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -91,10 +97,17 @@ import com.example.ui.carddeck.FannedCardsRow
 import com.example.ui.carddeck.FannedMiniatureCardBacks
 import com.example.ui.carddeck.TabletopOpponentsPerimeter
 import com.example.ui.carddeck.UnoRadialPartyTable
+import com.example.ui.components.GameBackdropScaffold
+import com.example.ui.components.LocalTabletopAnimationsEnabled
 import com.example.ui.components.PlayerAvatarBadge
+import com.example.ui.components.RadialBurstEffectOverlay
 import com.example.ui.components.SyncedCountdownPill
+import com.example.ui.components.TabletopDealingOverlay
+import com.example.ui.components.TabletopDealingPlanner
 import com.example.ui.components.activeTurnGlow
 import com.example.ui.components.rememberSyncedCountdownRemainingMs
+import com.example.ui.components.rememberTabletopDealController
+import com.example.ui.components.rememberTabletopImpactShakePx
 import com.example.ui.session.ErrorMessageCard
 import com.example.ui.session.LocalSessionChatAction
 import com.example.ui.theme.CardSelectionEmerald
@@ -117,11 +130,12 @@ fun UnoDealingPendingScreen(
     var showLeaveDialog by remember { mutableStateOf(false) }
     BackHandler { showLeaveDialog = true }
 
+    GameBackdropScaffold(gameId = "uno") {
     Scaffold(
         modifier = modifier
             .fillMaxSize()
             .testTag("uno_dealing_pending_screen"),
-        containerColor = MaterialTheme.colorScheme.background,
+        containerColor = Color.Transparent,
         contentWindowInsets = WindowInsets.safeDrawing
     ) { innerPadding ->
         Box(
@@ -162,6 +176,7 @@ fun UnoDealingPendingScreen(
                 }
             }
         }
+    }
     }
 
     if (showLeaveDialog) {
@@ -330,16 +345,41 @@ fun UnoGameplayScreen(
         hasPlayableInHand &&
         localId !in unoState.unoCalledPlayers
 
+    val dealKey = "uno:${unoState.matchId}:${unoState.roundIndex}"
+    val dealPlan = remember(dealKey, localHand.size, activeOpponents.size) {
+        TabletopDealingPlanner.buildRoundRobinDealPlan(
+            dealKey = dealKey,
+            localHandCount = localHand.size,
+            opponentHandCounts = activeOpponents.map { unoState.handCountsByPlayer[it] ?: 7 },
+            includeStarterTableCard = true
+        )
+    }
+    val dealController = rememberTabletopDealController(dealKey = dealKey, plan = dealPlan)
+
+    val unoImpactTrigger = if (unoState.pendingDrawCount > 0 && unoState.turnCounter > 0) {
+        "uno_impact:${unoState.roundIndex}:${unoState.turnCounter}:${unoState.pendingDrawCount}"
+    } else null
+    val unoShakePx = rememberTabletopImpactShakePx(triggerKey = unoImpactTrigger)
+
+    val wildBurstTrigger = if (unoState.topDiscardCard?.value?.isWild == true && unoState.turnCounter > 0) {
+        "uno_wild:${unoState.roundIndex}:${unoState.turnCounter}:${unoState.topDiscardCard?.value}"
+    } else null
+
+    GameBackdropScaffold(
+        gameId = "uno",
+        ambientTintColor = animatedRingColor
+    ) {
     Scaffold(
         modifier = modifier
             .fillMaxSize()
+            .graphicsLayer { translationX = unoShakePx }
             .testTag("uno_gameplay_screen"),
-        containerColor = MaterialTheme.colorScheme.background,
+        containerColor = Color.Transparent,
         contentWindowInsets = WindowInsets.safeDrawing,
         topBar = {
             TopAppBar(
                 colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.background
+                    containerColor = Color.Transparent
                 ),
                 title = {
                     Column {
@@ -737,10 +777,20 @@ fun UnoGameplayScreen(
                                         )
                                     }
                                 }
+                                val dirPulse by animateFloatAsState(
+                                    targetValue = if (unoState.playDirection == UnoPlayDirection.CLOCKWISE) 1f else 1.06f,
+                                    animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy),
+                                    label = "unoDirPulse"
+                                )
                                 Surface(
                                     shape = RoundedCornerShape(12.dp),
                                     color = MaterialTheme.colorScheme.surface,
-                                    modifier = Modifier.testTag("uno_direction_badge")
+                                    modifier = Modifier
+                                        .graphicsLayer {
+                                            scaleX = dirPulse
+                                            scaleY = dirPulse
+                                        }
+                                        .testTag("uno_direction_badge")
                                 ) {
                                     Row(
                                         modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
@@ -970,6 +1020,45 @@ fun UnoGameplayScreen(
                                         )
                                     }
                                 }
+                                val oneCardHolders = unoState.handCountsByPlayer
+                                    .filter { (pid, c) -> c == 1 && pid !in unoState.eliminatedPlayerIds }
+                                    .keys
+                                if (oneCardHolders.isNotEmpty()) {
+                                    val unoAlertScale = remember(oneCardHolders.size) { Animatable(1f) }
+                                    val unoAnimEnabled = LocalTabletopAnimationsEnabled.current
+                                    LaunchedEffect(oneCardHolders, unoAnimEnabled) {
+                                        if (unoAnimEnabled) {
+                                            unoAlertScale.snapTo(1.32f)
+                                            unoAlertScale.animateTo(
+                                                targetValue = 1f,
+                                                animationSpec = spring(
+                                                    dampingRatio = Spring.DampingRatioMediumBouncy,
+                                                    stiffness = Spring.StiffnessMediumLow
+                                                )
+                                            )
+                                        } else {
+                                            unoAlertScale.snapTo(1f)
+                                        }
+                                    }
+                                    Surface(
+                                        shape = RoundedCornerShape(8.dp),
+                                        color = UnoRedVivid,
+                                        modifier = Modifier
+                                            .graphicsLayer {
+                                                scaleX = unoAlertScale.value
+                                                scaleY = unoAlertScale.value
+                                            }
+                                            .testTag("uno_one_card_alert_badge")
+                                    ) {
+                                        Text(
+                                            text = "اونو!",
+                                            style = MaterialTheme.typography.labelMedium,
+                                            color = UnoCardOnColor,
+                                            fontWeight = FontWeight.ExtraBold,
+                                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                                        )
+                                    }
+                                }
                             }
                         }
 
@@ -1120,6 +1209,7 @@ fun UnoGameplayScreen(
                                 unoState.pendingColorRouletteTargetId == null &&
                                 unoState.isPlayableCard(entry.card)
                             val isSelected = selectedHandSlotRef == entry.slotRef
+                            val isRevealed = dealController.isLocalCardRevealed(globalIdx, localHand.size)
                             MattelUnoCardFace(
                                 card = entry.card,
                                 isSelected = isSelected || isDrawnEntry,
@@ -1140,7 +1230,9 @@ fun UnoGameplayScreen(
                                         }
                                     }
                                 } else null,
-                                modifier = Modifier.testTag("uno_hand_card_$globalIdx")
+                                modifier = Modifier
+                                    .graphicsLayer { alpha = if (isRevealed) 1f else 0f }
+                                    .testTag("uno_hand_card_$globalIdx")
                             )
                         }
                     }
@@ -1166,6 +1258,16 @@ fun UnoGameplayScreen(
                 }
             }
         }
+    }
+    RadialBurstEffectOverlay(
+        triggerKey = wildBurstTrigger,
+        colors = listOf(UnoRedVivid, Color(0xFF1976D2), UnoYellowVivid, Color(0xFF2E9B47))
+    )
+    TabletopDealingOverlay(
+        controller = dealController,
+        isUnoStyle = true,
+        unoAmbientTint = animatedRingColor
+    )
     }
 
     // دیالوگ انتخاب رنگ برای کارت‌های Wild / +4 وحشی / +۲ وحشی فلیپ
@@ -1304,16 +1406,17 @@ fun UnoResultsScreen(
     val canControlMatch = room.mode != com.example.governance.RoomGovernanceMode.PLAYER_HOST || isHumanHost
     val lastRound = unoState.completedRounds.lastOrNull()
 
+    GameBackdropScaffold(gameId = "uno") {
     Scaffold(
         modifier = modifier
             .fillMaxSize()
             .testTag("uno_results_screen"),
-        containerColor = MaterialTheme.colorScheme.background,
+        containerColor = Color.Transparent,
         contentWindowInsets = WindowInsets.safeDrawing,
         topBar = {
             TopAppBar(
                 colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.background
+                    containerColor = Color.Transparent
                 ),
                 title = {
                     Text(
@@ -1559,6 +1662,7 @@ fun UnoResultsScreen(
                 }
             }
         }
+    }
     }
 
     if (showLeaveDialog) {

@@ -1,6 +1,9 @@
 package com.example.ui.yogi
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.isSystemInDarkTheme
@@ -56,12 +59,14 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -72,6 +77,9 @@ import com.example.game.yogi.YogiPhase
 import com.example.governance.PlayerId
 import com.example.session.LiveSessionUiSnapshot
 import com.example.session.SyncedTimerKeys
+import com.example.ui.components.FlipRevealCardBox
+import com.example.ui.components.GameBackdropScaffold
+import com.example.ui.components.LocalTabletopAnimationsEnabled
 import com.example.ui.components.PlayerAvatarBadge
 import com.example.ui.components.SyncedCountdownPill
 import com.example.ui.components.activeTurnGlow
@@ -133,16 +141,32 @@ fun YogiGameplayScreen(
         isActive = isPoseTimerActive
     )
 
+    val animationsEnabled = LocalTabletopAnimationsEnabled.current
+    val urgentPulseSecond = if (isPoseTimerActive && liveRemainingMs != null) {
+        val sec = ((liveRemainingMs + 999L) / 1_000L).toInt()
+        if (sec in 1..3) sec else null
+    } else null
+    val urgentTimerScale = remember { Animatable(1f) }
+    LaunchedEffect(urgentPulseSecond, animationsEnabled) {
+        if (animationsEnabled && urgentPulseSecond != null) {
+            urgentTimerScale.snapTo(1.10f)
+            urgentTimerScale.animateTo(1f, tween(durationMillis = 220, easing = FastOutSlowInEasing))
+        } else {
+            urgentTimerScale.snapTo(1f)
+        }
+    }
+
+    GameBackdropScaffold(gameId = "yogi") {
     Scaffold(
         modifier = modifier
             .fillMaxSize()
             .testTag("yogi_gameplay_screen"),
-        containerColor = MaterialTheme.colorScheme.background,
+        containerColor = androidx.compose.ui.graphics.Color.Transparent,
         contentWindowInsets = WindowInsets.safeDrawing,
         topBar = {
             TopAppBar(
                 colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.background
+                    containerColor = androidx.compose.ui.graphics.Color.Transparent
                 ),
                 title = {
                     Column {
@@ -169,7 +193,12 @@ fun YogiGameplayScreen(
                             unitSuffix = " ث",
                             textStyle = MaterialTheme.typography.labelLarge,
                             testTag = "yg_pose_timer_chip",
-                            modifier = Modifier.padding(end = 4.dp)
+                            modifier = Modifier
+                                .padding(end = 4.dp)
+                                .graphicsLayer {
+                                    scaleX = urgentTimerScale.value
+                                    scaleY = urgentTimerScale.value
+                                }
                         )
                     }
 
@@ -397,7 +426,11 @@ fun YogiGameplayScreen(
                             items = ygState.pendingDrawnCards,
                             key = { "yg_pending_${it.id}" }
                         ) { card ->
-                            YogiIllustratedCard(card = card)
+                            FlipRevealCardBox(
+                                flipKey = "yg_flip:${ygState.turnSequenceNumber}:${card.id}"
+                            ) {
+                                YogiIllustratedCard(card = card)
+                            }
                         }
 
                         item(key = "yg_pose_adopt_actions") {
@@ -657,6 +690,7 @@ fun YogiGameplayScreen(
                 }
             }
         }
+    }
     }
 
     // پنجره بازبینی کارت‌های یک بازیکن و گزارش فوری خطا

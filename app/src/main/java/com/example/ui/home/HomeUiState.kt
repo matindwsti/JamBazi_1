@@ -13,6 +13,7 @@ data class HomeUiState(
     val themeMode: AppThemeMode = AppThemeMode.SYSTEM,
     val soundEffectsEnabled: Boolean = true,
     val hapticsEnabled: Boolean = true,
+    val tabletopAnimationsEnabled: Boolean = true,
     val partyMatches: List<PartyMatchRecord> = emptyList(),
     val destination: AppDestination = AppDestination.Home
 )
