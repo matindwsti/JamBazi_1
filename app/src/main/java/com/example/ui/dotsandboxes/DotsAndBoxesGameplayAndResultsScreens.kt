@@ -745,8 +745,8 @@ private fun DotsAndBoxesInteractiveBoard(
                         }
                         val computedFontSize = (baseFontSp * lengthScale).coerceAtLeast(7.5f).sp
                         val boxPopScale = remember(r, c, owner) { Animatable(1f) }
-                        LaunchedEffect(owner, animEnabled) {
-                            if (animEnabled) {
+                        LaunchedEffect(owner, animationsEnabled) {
+                            if (animationsEnabled) {
                                 boxPopScale.snapTo(0.45f)
                                 boxPopScale.animateTo(
                                     targetValue = 1f,

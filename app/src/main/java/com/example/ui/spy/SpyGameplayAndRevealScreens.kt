@@ -885,7 +885,7 @@ fun SpyVotingAndGuessScreen(
             contentAlignment = Alignment.TopCenter
         ) {
             RadialBurstEffectOverlay(
-                triggerKey = "spy_vote_${spyState.currentRoundIndex}_${spyState.phase}_${round.votes.size}",
+                triggerKey = "spy_vote_${spyState.currentRoundIndex}_${spyState.phase}_${round.voteSeqCounter}_${round.activeVote?.votesByVoter?.size ?: 0}",
                 colors = listOf(
                     MaterialTheme.colorScheme.error,
                     MaterialTheme.colorScheme.tertiary,

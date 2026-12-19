@@ -339,7 +339,7 @@ fun TabletopDealingOverlay(
 ) {
     if (!controller.isDealing) return
     val elapsedMs = controller.elapsedMs
-    val density = LocalDensity.current
+    val localDensity = LocalDensity.current
 
     BoxWithConstraints(
         modifier = modifier
@@ -349,12 +349,12 @@ fun TabletopDealingOverlay(
             }
             .testTag("tabletop_dealing_overlay")
     ) {
-        val wPx = with(density) { maxWidth.toPx() }
-        val hPx = with(density) { maxHeight.toPx() }
+        val wPx = with(localDensity) { maxWidth.toPx() }
+        val hPx = with(localDensity) { maxHeight.toPx() }
         val cardW = 46.dp
         val cardH = 66.dp
-        val halfW = with(density) { cardW.toPx() * 0.5f }
-        val halfH = with(density) { cardH.toPx() * 0.5f }
+        val halfW = with(localDensity) { cardW.toPx() * 0.5f }
+        val halfH = with(localDensity) { cardH.toPx() * 0.5f }
         val deckOrigin = Offset(wPx * 0.42f, hPx * 0.38f)
 
         controller.plan.items.forEach { item ->
@@ -410,7 +410,7 @@ fun TabletopDealingOverlay(
                         .graphicsLayer {
                             rotationZ = spinDeg
                             rotationY = flipDeg
-                            cameraDistance = 14f * density
+                            cameraDistance = 14f * localDensity.density
                         }
                         .size(width = cardW, height = cardH)
                         .clip(RoundedCornerShape(8.dp))
