@@ -1026,67 +1026,6 @@ fun UnoGameplayScreen(
                         }
                     }
                 }
-
-                if (unoState.phase == UnoPhase.OPENING_WILD_COLOR && isMyTurn) {
-                    Surface(
-                        shape = RoundedCornerShape(14.dp),
-                        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.96f),
-                        shadowElevation = 8.dp,
-                        border = BorderStroke(1.2.dp, SaffronGold),
-                        modifier = Modifier
-                            .align(Alignment.Center)
-                            .fillMaxWidth()
-                            .padding(horizontal = sideClearance + 2.dp)
-                            .zIndex(6f)
-                            .testTag("uno_opening_color_picker")
-                    ) {
-                        Column(
-                            modifier = Modifier.padding(10.dp),
-                            verticalArrangement = Arrangement.spacedBy(6.dp)
-                        ) {
-                            Text(
-                                text = "کارت اول تغییر رنگ است — رنگ شروع میز را انتخاب کنید:",
-                                style = MaterialTheme.typography.labelLarge
-                            )
-                            UnoColorGridSelector(
-                                testTagPrefix = "uno_opening_color",
-                                colors = sideColors,
-                                compact = true,
-                                onSelectColor = onChooseOpeningWildColor
-                            )
-                        }
-                    }
-                } else if (isRouletteChoiceForMe) {
-                    Surface(
-                        shape = RoundedCornerShape(14.dp),
-                        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.96f),
-                        shadowElevation = 8.dp,
-                        border = BorderStroke(1.2.dp, MaterialTheme.colorScheme.error),
-                        modifier = Modifier
-                            .align(Alignment.Center)
-                            .fillMaxWidth()
-                            .padding(horizontal = sideClearance + 2.dp)
-                            .zIndex(6f)
-                            .testTag("uno_roulette_color_picker")
-                    ) {
-                        Column(
-                            modifier = Modifier.padding(10.dp),
-                            verticalArrangement = Arrangement.spacedBy(6.dp)
-                        ) {
-                            Text(
-                                text = "رولت رنگ! یکی از رنگ‌ها را انتخاب کنید تا کارت‌ها تا رسیدن به همان رنگ کشیده شوند:",
-                                style = MaterialTheme.typography.labelLarge,
-                                color = MaterialTheme.colorScheme.error
-                            )
-                            UnoColorGridSelector(
-                                testTagPrefix = "uno_roulette_color",
-                                colors = sideColors,
-                                compact = true,
-                                onSelectColor = onChooseColorRouletteColor
-                            )
-                        }
-                    }
-                }
             }
 
             // نوار تصمیم پس از کشیدن کارت یا نوار تأیید لمس دوم کارت انتخاب‌شده بالای دست
@@ -1373,6 +1312,69 @@ fun UnoGameplayScreen(
             unoAmbientTint = animatedRingColor,
             peripheralSideSeats = true
         )
+
+        if (unoState.phase == UnoPhase.OPENING_WILD_COLOR && isMyTurn) {
+            Surface(
+                shape = RoundedCornerShape(14.dp),
+                color = MaterialTheme.colorScheme.surface.copy(alpha = 0.97f),
+                shadowElevation = 10.dp,
+                border = BorderStroke(1.4.dp, SaffronGold),
+                modifier = Modifier
+                    .align(Alignment.Center)
+                    .fillMaxWidth()
+                    .widthIn(max = 360.dp)
+                    .padding(horizontal = 16.dp)
+                    .zIndex(60f)
+                    .testTag("uno_opening_color_picker")
+            ) {
+                Column(
+                    modifier = Modifier.padding(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Text(
+                        text = "کارت اول تغییر رنگ است — رنگ شروع میز را انتخاب کنید:",
+                        style = MaterialTheme.typography.labelLarge
+                    )
+                    UnoColorGridSelector(
+                        testTagPrefix = "uno_opening_color",
+                        colors = sideColors,
+                        compact = true,
+                        onSelectColor = onChooseOpeningWildColor
+                    )
+                }
+            }
+        } else if (isRouletteChoiceForMe) {
+            Surface(
+                shape = RoundedCornerShape(14.dp),
+                color = MaterialTheme.colorScheme.surface.copy(alpha = 0.97f),
+                shadowElevation = 10.dp,
+                border = BorderStroke(1.4.dp, MaterialTheme.colorScheme.error),
+                modifier = Modifier
+                    .align(Alignment.Center)
+                    .fillMaxWidth()
+                    .widthIn(max = 360.dp)
+                    .padding(horizontal = 16.dp)
+                    .zIndex(60f)
+                    .testTag("uno_roulette_color_picker")
+            ) {
+                Column(
+                    modifier = Modifier.padding(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Text(
+                        text = "رولت رنگ! یکی از رنگ‌ها را انتخاب کنید تا کارت‌ها تا رسیدن به همان رنگ کشیده شوند:",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.error
+                    )
+                    UnoColorGridSelector(
+                        testTagPrefix = "uno_roulette_color",
+                        colors = sideColors,
+                        compact = true,
+                        onSelectColor = onChooseColorRouletteColor
+                    )
+                }
+            }
+        }
     }
     }
 
