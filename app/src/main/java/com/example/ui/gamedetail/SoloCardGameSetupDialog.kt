@@ -30,6 +30,9 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.example.core.util.PersianDigits
+import com.example.game.dotsandboxes.DotsAndBoxesConfig
+import com.example.game.dotsandboxes.DotsAndBoxesConstants
+import com.example.game.dotsandboxes.DotsAndBoxesGridPreset
 import com.example.game.haftkhabis.HaftKhabisConfig
 import com.example.game.haftkhabis.HaftKhabisMode
 import com.example.game.uno.UnoConfig
@@ -46,18 +49,27 @@ fun SoloCardGameSetupDialog(
     gameId: String,
     onStartSoloHaftKhabis: (botCount: Int, config: HaftKhabisConfig) -> Unit = { _, _ -> },
     onStartSoloUno: (botCount: Int, config: UnoConfig) -> Unit = { _, _ -> },
+    onStartSoloDotsAndBoxes: (botCount: Int, config: DotsAndBoxesConfig) -> Unit = { _, _ -> },
     onDismiss: () -> Unit
 ) {
     val isUno = gameId == UnoConstants.GAME_ID
-    var botCount by remember(gameId) { mutableIntStateOf(3) }
+    val isDotsAndBoxes = gameId == DotsAndBoxesConstants.GAME_ID
+    var botCount by remember(gameId) { mutableIntStateOf(if (isDotsAndBoxes) 1 else 3) }
     var hkMode by remember { mutableStateOf(HaftKhabisMode.STANDARD_IRANIAN) }
     var hkPenaltyLimit by remember { mutableIntStateOf(0) }
     var unoMode by remember { mutableStateOf(UnoMode.PARTY_STACKING) }
     var unoTargetScore by remember { mutableIntStateOf(0) }
+    var dbGridPreset by remember { mutableStateOf(DotsAndBoxesGridPreset.STANDARD_5X5) }
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        modifier = Modifier.testTag(if (isUno) "solo_uno_dialog" else "solo_haft_khabis_dialog"),
+        modifier = Modifier.testTag(
+            when {
+                isUno -> "solo_uno_dialog"
+                isDotsAndBoxes -> "solo_dots_and_boxes_dialog"
+                else -> "solo_haft_khabis_dialog"
+            }
+        ),
         icon = {
             Icon(
                 imageVector = Icons.Filled.SmartToy,
@@ -67,10 +79,10 @@ fun SoloCardGameSetupDialog(
         },
         title = {
             Text(
-                text = if (isUno) {
-                    "بازی تک‌نفره اونو با ربات"
-                } else {
-                    "بازی تک‌نفره هفت خبیث با ربات"
+                text = when {
+                    isUno -> "بازی تک‌نفره اونو با ربات"
+                    isDotsAndBoxes -> "بازی تک‌نفره نقطه و خط با ربات"
+                    else -> "بازی تک‌نفره هفت خبیث با ربات"
                 },
                 style = MaterialTheme.typography.titleLarge,
                 fontWeight = FontWeight.Bold
@@ -118,7 +130,33 @@ fun SoloCardGameSetupDialog(
                     }
                 }
 
-                if (isUno) {
+                if (isDotsAndBoxes) {
+                    Text(
+                        text = "اندازه تخته نقطه و خط",
+                        style = MaterialTheme.typography.titleSmall,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                    FlowRow(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        DotsAndBoxesGridPreset.entries.forEach { preset ->
+                            FilterChip(
+                                selected = dbGridPreset == preset,
+                                onClick = { dbGridPreset = preset },
+                                label = {
+                                    Text(
+                                        text = "${preset.titleFa} (${PersianDigits.format(preset.dotsPerSide)}×${PersianDigits.format(preset.dotsPerSide)})",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        maxLines = 1
+                                    )
+                                },
+                                modifier = Modifier.testTag("solo_db_grid_${preset.dotsPerSide}")
+                            )
+                        }
+                    }
+                } else if (isUno) {
                     Text(
                         text = "حالت بازی اونو",
                         style = MaterialTheme.typography.titleSmall,
@@ -239,20 +277,28 @@ fun SoloCardGameSetupDialog(
         confirmButton = {
             Button(
                 onClick = {
-                    if (isUno) {
-                        onStartSoloUno(
+                    when {
+                        isDotsAndBoxes -> onStartSoloDotsAndBoxes(
+                            botCount,
+                            DotsAndBoxesConfig(
+                                dotsRows = dbGridPreset.dotsPerSide,
+                                dotsCols = dbGridPreset.dotsPerSide
+                            )
+                        )
+                        isUno -> onStartSoloUno(
                             botCount,
                             UnoConfig(
                                 mode = unoMode,
                                 targetWinScore = unoTargetScore
                             )
                         )
-                    } else {
-                        val preset = HaftKhabisConfig.presetForMode(hkMode)
-                        onStartSoloHaftKhabis(
-                            botCount,
-                            preset.copy(penaltyLimit = hkPenaltyLimit)
-                        )
+                        else -> {
+                            val preset = HaftKhabisConfig.presetForMode(hkMode)
+                            onStartSoloHaftKhabis(
+                                botCount,
+                                preset.copy(penaltyLimit = hkPenaltyLimit)
+                            )
+                        }
                     }
                 },
                 modifier = Modifier.testTag("solo_card_start_button")

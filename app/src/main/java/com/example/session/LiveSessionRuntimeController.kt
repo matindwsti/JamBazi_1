@@ -18,7 +18,10 @@ import com.example.game.core.RoomAndGameStateMachine
 import com.example.game.core.RoomGameCoordinator
 import com.example.game.dotsandboxes.BoardEdge
 import com.example.game.dotsandboxes.DotsAndBoxesBinaryCodec
+import com.example.game.dotsandboxes.DotsAndBoxesBotAi
 import com.example.game.dotsandboxes.DotsAndBoxesCommand
+import com.example.game.dotsandboxes.DotsAndBoxesConfig
+import com.example.game.dotsandboxes.DotsAndBoxesConstants
 import com.example.game.dotsandboxes.DotsAndBoxesMatchState
 import com.example.game.dotsandboxes.DotsAndBoxesPhase
 import com.example.game.esmfamil.EsmFamilBinaryCodec
@@ -156,6 +159,17 @@ internal object ChaharBargBotPacing {
     }
 }
 
+internal object DotsAndBoxesBotPacing {
+    fun delayForTurnMs(
+        speed: GameAnimationSpeed,
+        isChainCaptureContinuation: Boolean
+    ): Long {
+        val baseMs = if (isChainCaptureContinuation) 550f else 850f
+        val minMs = if (isChainCaptureContinuation) 140L else 180L
+        return (baseMs * speed.durationMultiplier).toLong().coerceAtLeast(minMs)
+    }
+}
+
 class LiveSessionRuntimeController(
     private val transport: LocalPeerTransport,
     private val gameRegistry: GameRegistry,
@@ -268,6 +282,7 @@ class LiveSessionRuntimeController(
     private var lastObservedUnoTurnCounter: Int = -1
     private var lastObservedUnoDrawDeliveriesCount: Int = 0
     private var lastUnoMoveWasHeavy: Boolean = false
+    private var lastObservedDbMatchKey: String? = null
     private var pendingWaveDealKey: String? = null
     private var pendingWaveDealReadyAtMs: Long = 0L
     private val lastBotGovProposedMs = HashMap<String, Long>()
@@ -437,6 +452,7 @@ class LiveSessionRuntimeController(
         lastObservedUnoTurnCounter = -1
         lastObservedUnoDrawDeliveriesCount = 0
         lastUnoMoveWasHeavy = false
+        lastObservedDbMatchKey = null
         cachedLocalUnoHand = emptyList()
         cachedLocalUnoHandKey = null
         cachedLocalHaftKhabisHand = emptyList()
@@ -503,6 +519,22 @@ class LiveSessionRuntimeController(
         maxBotsAllowed = minOf(BotPlayerCatalog.catalog.size, UnoConstants.MAX_PLAYERS - 1)
     )
 
+    suspend fun createSoloDotsAndBoxesRoom(
+        roomId: RoomId,
+        displayName: String,
+        avatarToken: String = "",
+        botCount: Int = 1,
+        config: DotsAndBoxesConfig = DotsAndBoxesConfig()
+    ): Result<ListeningEndpoint> = createSoloGameRoom(
+        roomId = roomId,
+        gameId = DotsAndBoxesConstants.GAME_ID,
+        customOptions = config.toRawConfigMap(),
+        displayName = displayName,
+        avatarToken = avatarToken,
+        botCount = botCount,
+        maxBotsAllowed = minOf(BotPlayerCatalog.catalog.size, DotsAndBoxesConstants.MAX_PLAYERS - 1)
+    )
+
     private suspend fun createSoloGameRoom(
         roomId: RoomId,
         gameId: String,
@@ -544,8 +576,9 @@ class LiveSessionRuntimeController(
             ChaharBargConstants.GAME_ID -> ChaharBargConstants.MAX_PLAYERS
             HaftKhabisConstants.GAME_ID -> HaftKhabisConstants.MAX_PLAYERS
             UnoConstants.GAME_ID -> UnoConstants.MAX_PLAYERS
+            DotsAndBoxesConstants.GAME_ID -> DotsAndBoxesConstants.MAX_PLAYERS
             else -> return@onActor Result.failure(
-                IllegalStateException("ربات هوشمند برای بازی‌های چهاربرگ، هفت خبیث و اونو فعال است.")
+                IllegalStateException("ربات هوشمند برای بازی‌های چهاربرگ، هفت خبیث، اونو و نقطه و خط فعال است.")
             )
         }
         val occupiedCount = room.seatedParticipants.size
@@ -2090,6 +2123,7 @@ class LiveSessionRuntimeController(
             driveCodenamesLifecycleOnActor(node)
             driveUnoLifecycleOnActor(node)
             driveHaftKhabisLifecycleOnActor(node)
+            driveDotsAndBoxesLifecycleOnActor(node)
             driveChaharBargLifecycleOnActor(node)
             flushPendingForwardsOnActor()
             maybeGossipPeerDirectoryOnActor(node)
@@ -2311,6 +2345,7 @@ class LiveSessionRuntimeController(
                     driveCodenamesLifecycleOnActor(it)
                     driveUnoLifecycleOnActor(it)
                     driveHaftKhabisLifecycleOnActor(it)
+                    driveDotsAndBoxesLifecycleOnActor(it)
                     driveChaharBargLifecycleOnActor(it)
                 }
             }
@@ -4910,6 +4945,58 @@ class LiveSessionRuntimeController(
             sm.activeGameStateAs(UnoMatchState::class.java)
         } else {
             sm.lastCompletedGameStateAs(UnoMatchState::class.java)
+        }
+    }
+
+    private fun driveDotsAndBoxesLifecycleOnActor(node: RaftNode) {
+        val roomId = activeRoomId ?: return
+        val room = stateMachine?.roomState ?: return
+        val db = stateMachine?.activeGameStateAs(DotsAndBoxesMatchState::class.java)
+        if (db == null || room.phase != RoomPhase.IN_MATCH || db.phase != DotsAndBoxesPhase.PLAYING) {
+            return
+        }
+        if (node.role != RaftRole.LEADER || !node.noOpCommittedInCurrentTerm) {
+            return
+        }
+
+        val nowMs = clock.nowMs()
+        val matchNo = room.completedMatchCount
+        val matchKey = "${roomId.value}:$matchNo"
+        val actingBotId = db.currentTurnPlayerId?.takeIf { BotPlayerCatalog.isBotPlayerId(it) }
+        if (actingBotId == null) {
+            lastObservedDbMatchKey = matchKey
+            return
+        }
+
+        val turnKey = "db:$matchKey:t${db.turnSequenceNumber}:m${db.moveCount}:b${actingBotId.value}"
+        if (scheduledBotTurnKey != turnKey) {
+            scheduledBotTurnKey = turnKey
+            val isChainContinuation = lastObservedDbMatchKey == matchKey &&
+                db.lastMoveGrantedBonusTurn &&
+                db.lastClaimedBy == actingBotId
+            lastObservedDbMatchKey = matchKey
+            val delayMs = DotsAndBoxesBotPacing.delayForTurnMs(
+                speed = botAnimationSpeed,
+                isChainCaptureContinuation = isChainContinuation
+            )
+            scheduledBotTurnReadyAtMs = nowMs + delayMs
+        }
+
+        if (nowMs < scheduledBotTurnReadyAtMs) return
+
+        val edge = DotsAndBoxesBotAi.chooseNextMove(db) ?: return
+        val eventTime = maxOf(db.lastEventLogicalMs + 1L, nowMs)
+        val cmd = DotsAndBoxesCommand.ClaimEdge(
+            playerId = actingBotId,
+            edge = edge,
+            nowLogicalMs = eventTime
+        )
+        val actionId = ActionId(
+            "db-bot-${roomId.value}-m$matchNo-t${db.turnSequenceNumber}-" +
+                "${edge.orientation.wireCode}-${edge.row}-${edge.col}-${actingBotId.value}"
+        )
+        if (!node.stateMachine.isActionApplied(actionId) && actionId !in pendingForwards) {
+            enqueueCommandOnActor(actionId, DotsAndBoxesBinaryCodec.encodeToEnvelope(cmd))
         }
     }
 

@@ -753,6 +753,7 @@ fun LiveSessionScreen(
                     snapshot = snapshot,
                     dbState = dotsState,
                     onReturnToLobby = onReturnToLobby,
+                    onReplaySoloMatch = resolvedReplaySoloMatch,
                     onRequestLeaveRoom = onLeaveRoomGracefully,
                     modifier = modifier
                 )

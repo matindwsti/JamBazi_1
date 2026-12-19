@@ -814,12 +814,14 @@ fun RoomLobbyScreen(
                             ChaharBargConstants.GAME_ID -> ChaharBargConstants.MAX_PLAYERS
                             HaftKhabisConstants.GAME_ID -> HaftKhabisConstants.MAX_PLAYERS
                             UnoConstants.GAME_ID -> UnoConstants.MAX_PLAYERS
+                            DotsAndBoxesConstants.GAME_ID -> DotsAndBoxesConstants.MAX_PLAYERS
                             else -> 0
                         }
                         val botGameTitle = when (selectedGameId) {
                             ChaharBargConstants.GAME_ID -> "چهاربرگ"
                             HaftKhabisConstants.GAME_ID -> "هفت خبیث"
                             UnoConstants.GAME_ID -> "اونو"
+                            DotsAndBoxesConstants.GAME_ID -> "نقطه و خط"
                             else -> ""
                         }
                         val currentBotCount = participants.count { BotPlayerCatalog.isBotPlayerId(it.playerId) }

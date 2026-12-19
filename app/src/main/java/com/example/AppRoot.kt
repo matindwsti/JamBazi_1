@@ -187,6 +187,14 @@ fun AppRoot(
                                 config = config,
                                 onEnteredSession = resolvedHomeViewModel::onOpenLiveSession
                             )
+                        },
+                        onStartSoloDotsAndBoxes = { botCount, config ->
+                            resolvedSessionViewModel.onPreselectGame(game.id)
+                            resolvedSessionViewModel.createSoloDotsAndBoxesRoom(
+                                botCount = botCount,
+                                config = config,
+                                onEnteredSession = resolvedHomeViewModel::onOpenLiveSession
+                            )
                         }
                     )
                 } else {
