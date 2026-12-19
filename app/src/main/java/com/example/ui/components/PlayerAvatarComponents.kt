@@ -3,6 +3,7 @@ package com.example.ui.components
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -40,6 +41,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
@@ -81,23 +83,26 @@ fun PlayerAvatarBadge(
         isTurn -> 3.dp
         else -> 2.5.dp
     }
+    val isDark = isSystemInDarkTheme()
     val frameBrush = Brush.linearGradient(
         colors = listOf(Color(frame.primaryColorHex), Color(frame.secondaryColorHex))
     )
-    val bgColor = Color(avatar.accentColorHex)
+    val baseAccent = Color(avatar.accentColorHex)
+    val iconTint = if (isDark) lerp(baseAccent, Color.White, 0.36f) else baseAccent
+    val fillTint = if (isDark) baseAccent.copy(alpha = 0.28f) else baseAccent.copy(alpha = 0.18f)
 
     Box(
         modifier = modifier
             .size(size)
             .clip(CircleShape)
-            .background(bgColor.copy(alpha = 0.18f))
+            .background(fillTint)
             .border(width = borderWidth, brush = frameBrush, shape = CircleShape),
         contentAlignment = Alignment.Center
     ) {
         Icon(
             imageVector = iconForAvatarId(avatar.id),
             contentDescription = "${avatar.titleFa} - $displayName",
-            tint = bgColor,
+            tint = iconTint,
             modifier = Modifier.size(size * 0.56f)
         )
     }
@@ -157,22 +162,28 @@ fun PlayerAvatarPickerCard(
                 }
             }
 
+            val isDark = isSystemInDarkTheme()
             LazyRow(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                contentPadding = PaddingValues(vertical = 2.dp)
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                contentPadding = PaddingValues(start = 2.dp, end = 16.dp, top = 2.dp, bottom = 2.dp)
             ) {
                 items(PlayerAvatarCatalog.avatars, key = { it.id }) { preset ->
                     val selected = preset.id == selectedAvatarId
-                    val accent = Color(preset.accentColorHex)
+                    val baseAccent = Color(preset.accentColorHex)
+                    val iconTint = if (isDark) lerp(baseAccent, Color.White, 0.38f) else baseAccent
                     Surface(
                         shape = CircleShape,
-                        color = if (selected) accent.copy(alpha = 0.22f) else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
+                        color = if (selected) {
+                            baseAccent.copy(alpha = if (isDark) 0.32f else 0.22f)
+                        } else {
+                            MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f)
+                        },
                         modifier = Modifier
-                            .size(48.dp)
+                            .size(46.dp)
                             .clip(CircleShape)
                             .border(
                                 width = if (selected) 2.5.dp else 1.dp,
-                                color = if (selected) accent else MaterialTheme.colorScheme.outlineVariant,
+                                color = if (selected) iconTint else MaterialTheme.colorScheme.outlineVariant,
                                 shape = CircleShape
                             )
                             .clickable(role = Role.RadioButton) { onSelectAvatar(preset.id) }
@@ -182,7 +193,7 @@ fun PlayerAvatarPickerCard(
                             Icon(
                                 imageVector = iconForAvatarId(preset.id),
                                 contentDescription = preset.titleFa,
-                                tint = accent,
+                                tint = iconTint,
                                 modifier = Modifier.size(24.dp)
                             )
                         }
@@ -191,7 +202,8 @@ fun PlayerAvatarPickerCard(
             }
 
             LazyRow(
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                contentPadding = PaddingValues(start = 2.dp, end = 16.dp)
             ) {
                 items(PlayerAvatarCatalog.frames, key = { it.id }) { frame ->
                     val selected = frame.id == selectedFrameId

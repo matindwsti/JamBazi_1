@@ -67,6 +67,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -86,6 +87,7 @@ import com.example.ui.components.SyncedCountdownProgressBar
 import com.example.ui.components.rememberSyncedCountdownRemainingMs
 import com.example.ui.esmfamil.EarlyTerminationVoteBanner
 import com.example.ui.session.ErrorMessageCard
+import com.example.ui.session.LocalSessionChatAction
 import com.example.ui.theme.KhafashiAmberAccent
 import com.example.ui.theme.KhafashiAmberContainerDark
 import com.example.ui.theme.KhafashiAmberContainerLight
@@ -175,6 +177,7 @@ fun KhafashiGameplayScreen(
                     }
                 },
                 actions = {
+                    LocalSessionChatAction.current?.invoke()
                     if (liveRemainingMs != null && khState.phase == KhafashiPhase.COUNTING) {
                         SyncedCountdownPill(
                             remainingMs = liveRemainingMs,
@@ -318,9 +321,10 @@ fun KhafashiGameplayScreen(
                                         Text(
                                             text = if (isLocal) "${participant.displayName} (شما)" else participant.displayName,
                                             style = MaterialTheme.typography.labelLarge,
+                                            color = MaterialTheme.colorScheme.onSurface,
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis,
-                                            modifier = Modifier.weight(1f, fill = false)
+                                            modifier = Modifier.widthIn(max = 112.dp)
                                         )
                                     }
                                     Row(
@@ -615,7 +619,7 @@ fun KhafashiGameplayScreen(
                                                 onClick = { onReportMistake(khState.currentTurnPlayerId) },
                                                 colors = ButtonDefaults.buttonColors(
                                                     containerColor = KhafashiCrimsonMistake,
-                                                    contentColor = MaterialTheme.colorScheme.onError
+                                                    contentColor = Color.White
                                                 ),
                                                 modifier = Modifier
                                                     .weight(1f)
@@ -818,7 +822,7 @@ fun KhafashiGameplayScreen(
                                             onClick = onConfirmMistake,
                                             colors = ButtonDefaults.buttonColors(
                                                 containerColor = KhafashiCrimsonMistake,
-                                                contentColor = MaterialTheme.colorScheme.onError
+                                                contentColor = Color.White
                                             ),
                                             modifier = Modifier
                                                 .weight(1f)

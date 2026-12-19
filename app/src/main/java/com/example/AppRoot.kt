@@ -298,7 +298,8 @@ fun AppRoot(
                     onSendReaction = resolvedSessionViewModel::sendQuickReaction,
                     onSendChatMessage = resolvedSessionViewModel::sendChatMessage,
                     onOpenPartyStatsSheet = resolvedSessionViewModel::openPartyStatsSheet,
-                    onClosePartyStatsSheet = resolvedSessionViewModel::closePartyStatsSheet
+                    onClosePartyStatsSheet = resolvedSessionViewModel::closePartyStatsSheet,
+                    onDismissError = resolvedSessionViewModel::clearLocalError
                 )
             }
         }

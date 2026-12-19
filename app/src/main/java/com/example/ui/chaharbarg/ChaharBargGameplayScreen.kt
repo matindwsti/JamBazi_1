@@ -2,6 +2,7 @@ package com.example.ui.chaharbarg
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -76,6 +77,7 @@ import com.example.ui.components.SyncedCountdownPill
 import com.example.ui.components.activeTurnGlow
 import com.example.ui.components.rememberSyncedCountdownRemainingMs
 import com.example.ui.session.ErrorMessageCard
+import com.example.ui.session.LocalSessionChatAction
 import com.example.ui.theme.CardSelectionEmerald
 import com.example.ui.theme.ChaharBargCaptureTeal
 import com.example.ui.theme.ChaharBargSurEmerald
@@ -85,6 +87,14 @@ import com.example.ui.theme.PlayingCardIvoryFace
 import com.example.ui.theme.PlayingCardRedSuit
 import com.example.ui.theme.SaffronGold
 import com.example.ui.theme.SaffronGoldInkFallback
+
+private fun chaharBargRankEquationLabel(rank: PlayingRank): String = when (rank) {
+    PlayingRank.ACE -> "آس"
+    PlayingRank.JACK -> "سرباز"
+    PlayingRank.QUEEN -> "بی‌بی"
+    PlayingRank.KING -> "شاه"
+    else -> rank.faceBadge
+}
 
 @Composable
 fun ChaharBargDealingPendingScreen(
@@ -262,6 +272,7 @@ fun ChaharBargGameplayScreen(
                     }
                 },
                 actions = {
+                    LocalSessionChatAction.current?.invoke()
                     if (liveRemainingMs != null) {
                         SyncedCountdownPill(
                             remainingMs = liveRemainingMs,
@@ -503,7 +514,7 @@ fun ChaharBargGameplayScreen(
                                         overflow = TextOverflow.Ellipsis
                                     )
                                     Text(
-                                        text = if (isTurn) "نوبت • ${PersianDigits.format(count)} برگ" else "${PersianDigits.format(count)} برگ",
+                                        text = if (isTurn) "نوبت | ${PersianDigits.format(count)} برگ" else "${PersianDigits.format(count)} برگ",
                                         style = MaterialTheme.typography.labelSmall,
                                         color = if (isTurn) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
                                         fontWeight = if (isTurn) FontWeight.Bold else FontWeight.Normal,
@@ -807,16 +818,19 @@ fun ChaharBargGameplayScreen(
                                         }
                                         else -> {
                                             val playedVal = chosen.card.rank.numericOrder
+                                            val chosenEqLabel = chaharBargRankEquationLabel(chosen.card.rank)
                                             if (selectedCards.isNotEmpty()) {
-                                                val tableExpr = selectedCards.joinToString(" + ") { it.rank.faceBadge }
+                                                val tableExpr = selectedCards.joinToString(" + ") {
+                                                    chaharBargRankEquationLabel(it.rank)
+                                                }
                                                 val total = playedVal + selectedCards.sumOf { it.rank.numericOrder }
                                                 if (total == 11 && canCapture) {
-                                                    "مجموع انتخاب: ${chosen.card.rank.faceBadge} + $tableExpr = ۱۱ ✓"
+                                                    "مجموع انتخاب: \u2066$chosenEqLabel + $tableExpr = ۱۱ ✓\u2069"
                                                 } else if (total < 11) {
                                                     val needed = 11 - total
-                                                    "مجموع انتخاب: ${chosen.card.rank.faceBadge} + $tableExpr = ${PersianDigits.format(total)} (نیاز به ${PersianDigits.format(needed)} دیگر)"
+                                                    "مجموع انتخاب: \u2066$chosenEqLabel + $tableExpr = ${PersianDigits.format(total)}\u2069 (نیاز به ${PersianDigits.format(needed)} دیگر)"
                                                 } else {
-                                                    "مجموع انتخاب: ${chosen.card.rank.faceBadge} + $tableExpr = ${PersianDigits.format(total)} (بیشتر از ۱۱)"
+                                                    "مجموع انتخاب: \u2066$chosenEqLabel + $tableExpr = ${PersianDigits.format(total)}\u2069 (بیشتر از ۱۱)"
                                                 }
                                             } else if (hasLegalCaptureOrSweep) {
                                                 "ترکیب جمع مجاز موجود است — از ترکیب‌های پیشنهادی یا کارت‌های زمین انتخاب کنید"
@@ -856,6 +870,8 @@ fun ChaharBargGameplayScreen(
                                     }
 
                                     if (distinctComboOptions.size > 1) {
+                                        val isDarkTheme = isSystemInDarkTheme()
+                                        val redChipSuitColor = if (isDarkTheme) Color(0xFFFF8A80) else PlayingCardRedSuit
                                         FlowRow(
                                             modifier = Modifier
                                                 .fillMaxWidth()
@@ -865,8 +881,8 @@ fun ChaharBargGameplayScreen(
                                         ) {
                                             distinctComboOptions.forEachIndexed { idx, comboRefs ->
                                                 val isComboActive = selectedTableSlotRefs.toSet() == comboRefs.toSet()
-                                                val comboLabel = comboRefs.mapNotNull { tableByRef[it]?.card?.rank?.faceBadge }
-                                                    .joinToString(" + ")
+                                                val comboCards = comboRefs.mapNotNull { tableByRef[it]?.card }
+                                                val chipDefaultInk = if (isComboActive) Color.White else MaterialTheme.colorScheme.onSecondaryContainer
                                                 Surface(
                                                     onClick = {
                                                         selectedTableSlotRefs = if (isComboActive) emptyList() else comboRefs
@@ -883,6 +899,7 @@ fun ChaharBargGameplayScreen(
                                                     ),
                                                     modifier = Modifier
                                                         .heightIn(min = 48.dp)
+                                                        .semantics(mergeDescendants = true) {}
                                                         .testTag("cb_combo_chip_$idx")
                                                 ) {
                                                     Row(
@@ -898,12 +915,27 @@ fun ChaharBargGameplayScreen(
                                                                 modifier = Modifier.size(14.dp)
                                                             )
                                                         }
-                                                        Text(
-                                                            text = comboLabel,
-                                                            style = MaterialTheme.typography.labelLarge,
-                                                            fontWeight = FontWeight.Bold,
-                                                            color = if (isComboActive) Color.White else MaterialTheme.colorScheme.onSecondaryContainer
-                                                        )
+                                                        comboCards.forEachIndexed { cardIdx, comboCard ->
+                                                            if (cardIdx > 0) {
+                                                                Text(
+                                                                    text = "+",
+                                                                    style = MaterialTheme.typography.labelLarge,
+                                                                    fontWeight = FontWeight.Bold,
+                                                                    color = chipDefaultInk
+                                                                )
+                                                            }
+                                                            val cardChipColor = when {
+                                                                isComboActive -> Color.White
+                                                                comboCard.suit.isRed -> redChipSuitColor
+                                                                else -> chipDefaultInk
+                                                            }
+                                                            Text(
+                                                                text = "${comboCard.rank.faceBadge}${comboCard.suit.symbol}\uFE0E",
+                                                                style = MaterialTheme.typography.labelLarge,
+                                                                fontWeight = FontWeight.Bold,
+                                                                color = cardChipColor
+                                                            )
+                                                        }
                                                     }
                                                 }
                                             }
@@ -931,8 +963,10 @@ fun ChaharBargGameplayScreen(
                                                 .heightIn(min = 48.dp)
                                                 .testTag("cb_capture_confirm_button")
                                         ) {
-                                            Icon(Icons.Filled.Check, contentDescription = null, modifier = Modifier.size(16.dp))
-                                            Spacer(modifier = Modifier.width(4.dp))
+                                            if (canCapture) {
+                                                Icon(Icons.Filled.Check, contentDescription = null, modifier = Modifier.size(16.dp))
+                                                Spacer(modifier = Modifier.width(4.dp))
+                                            }
                                             Text(
                                                 text = if (chosen.card.rank == PlayingRank.JACK) {
                                                     "جارو با سرباز"
@@ -1003,6 +1037,7 @@ fun ChaharBargGameplayScreen(
                             cardWidth = handCardW,
                             cardHeight = handCardH,
                             isSelected = { selectedHandSlotRef == it.slotRef },
+                            isPlayable = { isMyTurn && cbState.legalCaptureOptionsFor(it.card).isNotEmpty() },
                             modifier = Modifier.testTag("cb_local_hand_row")
                         ) { _, entry ->
                             val isSelected = selectedHandSlotRef == entry.slotRef

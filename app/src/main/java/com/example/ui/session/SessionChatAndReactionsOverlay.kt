@@ -19,7 +19,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
@@ -42,6 +41,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -64,8 +64,10 @@ import com.example.ui.components.PlayerAvatarBadge
 import com.example.ui.feedback.JamBaziSoundEffect
 import com.example.ui.feedback.LocalJamBaziFeedback
 
+val LocalSessionChatAction = compositionLocalOf<(@Composable () -> Unit)?> { null }
+
 /**
- * دکمه جمع‌وجور چت و واکنش در نشست زنده (با جایگذاری ایمن تا مزاحم دکمه‌های بازی نشود).
+ * دکمه جمع‌وجور چت و واکنش در نوار بالایی نشست زنده (بدون هم‌پوشانی با نوار امتیاز یا کارت‌ها).
  */
 @Composable
 fun SessionChatTriggerPill(
@@ -73,33 +75,27 @@ fun SessionChatTriggerPill(
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    Surface(
+    IconButton(
         onClick = onClick,
-        shape = CircleShape,
-        color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.92f),
-        contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
-        shadowElevation = 4.dp,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
         modifier = modifier
-            .size(48.dp)
+            .size(44.dp)
             .testTag("session_chat_fab")
     ) {
-        Box(contentAlignment = Alignment.Center) {
-            BadgedBox(
-                badge = {
-                    if (unreadCount > 0) {
-                        Badge(modifier = Modifier.testTag("session_chat_unread_badge")) {
-                            Text(PersianDigits.format(unreadCount.coerceAtMost(99)))
-                        }
+        BadgedBox(
+            badge = {
+                if (unreadCount > 0) {
+                    Badge(modifier = Modifier.testTag("session_chat_unread_badge")) {
+                        Text(PersianDigits.format(unreadCount.coerceAtMost(99)))
                     }
                 }
-            ) {
-                Icon(
-                    imageVector = Icons.AutoMirrored.Filled.Chat,
-                    contentDescription = "چت و واکنش‌های اتاق",
-                    modifier = Modifier.size(22.dp)
-                )
             }
+        ) {
+            Icon(
+                imageVector = Icons.AutoMirrored.Filled.Chat,
+                contentDescription = "چت و واکنش‌های اتاق",
+                tint = MaterialTheme.colorScheme.onSurface,
+                modifier = Modifier.size(22.dp)
+            )
         }
     }
 }
@@ -126,9 +122,10 @@ fun FloatingReactionsOverlay(
             visibleReactions.forEach { rx ->
                 Surface(
                     shape = CircleShape,
-                    color = MaterialTheme.colorScheme.surface.copy(alpha = 0.94f),
+                    color = MaterialTheme.colorScheme.surface,
+                    contentColor = MaterialTheme.colorScheme.onSurface,
                     shadowElevation = 4.dp,
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                     modifier = Modifier.testTag("floating_reaction_${rx.id}")
                 ) {
                     Row(
@@ -140,6 +137,8 @@ fun FloatingReactionsOverlay(
                         Text(
                             text = rx.senderDisplayName,
                             style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.onSurface,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
@@ -193,11 +192,14 @@ fun SessionChatAndReactionsSheet(
                 fontWeight = FontWeight.Bold
             )
 
-            LazyRow(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                contentPadding = PaddingValues(vertical = 2.dp)
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(vertical = 2.dp),
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                items(RoomSocialLimits.QUICK_REACTIONS, key = { it }) { emoji ->
+                RoomSocialLimits.QUICK_REACTIONS.forEach { emoji ->
                     Surface(
                         onClick = {
                             feedback?.playCue(JamBaziSoundEffect.CARD_PLAY, view = view)
@@ -206,11 +208,12 @@ fun SessionChatAndReactionsSheet(
                         shape = CircleShape,
                         color = MaterialTheme.colorScheme.surfaceVariant,
                         modifier = Modifier
-                            .size(48.dp)
+                            .weight(1f)
+                            .heightIn(min = 44.dp)
                             .testTag("quick_reaction_$emoji")
                     ) {
                         Box(contentAlignment = Alignment.Center) {
-                            Text(text = emoji, fontSize = 22.sp)
+                            Text(text = emoji, fontSize = 20.sp)
                         }
                     }
                 }
@@ -223,7 +226,7 @@ fun SessionChatAndReactionsSheet(
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Text(
-                        text = "هنوز پیامی ارسال نشده است. یک واکنش یا پیام کوتاه بفرستید!",
+                        text = "هنوز پیام متنی ارسال نشده است. واکنش‌های ایموجی به‌صورت لحظه‌ای روی صفحه نمایش داده می‌شوند.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(12.dp)

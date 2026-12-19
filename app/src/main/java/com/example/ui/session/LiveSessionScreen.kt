@@ -18,6 +18,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -197,7 +198,8 @@ fun LiveSessionScreen(
     onSendReaction: (String) -> Unit = {},
     onSendChatMessage: (String) -> Unit = {},
     onOpenPartyStatsSheet: (() -> Unit)? = null,
-    onClosePartyStatsSheet: () -> Unit = {}
+    onClosePartyStatsSheet: () -> Unit = {},
+    onDismissError: () -> Unit = {}
 ) {
     val snapshot = uiState.liveSnapshot
 
@@ -244,6 +246,13 @@ fun LiveSessionScreen(
         errorFa = uiState.effectiveErrorFa
     )
 
+    LaunchedEffect(uiState.effectiveErrorFa) {
+        if (!uiState.effectiveErrorFa.isNullOrBlank()) {
+            kotlinx.coroutines.delay(4_500L)
+            onDismissError()
+        }
+    }
+
     val presetsSlot: (@Composable (Map<String, String>, (Map<String, String>) -> Unit) -> Unit)? =
         if (onSaveGamePreset != null && onDeleteGamePreset != null) {
             { currentEntries, onApplyEntries ->
@@ -285,6 +294,22 @@ fun LiveSessionScreen(
             ygState?.phase == YogiPhase.MATCH_FINISHED
         )
 
+    val showSessionChatTrigger = (room.phase == RoomPhase.LOBBY || room.phase == RoomPhase.IN_MATCH) && !anySettingsSheetOpen
+    val chatActionSlot: (@Composable () -> Unit)? = if (showSessionChatTrigger) {
+        {
+            SessionChatTriggerPill(
+                unreadCount = unreadChatCount,
+                onClick = onOpenChatSheet
+            )
+        }
+    } else {
+        null
+    }
+
+    CompositionLocalProvider(
+        LocalSessionChatAction provides chatActionSlot,
+        LocalSessionErrorDismissAction provides onDismissError
+    ) {
     Box(modifier = Modifier.fillMaxSize()) {
     if (uiState.showYogiSettingsSheet && room.phase == RoomPhase.LOBBY) {
         val currentConfig = remember(room.settings?.customOptions) {
@@ -788,25 +813,18 @@ fun LiveSessionScreen(
         )
     }
 
-    if ((room.phase == RoomPhase.LOBBY || room.phase == RoomPhase.IN_MATCH) && !anySettingsSheetOpen) {
+    if (showSessionChatTrigger) {
         FloatingReactionsOverlay(
             reactions = snapshot.activeReactions,
             modifier = Modifier
                 .align(Alignment.TopCenter)
                 .statusBarsPadding()
-                .padding(top = 60.dp)
-        )
-        SessionChatTriggerPill(
-            unreadCount = unreadChatCount,
-            onClick = onOpenChatSheet,
-            modifier = Modifier
-                .align(Alignment.TopEnd)
-                .statusBarsPadding()
-                .padding(top = 64.dp, end = 10.dp)
+                .padding(top = 136.dp)
         )
     }
 
     VictoryCelebrationOverlay(visible = isMatchFinishedNow)
+    }
     }
 
     if (isChatSheetOpen) {

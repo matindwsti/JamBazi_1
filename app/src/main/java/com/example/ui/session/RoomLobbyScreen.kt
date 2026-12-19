@@ -106,6 +106,7 @@ import com.example.governance.RoomParticipant
 import com.example.session.LiveSessionPhase
 import com.example.session.LiveSessionUiSnapshot
 import com.example.ui.components.PlayerAvatarBadge
+import com.example.ui.session.LocalSessionChatAction
 import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
@@ -241,6 +242,7 @@ fun RoomLobbyScreen(
                     }
                 },
                 actions = {
+                    LocalSessionChatAction.current?.invoke()
                     if (onOpenPartyStats != null) {
                         IconButton(
                             onClick = onOpenPartyStats,

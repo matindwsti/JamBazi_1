@@ -75,6 +75,7 @@ import com.example.session.LiveSessionUiSnapshot
 import com.example.session.SyncedTimerKeys
 import com.example.ui.components.SyncedCountdownPill
 import com.example.ui.components.rememberSyncedCountdownRemainingMs
+import com.example.ui.session.LocalSessionChatAction
 
 private val ALLOWED_SCORE_OPTIONS = listOf(
     EsmFamilConstants.SCORE_INVALID,
@@ -149,6 +150,7 @@ fun EsmFamilReviewAndScoringScreen(
                     }
                 },
                 actions = {
+                    LocalSessionChatAction.current?.invoke()
                     Box {
                         IconButton(
                             onClick = { showMenu = true },

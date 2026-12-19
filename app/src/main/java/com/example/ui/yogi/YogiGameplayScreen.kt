@@ -78,6 +78,7 @@ import com.example.ui.components.activeTurnGlow
 import com.example.ui.components.SyncedCountdownProgressBar
 import com.example.ui.components.rememberSyncedCountdownRemainingMs
 import com.example.ui.esmfamil.EarlyTerminationVoteBanner
+import com.example.ui.session.LocalSessionChatAction
 import com.example.ui.session.ErrorMessageCard
 import com.example.ui.theme.YogiCardOnVivid
 import com.example.ui.theme.YogiGreenBorderDark
@@ -158,6 +159,7 @@ fun YogiGameplayScreen(
                     }
                 },
                 actions = {
+                    LocalSessionChatAction.current?.invoke()
                     if (liveRemainingMs != null && ygState.phase == YogiPhase.POSE_ADOPT) {
                         SyncedCountdownPill(
                             remainingMs = liveRemainingMs,

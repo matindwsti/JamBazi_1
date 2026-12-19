@@ -403,6 +403,7 @@ fun <T> FannedCardsRow(
     cardHeight: Dp,
     isSelected: (T) -> Boolean,
     modifier: Modifier = Modifier,
+    isPlayable: (T) -> Boolean = { false },
     liftHeadroom: Dp = 18.dp,
     maxFanAngleDeg: Float = 7.5f,
     cardContent: @Composable (index: Int, item: T) -> Unit
@@ -437,6 +438,7 @@ fun <T> FannedCardsRow(
         ) {
             items.forEachIndexed { idx, item ->
                 val selected = isSelected(item)
+                val playable = isPlayable(item)
                 val delta = idx - midIndex
                 val normalized = if (midIndex <= 0f) 0f else delta / midIndex
                 val fanAngle = if (selected) 0f else delta * fanStepDeg
@@ -446,11 +448,16 @@ fun <T> FannedCardsRow(
                 } else {
                     step * idx
                 }
+                val cardZIndex = when {
+                    selected -> (count * 2 + 40).toFloat()
+                    playable -> (count + 10 + idx).toFloat()
+                    else -> idx.toFloat()
+                }
 
                 Box(
                     modifier = Modifier
                         .offset(x = xOffset, y = -(arcDropMax - arcOffsetY) - bottomHeadroom)
-                        .zIndex(if (selected) (count + 20).toFloat() else idx.toFloat())
+                        .zIndex(cardZIndex)
                         .graphicsLayer {
                             rotationZ = fanAngle
                         }

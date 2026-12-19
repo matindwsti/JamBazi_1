@@ -5,6 +5,7 @@ import androidx.compose.animation.core.spring
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -27,7 +28,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
@@ -67,7 +67,13 @@ fun StandardPlayingCardFace(
     cardHeight: Dp = 112.dp,
     onClick: (() -> Unit)? = null
 ) {
-    val suitColor = if (card.suit.isRed) PlayingCardRedSuit else PlayingCardBlackSuit
+    val baseSuitColor = if (card.suit.isRed) PlayingCardRedSuit else PlayingCardBlackSuit
+    val suitColor = when {
+        isDimmed && card.suit.isRed -> Color(0xFF9C5E5C)
+        isDimmed -> Color(0xFF5D6370)
+        else -> baseSuitColor
+    }
+    val cardSurfaceColor = if (isDimmed) Color(0xFFDDD7CA) else PlayingCardIvoryFace
     val targetLift = when {
         isSelected -> (-16).dp
         isPlayable -> (-4).dp
@@ -78,35 +84,41 @@ fun StandardPlayingCardFace(
         animationSpec = spring(),
         label = "playingCardLift"
     )
-    val cardAlpha = if (isDimmed) 0.52f else 1f
     val borderStroke = when {
         isSelected -> BorderStroke(3.dp, CardSelectionGold)
-        isPlayable -> BorderStroke(2.dp, PlayingCardGoldHighlight.copy(alpha = 0.88f))
+        isPlayable -> BorderStroke(2.dp, PlayingCardGoldHighlight.copy(alpha = 0.9f))
+        isDimmed -> BorderStroke(1.5.dp, Color(0xFFB3AC9E))
         else -> BorderStroke(1.5.dp, PlayingCardIvoryRim)
     }
 
     val rankLabel = card.rank.faceBadge
-    val cornerFontSize = if (rankLabel.length >= 2) 11.sp else 13.sp
-    val centerSuitSize = when (card.rank) {
-        PlayingRank.ACE, PlayingRank.JACK, PlayingRank.QUEEN, PlayingRank.KING -> 26.sp
-        else -> 28.sp
+    val isCompactCard = cardWidth <= 64.dp || cardHeight <= 92.dp
+    val cornerFontSize = when {
+        rankLabel.length >= 2 && isCompactCard -> 9.5.sp
+        rankLabel.length >= 2 -> 10.5.sp
+        isCompactCard -> 11.sp
+        else -> 12.5.sp
     }
+    val cornerSuitSize = if (isCompactCard) 9.5.sp else 10.5.sp
+    val centerSuitSize = (cardHeight.value * 0.22f).coerceIn(17f, 24f).sp
+    val cornerPipLineHeight = if (isCompactCard) 10.5.sp else 12.sp
+    val innerPad = if (isCompactCard) 4.dp else 5.dp
 
     val innerContent: @Composable () -> Unit = {
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .background(PlayingCardIvoryFace)
+                .background(cardSurfaceColor)
                 .then(
                     if (isSelected) {
                         Modifier.border(
                             width = 1.5.dp,
-                            color = CardSelectionEmerald.copy(alpha = 0.85f),
+                            color = CardSelectionEmerald.copy(alpha = 0.9f),
                             shape = RoundedCornerShape(12.dp)
                         )
                     } else Modifier
                 )
-                .padding(5.dp)
+                .padding(innerPad)
         ) {
             // شاخص گوشه بالا
             Column(
@@ -116,15 +128,15 @@ fun StandardPlayingCardFace(
                 Text(
                     text = rankLabel,
                     fontSize = cornerFontSize,
-                    lineHeight = 13.sp,
+                    lineHeight = cornerPipLineHeight,
                     fontWeight = FontWeight.ExtraBold,
                     color = suitColor,
                     maxLines = 1
                 )
                 Text(
-                    text = card.suit.symbol,
-                    fontSize = 11.sp,
-                    lineHeight = 11.sp,
+                    text = "${card.suit.symbol}\uFE0E",
+                    fontSize = cornerSuitSize,
+                    lineHeight = cornerPipLineHeight,
                     color = suitColor
                 )
             }
@@ -155,7 +167,7 @@ fun StandardPlayingCardFace(
             if (specialTagFa != null) {
                 Surface(
                     shape = RoundedCornerShape(6.dp),
-                    color = suitColor.copy(alpha = 0.14f),
+                    color = if (isDimmed) Color(0xFFCFC8B9) else Color(0xFFF0E7D5),
                     modifier = Modifier.align(if (isSelected) Alignment.BottomStart else Alignment.TopEnd)
                 ) {
                     Text(
@@ -169,14 +181,16 @@ fun StandardPlayingCardFace(
                 }
             }
 
-            // نماد و رتبه مرکزی کارت
+            // نماد و رتبه مرکزی کارت (با فاصله کافی از شاخص‌های گوشه)
             Column(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.Center,
-                modifier = Modifier.align(Alignment.Center)
+                modifier = Modifier
+                    .align(Alignment.Center)
+                    .padding(vertical = if (isCompactCard) 12.dp else 14.dp)
             ) {
                 Text(
-                    text = card.suit.symbol,
+                    text = "${card.suit.symbol}\uFE0E",
                     fontSize = centerSuitSize,
                     lineHeight = centerSuitSize,
                     color = suitColor,
@@ -185,7 +199,8 @@ fun StandardPlayingCardFace(
                 if (card.rank in setOf(PlayingRank.ACE, PlayingRank.JACK, PlayingRank.QUEEN, PlayingRank.KING)) {
                     Text(
                         text = card.rank.titleFa,
-                        fontSize = 10.sp,
+                        fontSize = if (isCompactCard) 9.sp else 10.sp,
+                        lineHeight = 11.sp,
                         fontWeight = FontWeight.Bold,
                         color = suitColor,
                         maxLines = 1
@@ -199,15 +214,15 @@ fun StandardPlayingCardFace(
                 modifier = Modifier.align(Alignment.BottomEnd)
             ) {
                 Text(
-                    text = card.suit.symbol,
-                    fontSize = 11.sp,
-                    lineHeight = 11.sp,
+                    text = "${card.suit.symbol}\uFE0E",
+                    fontSize = cornerSuitSize,
+                    lineHeight = cornerPipLineHeight,
                     color = suitColor
                 )
                 Text(
                     text = rankLabel,
                     fontSize = cornerFontSize,
-                    lineHeight = 13.sp,
+                    lineHeight = cornerPipLineHeight,
                     fontWeight = FontWeight.ExtraBold,
                     color = suitColor,
                     maxLines = 1
@@ -220,7 +235,6 @@ fun StandardPlayingCardFace(
     val cardModifier = modifier
         .size(width = cardWidth, height = cardHeight)
         .offset(y = liftOffset)
-        .alpha(cardAlpha)
         .semantics(mergeDescendants = true) {
             contentDescription = a11yDesc
         }
@@ -229,11 +243,12 @@ fun StandardPlayingCardFace(
         Surface(
             onClick = onClick,
             shape = RoundedCornerShape(14.dp),
-            color = PlayingCardIvoryFace,
+            color = cardSurfaceColor,
             border = borderStroke,
             shadowElevation = when {
                 isSelected -> 12.dp
                 isPlayable -> 6.dp
+                isDimmed -> 1.dp
                 else -> 3.dp
             },
             modifier = cardModifier
@@ -243,10 +258,12 @@ fun StandardPlayingCardFace(
     } else {
         ElevatedCard(
             shape = RoundedCornerShape(14.dp),
+            colors = CardDefaults.elevatedCardColors(containerColor = cardSurfaceColor),
             elevation = CardDefaults.elevatedCardElevation(
                 defaultElevation = when {
                     isSelected -> 12.dp
                     isPlayable -> 6.dp
+                    isDimmed -> 1.dp
                     else -> 3.dp
                 }
             ),
@@ -267,17 +284,24 @@ fun StandardPlayingCardBack(
     cardHeight: Dp = 108.dp,
     remainingCount: Int? = null,
     badgeText: String? = null,
+    isDimmed: Boolean = false,
     onClick: (() -> Unit)? = null
 ) {
+    val outerBackColor = if (isDimmed) Color(0xFF1C2436) else PlayingCardBackIndigo
+    val innerBackColor = if (isDimmed) Color(0xFF263149) else PlayingCardBackIndigoInner
+    val trimBorderColor = if (isDimmed) Color(0xFFB59A5B) else PlayingCardBackGoldTrim
+    val labelTextColor = if (isDimmed) Color(0xFFEBD9A8) else PlayingCardBackGoldTrim
+    val pipColor = if (isDimmed) Color(0xFFDDE3EF) else PlayingCardIvoryFace
+
     val content: @Composable () -> Unit = {
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .background(PlayingCardBackIndigo)
+                .background(outerBackColor)
                 .padding(5.dp)
                 .border(
                     width = 1.5.dp,
-                    color = PlayingCardBackGoldTrim.copy(alpha = 0.8f),
+                    color = trimBorderColor,
                     shape = RoundedCornerShape(10.dp)
                 )
                 .padding(5.dp),
@@ -286,7 +310,7 @@ fun StandardPlayingCardBack(
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .background(PlayingCardBackIndigoInner, RoundedCornerShape(7.dp)),
+                    .background(innerBackColor, RoundedCornerShape(7.dp)),
                 contentAlignment = Alignment.Center
             ) {
                 Column(
@@ -294,21 +318,21 @@ fun StandardPlayingCardBack(
                     verticalArrangement = Arrangement.spacedBy(3.dp)
                 ) {
                     Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Text("♠", color = PlayingCardBackGoldTrim, fontSize = 11.sp)
-                        Text("♥", color = PlayingCardBackGoldTrim, fontSize = 11.sp)
+                        Text("♠\uFE0E", color = pipColor, fontSize = 11.sp)
+                        Text("♥\uFE0E", color = labelTextColor, fontSize = 11.sp)
                     }
                     Text(
                         text = badgeText ?: "جمع‌بازی",
                         style = MaterialTheme.typography.labelSmall,
                         fontWeight = FontWeight.Bold,
-                        color = PlayingCardBackGoldTrim,
+                        color = labelTextColor,
                         maxLines = 1
                     )
                     if (remainingCount != null) {
                         Text(
                             text = "${PersianDigits.format(remainingCount)} برگ",
                             style = MaterialTheme.typography.labelSmall,
-                            color = PlayingCardIvoryFace,
+                            color = pipColor,
                             maxLines = 1
                         )
                     }
@@ -331,8 +355,8 @@ fun StandardPlayingCardBack(
         Surface(
             onClick = onClick,
             shape = RoundedCornerShape(14.dp),
-            color = PlayingCardBackIndigo,
-            border = BorderStroke(1.5.dp, PlayingCardBackGoldTrim),
+            color = outerBackColor,
+            border = BorderStroke(1.5.dp, trimBorderColor),
             shadowElevation = 5.dp,
             modifier = backModifier
         ) {
@@ -341,9 +365,10 @@ fun StandardPlayingCardBack(
     } else {
         ElevatedCard(
             shape = RoundedCornerShape(14.dp),
-            elevation = CardDefaults.elevatedCardElevation(defaultElevation = 4.dp),
+            colors = CardDefaults.elevatedCardColors(containerColor = outerBackColor),
+            elevation = CardDefaults.elevatedCardElevation(defaultElevation = 2.dp),
             modifier = backModifier.border(
-                BorderStroke(1.5.dp, PlayingCardBackGoldTrim),
+                BorderStroke(1.5.dp, trimBorderColor),
                 RoundedCornerShape(14.dp)
             )
         ) {
@@ -353,7 +378,7 @@ fun StandardPlayingCardBack(
 }
 
 /**
- * نشانگر کوچک خال فعال برای میز بازی.
+ * نشانگر کوچک خال فعال برای میز بازی (هماهنگ با تم روز و شب).
  */
 @Composable
 fun PlayingSuitChipBadge(
@@ -361,17 +386,22 @@ fun PlayingSuitChipBadge(
     modifier: Modifier = Modifier,
     prefixFa: String = "خال فعال"
 ) {
-    val suitColor = if (suit.isRed) PlayingCardRedSuit else PlayingCardBlackSuit
+    val isDark = isSystemInDarkTheme()
+    val suitColor = if (suit.isRed) {
+        if (isDark) Color(0xFFFF7B72) else PlayingCardRedSuit
+    } else {
+        MaterialTheme.colorScheme.onSurface
+    }
     Surface(
         shape = RoundedCornerShape(50),
-        color = PlayingCardIvoryFace,
-        border = BorderStroke(1.5.dp, suitColor.copy(alpha = 0.6f)),
+        color = MaterialTheme.colorScheme.surface,
+        border = BorderStroke(1.2.dp, suitColor.copy(alpha = 0.55f)),
         modifier = modifier
             .semantics(mergeDescendants = true) {}
             .testTag("playing_suit_badge_${suit.wireCode}")
     ) {
         Text(
-            text = "$prefixFa: ${suit.titleFa} ${suit.symbol}",
+            text = "$prefixFa: ${suit.titleFa} ${suit.symbol}\uFE0E",
             style = MaterialTheme.typography.labelMedium,
             fontWeight = FontWeight.Bold,
             color = suitColor,

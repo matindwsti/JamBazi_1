@@ -90,6 +90,7 @@ import com.example.core.util.PersianDigits
 import com.example.game.dotsandboxes.BoardEdge
 import com.example.ui.components.PlayerAvatarBadge
 import com.example.ui.components.activeTurnGlow
+import com.example.ui.session.LocalSessionChatAction
 import com.example.game.dotsandboxes.DotsAndBoxesFinishReason
 import com.example.game.dotsandboxes.DotsAndBoxesMatchState
 import com.example.game.dotsandboxes.DotsAndBoxesPhase
@@ -197,6 +198,7 @@ fun DotsAndBoxesGameplayScreen(
                     }
                 },
                 actions = {
+                    LocalSessionChatAction.current?.invoke()
                     if (liveRemainingMs != null) {
                         SyncedCountdownPill(
                             remainingMs = liveRemainingMs,

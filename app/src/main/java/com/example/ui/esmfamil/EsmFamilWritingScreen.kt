@@ -66,6 +66,7 @@ import com.example.session.LiveSessionUiSnapshot
 import com.example.session.SyncedTimerKeys
 import com.example.ui.components.SyncedCountdownPill
 import com.example.ui.components.rememberSyncedCountdownRemainingMs
+import com.example.ui.session.LocalSessionChatAction
 
 /**
  * صفحه نوشتن پاسخ‌ها (`WRITING`) و حالت قفل هم‌زمان و جمع‌آوری (`LOCKED_COLLECTING`) بازی «اسم فامیل».
@@ -133,6 +134,7 @@ fun EsmFamilWritingScreen(
                     }
                 },
                 actions = {
+                    LocalSessionChatAction.current?.invoke()
                     if (liveRemainingMs != null) {
                         SyncedCountdownPill(
                             remainingMs = liveRemainingMs,

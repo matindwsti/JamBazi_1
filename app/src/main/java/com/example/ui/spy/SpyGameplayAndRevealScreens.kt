@@ -93,6 +93,7 @@ import com.example.game.spy.SpyRoundResolutionReason
 import com.example.game.spy.SpyRoundWinnerSide
 import com.example.game.spy.SpySecretRole
 import com.example.game.spy.SpyVariantMode
+import com.example.ui.session.LocalSessionChatAction
 import com.example.governance.PlayerId
 import com.example.session.LiveSessionUiSnapshot
 import com.example.session.SyncedTimerKeys
@@ -1260,6 +1261,7 @@ fun SpyRoundRevealAndResultsScreen(
                     }
                 },
                 actions = {
+                    LocalSessionChatAction.current?.invoke()
                     IconButton(
                         onClick = { showLeaveConfirm = true },
                         modifier = Modifier
@@ -2021,6 +2023,7 @@ private fun SpyMatchTopBar(
             }
         },
         actions = {
+            LocalSessionChatAction.current?.invoke()
             Box {
                 IconButton(
                     onClick = { menuExpanded = true },

@@ -182,6 +182,8 @@ class LiveSessionRuntimeController(
     private var listeningEndpoint: ListeningEndpoint? = null
     private var compactJoinCode: String? = null
     private var lastErrorFa: String? = null
+    private var lastErrorIsTransientSecurity: Boolean = false
+    private var lastErrorSetAtMs: Long = 0L
     private var lastSecurityAlert: SecurityAlertInfo? = null
     private var successfulReconnections: Long = 0L
 
@@ -470,6 +472,7 @@ class LiveSessionRuntimeController(
 
     suspend fun clearError() = onActor {
         lastErrorFa = null
+        lastErrorIsTransientSecurity = false
         publishSnapshot()
     }
 
@@ -1856,6 +1859,10 @@ class LiveSessionRuntimeController(
         }
         maybeResendJoinClusterRequestOnActor()
         pruneExpiredSocialReactions(clock.nowMs())
+        if (lastErrorFa != null && lastErrorIsTransientSecurity && (clock.nowMs() - lastErrorSetAtMs) >= 4_500L) {
+            lastErrorFa = null
+            lastErrorIsTransientSecurity = false
+        }
         publishSnapshot()
     }
 
@@ -1917,11 +1924,10 @@ class LiveSessionRuntimeController(
                 is SecurityInboundOutcome.SecurityRejected -> {
                     val isKeyMismatch =
                         outcome.reason == com.example.security.SecurityRejectionReason.PEER_KEY_MISMATCH
-                    lastErrorFa = if (isKeyMismatch) {
-                        "هشدار امنیتی: کلید هویتی دستگاه همتا تغییر کرده و اتصال مسدود شد."
-                    } else {
-                        "رد امنیتی: ${outcome.reason.name}"
-                    }
+                    lastErrorFa = securityRejectionReasonToFa(outcome.reason)
+                    lastErrorIsTransientSecurity = !isKeyMismatch &&
+                        outcome.reason != com.example.security.SecurityRejectionReason.PEER_REJECTED
+                    lastErrorSetAtMs = clock.nowMs()
                     if (isKeyMismatch || outcome.reason == com.example.security.SecurityRejectionReason.PEER_REJECTED) {
                         lastSecurityAlert = SecurityAlertInfo(
                             peerId = securityManager.peerIdForConnection(outcome.connectionId),
@@ -1973,7 +1979,47 @@ class LiveSessionRuntimeController(
         )
     }
 
+    private fun securityRejectionReasonToFa(reason: com.example.security.SecurityRejectionReason): String =
+        when (reason) {
+            com.example.security.SecurityRejectionReason.PEER_KEY_MISMATCH ->
+                "هشدار امنیتی: کلید هویتی دستگاه همتا تغییر کرده و اتصال مسدود شد."
+            com.example.security.SecurityRejectionReason.PEER_UNVERIFIED ->
+                "اتصال همتا هنوز تأیید امنیتی نشده است؛ در حال همگام‌سازی..."
+            com.example.security.SecurityRejectionReason.PEER_REJECTED ->
+                "تأیید امنیتی توسط همتا رد شد و اتصال بسته شد."
+            com.example.security.SecurityRejectionReason.PEER_IDENTITY_MISMATCH ->
+                "شناسه هویتی همتا با کلید امنیتی مطابقت ندارد."
+            com.example.security.SecurityRejectionReason.ROOM_OR_SESSION_MISMATCH ->
+                "بسته دریافتی مربوط به این اتاق یا نشست نیست."
+            com.example.security.SecurityRejectionReason.HANDSHAKE_TIMED_OUT ->
+                "زمان برقراری اتصال امن به پایان رسید؛ تلاش مجدد..."
+            com.example.security.SecurityRejectionReason.HANDSHAKE_INVALID_STATE ->
+                "وضعیت دست‌دادن امن نامعتبر بود؛ اتصال مجدد انجام می‌شود."
+            com.example.security.SecurityRejectionReason.REPLAY_DETECTED,
+            com.example.security.SecurityRejectionReason.STALE_SEQUENCE_OUTSIDE_WINDOW ->
+                "بسته تکراری یا قدیمی در کانال امن نادیده گرفته شد."
+            com.example.security.SecurityRejectionReason.AUTHENTICATION_TAG_FAILED ->
+                "اصالت بسته رمزنگاری‌شده تأیید نشد و رد گردید."
+            com.example.security.SecurityRejectionReason.INVALID_SIGNATURE,
+            com.example.security.SecurityRejectionReason.INVALID_EPHEMERAL_KEY ->
+                "امضای امنیتی پیام معتبر نبود."
+            com.example.security.SecurityRejectionReason.MALFORMED_FRAME,
+            com.example.security.SecurityRejectionReason.UNSUPPORTED_PROTOCOL_VERSION,
+            com.example.security.SecurityRejectionReason.FRAME_TOO_LARGE,
+            com.example.security.SecurityRejectionReason.INVALID_DIRECTION ->
+                "بسته شبکه نامعتبر بود و نادیده گرفته شد."
+            com.example.security.SecurityRejectionReason.NONCE_LIMIT_EXCEEDED ->
+                "سقف رمزنگاری نشست تکمیل شد؛ بازکلیدگذاری انجام می‌شود."
+            com.example.security.SecurityRejectionReason.SESSION_CLOSED,
+            com.example.security.SecurityRejectionReason.NO_ACTIVE_SESSION ->
+                "نشست امن هم‌اکنون فعال نیست."
+        }
+
     private fun onPeerChannelVerifiedOnActor(peerId: PeerId, wasAutoReconnect: Boolean) {
+        if (lastErrorIsTransientSecurity) {
+            lastErrorFa = null
+            lastErrorIsTransientSecurity = false
+        }
         connectingPeerIds.remove(peerId)
         reconnectJobs.remove(peerId)?.cancel()
         reconnectAttempts.remove(peerId)
@@ -2014,6 +2060,10 @@ class LiveSessionRuntimeController(
         senderPeerId: PeerId,
         message: EncryptedSessionMessage
     ) {
+        if (lastErrorIsTransientSecurity) {
+            lastErrorFa = null
+            lastErrorIsTransientSecurity = false
+        }
         when (message) {
             is EncryptedSessionMessage.RaftRpc -> {
                 // تضمین هویت فرستنده در مرز امنیتی: شناسه فرستنده مستقیماً از کانال AEAD احرازشده می‌آید.
