@@ -410,7 +410,7 @@ fun TabletopDealingOverlay(
                         .graphicsLayer {
                             rotationZ = spinDeg
                             rotationY = flipDeg
-                            cameraDistance = 14f * density.density
+                            cameraDistance = 14f * density
                         }
                         .size(width = cardW, height = cardH)
                         .clip(RoundedCornerShape(8.dp))
