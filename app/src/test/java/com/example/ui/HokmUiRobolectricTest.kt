@@ -187,7 +187,9 @@ class HokmUiRobolectricTest {
             .performScrollToNode(hasTestTag("lobby_hokm_summary"))
         composeRule.onNodeWithTag("lobby_hokm_summary").assertIsDisplayed()
         composeRule.onNodeWithTag("open_hokm_settings_button").assertIsDisplayed()
-        composeRule.onNodeWithText("افزودن ربات هوشمند").performScrollTo().performClick()
+        composeRule.onNodeWithTag("lobby_list")
+            .performScrollToNode(hasTestTag("lobby_add_bot_button"))
+        composeRule.onNodeWithTag("lobby_add_bot_button").assertIsDisplayed().performClick()
         assertTrue(addBotCalled)
     }
 
