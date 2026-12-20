@@ -28,6 +28,8 @@ import com.example.game.chaharbarg.ChaharBargConfig
 import com.example.game.chaharbarg.ChaharBargConstants
 import com.example.game.haftkhabis.HaftKhabisConfig
 import com.example.game.haftkhabis.HaftKhabisConstants
+import com.example.game.hokm.HokmConfig
+import com.example.game.hokm.HokmConstants
 import com.example.game.khafashi.KhafashiConfig
 import com.example.game.khafashi.KhafashiConstants
 import com.example.game.spy.SpyConfig
@@ -92,6 +94,7 @@ data class SessionScreenUiState(
     val showUnoSettingsSheet: Boolean = false,
     val showHaftKhabisSettingsSheet: Boolean = false,
     val showChaharBargSettingsSheet: Boolean = false,
+    val showHokmSettingsSheet: Boolean = false,
     val showKhafashiSettingsSheet: Boolean = false,
     val showYogiSettingsSheet: Boolean = false,
     val isChatSheetOpen: Boolean = false,
@@ -359,6 +362,21 @@ class SessionViewModel(
         }
     }
 
+    fun createSoloHokmRoom(
+        botCount: Int,
+        config: HokmConfig = HokmConfig(),
+        onEnteredSession: () -> Unit
+    ) {
+        launchSoloRoom(onEnteredSession) { name, avatarToken ->
+            sessionGateway.createSoloHokmRoom(
+                displayName = name,
+                avatarToken = avatarToken,
+                botCount = botCount,
+                config = config
+            )
+        }
+    }
+
     private fun launchSoloRoom(
         onEnteredSession: () -> Unit,
         launcher: suspend (displayName: String, avatarToken: String) -> Result<*>
@@ -587,6 +605,7 @@ class SessionViewModel(
                         showUnoSettingsSheet = false,
                         showHaftKhabisSettingsSheet = false,
                         showChaharBargSettingsSheet = false,
+                        showHokmSettingsSheet = false,
                         showKhafashiSettingsSheet = false,
                         showYogiSettingsSheet = false,
                         localErrorFa = null,
@@ -615,6 +634,7 @@ class SessionViewModel(
                 showUnoSettingsSheet = selectedGameId == UnoConstants.GAME_ID,
                 showHaftKhabisSettingsSheet = selectedGameId == HaftKhabisConstants.GAME_ID,
                 showChaharBargSettingsSheet = selectedGameId == ChaharBargConstants.GAME_ID,
+                showHokmSettingsSheet = selectedGameId == HokmConstants.GAME_ID,
                 showKhafashiSettingsSheet = selectedGameId == KhafashiConstants.GAME_ID,
                 showYogiSettingsSheet = selectedGameId == YogiConstants.GAME_ID
             )
@@ -631,6 +651,7 @@ class SessionViewModel(
                 showUnoSettingsSheet = false,
                 showHaftKhabisSettingsSheet = false,
                 showChaharBargSettingsSheet = false,
+                showHokmSettingsSheet = false,
                 showKhafashiSettingsSheet = false,
                 showYogiSettingsSheet = false
             )
@@ -1244,6 +1265,68 @@ class SessionViewModel(
         }
     }
 
+    fun saveHokmConfig(config: HokmConfig) {
+        val snap = _uiState.value.liveSnapshot ?: return
+        val existingSettings = snap.roomState.settings ?: LobbySettings(
+            selectedGameId = HokmConstants.GAME_ID,
+            maxPlayers = _uiState.value.selectedMaxPlayers
+        )
+        val updated = existingSettings.copy(
+            selectedGameId = HokmConstants.GAME_ID,
+            customOptions = config.toRawConfigMap()
+        )
+        viewModelScope.launch {
+            val res = sessionGateway.updateLobbySettings(updated)
+            if (res.isSuccess) {
+                _uiState.update {
+                    it.copy(
+                        showEsmFamilSettingsSheet = false,
+                        showDotsAndBoxesSettingsSheet = false,
+                        showSpySettingsSheet = false,
+                        showCodenamesSettingsSheet = false,
+                        showUnoSettingsSheet = false,
+                        showHaftKhabisSettingsSheet = false,
+                        showChaharBargSettingsSheet = false,
+                        showHokmSettingsSheet = false,
+                        localErrorFa = null,
+                        statusMessageFa = "تنظیمات «حکم» در اتاق ثبت شد."
+                    )
+                }
+            } else {
+                _uiState.update {
+                    it.copy(localErrorFa = res.exceptionOrNull()?.message ?: "خطا در ذخیره تنظیمات حکم.")
+                }
+            }
+        }
+    }
+
+    fun selectHokmTrump(trumpSuit: PlayingSuit) {
+        viewModelScope.launch {
+            val res = sessionGateway.selectHokmTrump(trumpSuit)
+            if (res.isFailure) {
+                _uiState.update { it.copy(localErrorFa = res.exceptionOrNull()?.message) }
+            }
+        }
+    }
+
+    fun playHokmCard(slotRef: DeckSlotRef) {
+        viewModelScope.launch {
+            val res = sessionGateway.playHokmCard(slotRef)
+            if (res.isFailure) {
+                _uiState.update { it.copy(localErrorFa = res.exceptionOrNull()?.message) }
+            }
+        }
+    }
+
+    fun advanceHokmAfterHandResults() {
+        viewModelScope.launch {
+            val res = sessionGateway.advanceHokmAfterHandResults()
+            if (res.isFailure) {
+                _uiState.update { it.copy(localErrorFa = res.exceptionOrNull()?.message) }
+            }
+        }
+    }
+
     fun replaySoloChaharBargMatch() {
         replaySoloMatch()
     }
@@ -1279,6 +1362,7 @@ class SessionViewModel(
                         showUnoSettingsSheet = false,
                         showHaftKhabisSettingsSheet = false,
                         showChaharBargSettingsSheet = false,
+                        showHokmSettingsSheet = false,
                         showKhafashiSettingsSheet = false,
                         localErrorFa = null,
                         statusMessageFa = "تنظیمات «خفاشی» در اتاق ثبت شد."
@@ -1368,6 +1452,7 @@ class SessionViewModel(
                         showUnoSettingsSheet = false,
                         showHaftKhabisSettingsSheet = false,
                         showChaharBargSettingsSheet = false,
+                        showHokmSettingsSheet = false,
                         showKhafashiSettingsSheet = false,
                         showYogiSettingsSheet = false,
                         localErrorFa = null,
@@ -1540,6 +1625,7 @@ class SessionViewModel(
                     showUnoSettingsSheet = false,
                     showHaftKhabisSettingsSheet = false,
                     showChaharBargSettingsSheet = false,
+                    showHokmSettingsSheet = false,
                     showKhafashiSettingsSheet = false,
                     showYogiSettingsSheet = false,
                     isChatSheetOpen = false,

@@ -48,6 +48,7 @@ import com.example.domain.model.ChaharBargTableStyle
 import com.example.domain.model.GameAnimationSpeed
 import com.example.game.chaharbarg.ChaharBargConstants
 import com.example.game.haftkhabis.HaftKhabisConstants
+import com.example.game.hokm.HokmConstants
 import com.example.ui.carddeck.CardBackPatternCanvas
 
 /**
@@ -67,8 +68,11 @@ fun InGameQuickSettingsSheet(
     onDismiss: () -> Unit
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    val showCardBackPicker = gameId == ChaharBargConstants.GAME_ID || gameId == HaftKhabisConstants.GAME_ID
-    val showTableStylePicker = gameId == ChaharBargConstants.GAME_ID
+    val showCardBackPicker = gameId == ChaharBargConstants.GAME_ID ||
+        gameId == HaftKhabisConstants.GAME_ID ||
+        gameId == HokmConstants.GAME_ID
+    val showTableStylePicker = gameId == ChaharBargConstants.GAME_ID ||
+        gameId == HokmConstants.GAME_ID
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -235,11 +239,11 @@ fun InGameQuickSettingsSheet(
                 }
             }
 
-            // ۴. طرح پس‌زمینه میز چهاربرگ
+            // ۴. طرح پس‌زمینه میز بازی (چهاربرگ و حکم)
             if (showTableStylePicker) {
                 HorizontalDivider()
                 Text(
-                    text = "طرح پس‌زمینه میز چهاربرگ",
+                    text = if (gameId == HokmConstants.GAME_ID) "طرح پس‌زمینه میز حکم" else "طرح پس‌زمینه میز چهاربرگ",
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.SemiBold
                 )

@@ -15,6 +15,8 @@ import com.example.game.esmfamil.EsmFamilConstants
 import com.example.game.esmfamil.EsmFamilRoundPhase
 import com.example.game.haftkhabis.HaftKhabisConstants
 import com.example.game.haftkhabis.HaftKhabisPhase
+import com.example.game.hokm.HokmConstants
+import com.example.game.hokm.HokmPhase
 import com.example.game.khafashi.KhafashiConstants
 import com.example.game.khafashi.KhafashiPhase
 import com.example.game.spy.SpyConstants
@@ -53,6 +55,8 @@ object CompletedMatchRecordExtractor {
                 Triple(HaftKhabisConstants.GAME_ID, snapshot.activeHaftKhabisState.standings, emptyMap())
             snapshot.activeChaharBargState?.phase == ChaharBargPhase.MATCH_FINISHED ->
                 Triple(ChaharBargConstants.GAME_ID, snapshot.activeChaharBargState.standings, emptyMap())
+            snapshot.activeHokmState?.phase == HokmPhase.MATCH_FINISHED ->
+                Triple(HokmConstants.GAME_ID, snapshot.activeHokmState.standings, emptyMap())
             snapshot.activeKhafashiState?.phase == KhafashiPhase.MATCH_FINISHED ->
                 Triple(KhafashiConstants.GAME_ID, snapshot.activeKhafashiState.standings, snapshot.activeKhafashiState.participants)
             snapshot.activeYogiState?.phase == YogiPhase.MATCH_FINISHED ->

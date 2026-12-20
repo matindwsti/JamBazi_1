@@ -117,7 +117,7 @@ class ChaharBargSqliteConfidentialityAndRecoveryRobolectricTest {
             PluginVerifier(drawableResourceValidator = validator).verify(plugin)
         )
         val registry = DefaultGameRegistry.create(drawableResourceValidator = validator)
-        assertEquals(9, registry.catalogGames().size)
+        assertEquals(10, registry.catalogGames().size)
         assertTrue(registry.catalogGames().any { it.id == ChaharBargConstants.GAME_ID })
     }
 

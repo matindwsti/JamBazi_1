@@ -57,6 +57,15 @@ import com.example.game.haftkhabis.HaftKhabisDealGenerator
 import com.example.game.haftkhabis.HaftKhabisLocalCardEntry
 import com.example.game.haftkhabis.HaftKhabisMatchState
 import com.example.game.haftkhabis.HaftKhabisPhase
+import com.example.game.hokm.HokmBinaryCodec
+import com.example.game.hokm.HokmBotAi
+import com.example.game.hokm.HokmCommand
+import com.example.game.hokm.HokmConfig
+import com.example.game.hokm.HokmConstants
+import com.example.game.hokm.HokmDealGenerator
+import com.example.game.hokm.HokmLocalCardEntry
+import com.example.game.hokm.HokmMatchState
+import com.example.game.hokm.HokmPhase
 import com.example.game.khafashi.KhafashiBinaryCodec
 import com.example.game.khafashi.KhafashiCommand
 import com.example.game.khafashi.KhafashiMatchState
@@ -166,6 +175,26 @@ internal object DotsAndBoxesBotPacing {
     ): Long {
         val baseMs = if (isChainCaptureContinuation) 550f else 850f
         val minMs = if (isChainCaptureContinuation) 140L else 180L
+        return (baseMs * speed.durationMultiplier).toLong().coerceAtLeast(minMs)
+    }
+}
+
+internal object HokmBotPacing {
+    fun delayAfterEventMs(
+        speed: GameAnimationSpeed,
+        isTrumpSelection: Boolean,
+        previousMoveCompletedTrick: Boolean
+    ): Long {
+        val baseMs = when {
+            previousMoveCompletedTrick -> 1600f
+            isTrumpSelection -> 1100f
+            else -> 850f
+        }
+        val minMs = when {
+            previousMoveCompletedTrick -> 380L
+            isTrumpSelection -> 260L
+            else -> 210L
+        }
         return (baseMs * speed.durationMultiplier).toLong().coerceAtLeast(minMs)
     }
 }
@@ -283,6 +312,10 @@ class LiveSessionRuntimeController(
     private var lastObservedUnoDrawDeliveriesCount: Int = 0
     private var lastUnoMoveWasHeavy: Boolean = false
     private var lastObservedDbMatchKey: String? = null
+    private var lastObservedHokmMatchHandKey: String? = null
+    private var lastObservedHokmTurnCounter: Int = -1
+    private var lastObservedHokmCompletedTricks: Int = 0
+    private var lastHokmMoveCompletedTrick: Boolean = false
     private var pendingWaveDealKey: String? = null
     private var pendingWaveDealReadyAtMs: Long = 0L
     private val lastBotGovProposedMs = HashMap<String, Long>()
@@ -342,6 +375,10 @@ class LiveSessionRuntimeController(
     private val chaharBargDealerSecretEntries = LinkedHashMap<String, MutableMap<DeckSlotRef, SecretCardSlotEntry>>()
     private var cachedLocalChaharBargHandKey: String? = null
     private var cachedLocalChaharBargHand: List<ChaharBargLocalCardEntry> = emptyList()
+    private val proposedHokmDealActionIds = HashSet<ActionId>()
+    private val hokmDealerSecretEntries = LinkedHashMap<String, MutableMap<DeckSlotRef, SecretCardSlotEntry>>()
+    private var cachedLocalHokmHandKey: String? = null
+    private var cachedLocalHokmHand: List<HokmLocalCardEntry> = emptyList()
     private val anchoredTimerStartClockMs = LinkedHashMap<String, Long>()
     private var extraSecurityRejectionsCount: Long = 0L
 
@@ -458,10 +495,16 @@ class LiveSessionRuntimeController(
         lastObservedUnoDrawDeliveriesCount = 0
         lastUnoMoveWasHeavy = false
         lastObservedDbMatchKey = null
+        lastObservedHokmMatchHandKey = null
+        lastObservedHokmTurnCounter = -1
+        lastObservedHokmCompletedTricks = 0
+        lastHokmMoveCompletedTrick = false
         cachedLocalUnoHand = emptyList()
         cachedLocalUnoHandKey = null
         cachedLocalHaftKhabisHand = emptyList()
         cachedLocalHaftKhabisHandKey = null
+        cachedLocalHokmHand = emptyList()
+        cachedLocalHokmHandKey = null
         scheduledBotTurnKey = null
         pendingWaveDealKey = null
         activeTabletopEmotes.clear()
@@ -543,6 +586,22 @@ class LiveSessionRuntimeController(
         maxBotsAllowed = minOf(BotPlayerCatalog.catalog.size, DotsAndBoxesConstants.MAX_PLAYERS - 1)
     )
 
+    suspend fun createSoloHokmRoom(
+        roomId: RoomId,
+        displayName: String,
+        avatarToken: String = "",
+        botCount: Int = 3,
+        config: HokmConfig = HokmConfig()
+    ): Result<ListeningEndpoint> = createSoloGameRoom(
+        roomId = roomId,
+        gameId = HokmConstants.GAME_ID,
+        customOptions = config.toRawConfigMap(),
+        displayName = displayName,
+        avatarToken = avatarToken,
+        botCount = botCount,
+        maxBotsAllowed = minOf(BotPlayerCatalog.catalog.size, HokmConstants.MAX_PLAYERS - 1)
+    )
+
     private suspend fun createSoloGameRoom(
         roomId: RoomId,
         gameId: String,
@@ -585,8 +644,9 @@ class LiveSessionRuntimeController(
             HaftKhabisConstants.GAME_ID -> HaftKhabisConstants.MAX_PLAYERS
             UnoConstants.GAME_ID -> UnoConstants.MAX_PLAYERS
             DotsAndBoxesConstants.GAME_ID -> DotsAndBoxesConstants.MAX_PLAYERS
+            HokmConstants.GAME_ID -> HokmConstants.MAX_PLAYERS
             else -> return@onActor Result.failure(
-                IllegalStateException("ربات هوشمند برای بازی‌های چهاربرگ، هفت خبیث، اونو و نقطه و خط فعال است.")
+                IllegalStateException("ربات هوشمند برای بازی‌های حکم، چهاربرگ، هفت خبیث، اونو و نقطه و خط فعال است.")
             )
         }
         val occupiedCount = room.seatedParticipants.size
@@ -1803,6 +1863,85 @@ class LiveSessionRuntimeController(
         Result.success(actionId)
     }
 
+    suspend fun selectHokmTrump(trumpSuit: PlayingSuit): Result<ActionId> = onActor {
+        val hokm = stateMachine?.activeGameStateAs(HokmMatchState::class.java)
+            ?: return@onActor Result.failure(IllegalStateException("مسابقه فعال «حکم» وجود ندارد."))
+        if (hokm.phase != HokmPhase.TRUMP_SELECTION || hokm.hakemPlayerId != localPlayerId) {
+            return@onActor Result.failure(IllegalStateException("تنها حاکم در مرحله انتخاب حکم می‌تواند خال حکم را انتخاب کند."))
+        }
+        val cmd = HokmCommand.SelectTrumpSuit(
+            playerId = localPlayerId,
+            trumpSuit = trumpSuit,
+            nowLogicalMs = maxOf(hokm.lastEventLogicalMs + 1L, clock.nowMs())
+        )
+        val actionId = ActionId("hokm-trump-${hokm.matchId}-h${hokm.handIndex}-${trumpSuit.wireCode}")
+        enqueueCommandOnActor(actionId, HokmBinaryCodec.encodeToEnvelope(cmd))
+        publishSnapshot()
+        Result.success(actionId)
+    }
+
+    suspend fun playHokmCard(slotRef: DeckSlotRef): Result<ActionId> = onActor {
+        val hokm = stateMachine?.activeGameStateAs(HokmMatchState::class.java)
+            ?: return@onActor Result.failure(IllegalStateException("مسابقه فعال «حکم» وجود ندارد."))
+        val roomId = activeRoomId
+            ?: return@onActor Result.failure(IllegalStateException("اتاق فعالی وجود ندارد."))
+        if (hokm.phase != HokmPhase.PLAYING || hokm.currentTurnPlayerId != localPlayerId) {
+            return@onActor Result.failure(IllegalStateException("اکنون نوبت بازی شما نیست."))
+        }
+        var currentHand = cachedLocalHokmHand
+        var cardEntry = currentHand.firstOrNull { it.slotRef == slotRef }
+        if (cardEntry == null || currentHand.size != (hokm.handSlotRefsByPlayer[localPlayerId]?.size ?: 0)) {
+            val opened = HokmDealGenerator.openLocalHand(
+                roomId = roomId,
+                matchState = hokm,
+                localPlayerId = localPlayerId,
+                localHpkeKeyPair = localHpkeKeyPair,
+                sealerHook = hpkeSealerHook
+            ).getOrNull()
+            if (opened != null) {
+                currentHand = opened.cards
+                cachedLocalHokmHand = opened.cards
+                cardEntry = opened.cards.firstOrNull { it.slotRef == slotRef }
+            }
+        }
+        val resolvedEntry = cardEntry
+            ?: return@onActor Result.failure(IllegalStateException("این کارت در دست رمزنگاری‌شده شما یافت نشد."))
+        if (!hokm.isCardLegalToPlay(resolvedEntry.card, currentHand.map { it.card })) {
+            val leadSuit = hokm.currentTrick.firstOrNull()?.card?.suit
+            val msg = if (leadSuit != null) {
+                "باید خال زمینه (${leadSuit.titleFa}) را بازی کنید."
+            } else {
+                "این کارت در حال حاضر مجاز نیست."
+            }
+            return@onActor Result.failure(IllegalStateException(msg))
+        }
+        val cmd = HokmCommand.PlayCard(
+            playerId = localPlayerId,
+            entry = resolvedEntry.toSecretEntry(),
+            nowLogicalMs = maxOf(hokm.lastEventLogicalMs + 1L, clock.nowMs())
+        )
+        val actionId = ActionId(
+            "hokm-play-${hokm.matchId}-h${hokm.handIndex}-t${hokm.turnCounter}-${slotRef.deckEpoch}_${slotRef.slotIndex}"
+        )
+        enqueueCommandOnActor(actionId, HokmBinaryCodec.encodeToEnvelope(cmd))
+        publishSnapshot()
+        Result.success(actionId)
+    }
+
+    suspend fun advanceHokmAfterHandResults(): Result<ActionId> = onActor {
+        val hokm = stateMachine?.activeGameStateAs(HokmMatchState::class.java)
+            ?: return@onActor Result.failure(IllegalStateException("مسابقه فعال «حکم» وجود ندارد."))
+        val cmd = HokmCommand.AdvanceToNextHand(
+            actorPlayerId = localPlayerId,
+            completedHandIndex = hokm.handIndex,
+            nowLogicalMs = maxOf(hokm.lastEventLogicalMs + 1L, clock.nowMs())
+        )
+        val actionId = ActionId("hokm-adv-${hokm.matchId}-h${hokm.handIndex}")
+        enqueueCommandOnActor(actionId, HokmBinaryCodec.encodeToEnvelope(cmd))
+        publishSnapshot()
+        Result.success(actionId)
+    }
+
     suspend fun updateLocalDraft(category: String, value: String): Boolean = onActor {
         val updated = localDraftController.updateAnswer(category, value)
         if (updated) publishSnapshot()
@@ -1984,6 +2123,9 @@ class LiveSessionRuntimeController(
                 chaharBargDealerSecretEntries.clear()
                 cachedLocalChaharBargHand = emptyList()
                 cachedLocalChaharBargHandKey = null
+                hokmDealerSecretEntries.clear()
+                cachedLocalHokmHand = emptyList()
+                cachedLocalHokmHandKey = null
                 anchoredTimerStartClockMs.clear()
                 securityManager.closeAllAndZeroize()
                 publishSnapshot()
@@ -2133,6 +2275,7 @@ class LiveSessionRuntimeController(
             driveHaftKhabisLifecycleOnActor(node)
             driveDotsAndBoxesLifecycleOnActor(node)
             driveChaharBargLifecycleOnActor(node)
+            driveHokmLifecycleOnActor(node)
             flushPendingForwardsOnActor()
             maybeGossipPeerDirectoryOnActor(node)
         }
@@ -2355,6 +2498,7 @@ class LiveSessionRuntimeController(
                     driveHaftKhabisLifecycleOnActor(it)
                     driveDotsAndBoxesLifecycleOnActor(it)
                     driveChaharBargLifecycleOnActor(it)
+                    driveHokmLifecycleOnActor(it)
                 }
             }
             is EncryptedSessionMessage.PeerHelloMetadata -> {
@@ -2931,6 +3075,25 @@ class LiveSessionRuntimeController(
             )
         }
 
+        val hokm = currentHokmState()
+        val hokmTimerMs = hokm?.config?.turnTimerMs
+        if (hokm != null &&
+            hokmTimerMs != null &&
+            (hokm.phase == HokmPhase.TRUMP_SELECTION || hokm.phase == HokmPhase.PLAYING)
+        ) {
+            val started = if (hokm.phase == HokmPhase.TRUMP_SELECTION) {
+                hokm.phaseStartedAtLogicalMs
+            } else {
+                hokm.turnStartedAtLogicalMs
+            }
+            result[SyncedTimerKeys.HOKM_TURN] = localAnchoredRemainingMs(
+                instanceKey = "hokm:${hokm.matchId}:${hokm.handIndex}:${hokm.turnCounter}:${hokm.phase}:$started",
+                remoteStartedAtMs = started,
+                durationMs = hokmTimerMs,
+                nowMs = nowMs
+            )
+        }
+
         val kh = currentKhafashiState()
         val khLimitMs = kh?.config?.turnTimerMs
         val khStarted = kh?.turnStartedAtLogicalMs
@@ -3347,6 +3510,60 @@ class LiveSessionRuntimeController(
                             node.proposeCommand(
                                 actionId = actionId,
                                 envelope = ChaharBargBinaryCodec.encodeToEnvelope(timeoutCmd)
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        val hokm = stateMachine?.activeGameStateAs(HokmMatchState::class.java)
+        val hokmTimerMs = hokm?.config?.turnTimerMs
+        val hokmRoomId = activeRoomId
+        if (hokm != null &&
+            hokmTimerMs != null &&
+            hokmRoomId != null &&
+            hokm.dealerPlayerId == localPlayerId &&
+            (hokm.phase == HokmPhase.TRUMP_SELECTION || hokm.phase == HokmPhase.PLAYING)
+        ) {
+            val startedAt = if (hokm.phase == HokmPhase.TRUMP_SELECTION) {
+                hokm.phaseStartedAtLogicalMs
+            } else {
+                hokm.turnStartedAtLogicalMs
+            }
+            if (
+                localAnchoredRemainingMs(
+                    instanceKey = "hokm:${hokm.matchId}:${hokm.handIndex}:${hokm.turnCounter}:${hokm.phase}:$startedAt",
+                    remoteStartedAtMs = startedAt,
+                    durationMs = hokmTimerMs,
+                    nowMs = nowMs
+                ) == 0L
+            ) {
+                val actionId = ActionId(
+                    "hokm-timeout-${hokm.matchId}-h${hokm.handIndex}-t${hokm.turnCounter}"
+                )
+                if (!node.stateMachine.isActionApplied(actionId) && actionId !in pendingForwards) {
+                    val bundleKey = "${hokm.matchId}:h${hokm.handIndex}"
+                    val entries = hokmDealerSecretEntries[bundleKey]
+                        ?: HokmDealGenerator.openDealerSlotEntries(
+                            roomId = hokmRoomId,
+                            matchState = hokm,
+                            dealerPlayerId = localPlayerId,
+                            dealerHpkeKeyPair = localHpkeKeyPair,
+                            sealerHook = hpkeSealerHook
+                        ).getOrNull()?.toMutableMap()?.also {
+                            hokmDealerSecretEntries[bundleKey] = it
+                        }
+                    if (entries != null) {
+                        val effectiveNow = maxOf(nowMs, startedAt + hokmTimerMs)
+                        HokmDealGenerator.buildAutoTimeoutCommand(
+                            matchState = hokm,
+                            entriesBySlotRef = entries,
+                            nowLogicalMs = effectiveNow
+                        ).onSuccess { timeoutCmd ->
+                            node.proposeCommand(
+                                actionId = actionId,
+                                envelope = HokmBinaryCodec.encodeToEnvelope(timeoutCmd)
                             )
                         }
                     }
@@ -5458,6 +5675,316 @@ class LiveSessionRuntimeController(
             salt = salt
         )
 
+    private fun SecretCardSlotEntry.toHokmLocalCardEntry(): HokmLocalCardEntry =
+        HokmLocalCardEntry(
+            slotRef = slotRef,
+            card = StandardPlayingCard.fromCode(cardCode),
+            salt = salt
+        )
+
+    private fun driveHokmLifecycleOnActor(node: RaftNode) {
+        val roomId = activeRoomId ?: return
+        val room = stateMachine?.roomState ?: return
+        val hokm = stateMachine?.activeGameStateAs(HokmMatchState::class.java)
+        if (hokm == null || room.phase != RoomPhase.IN_MATCH) {
+            cachedLocalHokmHand = emptyList()
+            cachedLocalHokmHandKey = null
+            hokmDealerSecretEntries.clear()
+            return
+        }
+
+        val nowMs = clock.nowMs()
+
+        // ۱. پخش اولیه ۵ کارت برای حاکم با مهروموم HPKE توسط رهبر فنی
+        if (hokm.phase == HokmPhase.HAND_DEAL_PENDING &&
+            node.role == RaftRole.LEADER &&
+            node.noOpCommittedInCurrentTerm
+        ) {
+            val activeIds = hokm.activePlayerIds
+            val allKeysVerified = activeIds.isNotEmpty() && activeIds.all { it in verifiedHpkePublicKeys }
+            val dealActionId = ActionId("hokm-deal-${hokm.matchId}-h${hokm.handIndex}")
+            if (allKeysVerified &&
+                dealActionId !in proposedHokmDealActionIds &&
+                !node.stateMachine.isActionApplied(dealActionId) &&
+                dealActionId !in pendingForwards
+            ) {
+                val hakemId = hokm.hakemPlayerId ?: hokm.seatOrder.firstOrNull() ?: localPlayerId
+                HokmDealGenerator.generateAndSealHandDeal(
+                    roomId = roomId,
+                    matchId = hokm.matchId,
+                    handIndex = hokm.handIndex,
+                    seatOrder = hokm.seatOrder,
+                    dealerPlayerId = localPlayerId,
+                    hakemPlayerId = hakemId,
+                    verifiedHpkeKeys = verifiedHpkePublicKeys,
+                    nowLogicalMs = maxOf(hokm.lastEventLogicalMs + 1L, nowMs),
+                    sealerHook = hpkeSealerHook,
+                    random = securityRandom
+                ).onSuccess { generated ->
+                    val res = node.proposeCommand(
+                        actionId = dealActionId,
+                        envelope = HokmBinaryCodec.encodeToEnvelope(generated.command)
+                    )
+                    if (res is ProposalResult.Accepted || res is ProposalResult.DuplicateActionId) {
+                        proposedHokmDealActionIds += dealActionId
+                        hokmDealerSecretEntries["${hokm.matchId}:h${hokm.handIndex}"] =
+                            generated.dealerBundle.entries.associateBy { it.slotRef }.toMutableMap()
+                    }
+                }.onFailure { err ->
+                    lastErrorFa = "خطا در آماده‌سازی رمزنگاری «حکم»: ${err.message}"
+                }
+            }
+        }
+
+        // ۲. ارسال فوری باقی کارت‌ها پس از انتخاب خال حکم توسط حاکم
+        if (hokm.phase == HokmPhase.REMAINING_DEAL_PENDING &&
+            node.role == RaftRole.LEADER &&
+            node.noOpCommittedInCurrentTerm &&
+            hokm.dealerPlayerId == localPlayerId
+        ) {
+            val bundleKey = "${hokm.matchId}:h${hokm.handIndex}"
+            val entriesBySlotRef = hokmDealerSecretEntries[bundleKey]
+                ?: HokmDealGenerator.openDealerSlotEntries(
+                    roomId = roomId,
+                    matchState = hokm,
+                    dealerPlayerId = localPlayerId,
+                    dealerHpkeKeyPair = localHpkeKeyPair,
+                    sealerHook = hpkeSealerHook
+                ).getOrNull()?.toMutableMap()?.also {
+                    hokmDealerSecretEntries[bundleKey] = it
+                }
+            if (entriesBySlotRef != null) {
+                val remActionId = ActionId("hokm-rem-${hokm.matchId}-h${hokm.handIndex}")
+                if (!node.stateMachine.isActionApplied(remActionId) && remActionId !in pendingForwards) {
+                    HokmDealGenerator.sealRemainingDeal(
+                        roomId = roomId,
+                        matchState = hokm,
+                        entriesBySlotRef = entriesBySlotRef,
+                        verifiedHpkeKeys = verifiedHpkePublicKeys,
+                        nowLogicalMs = maxOf(hokm.lastEventLogicalMs + 1L, nowMs),
+                        sealerHook = hpkeSealerHook
+                    ).onSuccess { cmd ->
+                        enqueueCommandOnActor(remActionId, HokmBinaryCodec.encodeToEnvelope(cmd))
+                    }.onFailure { err ->
+                        lastErrorFa = "خطا در پخش باقی کارت‌های حکم: ${err.message}"
+                    }
+                }
+            }
+        }
+
+        // ۳. گشودن محلی کارت‌های دست بازیکن فقط در RAM با کلید خصوصی HPKE
+        if (hokm.phase in setOf(HokmPhase.TRUMP_SELECTION, HokmPhase.REMAINING_DEAL_PENDING, HokmPhase.PLAYING) &&
+            localPlayerId in hokm.activePlayerIds
+        ) {
+            val mySlotRefs = hokm.handSlotRefsByPlayer[localPlayerId].orEmpty()
+            val handKey = buildString {
+                append(hokm.matchId).append(":h").append(hokm.handIndex)
+                append(":i").append(localPlayerId in hokm.sealedInitialHandsByPlayer)
+                append(":rd").append(hokm.remainingDealDeliveries.size)
+                append(":s")
+                mySlotRefs.forEach { ref ->
+                    append(ref.deckEpoch).append('.').append(ref.slotIndex).append(',')
+                }
+            }
+            if (cachedLocalHokmHandKey != handKey) {
+                HokmDealGenerator.openLocalHand(
+                    roomId = roomId,
+                    matchState = hokm,
+                    localPlayerId = localPlayerId,
+                    localHpkeKeyPair = localHpkeKeyPair,
+                    sealerHook = hpkeSealerHook
+                ).onSuccess { view ->
+                    cachedLocalHokmHandKey = handKey
+                    cachedLocalHokmHand = view.cards
+                }
+            }
+        } else {
+            cachedLocalHokmHand = emptyList()
+            cachedLocalHokmHandKey = null
+            if (hokm.phase == HokmPhase.MATCH_FINISHED) {
+                hokmDealerSecretEntries.clear()
+            }
+        }
+
+        // ۴. لغو ایمن در صورت خروج پیش از موعد پخش‌کننده
+        if (hokm.dealerUnavailable &&
+            hokm.phase != HokmPhase.MATCH_FINISHED &&
+            node.role == RaftRole.LEADER
+        ) {
+            val cancelId = ActionId("hokm-cancel-dealer-${hokm.matchId}-h${hokm.handIndex}")
+            if (!node.stateMachine.isActionApplied(cancelId) && cancelId !in pendingForwards) {
+                node.proposeCommand(
+                    actionId = cancelId,
+                    envelope = HokmBinaryCodec.encodeToEnvelope(
+                        HokmCommand.CancelHandDealerUnavailable(
+                            handIndex = hokm.handIndex,
+                            nowLogicalMs = maxOf(hokm.lastEventLogicalMs + 1L, nowMs)
+                        )
+                    )
+                )
+            }
+            return
+        }
+
+        // ۵. رصد رویدادهای دور و ایموت‌های هوشمند ربات‌ها
+        val matchHandKey = "${hokm.matchId}:h${hokm.handIndex}"
+        if (lastObservedHokmMatchHandKey != matchHandKey) {
+            lastObservedHokmMatchHandKey = matchHandKey
+            lastObservedHokmTurnCounter = hokm.turnCounter
+            lastObservedHokmCompletedTricks = hokm.completedTricksCount
+            lastHokmMoveCompletedTrick = false
+            scheduledBotTurnKey = null
+        } else if (hokm.turnCounter != lastObservedHokmTurnCounter) {
+            val completedNow = hokm.completedTricksCount > lastObservedHokmCompletedTricks
+            lastHokmMoveCompletedTrick = completedNow
+            lastObservedHokmCompletedTricks = hokm.completedTricksCount
+            lastObservedHokmTurnCounter = hokm.turnCounter
+
+            if (completedNow) {
+                val trick = hokm.lastCompletedTrick
+                val trumpSuit = hokm.trumpSuit
+                if (trick != null && trumpSuit != null) {
+                    val winnerIsBot = BotPlayerCatalog.isBotPlayerId(trick.winnerPlayerId)
+                    val trumpedOpponentAce = trick.leadSuit != trumpSuit &&
+                        trick.winningCard.suit == trumpSuit &&
+                        trick.cards.any {
+                            it.card.suit == trick.leadSuit &&
+                                it.card.rank == com.example.game.carddeck.PlayingRank.ACE &&
+                                hokm.scorerKeyFor(it.playerId) != hokm.scorerKeyFor(trick.winnerPlayerId)
+                        }
+                    if (winnerIsBot && trumpedOpponentAce) {
+                        maybeTriggerBotEmoteOnActor(
+                            "hokm-trump-ace:$matchHandKey:k${trick.trickNumber}",
+                            trick.winnerPlayerId,
+                            listOf("cool", "wow", "fire"),
+                            nowMs
+                        )
+                    }
+                }
+            }
+            val latestHand = hokm.completedHands.lastOrNull()
+            if (latestHand != null && latestHand.handIndex == hokm.handIndex && (latestHand.isKot || latestHand.isHakemKot)) {
+                val botWinner = latestHand.winningPlayerIds.firstOrNull { BotPlayerCatalog.isBotPlayerId(it) }
+                    ?: hokm.seatOrder.firstOrNull { BotPlayerCatalog.isBotPlayerId(it) }
+                if (botWinner != null) {
+                    maybeTriggerBotEmoteOnActor(
+                        "hokm-kot:$matchHandKey",
+                        botWinner,
+                        if (botWinner in latestHand.winningPlayerIds) listOf("fire", "cool") else listOf("wow", "oops"),
+                        nowMs
+                    )
+                }
+            }
+        }
+
+        // ۶. اجرای خودکار نوبت ربات‌های حکم روی رهبر با زمان‌بندی هماهنگ‌شده با انیمیشن میز
+        if (node.role == RaftRole.LEADER &&
+            node.noOpCommittedInCurrentTerm &&
+            hokm.dealerPlayerId == localPlayerId &&
+            (hokm.phase == HokmPhase.TRUMP_SELECTION || hokm.phase == HokmPhase.PLAYING)
+        ) {
+            val bundleKey = "${hokm.matchId}:h${hokm.handIndex}"
+            val entriesBySlotRef = hokmDealerSecretEntries[bundleKey]
+                ?: HokmDealGenerator.openDealerSlotEntries(
+                    roomId = roomId,
+                    matchState = hokm,
+                    dealerPlayerId = localPlayerId,
+                    dealerHpkeKeyPair = localHpkeKeyPair,
+                    sealerHook = hpkeSealerHook
+                ).getOrNull()?.toMutableMap()?.also {
+                    hokmDealerSecretEntries[bundleKey] = it
+                }
+                ?: return
+
+            when (hokm.phase) {
+                HokmPhase.TRUMP_SELECTION -> {
+                    val hakemBotId = hokm.hakemPlayerId?.takeIf { BotPlayerCatalog.isBotPlayerId(it) }
+                    if (hakemBotId != null) {
+                        val turnKey = "hokm-trump:$matchHandKey:${hakemBotId.value}"
+                        if (scheduledBotTurnKey != turnKey) {
+                            scheduledBotTurnKey = turnKey
+                            scheduledBotTurnReadyAtMs = nowMs + HokmBotPacing.delayAfterEventMs(
+                                speed = botAnimationSpeed,
+                                isTrumpSelection = true,
+                                previousMoveCompletedTrick = false
+                            )
+                        }
+                        if (nowMs >= scheduledBotTurnReadyAtMs) {
+                            val hakemCards = hokm.handSlotRefsByPlayer[hakemBotId].orEmpty().mapNotNull { ref ->
+                                entriesBySlotRef[ref]?.let { StandardPlayingCard.fromCode(it.cardCode) }
+                            }
+                            val chosenSuit = HokmBotAi.chooseTrumpSuit(hakemCards)
+                            val actionId = ActionId(
+                                "hokm-bot-trump-${hokm.matchId}-h${hokm.handIndex}-${hakemBotId.value}"
+                            )
+                            if (!node.stateMachine.isActionApplied(actionId) && actionId !in pendingForwards) {
+                                enqueueCommandOnActor(
+                                    actionId,
+                                    HokmBinaryCodec.encodeToEnvelope(
+                                        HokmCommand.SelectTrumpSuit(
+                                            playerId = hakemBotId,
+                                            trumpSuit = chosenSuit,
+                                            nowLogicalMs = maxOf(hokm.lastEventLogicalMs + 1L, nowMs)
+                                        )
+                                    )
+                                )
+                            }
+                        }
+                    } else {
+                        scheduledBotTurnKey = null
+                    }
+                }
+                HokmPhase.PLAYING -> {
+                    val turnBotId = hokm.currentTurnPlayerId?.takeIf { BotPlayerCatalog.isBotPlayerId(it) }
+                    if (turnBotId != null) {
+                        val turnKey = "hokm-play:$matchHandKey:t${hokm.turnCounter}:${turnBotId.value}"
+                        if (scheduledBotTurnKey != turnKey) {
+                            scheduledBotTurnKey = turnKey
+                            val playDelay = HokmBotPacing.delayAfterEventMs(
+                                speed = botAnimationSpeed,
+                                isTrumpSelection = false,
+                                previousMoveCompletedTrick = lastHokmMoveCompletedTrick
+                            )
+                            lastHokmMoveCompletedTrick = false
+                            scheduledBotTurnReadyAtMs = nowMs + playDelay
+                        }
+                        if (nowMs >= scheduledBotTurnReadyAtMs) {
+                            val botEntries = hokm.handSlotRefsByPlayer[turnBotId].orEmpty().mapNotNull { ref ->
+                                entriesBySlotRef[ref]?.toHokmLocalCardEntry()
+                            }
+                            val chosen = HokmBotAi.chooseCard(hokm, turnBotId, botEntries)
+                            if (chosen != null) {
+                                val actionId = ActionId(
+                                    "hokm-bot-play-${hokm.matchId}-h${hokm.handIndex}-t${hokm.turnCounter}-${turnBotId.value}"
+                                )
+                                if (!node.stateMachine.isActionApplied(actionId) && actionId !in pendingForwards) {
+                                    enqueueCommandOnActor(
+                                        actionId,
+                                        HokmBinaryCodec.encodeToEnvelope(
+                                            HokmCommand.PlayCard(
+                                                playerId = turnBotId,
+                                                entry = chosen.toSecretEntry(),
+                                                nowLogicalMs = maxOf(hokm.lastEventLogicalMs + 1L, nowMs)
+                                            )
+                                        )
+                                    )
+                                }
+                            }
+                        }
+                    } else {
+                        lastHokmMoveCompletedTrick = false
+                        scheduledBotTurnKey = null
+                    }
+                }
+                else -> {
+                    scheduledBotTurnKey = null
+                }
+            }
+        } else {
+            scheduledBotTurnKey = null
+        }
+    }
+
     private fun driveBotLobbyAndGovernanceOnActor(node: RaftNode) {
         val roomId = activeRoomId ?: return
         val room = stateMachine?.roomState ?: return
@@ -5605,6 +6132,15 @@ class LiveSessionRuntimeController(
         }
     }
 
+    private fun currentHokmState(): HokmMatchState? {
+        val sm = stateMachine ?: return null
+        return if (sm.activeGameId != null) {
+            sm.activeGameStateAs(HokmMatchState::class.java)
+        } else {
+            sm.lastCompletedGameStateAs(HokmMatchState::class.java)
+        }
+    }
+
     private fun currentKhafashiState(): KhafashiMatchState? {
         val sm = stateMachine ?: return null
         return if (sm.activeGameId != null) {
@@ -5681,6 +6217,8 @@ class LiveSessionRuntimeController(
             localHaftKhabisHand = cachedLocalHaftKhabisHand,
             activeChaharBargState = currentChaharBargState(),
             localChaharBargHand = cachedLocalChaharBargHand,
+            activeHokmState = currentHokmState(),
+            localHokmHand = cachedLocalHokmHand,
             activeKhafashiState = currentKhafashiState(),
             activeYogiState = currentYogiState(),
             verifiedHpkeKeyCount = verifiedHpkePublicKeys.size,

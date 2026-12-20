@@ -57,10 +57,13 @@ import com.example.game.dotsandboxes.DotsAndBoxesConfig
 import com.example.game.dotsandboxes.DotsAndBoxesConstants
 import com.example.game.haftkhabis.HaftKhabisConfig
 import com.example.game.haftkhabis.HaftKhabisConstants
+import com.example.game.hokm.HokmConfig
+import com.example.game.hokm.HokmConstants
 import com.example.game.uno.UnoConfig
 import com.example.game.uno.UnoConstants
 import com.example.ui.chaharbarg.SoloChaharBargSetupDialog
 import com.example.ui.components.SafeGameArtworkImage
+import com.example.ui.hokm.SoloHokmSetupDialog
 
 /**
  * صفحه جزئیات و قوانین بازی که به‌صورت کاملاً خودتوصیف از [GameMetadata] ساخته می‌شود
@@ -76,7 +79,8 @@ fun GameDetailScreen(
     onStartSoloChaharBarg: ((botCount: Int, config: ChaharBargConfig) -> Unit)? = null,
     onStartSoloHaftKhabis: ((botCount: Int, config: HaftKhabisConfig) -> Unit)? = null,
     onStartSoloUno: ((botCount: Int, config: UnoConfig) -> Unit)? = null,
-    onStartSoloDotsAndBoxes: ((botCount: Int, config: DotsAndBoxesConfig) -> Unit)? = null
+    onStartSoloDotsAndBoxes: ((botCount: Int, config: DotsAndBoxesConfig) -> Unit)? = null,
+    onStartSoloHokm: ((botCount: Int, config: HokmConfig) -> Unit)? = null
 ) {
     var showSoloDialog by remember { mutableStateOf(false) }
     BackHandler(onBack = onNavigateBack)
@@ -168,6 +172,7 @@ fun GameDetailScreen(
                     HaftKhabisConstants.GAME_ID -> onStartSoloHaftKhabis != null
                     UnoConstants.GAME_ID -> onStartSoloUno != null
                     DotsAndBoxesConstants.GAME_ID -> onStartSoloDotsAndBoxes != null
+                    HokmConstants.GAME_ID -> onStartSoloHokm != null
                     else -> false
                 }
                 if (supportsSolo) {
@@ -176,6 +181,7 @@ fun GameDetailScreen(
                         HaftKhabisConstants.GAME_ID -> "بازی تک‌نفره با هوش مصنوعی (هفت خبیث)"
                         UnoConstants.GAME_ID -> "بازی تک‌نفره با هوش مصنوعی (اونو)"
                         DotsAndBoxesConstants.GAME_ID -> "بازی تک‌نفره با هوش مصنوعی (نقطه و خط)"
+                        HokmConstants.GAME_ID -> "بازی تک‌نفره با هوش مصنوعی (حکم)"
                         else -> "بازی تک‌نفره با هوش مصنوعی"
                     }
                     item(key = "start_solo_bot_cta") {
@@ -309,6 +315,15 @@ fun GameDetailScreen(
                     onStartSoloDotsAndBoxes = { botCount, config ->
                         showSoloDialog = false
                         onStartSoloDotsAndBoxes(botCount, config)
+                    },
+                    onDismiss = { showSoloDialog = false }
+                )
+            }
+            HokmConstants.GAME_ID -> if (onStartSoloHokm != null) {
+                SoloHokmSetupDialog(
+                    onStartSoloMatch = { botCount, config ->
+                        showSoloDialog = false
+                        onStartSoloHokm(botCount, config)
                     },
                     onDismiss = { showSoloDialog = false }
                 )

@@ -92,6 +92,8 @@ import com.example.game.esmfamil.EsmFamilConfig
 import com.example.game.esmfamil.EsmFamilConstants
 import com.example.game.haftkhabis.HaftKhabisConfig
 import com.example.game.haftkhabis.HaftKhabisConstants
+import com.example.game.hokm.HokmConfig
+import com.example.game.hokm.HokmConstants
 import com.example.game.khafashi.KhafashiConfig
 import com.example.game.khafashi.KhafashiConstants
 import com.example.game.spy.SpyConfig
@@ -178,6 +180,10 @@ fun RoomLobbyScreen(
     val cbConfig = remember(room.settings?.customOptions, selectedGameId) {
         ChaharBargConfig.fromRawConfigMap(room.settings?.customOptions.orEmpty())
             .getOrElse { ChaharBargConfig() }
+    }
+    val hokmConfig = remember(room.settings?.customOptions, selectedGameId) {
+        HokmConfig.fromRawConfigMap(room.settings?.customOptions.orEmpty())
+            .getOrElse { HokmConfig() }
     }
     val yogiConfig = remember(room.settings?.customOptions, selectedGameId) {
         YogiConfig.fromRawConfigMap(room.settings?.customOptions.orEmpty())
@@ -487,6 +493,7 @@ fun RoomLobbyScreen(
                             val isUno = selectedGameId == UnoConstants.GAME_ID
                             val isHaftKhabis = selectedGameId == HaftKhabisConstants.GAME_ID
                             val isChaharBarg = selectedGameId == ChaharBargConstants.GAME_ID
+                            val isHokm = selectedGameId == HokmConstants.GAME_ID
                             val isKhafashi = selectedGameId == KhafashiConstants.GAME_ID
                             val isYogi = selectedGameId == YogiConstants.GAME_ID
                             Row(
@@ -499,6 +506,7 @@ fun RoomLobbyScreen(
                                         text = "بازی انتخاب‌شده: ${selectedGameMeta?.titleFa ?: when {
                                             isYogi -> "یوگی"
                                             isKhafashi -> "خفاشی"
+                                            isHokm -> "حکم"
                                             isChaharBarg -> "چهاربرگ / پاسور"
                                             isHaftKhabis -> "هفت خبیث"
                                             isUno -> "اونو"
@@ -549,6 +557,24 @@ fun RoomLobbyScreen(
                                                 style = MaterialTheme.typography.bodySmall,
                                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                                 modifier = Modifier.testTag("lobby_khafashi_summary")
+                                            )
+                                        }
+                                        isHokm -> {
+                                            val timerText = if (hokmConfig.turnTimerSeconds > 0) {
+                                                "تایمر ${PersianDigits.format(hokmConfig.turnTimerSeconds)} ثانیه"
+                                            } else {
+                                                "بدون تایمر"
+                                            }
+                                            val teamText = when (activeParticipants.size) {
+                                                4 -> "شراکتی ۲ به ۲ (۱۳ برگی)"
+                                                3 -> "۳ نفره (۱۷ برگی بدون ۲♣)"
+                                                else -> "۲ نفره (۱۳ برگی)"
+                                            }
+                                            Text(
+                                                text = "هدف ${PersianDigits.format(hokmConfig.targetMatchPoints)} دست • کُت +${PersianDigits.format(hokmConfig.kotPoints)} / حاکم‌کُت +${PersianDigits.format(hokmConfig.hakemKotPoints)} • $timerText • $teamText",
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                modifier = Modifier.testTag("lobby_hokm_summary")
                                             )
                                         }
                                         isChaharBarg -> {
@@ -687,6 +713,7 @@ fun RoomLobbyScreen(
                                             when {
                                                 isYogi -> "open_yogi_settings_button"
                                                 isKhafashi -> "open_khafashi_settings_button"
+                                                isHokm -> "open_hokm_settings_button"
                                                 isChaharBarg -> "open_chahar_barg_settings_button"
                                                 isHaftKhabis -> "open_haft_khabis_settings_button"
                                                 isUno -> "open_uno_settings_button"
@@ -811,6 +838,7 @@ fun RoomLobbyScreen(
                             )
                         }
                         val botGameMaxPlayers = when (selectedGameId) {
+                            HokmConstants.GAME_ID -> HokmConstants.MAX_PLAYERS
                             ChaharBargConstants.GAME_ID -> ChaharBargConstants.MAX_PLAYERS
                             HaftKhabisConstants.GAME_ID -> HaftKhabisConstants.MAX_PLAYERS
                             UnoConstants.GAME_ID -> UnoConstants.MAX_PLAYERS
@@ -818,6 +846,7 @@ fun RoomLobbyScreen(
                             else -> 0
                         }
                         val botGameTitle = when (selectedGameId) {
+                            HokmConstants.GAME_ID -> "حکم"
                             ChaharBargConstants.GAME_ID -> "چهاربرگ"
                             HaftKhabisConstants.GAME_ID -> "هفت خبیث"
                             UnoConstants.GAME_ID -> "اونو"

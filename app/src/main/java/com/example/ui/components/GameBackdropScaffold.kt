@@ -32,6 +32,7 @@ fun gameBackdropResName(gameId: String): String? = when (gameId) {
     "haft_khabis" -> "bg_game_haft_khabis"
     "uno" -> "bg_game_uno"
     "chahar_barg" -> "bg_game_chahar_barg"
+    "hokm" -> "bg_chahar_barg_crimson_carpet"
     "yogi" -> "bg_game_yogi"
     "khafashi" -> "bg_game_khafashi"
     "dots_and_boxes" -> "bg_game_dots_and_boxes"
@@ -49,6 +50,7 @@ fun gameBackdropDrawableRes(gameId: String): Int? = when (gameId) {
     "haft_khabis" -> R.drawable.bg_game_haft_khabis
     "uno" -> R.drawable.bg_game_uno
     "chahar_barg" -> R.drawable.bg_game_chahar_barg
+    "hokm" -> R.drawable.bg_chahar_barg_crimson_carpet
     "yogi" -> R.drawable.bg_game_yogi
     "khafashi" -> R.drawable.bg_game_khafashi
     "dots_and_boxes" -> R.drawable.bg_game_dots_and_boxes
@@ -72,7 +74,7 @@ fun GameBackdropScaffold(
 ) {
     val isDark = isSystemInDarkTheme()
     val context = LocalContext.current
-    val resolvedTableStyle = if (gameId == "chahar_barg") {
+    val resolvedTableStyle = if (gameId == "chahar_barg" || gameId == "hokm") {
         chaharBargTableStyle ?: LocalChaharBargTableStyle.current
     } else {
         null

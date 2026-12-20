@@ -10,6 +10,8 @@ import com.example.game.dotsandboxes.DotsAndBoxesMatchState
 import com.example.game.esmfamil.EsmFamilMatchState
 import com.example.game.haftkhabis.HaftKhabisLocalCardEntry
 import com.example.game.haftkhabis.HaftKhabisMatchState
+import com.example.game.hokm.HokmLocalCardEntry
+import com.example.game.hokm.HokmMatchState
 import com.example.game.khafashi.KhafashiMatchState
 import com.example.game.spy.SpyMatchState
 import com.example.game.spy.SpyPrivateRoleCard
@@ -116,6 +118,7 @@ object SyncedTimerKeys {
     const val UNO_TURN = "uno_turn"
     const val HAFT_KHABIS_TURN = "haft_khabis_turn"
     const val CHAHAR_BARG_TURN = "chahar_barg_turn"
+    const val HOKM_TURN = "hokm_turn"
     const val SPY_DISCUSSION = "spy_discussion"
     const val SPY_VOTE = "spy_vote"
 }
@@ -204,6 +207,8 @@ data class LiveSessionUiSnapshot(
     val localHaftKhabisHand: List<HaftKhabisLocalCardEntry> = emptyList(),
     val activeChaharBargState: ChaharBargMatchState? = null,
     val localChaharBargHand: List<ChaharBargLocalCardEntry> = emptyList(),
+    val activeHokmState: HokmMatchState? = null,
+    val localHokmHand: List<HokmLocalCardEntry> = emptyList(),
     val activeKhafashiState: KhafashiMatchState? = null,
     val activeYogiState: YogiMatchState? = null,
     val verifiedHpkeKeyCount: Int = 0,

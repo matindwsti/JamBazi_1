@@ -196,6 +196,14 @@ fun AppRoot(
                                 config = config,
                                 onEnteredSession = resolvedHomeViewModel::onOpenLiveSession
                             )
+                        },
+                        onStartSoloHokm = { botCount, config ->
+                            resolvedSessionViewModel.onPreselectGame(game.id)
+                            resolvedSessionViewModel.createSoloHokmRoom(
+                                botCount = botCount,
+                                config = config,
+                                onEnteredSession = resolvedHomeViewModel::onOpenLiveSession
+                            )
                         }
                     )
                 } else {
@@ -342,6 +350,10 @@ fun AppRoot(
                     onExposeChaharBargRoubazCard = resolvedSessionViewModel::exposeChaharBargRoubazCard,
                     onPlayChaharBargCard = resolvedSessionViewModel::playChaharBargCard,
                     onAdvanceChaharBargAfterHandResults = resolvedSessionViewModel::advanceChaharBargAfterHandResults,
+                    onSaveHokmConfig = resolvedSessionViewModel::saveHokmConfig,
+                    onSelectHokmTrump = resolvedSessionViewModel::selectHokmTrump,
+                    onPlayHokmCard = resolvedSessionViewModel::playHokmCard,
+                    onAdvanceHokmAfterHandResults = resolvedSessionViewModel::advanceHokmAfterHandResults,
                     onReplaySoloChaharBargMatch = resolvedSessionViewModel::replaySoloChaharBargMatch,
                     onReplaySoloMatch = resolvedSessionViewModel::replaySoloMatch,
                     onSaveKhafashiConfig = resolvedSessionViewModel::saveKhafashiConfig,

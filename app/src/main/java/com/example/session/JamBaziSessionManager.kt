@@ -15,6 +15,7 @@ import com.example.game.codenames.CodenamesTeamRole
 import com.example.game.dotsandboxes.BoardEdge
 import com.example.game.dotsandboxes.DotsAndBoxesConfig
 import com.example.game.haftkhabis.HaftKhabisConfig
+import com.example.game.hokm.HokmConfig
 import com.example.game.uno.UnoCardColor
 import com.example.game.uno.UnoConfig
 import com.example.governance.LobbySettings
@@ -207,6 +208,12 @@ interface SessionGateway {
     ): Result<Unit> = Result.failure(UnsupportedOperationException("playChaharBargCard not implemented"))
     suspend fun advanceChaharBargAfterHandResults(): Result<Unit> =
         Result.failure(UnsupportedOperationException("advanceChaharBargAfterHandResults not implemented"))
+    suspend fun selectHokmTrump(trumpSuit: PlayingSuit): Result<Unit> =
+        Result.failure(UnsupportedOperationException("selectHokmTrump not implemented"))
+    suspend fun playHokmCard(slotRef: DeckSlotRef): Result<Unit> =
+        Result.failure(UnsupportedOperationException("playHokmCard not implemented"))
+    suspend fun advanceHokmAfterHandResults(): Result<Unit> =
+        Result.failure(UnsupportedOperationException("advanceHokmAfterHandResults not implemented"))
     suspend fun startKhafashiCountingRound(): Result<Unit> =
         Result.failure(UnsupportedOperationException("startKhafashiCountingRound not implemented"))
     suspend fun completeKhafashiCountStep(expectedStep: Int): Result<Unit> =
@@ -275,6 +282,13 @@ interface SessionGateway {
         config: DotsAndBoxesConfig = DotsAndBoxesConfig()
     ): Result<ListeningEndpoint> =
         Result.failure(UnsupportedOperationException("createSoloDotsAndBoxesRoom not implemented"))
+    suspend fun createSoloHokmRoom(
+        displayName: String,
+        avatarToken: String = "",
+        botCount: Int = 3,
+        config: HokmConfig = HokmConfig()
+    ): Result<ListeningEndpoint> =
+        Result.failure(UnsupportedOperationException("createSoloHokmRoom not implemented"))
     suspend fun addLobbyBotPlayer(): Result<Unit> =
         Result.failure(UnsupportedOperationException("addLobbyBotPlayer not implemented"))
     suspend fun removeLobbyBotPlayer(botPlayerId: PlayerId): Result<Unit> =
@@ -463,6 +477,21 @@ class JamBaziSessionManager(
         config: DotsAndBoxesConfig
     ): Result<ListeningEndpoint> = createSoloRoomInternal { controller, roomId ->
         controller.createSoloDotsAndBoxesRoom(
+            roomId = roomId,
+            displayName = displayName,
+            avatarToken = avatarToken,
+            botCount = botCount,
+            config = config
+        )
+    }
+
+    override suspend fun createSoloHokmRoom(
+        displayName: String,
+        avatarToken: String,
+        botCount: Int,
+        config: HokmConfig
+    ): Result<ListeningEndpoint> = createSoloRoomInternal { controller, roomId ->
+        controller.createSoloHokmRoom(
             roomId = roomId,
             displayName = displayName,
             avatarToken = avatarToken,
@@ -786,6 +815,18 @@ class JamBaziSessionManager(
 
     override suspend fun advanceChaharBargAfterHandResults(): Result<Unit> =
         activeController?.advanceChaharBargAfterHandResults()?.map {}
+            ?: Result.failure(IllegalStateException("نشست فعالی وجود ندارد."))
+
+    override suspend fun selectHokmTrump(trumpSuit: PlayingSuit): Result<Unit> =
+        activeController?.selectHokmTrump(trumpSuit)?.map {}
+            ?: Result.failure(IllegalStateException("نشست فعالی وجود ندارد."))
+
+    override suspend fun playHokmCard(slotRef: DeckSlotRef): Result<Unit> =
+        activeController?.playHokmCard(slotRef)?.map {}
+            ?: Result.failure(IllegalStateException("نشست فعالی وجود ندارد."))
+
+    override suspend fun advanceHokmAfterHandResults(): Result<Unit> =
+        activeController?.advanceHokmAfterHandResults()?.map {}
             ?: Result.failure(IllegalStateException("نشست فعالی وجود ندارد."))
 
     override suspend fun startKhafashiCountingRound(): Result<Unit> =
