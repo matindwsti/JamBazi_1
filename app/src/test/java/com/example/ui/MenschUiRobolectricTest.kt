@@ -103,7 +103,7 @@ class MenschUiRobolectricTest {
         winnerId: PlayerId? = null
     ): MenschMatchState {
         val snaps = participants.mapValues { (pid, rp) ->
-            GameParticipantSnapshot(pid, rp.displayName, rp.joinedAtLogicalMs, rp.status)
+            GameParticipantSnapshot(pid, rp.displayName, rp.joinOrder, rp.status)
         }
         val colors = MenschColor.assignColorsForTurnOrder(seats)
         val pawns = seats.associateWith { pid ->
