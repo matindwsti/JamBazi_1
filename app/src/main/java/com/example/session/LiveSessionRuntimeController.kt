@@ -5659,9 +5659,6 @@ class LiveSessionRuntimeController(
                         scheduledBotTurnKey = null
                     }
                 }
-                else -> {
-                    scheduledBotTurnKey = null
-                }
             }
         } else {
             scheduledBotTurnKey = null
@@ -5975,9 +5972,6 @@ class LiveSessionRuntimeController(
                         lastHokmMoveCompletedTrick = false
                         scheduledBotTurnKey = null
                     }
-                }
-                else -> {
-                    scheduledBotTurnKey = null
                 }
             }
         } else {

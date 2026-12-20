@@ -72,9 +72,9 @@ class HokmUiRobolectricTest {
 
     private fun make4PParticipants(): Pair<List<PlayerId>, Map<PlayerId, RoomParticipant>> {
         val p1 = PlayerId("p1")
-        val p2 = BotPlayerCatalog.botPlayerIdFor(0)
-        val p3 = BotPlayerCatalog.botPlayerIdFor(1)
-        val p4 = BotPlayerCatalog.botPlayerIdFor(2)
+        val p2 = BotPlayerCatalog.catalog[0].playerId
+        val p3 = BotPlayerCatalog.catalog[1].playerId
+        val p4 = BotPlayerCatalog.catalog[2].playerId
         val seats = listOf(p1, p2, p3, p4)
         val map = linkedMapOf(
             p1 to RoomParticipant(p1, RaftNodeId("n1"), "متین", 1L, ParticipantStatus.ACTIVE, true),
@@ -137,7 +137,7 @@ class HokmUiRobolectricTest {
     @Test
     fun lobbyScreen_rendersHokmSummaryAndBotAdder() {
         val p1 = PlayerId("p1")
-        val p2 = BotPlayerCatalog.botPlayerIdFor(0)
+        val p2 = BotPlayerCatalog.catalog[0].playerId
         val participants = linkedMapOf(
             p1 to RoomParticipant(p1, RaftNodeId("n1"), "متین", 1L, ParticipantStatus.ACTIVE, true),
             p2 to RoomParticipant(p2, RaftNodeId("n-b1"), "مجید", 2L, ParticipantStatus.ACTIVE, true)

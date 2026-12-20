@@ -343,12 +343,13 @@ fun HokmGameplayScreen(
             lastTurnReportFa = "$hakemName حکم را ${suit.titleFa} (${suit.symbol}) انتخاب کرد"
         }
 
+        val completedTrickNow = hokmState.lastCompletedTrick
         val completedNow = hokmState.completedTricksCount > prev.completedTricksCount &&
-            hokmState.lastCompletedTrick != null
+            completedTrickNow != null
         val cardAddedToCurrent = !completedNow && hokmState.currentTrick.size > prev.currentTrick.size
 
         if (completedNow) {
-            val trick = hokmState.lastCompletedTrick!!
+            val trick = completedTrickNow
             val winRaw = room.participants[trick.winnerPlayerId]?.displayName ?: trick.winnerPlayerId.value.take(6)
             val winName = if (trick.winnerPlayerId == localId) "شما" else shortHokmSeatNameFa(winRaw, trick.winnerPlayerId).first
             lastTurnReportFa = if (trick.winnerPlayerId == localId) {
@@ -443,14 +444,18 @@ fun HokmGameplayScreen(
             } ?: "حاکم"
         }
         val leadSuit = hokmState.currentTrick.firstOrNull()?.card?.suit
-        val mustFollowLead = leadSuit != null && sortedLocalHand.any { it.card.suit == leadSuit }
+        val mustFollowLeadSuit = if (leadSuit != null && sortedLocalHand.any { it.card.suit == leadSuit }) {
+            leadSuit
+        } else {
+            null
+        }
 
         val turnText = when {
             isLocalHakemChoosingTrump -> "شما حاکم هستید — خال حکم را انتخاب کنید"
             isTrumpSelection -> "در حال انتخاب خال حکم توسط $hakemLabel..."
             isRemainingPending -> "در حال پخش بقیه کارت‌ها..."
-            isMyTurn && mustFollowLead && leadSuit != null ->
-                "نوبت شماست — باید خال ${leadSuit.titleFa} بازی کنید"
+            isMyTurn && mustFollowLeadSuit != null ->
+                "نوبت شماست — باید خال ${mustFollowLeadSuit.titleFa} بازی کنید"
             isMyTurn -> "نوبت شماست — یک کارت بازی کنید"
             hokmState.currentTurnPlayerId != null -> {
                 val turnId = hokmState.currentTurnPlayerId

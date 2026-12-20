@@ -810,7 +810,7 @@ class HokmStateMachine(
             var prevScore: Int? = null
             sorted.forEachIndexed { idx, pid ->
                 val score = scoresByPlayer[pid] ?: 0
-                if (prevScore != null && score < prevScore!!) {
+                if (prevScore != null && score < prevScore) {
                     currentRank = idx + 1
                 }
                 prevScore = score
