@@ -184,6 +184,7 @@ data class LiveSessionUiSnapshot(
     val participantAvatars: Map<PlayerId, String> = emptyMap(),
     val chatMessages: List<RoomChatMessage> = emptyList(),
     val activeReactions: List<FloatingRoomReaction> = emptyList(),
+    val activeEmotes: List<FloatingTabletopEmote> = emptyList(),
     val listeningEndpoint: ListeningEndpoint? = null,
     val compactJoinCode: String? = null,
     val discoveredRooms: List<DiscoveredRoom> = emptyList(),

@@ -299,12 +299,17 @@ class LiveSessionRuntimeController(
     private val peerAvatarTokens = LinkedHashMap<PlayerId, String>()
     private val socialChatHistory = ArrayDeque<RoomChatMessage>()
     private val activeSocialReactions = ArrayDeque<FloatingRoomReaction>()
+    private val activeTabletopEmotes = ArrayDeque<FloatingTabletopEmote>()
     private val seenSocialEventIds = HashSet<String>()
     private val socialSeq = AtomicLong(0L)
     private var lastOutboundReactionMs: Long = Long.MIN_VALUE
     private var lastOutboundChatMs: Long = Long.MIN_VALUE
+    private var lastOutboundEmoteMs: Long = Long.MIN_VALUE
     private val lastInboundReactionMsByPeer = HashMap<PeerId, Long>()
     private val lastInboundChatMsByPeer = HashMap<PeerId, Long>()
+    private val lastInboundEmoteMsByPeer = HashMap<PeerId, Long>()
+    private val lastBotEmoteMsByPlayer = HashMap<PlayerId, Long>()
+    private val triggeredBotEmoteKeys = HashSet<String>()
     private val pendingAdmissions = LinkedHashMap<PeerId, PendingJoinerAdmission>()
     private val pendingForwards = LinkedHashMap<ActionId, PendingOutboundForward>()
     private val reconnectJobs = LinkedHashMap<PeerId, Job>()
@@ -459,6 +464,9 @@ class LiveSessionRuntimeController(
         cachedLocalHaftKhabisHandKey = null
         scheduledBotTurnKey = null
         pendingWaveDealKey = null
+        activeTabletopEmotes.clear()
+        lastBotEmoteMsByPlayer.clear()
+        triggeredBotEmoteKeys.clear()
         val resolvedGameId = stateMachine?.activeGameId
             ?: room.settings?.selectedGameId
             ?: ChaharBargConstants.GAME_ID
@@ -4238,6 +4246,17 @@ class LiveSessionRuntimeController(
                 uno.pendingWildDrawFourChallenge != null
             lastObservedUnoTurnCounter = uno.turnCounter
             lastObservedUnoDrawDeliveriesCount = uno.drawDeliveries.size
+            if (uno.pendingDrawCount >= 2 || uno.unoCalledPlayers.isNotEmpty()) {
+                val reactionKey = "uno-emote:$roundKey:t${uno.turnCounter}:d${uno.pendingDrawCount}:u${uno.unoCalledPlayers.size}"
+                val candidateBots = uno.seatOrder.filter { BotPlayerCatalog.isBotPlayerId(it) }
+                val chosenBot = uno.unoCalledPlayers.firstOrNull { BotPlayerCatalog.isBotPlayerId(it) }
+                    ?: candidateBots.firstOrNull { it == uno.currentTurnPlayerId }
+                    ?: candidateBots.firstOrNull()
+                if (chosenBot != null) {
+                    val emoteIds = if (chosenBot in uno.unoCalledPlayers) listOf("fire", "cool") else listOf("wow", "luck")
+                    maybeTriggerBotEmoteOnActor(reactionKey, chosenBot, emoteIds, nowMs)
+                }
+            }
         }
 
         if (node.role != RaftRole.LEADER ||
@@ -4597,6 +4616,17 @@ class LiveSessionRuntimeController(
                 hk.drawDeliveries.size > lastObservedHkDrawDeliveriesCount
             lastObservedHkTurnCounter = hk.turnCounter
             lastObservedHkDrawDeliveriesCount = hk.drawDeliveries.size
+            if (hk.pendingDrawCount >= 2 || hk.singleCardCalledPlayers.isNotEmpty()) {
+                val reactionKey = "hk-emote:$roundKey:t${hk.turnCounter}:d${hk.pendingDrawCount}:s${hk.singleCardCalledPlayers.size}"
+                val candidateBots = hk.seatOrder.filter { BotPlayerCatalog.isBotPlayerId(it) }
+                val chosenBot = hk.singleCardCalledPlayers.firstOrNull { BotPlayerCatalog.isBotPlayerId(it) }
+                    ?: candidateBots.firstOrNull { it == hk.currentTurnPlayerId }
+                    ?: candidateBots.firstOrNull()
+                if (chosenBot != null) {
+                    val emoteIds = if (chosenBot in hk.singleCardCalledPlayers) listOf("fire", "cool") else listOf("wow", "luck")
+                    maybeTriggerBotEmoteOnActor(reactionKey, chosenBot, emoteIds, nowMs)
+                }
+            }
         }
 
         if (node.role != RaftRole.LEADER ||
@@ -4747,6 +4777,40 @@ class LiveSessionRuntimeController(
         Result.success(Unit)
     }
 
+    suspend fun sendTabletopEmote(emoteId: String): Result<Unit> = onActor {
+        if (isShutDown.get() || phase != LiveSessionPhase.ACTIVE) {
+            return@onActor Result.failure(IllegalStateException("نشست فعال نیست."))
+        }
+        val def = TabletopEmotes.findById(emoteId)
+            ?: return@onActor Result.failure(IllegalArgumentException("کل‌کل انتخاب‌شده معتبر نیست."))
+        val wirePayload = TabletopEmotes.encodeWirePayload(def.id)
+            ?: return@onActor Result.failure(IllegalArgumentException("کل‌کل انتخاب‌شده معتبر نیست."))
+        val nowMs = clock.nowMs()
+        if (lastOutboundEmoteMs != Long.MIN_VALUE &&
+            nowMs - lastOutboundEmoteMs < TabletopEmotes.OUTBOUND_COOLDOWN_MS
+        ) {
+            return@onActor Result.failure(IllegalStateException("ارسال کل‌کل خیلی سریع است؛ لحظه‌ای صبر کنید."))
+        }
+        lastOutboundEmoteMs = nowMs
+        val msgId = "em-${localPeerId.value.take(12)}-${socialSeq.incrementAndGet()}"
+        val event = EncryptedSessionMessage.RoomSocialEvent(
+            messageId = msgId,
+            senderPlayerId = localPlayerId,
+            kind = RoomSocialKind.CHAT,
+            payloadText = wirePayload
+        )
+        broadcastSocialEventOnActor(event)
+        recordTabletopEmoteOnActor(
+            id = msgId,
+            senderPlayerId = localPlayerId,
+            displayName = localDisplayName.ifBlank { "شما" },
+            def = def,
+            nowMs = nowMs
+        )
+        publishSnapshot()
+        Result.success(Unit)
+    }
+
     suspend fun sendChatMessage(rawText: String): Result<Unit> = onActor {
         if (isShutDown.get() || phase != LiveSessionPhase.ACTIVE) {
             return@onActor Result.failure(IllegalStateException("نشست فعال نیست."))
@@ -4822,6 +4886,21 @@ class LiveSessionRuntimeController(
                 )
             }
             RoomSocialKind.CHAT -> {
+                val emoteDef = TabletopEmotes.parseWirePayload(event.payloadText)
+                if (emoteDef != null) {
+                    val prevEmote = lastInboundEmoteMsByPeer[senderPeerId]
+                    if (prevEmote != null && nowMs - prevEmote < TabletopEmotes.INBOUND_PEER_COOLDOWN_MS) return
+                    lastInboundEmoteMsByPeer[senderPeerId] = nowMs
+                    recordTabletopEmoteOnActor(
+                        id = event.messageId,
+                        senderPlayerId = event.senderPlayerId,
+                        displayName = displayName,
+                        def = emoteDef,
+                        nowMs = nowMs
+                    )
+                    return
+                }
+                if (TabletopEmotes.isEmotePayload(event.payloadText)) return
                 val text = event.payloadText.trim().take(RoomSocialLimits.MAX_CHAT_TEXT_CHARS)
                 if (text.isEmpty()) return
                 val prev = lastInboundChatMsByPeer[senderPeerId]
@@ -4895,6 +4974,69 @@ class LiveSessionRuntimeController(
         }
     }
 
+    private fun recordTabletopEmoteOnActor(
+        id: String,
+        senderPlayerId: PlayerId,
+        displayName: String,
+        def: TabletopEmoteDefinition,
+        nowMs: Long
+    ) {
+        pruneExpiredTabletopEmotes(nowMs)
+        activeTabletopEmotes.removeAll { it.senderPlayerId == senderPlayerId }
+        while (activeTabletopEmotes.size >= TabletopEmotes.MAX_ACTIVE_EMOTES) {
+            activeTabletopEmotes.removeFirst()
+        }
+        activeTabletopEmotes.addLast(
+            FloatingTabletopEmote(
+                id = id,
+                senderPlayerId = senderPlayerId,
+                senderDisplayName = displayName,
+                emoteId = def.id,
+                emoji = def.emoji,
+                phraseFa = def.phraseFa,
+                receivedAtMonotonicMs = nowMs
+            )
+        )
+    }
+
+    private fun pruneExpiredTabletopEmotes(nowMs: Long) {
+        while (activeTabletopEmotes.isNotEmpty() &&
+            nowMs - activeTabletopEmotes.first().receivedAtMonotonicMs >= TabletopEmotes.EMOTE_TTL_MS
+        ) {
+            activeTabletopEmotes.removeFirst()
+        }
+    }
+
+    private fun maybeTriggerBotEmoteOnActor(
+        eventKey: String,
+        botPlayerId: PlayerId,
+        candidateEmoteIds: List<String>,
+        nowMs: Long
+    ) {
+        if (!BotPlayerCatalog.isBotPlayerId(botPlayerId)) return
+        if (!triggeredBotEmoteKeys.add(eventKey)) return
+        if (triggeredBotEmoteKeys.size > 128) {
+            triggeredBotEmoteKeys.clear()
+        }
+        val hash = eventKey.hashCode() and 0x7fffffff
+        if (hash % 100 >= 42) return
+        val lastBotMs = lastBotEmoteMsByPlayer[botPlayerId]
+        if (lastBotMs != null && nowMs - lastBotMs < TabletopEmotes.BOT_EMOTE_COOLDOWN_MS) return
+        val chosenId = candidateEmoteIds.getOrNull(hash % candidateEmoteIds.size) ?: return
+        val def = TabletopEmotes.findById(chosenId) ?: return
+        val botName = stateMachine?.roomState?.participants?.get(botPlayerId)?.displayName
+            ?: BotPlayerCatalog.findProfile(botPlayerId)?.displayNameFa
+            ?: "ربات"
+        lastBotEmoteMsByPlayer[botPlayerId] = nowMs
+        recordTabletopEmoteOnActor(
+            id = "bot-em-${botPlayerId.value}-${socialSeq.incrementAndGet()}",
+            senderPlayerId = botPlayerId,
+            displayName = botName,
+            def = def,
+            nowMs = nowMs
+        )
+    }
+
     private fun sendEncryptedToPeer(peerId: PeerId, message: EncryptedSessionMessage) {
         val sealed = securityManager.sealForPeer(peerId, message) ?: return
         val (connId, wireBytes) = sealed
@@ -4962,6 +5104,14 @@ class LiveSessionRuntimeController(
         val nowMs = clock.nowMs()
         val matchNo = room.completedMatchCount
         val matchKey = "${roomId.value}:$matchNo"
+        if (db.lastCompletedBoxes.size >= 2) {
+            val botActors = db.turnOrder.filter { BotPlayerCatalog.isBotPlayerId(it) }
+            val chosenBot = db.lastClaimedBy?.takeIf { BotPlayerCatalog.isBotPlayerId(it) } ?: botActors.firstOrNull()
+            if (chosenBot != null) {
+                val emotes = if (chosenBot == db.lastClaimedBy) listOf("cool", "fire") else listOf("clap", "wow")
+                maybeTriggerBotEmoteOnActor("db-emote:$matchKey:t${db.turnSequenceNumber}", chosenBot, emotes, nowMs)
+            }
+        }
         val actingBotId = db.currentTurnPlayerId?.takeIf { BotPlayerCatalog.isBotPlayerId(it) }
         if (actingBotId == null) {
             lastObservedDbMatchKey = matchKey
@@ -5125,6 +5275,20 @@ class LiveSessionRuntimeController(
             lastCbMoveWasCapture = capturedTotal > lastObservedCbCapturedTotal
             lastObservedCbCapturedTotal = capturedTotal
             lastObservedCbTurnCounter = cb.turnCounter
+            val sur = cb.lastSurEvent
+            if (sur != null && sur.turnCounter == cb.turnCounter) {
+                val bots = cb.seatOrder.filter { BotPlayerCatalog.isBotPlayerId(it) }
+                val chosenBot = sur.playerId.takeIf { BotPlayerCatalog.isBotPlayerId(it) } ?: bots.firstOrNull()
+                if (chosenBot != null) {
+                    val emotes = if (chosenBot == sur.playerId) listOf("cool", "fire") else listOf("wow", "clap")
+                    maybeTriggerBotEmoteOnActor(
+                        "cb-sur:${cb.matchId}:h${cb.handIndex}:w${sur.waveIndex}:t${sur.turnCounter}",
+                        chosenBot,
+                        emotes,
+                        nowMs
+                    )
+                }
+            }
         }
 
         if (cb.phase == ChaharBargPhase.WAVE_DEAL_PENDING && cb.dealerPlayerId == localPlayerId) {
@@ -5480,6 +5644,7 @@ class LiveSessionRuntimeController(
         }
         val nowMs = clock.nowMs()
         pruneExpiredSocialReactions(nowMs)
+        pruneExpiredTabletopEmotes(nowMs)
         return LiveSessionUiSnapshot(
             phase = phase,
             transportKind = transport.kind,
@@ -5491,6 +5656,7 @@ class LiveSessionRuntimeController(
             participantAvatars = peerAvatarTokens.toMap(),
             chatMessages = socialChatHistory.toList(),
             activeReactions = activeSocialReactions.toList(),
+            activeEmotes = activeTabletopEmotes.toList(),
             listeningEndpoint = listeningEndpoint,
             compactJoinCode = compactJoinCode,
             discoveredRooms = discoveredRoomsMap.values.toList(),

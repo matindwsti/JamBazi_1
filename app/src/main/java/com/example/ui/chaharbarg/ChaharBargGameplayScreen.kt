@@ -108,13 +108,17 @@ import com.example.ui.components.RadialBurstEffectOverlay
 import com.example.ui.components.SyncedCountdownPill
 import com.example.ui.components.TabletopDealingOverlay
 import com.example.ui.components.TabletopDealingPlanner
+import com.example.ui.components.TabletopEmoteOverlayLayer
+import com.example.ui.components.TabletopEmoteTriggerButton
 import com.example.ui.components.activeTurnGlow
 import com.example.ui.components.rememberSyncedCountdownRemainingMs
 import com.example.ui.components.rememberTabletopDealController
 import com.example.ui.feedback.JamBaziFeedbackController
 import com.example.ui.feedback.JamBaziSoundEffect
 import com.example.ui.feedback.LocalJamBaziFeedback
+import com.example.ui.feedback.rememberTabletopHaptics
 import com.example.ui.session.ErrorMessageCard
+import com.example.ui.session.LocalInGameUtilityHudActions
 import com.example.ui.session.LocalSessionChatAction
 import com.example.ui.theme.CardSelectionEmerald
 import com.example.ui.theme.ChaharBargSurEmerald
@@ -361,7 +365,9 @@ fun ChaharBargGameplayScreen(
     val animationsEnabled = LocalTabletopAnimationsEnabled.current
     val animationSpeed = LocalGameAnimationSpeed.current
     val feedback: JamBaziFeedbackController? = LocalJamBaziFeedback.current
+    val haptics = rememberTabletopHaptics()
     val view = LocalView.current
+    var isEmoteStripOpen by remember { mutableStateOf(false) }
 
     // موتور انیمیشن حرکت کارت + مکث واضح + جارو + گزارش زنده وضعیت بازی
     var previousObservedState by remember(cbState.matchId, cbState.handIndex) {
@@ -794,6 +800,7 @@ fun ChaharBargGameplayScreen(
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(4.dp)
                                 ) {
+                                    LocalInGameUtilityHudActions.current?.invoke()
                                     if (room.activeVote == null) {
                                         Surface(
                                             shape = CircleShape,
@@ -1145,27 +1152,42 @@ fun ChaharBargGameplayScreen(
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(if (isCompactViewport) 2.dp else 4.dp)
                 ) {
-                    if (!showContextualActionBar && liveStatusPillText.isNotBlank()) {
-                        Surface(
-                            shape = RoundedCornerShape(50),
-                            color = Color(0xBA070B14),
-                            border = BorderStroke(0.8.dp, Color(0x44D9B25F)),
+                    if (!showContextualActionBar) {
+                        Row(
                             modifier = Modifier
-                                .padding(horizontal = 14.dp)
-                                .widthIn(max = 360.dp)
-                                .testTag("cb_live_status_pill")
+                                .fillMaxWidth()
+                                .padding(horizontal = 12.dp),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Text(
-                                text = liveStatusPillText,
-                                style = MaterialTheme.typography.labelSmall.copy(
-                                    fontSize = if (isCompactViewport) 10.sp else 11.sp
-                                ),
-                                fontWeight = FontWeight.SemiBold,
-                                color = Color(0xFFF3F6FC),
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                textAlign = TextAlign.Center,
-                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp)
+                            if (liveStatusPillText.isNotBlank()) {
+                                Surface(
+                                    shape = RoundedCornerShape(50),
+                                    color = Color(0xBA070B14),
+                                    border = BorderStroke(0.8.dp, Color(0x44D9B25F)),
+                                    modifier = Modifier
+                                        .weight(1f, fill = false)
+                                        .widthIn(max = 330.dp)
+                                        .testTag("cb_live_status_pill")
+                                ) {
+                                    Text(
+                                        text = liveStatusPillText,
+                                        style = MaterialTheme.typography.labelSmall.copy(
+                                            fontSize = if (isCompactViewport) 10.sp else 11.sp
+                                        ),
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = Color(0xFFF3F6FC),
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        textAlign = TextAlign.Center,
+                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp)
+                                    )
+                                }
+                            }
+                            TabletopEmoteTriggerButton(
+                                isOpen = isEmoteStripOpen,
+                                onToggle = { isEmoteStripOpen = !isEmoteStripOpen },
+                                compact = isCompactViewport
                             )
                         }
                     }
@@ -1507,9 +1529,11 @@ fun ChaharBargGameplayScreen(
                                     onClick = if (canTapHand) {
                                         {
                                             if (selectedHandSlotRef == entry.slotRef) {
+                                                haptics.lightTap()
                                                 selectedHandSlotRef = null
                                                 selectedTableSlotRefs = emptyList()
                                             } else {
+                                                haptics.lightTap()
                                                 selectedHandSlotRef = entry.slotRef
                                                 selectedTableSlotRefs = if (isMyTurn) {
                                                     val opts = cbState.legalCaptureOptionsFor(entry.card)
@@ -1548,6 +1572,17 @@ fun ChaharBargGameplayScreen(
             RadialBurstEffectOverlay(
                 triggerKey = if (showSurBanner) surTriggerKey else null,
                 colors = listOf(SaffronGold, ChaharBargSurEmerald, PlayingCardIvoryFace)
+            )
+            TabletopEmoteOverlayLayer(
+                localPlayerId = localId,
+                seatOrder = cbState.seatOrder,
+                isStripOpen = isEmoteStripOpen,
+                onDismissStrip = { isEmoteStripOpen = false },
+                peripheralSeatLayout = true,
+                topClearance = if (isCompactViewport) 48.dp else 56.dp,
+                bottomStripClearance = if (isCompactViewport) 118.dp else 136.dp,
+                bottomBubbleClearance = if (isCompactViewport) 124.dp else 142.dp,
+                compactViewport = isCompactViewport
             )
             TabletopDealingOverlay(
                 controller = dealController,

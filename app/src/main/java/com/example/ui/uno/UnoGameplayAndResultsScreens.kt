@@ -117,10 +117,14 @@ import com.example.ui.components.RadialBurstEffectOverlay
 import com.example.ui.components.SyncedCountdownPill
 import com.example.ui.components.TabletopDealingOverlay
 import com.example.ui.components.TabletopDealingPlanner
+import com.example.ui.components.TabletopEmoteOverlayLayer
+import com.example.ui.components.TabletopEmoteTriggerButton
 import com.example.ui.components.rememberSyncedCountdownRemainingMs
 import com.example.ui.components.rememberTabletopDealController
 import com.example.ui.components.rememberTabletopImpactShakePx
+import com.example.ui.feedback.rememberTabletopHaptics
 import com.example.ui.session.ErrorMessageCard
+import com.example.ui.session.LocalInGameUtilityHudActions
 import com.example.ui.session.LocalSessionChatAction
 import com.example.ui.theme.CardSelectionEmerald
 import com.example.ui.theme.ChaharBargSurEmerald
@@ -246,6 +250,8 @@ fun UnoGameplayScreen(
     var pendingTargetCardEntry by remember { mutableStateOf<UnoLocalCardEntry?>(null) }
     var pendingTargetIsDrawn by remember { mutableStateOf(false) }
     var dismissedChallengeSeq by remember { mutableStateOf<Int?>(null) }
+    var isEmoteStripOpen by remember { mutableStateOf(false) }
+    val haptics = rememberTabletopHaptics()
 
     BackHandler { showLeaveDialog = true }
 
@@ -500,6 +506,7 @@ fun UnoGameplayScreen(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
+                    LocalInGameUtilityHudActions.current?.invoke()
                     LocalSessionChatAction.current?.invoke()
                     if (liveRemainingMs != null) {
                         SyncedCountdownPill(
@@ -1191,7 +1198,10 @@ fun UnoGameplayScreen(
 
                 if (showCallUnoFab) {
                     Button(
-                        onClick = onCallUno,
+                        onClick = {
+                            haptics.accentPulse()
+                            onCallUno()
+                        },
                         colors = ButtonDefaults.buttonColors(
                             containerColor = UnoRedVivid,
                             contentColor = UnoYellowVivid
@@ -1211,6 +1221,11 @@ fun UnoGameplayScreen(
                         )
                     }
                 }
+                TabletopEmoteTriggerButton(
+                    isOpen = isEmoteStripOpen,
+                    onToggle = { isEmoteStripOpen = !isEmoteStripOpen },
+                    compact = isCompactViewport
+                )
             }
 
             // ۳. بادبزن کارت‌های بازیکن در پایین (حداکثر ۱۲ کارت یک ردیف، بیش از ۱۲ کارت دو ردیف)
@@ -1262,6 +1277,7 @@ fun UnoGameplayScreen(
                         isDarkFlipSide = isFlipDark,
                         onClick = if (canPlayCard) {
                             {
+                                haptics.lightTap()
                                 if (isSelected) {
                                     triggerPlayUnoEntry(entry, false)
                                 } else {
@@ -1305,6 +1321,17 @@ fun UnoGameplayScreen(
         RadialBurstEffectOverlay(
             triggerKey = wildBurstTrigger,
             colors = listOf(UnoRedVivid, Color(0xFF1976D2), UnoYellowVivid, Color(0xFF2E9B47))
+        )
+        TabletopEmoteOverlayLayer(
+            localPlayerId = localId,
+            seatOrder = unoState.seatOrder,
+            isStripOpen = isEmoteStripOpen,
+            onDismissStrip = { isEmoteStripOpen = false },
+            peripheralSeatLayout = true,
+            topClearance = if (isCompactViewport) 48.dp else 56.dp,
+            bottomStripClearance = if (isCompactViewport) 118.dp else 136.dp,
+            bottomBubbleClearance = if (isCompactViewport) 124.dp else 142.dp,
+            compactViewport = isCompactViewport
         )
         TabletopDealingOverlay(
             controller = dealController,

@@ -108,13 +108,17 @@ import com.example.ui.components.RadialBurstEffectOverlay
 import com.example.ui.components.SyncedCountdownPill
 import com.example.ui.components.TabletopDealingOverlay
 import com.example.ui.components.TabletopDealingPlanner
+import com.example.ui.components.TabletopEmoteOverlayLayer
+import com.example.ui.components.TabletopEmoteTriggerButton
 import com.example.ui.components.rememberSyncedCountdownRemainingMs
 import com.example.ui.components.rememberTabletopDealController
 import com.example.ui.components.rememberTabletopImpactShakePx
 import com.example.ui.feedback.JamBaziFeedbackController
 import com.example.ui.feedback.JamBaziSoundEffect
 import com.example.ui.feedback.LocalJamBaziFeedback
+import com.example.ui.feedback.rememberTabletopHaptics
 import com.example.ui.session.ErrorMessageCard
+import com.example.ui.session.LocalInGameUtilityHudActions
 import com.example.ui.session.LocalSessionChatAction
 import com.example.ui.theme.CardSelectionEmerald
 import com.example.ui.theme.ChaharBargSurEmerald
@@ -347,7 +351,9 @@ fun HaftKhabisGameplayScreen(
     val animationsEnabled = LocalTabletopAnimationsEnabled.current
     val animationSpeed = LocalGameAnimationSpeed.current
     val feedback: JamBaziFeedbackController? = LocalJamBaziFeedback.current
+    val haptics = rememberTabletopHaptics()
     val view = LocalView.current
+    var isEmoteStripOpen by remember { mutableStateOf(false) }
 
     val topCard = hkState.topDiscardCard
     val topRank = topCard?.rank
@@ -668,12 +674,13 @@ fun HaftKhabisGameplayScreen(
                                 }
                             }
 
-                            // راست بالا: آیکن‌های پایان زودهنگام و خروج
+                            // راست بالا: آیکن‌های راهنما، تنظیمات سریع، پایان زودهنگام و خروج
                             Row(
                                 modifier = Modifier.align(Alignment.TopEnd),
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(4.dp)
                             ) {
+                                LocalInGameUtilityHudActions.current?.invoke()
                                 Surface(
                                     shape = CircleShape,
                                     color = Color(0x8A070B14),
@@ -1280,7 +1287,10 @@ fun HaftKhabisGameplayScreen(
                             }
                             if (showCallSingleFab) {
                                 Button(
-                                    onClick = onCallSingleCard,
+                                    onClick = {
+                                        haptics.accentPulse()
+                                        onCallSingleCard()
+                                    },
                                     colors = ButtonDefaults.buttonColors(
                                         containerColor = HaftKhabisPenaltyRed,
                                         contentColor = PlayingCardIvoryFace
@@ -1299,6 +1309,11 @@ fun HaftKhabisGameplayScreen(
                                     )
                                 }
                             }
+                            TabletopEmoteTriggerButton(
+                                isOpen = isEmoteStripOpen,
+                                onToggle = { isEmoteStripOpen = !isEmoteStripOpen },
+                                compact = isCompactViewport
+                            )
                         }
                     }
 
@@ -1326,8 +1341,10 @@ fun HaftKhabisGameplayScreen(
                             onClick = if (canPlayCard) {
                                 {
                                     if (isSelected) {
+                                        haptics.lightTap()
                                         triggerPlayEntry(entry, false)
                                     } else {
+                                        haptics.lightTap()
                                         selectedHandSlotRef = entry.slotRef
                                     }
                                 }
@@ -1403,6 +1420,17 @@ fun HaftKhabisGameplayScreen(
             RadialBurstEffectOverlay(
                 triggerKey = evilTriggerKey,
                 colors = listOf(HaftKhabisPenaltyRed, SaffronGold, PlayingCardIvoryFace)
+            )
+            TabletopEmoteOverlayLayer(
+                localPlayerId = localId,
+                seatOrder = hkState.seatOrder,
+                isStripOpen = isEmoteStripOpen,
+                onDismissStrip = { isEmoteStripOpen = false },
+                peripheralSeatLayout = true,
+                topClearance = if (isCompactViewport) 48.dp else 56.dp,
+                bottomStripClearance = if (isCompactViewport) 118.dp else 136.dp,
+                bottomBubbleClearance = if (isCompactViewport) 124.dp else 142.dp,
+                compactViewport = isCompactViewport
             )
             TabletopDealingOverlay(
                 controller = dealController,

@@ -13,11 +13,23 @@ import java.util.EnumMap
  * افکت‌های صوتی کوتاه و سبک گیم‌پلی «جمع‌بازی».
  */
 enum class JamBaziSoundEffect {
-    CARD_PLAY,
-    CARD_FLICK,
-    TURN_ALERT,
-    WIN,
-    PENALTY
+    CARD_DEAL_FLICK,
+    CARD_PLAY_DROP,
+    CARD_CAPTURE_SWEEP,
+    SUR_CELEBRATION,
+    UNO_SHOUT,
+    LINE_DRAW_TICK,
+    BOX_CLAIM_POP,
+    TURN_CHIME,
+    MATCH_VICTORY,
+    PENALTY;
+
+    companion object {
+        val CARD_PLAY: JamBaziSoundEffect get() = CARD_PLAY_DROP
+        val CARD_FLICK: JamBaziSoundEffect get() = CARD_DEAL_FLICK
+        val TURN_ALERT: JamBaziSoundEffect get() = TURN_CHIME
+        val WIN: JamBaziSoundEffect get() = MATCH_VICTORY
+    }
 }
 
 /**
@@ -51,10 +63,15 @@ class JamBaziFeedbackController(context: Context) {
                 .setAudioAttributes(attrs)
                 .build()
             soundPool = pool
-            soundIds[JamBaziSoundEffect.CARD_PLAY] = pool.load(appContext, R.raw.sfx_card_play, 1)
-            soundIds[JamBaziSoundEffect.CARD_FLICK] = pool.load(appContext, R.raw.sfx_card_flick, 1)
-            soundIds[JamBaziSoundEffect.TURN_ALERT] = pool.load(appContext, R.raw.sfx_turn_alert, 1)
-            soundIds[JamBaziSoundEffect.WIN] = pool.load(appContext, R.raw.sfx_win, 1)
+            soundIds[JamBaziSoundEffect.CARD_DEAL_FLICK] = pool.load(appContext, R.raw.sfx_card_flick, 1)
+            soundIds[JamBaziSoundEffect.CARD_PLAY_DROP] = pool.load(appContext, R.raw.sfx_card_play, 1)
+            soundIds[JamBaziSoundEffect.CARD_CAPTURE_SWEEP] = pool.load(appContext, R.raw.sfx_card_capture, 1)
+            soundIds[JamBaziSoundEffect.SUR_CELEBRATION] = pool.load(appContext, R.raw.sfx_sur_celebration, 1)
+            soundIds[JamBaziSoundEffect.UNO_SHOUT] = pool.load(appContext, R.raw.sfx_uno_shout, 1)
+            soundIds[JamBaziSoundEffect.LINE_DRAW_TICK] = pool.load(appContext, R.raw.sfx_line_draw_tick, 1)
+            soundIds[JamBaziSoundEffect.BOX_CLAIM_POP] = pool.load(appContext, R.raw.sfx_box_claim_pop, 1)
+            soundIds[JamBaziSoundEffect.TURN_CHIME] = pool.load(appContext, R.raw.sfx_turn_alert, 1)
+            soundIds[JamBaziSoundEffect.MATCH_VICTORY] = pool.load(appContext, R.raw.sfx_win, 1)
             soundIds[JamBaziSoundEffect.PENALTY] = pool.load(appContext, R.raw.sfx_penalty, 1)
         }
     }
