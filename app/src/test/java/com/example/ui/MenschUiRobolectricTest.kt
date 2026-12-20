@@ -13,6 +13,7 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.unit.LayoutDirection
 import com.example.game.bot.BotPlayerCatalog
@@ -162,7 +163,7 @@ class MenschUiRobolectricTest {
 
         composeRule.onNodeWithTag("solo_mensch_dialog").assertIsDisplayed()
         composeRule.onNodeWithTag("solo_mensch_3p_chip").performClick()
-        composeRule.onNodeWithTag("solo_mensch_safe_start_switch").performClick()
+        composeRule.onNodeWithTag("solo_mensch_safe_start_switch").performScrollTo().performClick()
         composeRule.onNodeWithTag("solo_mensch_start_button").performClick()
         composeRule.waitForIdle()
 
