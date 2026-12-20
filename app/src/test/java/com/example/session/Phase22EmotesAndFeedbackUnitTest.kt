@@ -137,6 +137,7 @@ class Phase22EmotesAndFeedbackUnitTest {
                 JamBaziSoundEffect.UNO_SHOUT,
                 JamBaziSoundEffect.LINE_DRAW_TICK,
                 JamBaziSoundEffect.BOX_CLAIM_POP,
+                JamBaziSoundEffect.DICE_ROLL,
                 JamBaziSoundEffect.TURN_CHIME,
                 JamBaziSoundEffect.MATCH_VICTORY,
                 JamBaziSoundEffect.PENALTY

@@ -96,6 +96,8 @@ import com.example.game.hokm.HokmConfig
 import com.example.game.hokm.HokmConstants
 import com.example.game.khafashi.KhafashiConfig
 import com.example.game.khafashi.KhafashiConstants
+import com.example.game.mensch.MenschConfig
+import com.example.game.mensch.MenschConstants
 import com.example.game.spy.SpyConfig
 import com.example.game.spy.SpyConstants
 import com.example.game.uno.UnoConfig
@@ -188,6 +190,10 @@ fun RoomLobbyScreen(
     val yogiConfig = remember(room.settings?.customOptions, selectedGameId) {
         YogiConfig.fromRawConfigMap(room.settings?.customOptions.orEmpty())
             .getOrElse { YogiConfig() }
+    }
+    val menschConfig = remember(room.settings?.customOptions, selectedGameId) {
+        MenschConfig.fromRawConfigMap(room.settings?.customOptions.orEmpty())
+            .getOrElse { MenschConfig() }
     }
     val effectiveGameMinPlayers = when (selectedGameId) {
         SpyConstants.GAME_ID -> spyConfig.resolvedVariantMode.minPlayers
@@ -497,6 +503,7 @@ fun RoomLobbyScreen(
                             val isHokm = selectedGameId == HokmConstants.GAME_ID
                             val isKhafashi = selectedGameId == KhafashiConstants.GAME_ID
                             val isYogi = selectedGameId == YogiConstants.GAME_ID
+                            val isMensch = selectedGameId == MenschConstants.GAME_ID
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 verticalAlignment = Alignment.CenterVertically,
@@ -505,6 +512,7 @@ fun RoomLobbyScreen(
                                 Column(modifier = Modifier.weight(1f)) {
                                     Text(
                                         text = "بازی انتخاب‌شده: ${selectedGameMeta?.titleFa ?: when {
+                                            isMensch -> "منچ"
                                             isYogi -> "یوگی"
                                             isKhafashi -> "خفاشی"
                                             isHokm -> "حکم"
@@ -519,6 +527,21 @@ fun RoomLobbyScreen(
                                         style = MaterialTheme.typography.titleMedium
                                     )
                                     when {
+                                        isMensch -> {
+                                            val threeRollsText = if (menschConfig.threeRollsWhenEmpty) "۳ تاس در زمین خالی" else "تک‌تاس"
+                                            val safeText = if (menschConfig.safeStartSquares) "خانه شروع امن" else "زدن در همه خانه‌ها"
+                                            val timerText = if (menschConfig.turnTimerSeconds > 0) {
+                                                "تایمر ${PersianDigits.format(menschConfig.turnTimerSeconds)} ثانیه"
+                                            } else {
+                                                "بدون تایمر"
+                                            }
+                                            Text(
+                                                text = "صفحه ۴۰ خانه‌ای • $threeRollsText • $safeText • $timerText",
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                modifier = Modifier.testTag("lobby_mensch_summary")
+                                            )
+                                        }
                                         isYogi -> {
                                             val timerText = if (yogiConfig.poseAdoptTimerSeconds > 0) {
                                                 "تایمر ${PersianDigits.format(yogiConfig.poseAdoptTimerSeconds)} ثانیه"
@@ -712,6 +735,7 @@ fun RoomLobbyScreen(
                                         .heightIn(min = 48.dp)
                                         .testTag(
                                             when {
+                                                isMensch -> "open_mensch_settings_button"
                                                 isYogi -> "open_yogi_settings_button"
                                                 isKhafashi -> "open_khafashi_settings_button"
                                                 isHokm -> "open_hokm_settings_button"
@@ -839,6 +863,7 @@ fun RoomLobbyScreen(
                             )
                         }
                         val botGameMaxPlayers = when (selectedGameId) {
+                            MenschConstants.GAME_ID -> MenschConstants.MAX_PLAYERS
                             HokmConstants.GAME_ID -> HokmConstants.MAX_PLAYERS
                             ChaharBargConstants.GAME_ID -> ChaharBargConstants.MAX_PLAYERS
                             HaftKhabisConstants.GAME_ID -> HaftKhabisConstants.MAX_PLAYERS
@@ -847,6 +872,7 @@ fun RoomLobbyScreen(
                             else -> 0
                         }
                         val botGameTitle = when (selectedGameId) {
+                            MenschConstants.GAME_ID -> "منچ"
                             HokmConstants.GAME_ID -> "حکم"
                             ChaharBargConstants.GAME_ID -> "چهاربرگ"
                             HaftKhabisConstants.GAME_ID -> "هفت خبیث"

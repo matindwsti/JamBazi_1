@@ -20,6 +20,7 @@ class Phase19BackdropAndDealingTest {
             "yogi",
             "khafashi",
             "dots_and_boxes",
+            "mensch",
             "esm_famil",
             "codenames",
             "spy"
@@ -32,8 +33,8 @@ class Phase19BackdropAndDealingTest {
             name!!
         }
 
-        assertEquals(10, resNames.size)
-        assertEquals(10, resNames.toSet().size)
+        assertEquals(11, resNames.size)
+        assertEquals(11, resNames.toSet().size)
         assertNull(gameBackdropResName("unknown_game"))
         assertNull(gameBackdropDrawableRes("unknown_game"))
     }

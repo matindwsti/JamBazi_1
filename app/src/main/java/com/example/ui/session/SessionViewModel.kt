@@ -32,6 +32,8 @@ import com.example.game.hokm.HokmConfig
 import com.example.game.hokm.HokmConstants
 import com.example.game.khafashi.KhafashiConfig
 import com.example.game.khafashi.KhafashiConstants
+import com.example.game.mensch.MenschConfig
+import com.example.game.mensch.MenschConstants
 import com.example.game.spy.SpyConfig
 import com.example.game.spy.SpyConstants
 import com.example.game.uno.UnoCardColor
@@ -97,6 +99,7 @@ data class SessionScreenUiState(
     val showHokmSettingsSheet: Boolean = false,
     val showKhafashiSettingsSheet: Boolean = false,
     val showYogiSettingsSheet: Boolean = false,
+    val showMenschSettingsSheet: Boolean = false,
     val isChatSheetOpen: Boolean = false,
     val unreadChatCount: Int = 0,
     val partyMatches: List<PartyMatchRecord> = emptyList(),
@@ -377,6 +380,21 @@ class SessionViewModel(
         }
     }
 
+    fun createSoloMenschRoom(
+        botCount: Int,
+        config: MenschConfig = MenschConfig(),
+        onEnteredSession: () -> Unit
+    ) {
+        launchSoloRoom(onEnteredSession) { name, avatarToken ->
+            sessionGateway.createSoloMenschRoom(
+                displayName = name,
+                avatarToken = avatarToken,
+                botCount = botCount,
+                config = config
+            )
+        }
+    }
+
     private fun launchSoloRoom(
         onEnteredSession: () -> Unit,
         launcher: suspend (displayName: String, avatarToken: String) -> Result<*>
@@ -608,6 +626,7 @@ class SessionViewModel(
                         showHokmSettingsSheet = false,
                         showKhafashiSettingsSheet = false,
                         showYogiSettingsSheet = false,
+                        showMenschSettingsSheet = false,
                         localErrorFa = null,
                         statusMessageFa = "بازی اتاق به «$gameTitle» تغییر کرد."
                     )
@@ -636,7 +655,8 @@ class SessionViewModel(
                 showChaharBargSettingsSheet = selectedGameId == ChaharBargConstants.GAME_ID,
                 showHokmSettingsSheet = selectedGameId == HokmConstants.GAME_ID,
                 showKhafashiSettingsSheet = selectedGameId == KhafashiConstants.GAME_ID,
-                showYogiSettingsSheet = selectedGameId == YogiConstants.GAME_ID
+                showYogiSettingsSheet = selectedGameId == YogiConstants.GAME_ID,
+                showMenschSettingsSheet = selectedGameId == MenschConstants.GAME_ID
             )
         }
     }
@@ -653,7 +673,8 @@ class SessionViewModel(
                 showChaharBargSettingsSheet = false,
                 showHokmSettingsSheet = false,
                 showKhafashiSettingsSheet = false,
-                showYogiSettingsSheet = false
+                showYogiSettingsSheet = false,
+                showMenschSettingsSheet = false
             )
         }
     }
@@ -1327,6 +1348,62 @@ class SessionViewModel(
         }
     }
 
+    fun saveMenschConfig(config: MenschConfig) {
+        val snap = _uiState.value.liveSnapshot ?: return
+        val existingSettings = snap.roomState.settings ?: LobbySettings(
+            selectedGameId = MenschConstants.GAME_ID,
+            maxPlayers = _uiState.value.selectedMaxPlayers
+        )
+        val updated = existingSettings.copy(
+            selectedGameId = MenschConstants.GAME_ID,
+            customOptions = config.toRawConfigMap()
+        )
+        viewModelScope.launch {
+            val res = sessionGateway.updateLobbySettings(updated)
+            if (res.isSuccess) {
+                _uiState.update {
+                    it.copy(
+                        showEsmFamilSettingsSheet = false,
+                        showDotsAndBoxesSettingsSheet = false,
+                        showSpySettingsSheet = false,
+                        showCodenamesSettingsSheet = false,
+                        showUnoSettingsSheet = false,
+                        showHaftKhabisSettingsSheet = false,
+                        showChaharBargSettingsSheet = false,
+                        showHokmSettingsSheet = false,
+                        showKhafashiSettingsSheet = false,
+                        showYogiSettingsSheet = false,
+                        showMenschSettingsSheet = false,
+                        localErrorFa = null,
+                        statusMessageFa = "تنظیمات «منچ» در اتاق ثبت شد."
+                    )
+                }
+            } else {
+                _uiState.update {
+                    it.copy(localErrorFa = res.exceptionOrNull()?.message ?: "خطا در ذخیره تنظیمات منچ.")
+                }
+            }
+        }
+    }
+
+    fun rollMenschDice() {
+        viewModelScope.launch {
+            val res = sessionGateway.rollMenschDice()
+            if (res.isFailure) {
+                _uiState.update { it.copy(localErrorFa = res.exceptionOrNull()?.message) }
+            }
+        }
+    }
+
+    fun moveMenschPawn(pawnIndex: Int) {
+        viewModelScope.launch {
+            val res = sessionGateway.moveMenschPawn(pawnIndex)
+            if (res.isFailure) {
+                _uiState.update { it.copy(localErrorFa = res.exceptionOrNull()?.message) }
+            }
+        }
+    }
+
     fun replaySoloChaharBargMatch() {
         replaySoloMatch()
     }
@@ -1455,6 +1532,7 @@ class SessionViewModel(
                         showHokmSettingsSheet = false,
                         showKhafashiSettingsSheet = false,
                         showYogiSettingsSheet = false,
+                        showMenschSettingsSheet = false,
                         localErrorFa = null,
                         statusMessageFa = "تنظیمات «یوگی» در اتاق ثبت شد."
                     )
@@ -1628,6 +1706,7 @@ class SessionViewModel(
                     showHokmSettingsSheet = false,
                     showKhafashiSettingsSheet = false,
                     showYogiSettingsSheet = false,
+                    showMenschSettingsSheet = false,
                     isChatSheetOpen = false,
                     unreadChatCount = 0,
                     isPartyStatsSheetOpen = false

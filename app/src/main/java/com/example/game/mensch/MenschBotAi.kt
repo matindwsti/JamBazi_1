@@ -1,0 +1,164 @@
+package com.example.game.mensch
+
+import com.example.governance.PlayerId
+
+/**
+ * هوش مصنوعی قطعی و تاکتیکی برای بازی «منچ».
+ *
+ * اولویت تصمیم‌گیری در بین مهره‌های مجاز:
+ * ۱. ورود به خانه پایان (+۱۲۰، و +۱۰۰۰ اگر مهره چهارم باشد و مسابقه را ببرد).
+ * ۲. زدن مهره حریف (+۱۰۰ به‌اضافه میزان پیشرفت حریف تا مهره‌های نزدیک به پایان در اولویت باشند).
+ * ۳. خالی کردن خانه ورود هنگام تاس ۶ یا بیرون آوردن مهره تازه از خانه مبدا (+۷۵).
+ * ۴. فرار از تهدید حریفانی که ۱ تا ۶ خانه عقب‌تر روی مسیر اصلی هستند (+۳۵).
+ * ۵. پیشروی امن و پرهیز از توقف ۱ تا ۶ خانه جلوتر از یک حریف در صورت وجود گزینه امن‌تر.
+ */
+object MenschBotAi {
+
+    fun chooseBestMove(state: MenschMatchState): Int? {
+        if (state.phase != MenschPhase.AWAITING_MOVE) return null
+        val actorId = state.currentTurnPlayerId ?: return null
+        val roll = state.currentRoll ?: return null
+        val legal = state.legalPawnIndices
+        if (legal.isEmpty()) return null
+        if (legal.size == 1) return legal.first()
+
+        val actorColor = state.colorByPlayer[actorId] ?: return legal.first()
+        val actorPawns = state.pawnsByPlayer[actorId] ?: return legal.first()
+        val alreadyFinished = MenschRules.finishedCount(actorPawns)
+
+        var bestPawnIndex = legal.first()
+        var bestScore = Int.MIN_VALUE
+
+        for (pawnIndex in legal) {
+            val score = scoreCandidateMove(
+                state = state,
+                actorId = actorId,
+                actorColor = actorColor,
+                actorPawns = actorPawns,
+                alreadyFinished = alreadyFinished,
+                pawnIndex = pawnIndex,
+                roll = roll
+            )
+            if (score > bestScore || (score == bestScore && pawnIndex < bestPawnIndex)) {
+                bestScore = score
+                bestPawnIndex = pawnIndex
+            }
+        }
+        return bestPawnIndex
+    }
+
+    internal fun scoreCandidateMove(
+        state: MenschMatchState,
+        actorId: PlayerId,
+        actorColor: MenschColor,
+        actorPawns: List<PawnPosition>,
+        alreadyFinished: Int,
+        pawnIndex: Int,
+        roll: Int
+    ): Int {
+        val fromPos = actorPawns[pawnIndex]
+        val toPos = MenschRules.targetPositionForMove(fromPos, roll) ?: return Int.MIN_VALUE
+        var score = 0
+
+        // ۱. ورود به خانه پایان
+        if (fromPos !is PawnPosition.FinishLane && toPos is PawnPosition.FinishLane) {
+            score += 120
+            if (alreadyFinished + 1 >= MenschConstants.PAWNS_PER_PLAYER) {
+                score += 1_000
+            }
+        } else if (fromPos is PawnPosition.FinishLane && toPos is PawnPosition.FinishLane) {
+            // آزاد کردن جایگاه‌های ابتدایی خط پایان برای مهره‌های بعدی
+            score += 25 + toPos.slot * 4
+        }
+
+        // ۲. زدن مهره حریف
+        if (toPos is PawnPosition.Track) {
+            val targetGlobal = MenschRules.globalTrackIndex(actorColor.entryTrackIndex, toPos.stepsFromEntry)
+            var bestVictimSteps = -1
+            for (oppId in state.turnOrder) {
+                if (oppId == actorId) continue
+                val oppColor = state.colorByPlayer[oppId] ?: continue
+                val oppPawns = state.pawnsByPlayer[oppId].orEmpty()
+                for (oppPos in oppPawns) {
+                    if (oppPos is PawnPosition.Track) {
+                        val oppGlobal = MenschRules.globalTrackIndex(oppColor.entryTrackIndex, oppPos.stepsFromEntry)
+                        if (oppGlobal == targetGlobal &&
+                            !MenschRules.isTrackCellSafeForDefender(oppPos, state.config)
+                        ) {
+                            bestVictimSteps = maxOf(bestVictimSteps, oppPos.stepsFromEntry)
+                        }
+                    }
+                }
+            }
+            if (bestVictimSteps >= 0) {
+                score += 100 + bestVictimSteps
+            }
+        }
+
+        // ۳. بیرون آوردن مهره تازه از خانه مبدا یا خالی کردن خانه شروع هنگام تاس ۶
+        if (fromPos is PawnPosition.HomeBase && toPos is PawnPosition.Track) {
+            score += 75
+        } else if (roll == 6 && fromPos is PawnPosition.Track && fromPos.stepsFromEntry == 0) {
+            val hasWaitingPawn = actorPawns.any { it is PawnPosition.HomeBase }
+            score += if (hasWaitingPawn) 75 else 30
+        }
+
+        // ۴. فرار از خطر و ارزیابی تهدید پس از حرکت
+        if (fromPos is PawnPosition.Track) {
+            val currentGlobal = MenschRules.globalTrackIndex(actorColor.entryTrackIndex, fromPos.stepsFromEntry)
+            val currentlyThreatened = countOpponentsWithinBehind(
+                state = state,
+                actorId = actorId,
+                targetGlobalIndex = currentGlobal
+            )
+            if (currentlyThreatened > 0 && !MenschRules.isTrackCellSafeForDefender(fromPos, state.config)) {
+                score += 35 + fromPos.stepsFromEntry / 2
+            }
+        }
+
+        if (toPos is PawnPosition.Track) {
+            val destGlobal = MenschRules.globalTrackIndex(actorColor.entryTrackIndex, toPos.stepsFromEntry)
+            val threatensAfterMove = countOpponentsWithinBehind(
+                state = state,
+                actorId = actorId,
+                targetGlobalIndex = destGlobal
+            )
+            if (!MenschRules.isTrackCellSafeForDefender(toPos, state.config)) {
+                score -= threatensAfterMove * 28
+            }
+            // تشویق ملایم به پیشروی مهره جلویی
+            score += toPos.stepsFromEntry / 3
+        }
+
+        // ۵. پاداش کوچک برای رسیدن به خانه امن در صورت فعال بودن گزینه
+        if (toPos is PawnPosition.Track && MenschRules.isTrackCellSafeForDefender(toPos, state.config)) {
+            score += 15
+        }
+
+        return score
+    }
+
+    private fun countOpponentsWithinBehind(
+        state: MenschMatchState,
+        actorId: PlayerId,
+        targetGlobalIndex: Int
+    ): Int {
+        var threats = 0
+        for (oppId in state.turnOrder) {
+            if (oppId == actorId) continue
+            val oppColor = state.colorByPlayer[oppId] ?: continue
+            val oppPawns = state.pawnsByPlayer[oppId].orEmpty()
+            for (oppPos in oppPawns) {
+                if (oppPos is PawnPosition.Track) {
+                    val oppGlobal = MenschRules.globalTrackIndex(oppColor.entryTrackIndex, oppPos.stepsFromEntry)
+                    val forwardSteps = (targetGlobalIndex - oppGlobal + MenschConstants.TRACK_SIZE) %
+                        MenschConstants.TRACK_SIZE
+                    if (forwardSteps in 1..6 && oppPos.stepsFromEntry + forwardSteps < MenschConstants.TRACK_SIZE) {
+                        threats++
+                    }
+                }
+            }
+        }
+        return threats
+    }
+}

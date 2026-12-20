@@ -20,6 +20,7 @@ enum class JamBaziSoundEffect {
     UNO_SHOUT,
     LINE_DRAW_TICK,
     BOX_CLAIM_POP,
+    DICE_ROLL,
     TURN_CHIME,
     MATCH_VICTORY,
     PENALTY;
@@ -70,6 +71,7 @@ class JamBaziFeedbackController(context: Context) {
             soundIds[JamBaziSoundEffect.UNO_SHOUT] = pool.load(appContext, R.raw.sfx_uno_shout, 1)
             soundIds[JamBaziSoundEffect.LINE_DRAW_TICK] = pool.load(appContext, R.raw.sfx_line_draw_tick, 1)
             soundIds[JamBaziSoundEffect.BOX_CLAIM_POP] = pool.load(appContext, R.raw.sfx_box_claim_pop, 1)
+            soundIds[JamBaziSoundEffect.DICE_ROLL] = pool.load(appContext, R.raw.sfx_dice_roll, 1)
             soundIds[JamBaziSoundEffect.TURN_CHIME] = pool.load(appContext, R.raw.sfx_turn_alert, 1)
             soundIds[JamBaziSoundEffect.MATCH_VICTORY] = pool.load(appContext, R.raw.sfx_win, 1)
             soundIds[JamBaziSoundEffect.PENALTY] = pool.load(appContext, R.raw.sfx_penalty, 1)

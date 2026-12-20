@@ -58,6 +58,8 @@ import com.example.game.hokm.HokmConfig
 import com.example.game.hokm.HokmPhase
 import com.example.game.khafashi.KhafashiConfig
 import com.example.game.khafashi.KhafashiPhase
+import com.example.game.mensch.MenschConfig
+import com.example.game.mensch.MenschPhase
 import com.example.game.uno.UnoCardColor
 import com.example.game.uno.UnoConfig
 import com.example.game.uno.UnoConstants
@@ -101,6 +103,9 @@ import com.example.ui.hokm.HokmSettingsSheet
 import com.example.ui.khafashi.KhafashiGameplayScreen
 import com.example.ui.khafashi.KhafashiResultsScreen
 import com.example.ui.khafashi.KhafashiSettingsSheet
+import com.example.ui.mensch.MenschGameplayScreen
+import com.example.ui.mensch.MenschResultsScreen
+import com.example.ui.mensch.MenschSettingsSheet
 import com.example.ui.spy.SpyDealingPendingScreen
 import com.example.ui.spy.SpyDiscussionScreen
 import com.example.ui.spy.SpyRoleRevealScreen
@@ -194,6 +199,9 @@ fun LiveSessionScreen(
     onSelectHokmTrump: (PlayingSuit) -> Unit = {},
     onPlayHokmCard: (DeckSlotRef) -> Unit = {},
     onAdvanceHokmAfterHandResults: () -> Unit = {},
+    onSaveMenschConfig: (MenschConfig) -> Unit = {},
+    onRollMenschDice: () -> Unit = {},
+    onMoveMenschPawn: (Int) -> Unit = {},
     onReplaySoloChaharBargMatch: () -> Unit = {},
     onReplaySoloMatch: (() -> Unit)? = null,
     onSaveKhafashiConfig: (KhafashiConfig) -> Unit = {},
@@ -273,6 +281,7 @@ fun LiveSessionScreen(
     val hokmState = snapshot.activeHokmState
     val khState = snapshot.activeKhafashiState
     val ygState = snapshot.activeYogiState
+    val menschState = snapshot.activeMenschState
 
     val resolvedReplaySoloMatch = onReplaySoloMatch ?: onReplaySoloChaharBargMatch
     LiveGameplayFeedbackEffect(
@@ -306,7 +315,8 @@ fun LiveSessionScreen(
         }
 
     val anySettingsSheetOpen = room.phase == RoomPhase.LOBBY && (
-        uiState.showYogiSettingsSheet ||
+        uiState.showMenschSettingsSheet ||
+            uiState.showYogiSettingsSheet ||
             uiState.showKhafashiSettingsSheet ||
             uiState.showHokmSettingsSheet ||
             uiState.showChaharBargSettingsSheet ||
@@ -327,7 +337,8 @@ fun LiveSessionScreen(
             cbState?.phase == ChaharBargPhase.MATCH_FINISHED ||
             hokmState?.phase == HokmPhase.MATCH_FINISHED ||
             khState?.phase == KhafashiPhase.MATCH_FINISHED ||
-            ygState?.phase == YogiPhase.MATCH_FINISHED
+            ygState?.phase == YogiPhase.MATCH_FINISHED ||
+            menschState?.phase == MenschPhase.MATCH_OVER
         )
 
     var isQuickSettingsOpen by remember { mutableStateOf(false) }
@@ -370,7 +381,20 @@ fun LiveSessionScreen(
         )
     ) {
     Box(modifier = Modifier.fillMaxSize()) {
-    if (uiState.showYogiSettingsSheet && room.phase == RoomPhase.LOBBY) {
+    if (uiState.showMenschSettingsSheet && room.phase == RoomPhase.LOBBY) {
+        val currentConfig = remember(room.settings?.customOptions) {
+            MenschConfig.fromRawConfigMap(room.settings?.customOptions.orEmpty())
+                .getOrElse { MenschConfig() }
+        }
+        MenschSettingsSheet(
+            initialConfig = currentConfig,
+            playerCountForValidation = room.activeParticipants.size.coerceAtLeast(2),
+            onSave = onSaveMenschConfig,
+            onDismiss = onCloseEsmFamilSettings,
+            modifier = modifier,
+            presetsSection = presetsSlot
+        )
+    } else if (uiState.showYogiSettingsSheet && room.phase == RoomPhase.LOBBY) {
         val currentConfig = remember(room.settings?.customOptions) {
             YogiConfig.fromRawConfigMap(room.settings?.customOptions.orEmpty())
                 .getOrElse { YogiConfig() }
@@ -500,6 +524,32 @@ fun LiveSessionScreen(
             modifier = modifier,
             presetsSection = presetsSlot
         )
+    } else if (room.phase == RoomPhase.IN_MATCH && menschState != null) {
+        when (menschState.phase) {
+            MenschPhase.AWAITING_ROLL,
+            MenschPhase.AWAITING_MOVE -> {
+                MenschGameplayScreen(
+                    snapshot = snapshot,
+                    menschState = menschState,
+                    onRollDice = onRollMenschDice,
+                    onMovePawn = onMoveMenschPawn,
+                    onProposeEarlyTermination = onProposeEarlyTermination,
+                    onCastEarlyTerminationVote = onCastEarlyTerminationVote,
+                    onRequestLeaveRoom = onLeaveRoomGracefully,
+                    modifier = modifier
+                )
+            }
+            MenschPhase.MATCH_OVER -> {
+                MenschResultsScreen(
+                    snapshot = snapshot,
+                    menschState = menschState,
+                    onReturnToLobby = onReturnToLobby,
+                    onReplaySoloMatch = resolvedReplaySoloMatch,
+                    onRequestLeaveRoom = onLeaveRoomGracefully,
+                    modifier = modifier
+                )
+            }
+        }
     } else if (room.phase == RoomPhase.IN_MATCH && ygState != null) {
         when (ygState.phase) {
             YogiPhase.TURN_DRAW,
@@ -1021,7 +1071,8 @@ private fun LiveGameplayFeedbackEffect(
         snapshot.activeChaharBargState?.phase == ChaharBargPhase.MATCH_FINISHED ||
         snapshot.activeHokmState?.phase == HokmPhase.MATCH_FINISHED ||
         snapshot.activeKhafashiState?.phase == KhafashiPhase.MATCH_FINISHED ||
-        snapshot.activeYogiState?.phase == YogiPhase.MATCH_FINISHED
+        snapshot.activeYogiState?.phase == YogiPhase.MATCH_FINISHED ||
+        snapshot.activeMenschState?.phase == MenschPhase.MATCH_OVER
 
     val isPenaltyActive = snapshot.activeYogiState?.phase == YogiPhase.VIOLATION_REVIEW ||
         snapshot.activeKhafashiState?.phase == KhafashiPhase.MISTAKE_REVIEW ||
@@ -1042,6 +1093,8 @@ private fun LiveGameplayFeedbackEffect(
         it.phase == KhafashiPhase.COUNTING && it.currentTurnPlayerId == localId
     } == true) || (snapshot.activeYogiState?.let {
         (it.phase == YogiPhase.TURN_DRAW || it.phase == YogiPhase.POSE_ADOPT) && it.currentTurnPlayerId == localId
+    } == true) || (snapshot.activeMenschState?.let {
+        it.phase != MenschPhase.MATCH_OVER && it.currentTurnPlayerId == localId
     } == true)
 
     val moveStamp: Long = when {
@@ -1053,6 +1106,7 @@ private fun LiveGameplayFeedbackEffect(
         snapshot.activeYogiState != null -> snapshot.activeYogiState.turnSequenceNumber
         snapshot.activeKhafashiState != null -> snapshot.activeKhafashiState.turnSequenceNumber
         snapshot.activeDotsAndBoxesState != null -> snapshot.activeDotsAndBoxesState.turnSequenceNumber
+        snapshot.activeMenschState != null -> snapshot.activeMenschState.turnSequenceNumber
         else -> 0L
     }
 
@@ -1070,6 +1124,11 @@ private fun LiveGameplayFeedbackEffect(
     val hkPendingDraw = snapshot.activeHaftKhabisState?.pendingDrawCount ?: 0
     val dbCapturedBoxesCount = snapshot.activeDotsAndBoxesState?.lastCompletedBoxes?.size ?: 0
     val dbMoveCount = snapshot.activeDotsAndBoxesState?.moveCount ?: 0
+    val menschRollCounter = snapshot.activeMenschState?.rollCounter ?: 0L
+    val menschEventSeq = snapshot.activeMenschState?.lastMoveEvent?.eventSeq ?: 0L
+    val menschCaptured = snapshot.activeMenschState?.lastMoveEvent?.capturedPlayerId != null
+    val menschFinishedPawn = snapshot.activeMenschState?.lastMoveEvent?.enteredFinishLane == true
+    val menschPawnMoved = snapshot.activeMenschState?.lastMoveEvent?.pawnIndex != null
 
     var initialized by remember { mutableStateOf(false) }
     var prevFinished by remember { mutableStateOf(isMatchFinished) }
@@ -1085,6 +1144,8 @@ private fun LiveGameplayFeedbackEffect(
     var prevHkShoutCount by remember { mutableStateOf(hkShoutCount) }
     var prevHkPendingDraw by remember { mutableStateOf(hkPendingDraw) }
     var prevDbMoveCount by remember { mutableStateOf(dbMoveCount) }
+    var prevMenschRollCounter by remember { mutableStateOf(menschRollCounter) }
+    var prevMenschEventSeq by remember { mutableStateOf(menschEventSeq) }
     var prevLastSocialId by remember {
         mutableStateOf(
             snapshot.activeEmotes.lastOrNull()?.id
@@ -1116,7 +1177,9 @@ private fun LiveGameplayFeedbackEffect(
         hkShoutCount,
         hkPendingDraw,
         dbCapturedBoxesCount,
-        dbMoveCount
+        dbMoveCount,
+        menschRollCounter,
+        menschEventSeq
     ) {
         if (!initialized) {
             initialized = true
@@ -1133,6 +1196,8 @@ private fun LiveGameplayFeedbackEffect(
             prevHkShoutCount = hkShoutCount
             prevHkPendingDraw = hkPendingDraw
             prevDbMoveCount = dbMoveCount
+            prevMenschRollCounter = menschRollCounter
+            prevMenschEventSeq = menschEventSeq
             prevLastSocialId = latestSocialId
             return@LaunchedEffect
         }
@@ -1140,6 +1205,22 @@ private fun LiveGameplayFeedbackEffect(
             isMatchFinished && !prevFinished -> {
                 feedback?.playCue(JamBaziSoundEffect.MATCH_VICTORY, view = view, strongHaptic = true)
                 haptics.accentPulse()
+            }
+            snapshot.activeMenschState != null && menschEventSeq > prevMenschEventSeq && menschFinishedPawn -> {
+                feedback?.playCue(JamBaziSoundEffect.SUR_CELEBRATION, view = view, strongHaptic = true)
+                haptics.accentPulse()
+            }
+            snapshot.activeMenschState != null && menschEventSeq > prevMenschEventSeq && menschCaptured -> {
+                feedback?.playCue(JamBaziSoundEffect.BOX_CLAIM_POP, view = view, strongHaptic = true)
+                haptics.accentPulse()
+            }
+            snapshot.activeMenschState != null && menschRollCounter > prevMenschRollCounter -> {
+                feedback?.playCue(JamBaziSoundEffect.DICE_ROLL, view = view, strongHaptic = false)
+                haptics.lightTap()
+            }
+            snapshot.activeMenschState != null && menschEventSeq > prevMenschEventSeq && menschPawnMoved -> {
+                feedback?.playCue(JamBaziSoundEffect.LINE_DRAW_TICK, view = view, strongHaptic = false)
+                haptics.lightTap()
             }
             cbSurStamp != null && cbSurStamp != prevCbSurStamp -> {
                 feedback?.playCue(JamBaziSoundEffect.SUR_CELEBRATION, view = view, strongHaptic = true)
@@ -1192,6 +1273,8 @@ private fun LiveGameplayFeedbackEffect(
         prevHkShoutCount = hkShoutCount
         prevHkPendingDraw = hkPendingDraw
         prevDbMoveCount = dbMoveCount
+        prevMenschRollCounter = menschRollCounter
+        prevMenschEventSeq = menschEventSeq
         prevLastSocialId = latestSocialId
     }
 }
