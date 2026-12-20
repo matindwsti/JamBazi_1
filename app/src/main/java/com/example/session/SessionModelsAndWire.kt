@@ -13,6 +13,7 @@ import com.example.game.haftkhabis.HaftKhabisMatchState
 import com.example.game.hokm.HokmLocalCardEntry
 import com.example.game.hokm.HokmMatchState
 import com.example.game.khafashi.KhafashiMatchState
+import com.example.game.mensch.MenschMatchState
 import com.example.game.spy.SpyMatchState
 import com.example.game.spy.SpyPrivateRoleCard
 import com.example.game.uno.UnoLocalCardEntry
@@ -119,6 +120,7 @@ object SyncedTimerKeys {
     const val HAFT_KHABIS_TURN = "haft_khabis_turn"
     const val CHAHAR_BARG_TURN = "chahar_barg_turn"
     const val HOKM_TURN = "hokm_turn"
+    const val MENSCH_TURN = "mensch_turn"
     const val SPY_DISCUSSION = "spy_discussion"
     const val SPY_VOTE = "spy_vote"
 }
@@ -211,6 +213,7 @@ data class LiveSessionUiSnapshot(
     val localHokmHand: List<HokmLocalCardEntry> = emptyList(),
     val activeKhafashiState: KhafashiMatchState? = null,
     val activeYogiState: YogiMatchState? = null,
+    val activeMenschState: MenschMatchState? = null,
     val verifiedHpkeKeyCount: Int = 0,
     val localDraftSnapshot: LocalPrivateDraftSnapshot? = null,
     val technicalRaftLeaderId: RaftNodeId? = null,

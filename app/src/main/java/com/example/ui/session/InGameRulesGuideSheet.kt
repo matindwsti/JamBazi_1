@@ -38,6 +38,8 @@ import com.example.game.haftkhabis.HaftKhabisConfig
 import com.example.game.haftkhabis.HaftKhabisConstants
 import com.example.game.hokm.HokmConfig
 import com.example.game.hokm.HokmConstants
+import com.example.game.mensch.MenschConfig
+import com.example.game.mensch.MenschConstants
 import com.example.game.uno.UnoConfig
 import com.example.game.uno.UnoConstants
 import com.example.session.LiveSessionUiSnapshot
@@ -66,6 +68,7 @@ fun InGameRulesGuideSheet(
     val sheetTitle = when (gameId) {
         ChaharBargConstants.GAME_ID -> "راهنمای قوانین و امتیازات چهاربرگ"
         HokmConstants.GAME_ID -> "راهنمای قوانین و امتیازات حکم"
+        MenschConstants.GAME_ID -> "راهنمای قوانین منچ"
         HaftKhabisConstants.GAME_ID -> "راهنمای قوانین هفت خبیث"
         UnoConstants.GAME_ID -> "راهنمای قوانین اونو"
         DotsAndBoxesConstants.GAME_ID -> "راهنمای قوانین نقطه و خط"
@@ -273,6 +276,29 @@ fun InGameRulesGuideSheet(
                         val timerText = cfg.turnTimeLimitMs?.let { "${PersianDigits.format((it / 1_000L).toInt())} ثانیه" } ?: "نامحدود"
                         GuideRuleCard(title = "مشخصات تخته فعلی") {
                             GuideScoreRow("ابعاد تخته", "${PersianDigits.format(cfg.dotsRows)}×${PersianDigits.format(cfg.dotsCols)} نقطه (${PersianDigits.format(cfg.totalBoxes)} خانه)", highlight = true)
+                            GuideScoreRow("تایمر هر نوبت", timerText)
+                        }
+                    }
+                }
+
+                MenschConstants.GAME_ID -> {
+                    val cfg = snapshot.activeMenschState?.config
+                        ?: MenschConfig.fromRawConfigMap(snapshot.roomState.settings?.customOptions.orEmpty())
+                            .getOrElse { MenschConfig() }
+                    item(key = "mensch_rules") {
+                        GuideRuleCard(title = "قوانین کلاسیک منچ ایرانی") {
+                            GuideBullet("ورود به زمین با ۶:", "برای بیرون آوردن هر مهره از خانه مبدا و قرار دادن آن در خانه شروع، آوردن تاس ۶ لازم است.")
+                            GuideBullet("تاس جایزه و ۳ تا ۶:", "آوردن ۶ و حرکت دادن مهره یک تاس جایزه می‌دهد (مگر قانون سوختن سومین ۶ پیاپی فعال باشد).")
+                            GuideBullet("زدن مهره حریف:", "اگر روی خانه مهره حریف فرود بیایید، مهره او زده می‌شود و به خانه مبدا بازمی‌گردد.")
+                            GuideBullet("ورود به خانه پایان:", "هر مهره پس از طی ۴۰ خانه مسیر اصلی، با عدد دقیق وارد یکی از ۴ خانه پایان رنگ خود می‌شود. دو مهره هم‌رنگ روی یک خانه قرار نمی‌گیرند.")
+                        }
+                    }
+                    item(key = "mensch_cfg") {
+                        val timerText = if (cfg.turnTimerSeconds > 0) "${PersianDigits.format(cfg.turnTimerSeconds)} ثانیه" else "نامحدود"
+                        GuideRuleCard(title = "قوانین فعال میز فعلی") {
+                            GuideScoreRow("۳ بار تاس در زمین خالی", if (cfg.threeRollsWhenEmpty) "فعال" else "غیرفعال", highlight = cfg.threeRollsWhenEmpty)
+                            GuideScoreRow("محدودیت ۳ تا ۶ پیاپی", if (cfg.tripleSixForfeitsTurn) "فعال" else "غیرفعال")
+                            GuideScoreRow("امن بودن خانه شروع حریف", if (cfg.safeStartSquares) "امن" else "قابل زدن (کلاسیک)")
                             GuideScoreRow("تایمر هر نوبت", timerText)
                         }
                     }

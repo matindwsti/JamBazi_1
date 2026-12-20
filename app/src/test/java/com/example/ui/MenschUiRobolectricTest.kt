@@ -1,0 +1,383 @@
+package com.example.ui
+
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.unit.LayoutDirection
+import com.example.game.bot.BotPlayerCatalog
+import com.example.game.core.GameParticipantSnapshot
+import com.example.game.core.PlayerMatchStanding
+import com.example.game.mensch.MenschColor
+import com.example.game.mensch.MenschConfig
+import com.example.game.mensch.MenschConstants
+import com.example.game.mensch.MenschFinishReason
+import com.example.game.mensch.MenschMatchState
+import com.example.game.mensch.MenschMoveEvent
+import com.example.game.mensch.MenschPhase
+import com.example.game.mensch.PawnPosition
+import com.example.governance.LobbySettings
+import com.example.governance.ParticipantStatus
+import com.example.governance.PlayerId
+import com.example.governance.ReadyLockState
+import com.example.governance.RoomGovernanceMode
+import com.example.governance.RoomId
+import com.example.governance.RoomParticipant
+import com.example.governance.RoomPhase
+import com.example.governance.RoomState
+import com.example.raft.model.RaftNodeId
+import com.example.security.PeerId
+import com.example.session.LiveSessionPhase
+import com.example.session.LiveSessionUiSnapshot
+import com.example.transport.TransportKind
+import com.example.ui.mensch.SoloMenschSetupDialog
+import com.example.ui.session.LiveSessionScreen
+import com.example.ui.session.SessionScreenUiState
+import com.example.ui.theme.JamBaziTheme
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [36])
+class MenschUiRobolectricTest {
+
+    @get:Rule
+    val composeRule = createComposeRule()
+
+    private fun make4PParticipants(): Pair<List<PlayerId>, Map<PlayerId, RoomParticipant>> {
+        val p1 = PlayerId("p1")
+        val p2 = BotPlayerCatalog.catalog[0].playerId
+        val p3 = BotPlayerCatalog.catalog[1].playerId
+        val p4 = BotPlayerCatalog.catalog[2].playerId
+        val seats = listOf(p1, p2, p3, p4)
+        val map = linkedMapOf(
+            p1 to RoomParticipant(p1, RaftNodeId("n1"), "متین", 1L, ParticipantStatus.ACTIVE, true),
+            p2 to RoomParticipant(p2, RaftNodeId("n-b1"), "مجید", 2L, ParticipantStatus.ACTIVE, true),
+            p3 to RoomParticipant(p3, RaftNodeId("n-b2"), "مینا", 3L, ParticipantStatus.ACTIVE, true),
+            p4 to RoomParticipant(p4, RaftNodeId("n-b3"), "امیرعلی", 4L, ParticipantStatus.ACTIVE, true)
+        )
+        return seats to map
+    }
+
+    private fun baseRoomState(
+        phase: RoomPhase,
+        seats: List<PlayerId>,
+        participants: Map<PlayerId, RoomParticipant>,
+        config: MenschConfig = MenschConfig()
+    ): RoomState = RoomState(
+        roomId = RoomId("room-mensch-ui"),
+        mode = RoomGovernanceMode.PLAYER_HOST,
+        humanHostPlayerId = seats.first(),
+        phase = phase,
+        settings = LobbySettings(
+            selectedGameId = MenschConstants.GAME_ID,
+            maxPlayers = 4,
+            minPlayersToStart = 2,
+            customOptions = config.toRawConfigMap()
+        ),
+        participants = participants,
+        readyLockState = if (phase == RoomPhase.LOBBY) ReadyLockState.UNLOCKED else ReadyLockState.LOCKED
+    )
+
+    private fun sampleMenschState(
+        seats: List<PlayerId>,
+        participants: Map<PlayerId, RoomParticipant>,
+        phase: MenschPhase = MenschPhase.AWAITING_ROLL,
+        currentRoll: Int? = null,
+        legalPawnIndices: List<Int> = emptyList(),
+        winnerId: PlayerId? = null
+    ): MenschMatchState {
+        val snaps = participants.mapValues { (pid, rp) ->
+            GameParticipantSnapshot(pid, rp.displayName, rp.joinedAtLogicalMs, rp.status)
+        }
+        val colors = MenschColor.assignColorsForTurnOrder(seats)
+        val pawns = seats.associateWith { pid ->
+            if (pid == winnerId) {
+                listOf(
+                    PawnPosition.FinishLane(0),
+                    PawnPosition.FinishLane(1),
+                    PawnPosition.FinishLane(2),
+                    PawnPosition.FinishLane(3)
+                )
+            } else {
+                listOf(
+                    PawnPosition.Track(4),
+                    PawnPosition.HomeBase,
+                    PawnPosition.HomeBase,
+                    PawnPosition.HomeBase
+                )
+            }
+        }
+        return MenschMatchState(
+            config = MenschConfig(),
+            phase = phase,
+            participants = snaps,
+            turnOrder = seats,
+            colorByPlayer = colors,
+            pawnsByPlayer = pawns,
+            currentTurnPlayerId = if (phase == MenschPhase.MATCH_OVER) null else seats.first(),
+            currentRoll = currentRoll,
+            legalPawnIndices = legalPawnIndices,
+            winnerPlayerId = winnerId,
+            standings = seats.mapIndexed { idx, pid ->
+                PlayerMatchStanding(pid, totalScore = 100 - idx * 10, rank = idx + 1)
+            },
+            finishReason = if (phase == MenschPhase.MATCH_OVER) MenschFinishReason.ALL_PAWNS_FINISHED else null
+        )
+    }
+
+    @Test
+    fun soloSetupDialog_selectsPlayersAndRulesAndStartsMatch() {
+        var startedBots: Int? = null
+        var startedConfig: MenschConfig? = null
+
+        composeRule.setContent {
+            JamBaziTheme {
+                CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+                    SoloMenschSetupDialog(
+                        onStartSoloMatch = { bots, cfg ->
+                            startedBots = bots
+                            startedConfig = cfg
+                        },
+                        onDismiss = {}
+                    )
+                }
+            }
+        }
+
+        composeRule.onNodeWithTag("solo_mensch_dialog").assertIsDisplayed()
+        composeRule.onNodeWithTag("solo_mensch_3p_chip").performClick()
+        composeRule.onNodeWithTag("solo_mensch_safe_start_switch").performClick()
+        composeRule.onNodeWithTag("solo_mensch_start_button").performClick()
+        composeRule.waitForIdle()
+
+        assertEquals(2, startedBots)
+        assertTrue(startedConfig?.safeStartSquares == true)
+    }
+
+    @Test
+    fun lobbyScreen_rendersMenschSummaryAndBotAdder() {
+        val p1 = PlayerId("p1")
+        val p2 = BotPlayerCatalog.catalog[0].playerId
+        val participants = linkedMapOf(
+            p1 to RoomParticipant(p1, RaftNodeId("n1"), "متین", 1L, ParticipantStatus.ACTIVE, true),
+            p2 to RoomParticipant(p2, RaftNodeId("n-b1"), "مجید", 2L, ParticipantStatus.ACTIVE, true)
+        )
+        val snapshot = LiveSessionUiSnapshot(
+            phase = LiveSessionPhase.ACTIVE,
+            localPeerId = PeerId("p1"),
+            localPlayerId = p1,
+            localDisplayName = "متین",
+            roomId = RoomId("room-mensch-lobby"),
+            transportKind = TransportKind.TCP_LAN,
+            roomState = baseRoomState(RoomPhase.LOBBY, listOf(p1, p2), participants)
+        )
+
+        var addBotCalled = false
+        composeRule.setContent {
+            JamBaziTheme {
+                CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+                    LiveSessionScreen(
+                        uiState = SessionScreenUiState(liveSnapshot = snapshot),
+                        onConfirmPeerSas = {},
+                        onRejectPeerSas = {},
+                        onDismissSecurityAlert = {},
+                        onToggleReady = {},
+                        onOpenEsmFamilSettings = {},
+                        onCloseEsmFamilSettings = {},
+                        onSaveEsmFamilConfig = {},
+                        onStartMatch = {},
+                        onKickPlayer = {},
+                        onTransferHost = {},
+                        onDraftChanged = { _, _ -> },
+                        onPressStop = {},
+                        onSetWordScore = { _, _, _ -> },
+                        onApproveScores = {},
+                        onNextRound = {},
+                        onReturnToLobby = {},
+                        onProposeEarlyTermination = {},
+                        onCastEarlyTerminationVote = {},
+                        onLeaveRoomGracefully = {},
+                        onAddBotPlayer = { addBotCalled = true }
+                    )
+                }
+            }
+        }
+
+        composeRule.onNodeWithTag("lobby_list")
+            .performScrollToNode(hasTestTag("lobby_mensch_summary"))
+        composeRule.onNodeWithTag("lobby_mensch_summary").assertIsDisplayed()
+        composeRule.onNodeWithTag("lobby_list")
+            .performScrollToNode(hasTestTag("lobby_add_bot_button"))
+        composeRule.onNodeWithTag("lobby_add_bot_button").assertIsDisplayed().performClick()
+        assertTrue(addBotCalled)
+    }
+
+    @Test
+    fun gameplayScreen_rendersLockedBoardControls_rollsDice_movesPawn_andOpensRulesGuide() {
+        val (seats, participants) = make4PParticipants()
+        var currentState by mutableStateOf(
+            sampleMenschState(seats, participants, phase = MenschPhase.AWAITING_ROLL)
+        )
+        var rolledCount = 0
+        var movedPawnIndex: Int? = null
+
+        composeRule.setContent {
+            JamBaziTheme {
+                CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+                    val snapshot = LiveSessionUiSnapshot(
+                        phase = LiveSessionPhase.ACTIVE,
+                        localPeerId = PeerId("p1"),
+                        localPlayerId = seats.first(),
+                        localDisplayName = "متین",
+                        roomId = RoomId("room-mensch-play"),
+                        transportKind = TransportKind.TCP_LAN,
+                        roomState = baseRoomState(RoomPhase.IN_MATCH, seats, participants),
+                        activeGameId = MenschConstants.GAME_ID,
+                        activeMenschState = currentState
+                    )
+                    LiveSessionScreen(
+                        uiState = SessionScreenUiState(liveSnapshot = snapshot),
+                        onConfirmPeerSas = {},
+                        onRejectPeerSas = {},
+                        onDismissSecurityAlert = {},
+                        onToggleReady = {},
+                        onOpenEsmFamilSettings = {},
+                        onCloseEsmFamilSettings = {},
+                        onSaveEsmFamilConfig = {},
+                        onStartMatch = {},
+                        onKickPlayer = {},
+                        onTransferHost = {},
+                        onDraftChanged = { _, _ -> },
+                        onPressStop = {},
+                        onSetWordScore = { _, _, _ -> },
+                        onApproveScores = {},
+                        onNextRound = {},
+                        onReturnToLobby = {},
+                        onProposeEarlyTermination = {},
+                        onCastEarlyTerminationVote = {},
+                        onLeaveRoomGracefully = {},
+                        onRollMenschDice = {
+                            rolledCount++
+                            currentState = currentState.copy(
+                                phase = MenschPhase.AWAITING_MOVE,
+                                currentRoll = 6,
+                                legalPawnIndices = listOf(0, 1, 2, 3),
+                                rollCounter = 1L,
+                                turnSequenceNumber = 1L,
+                                lastMoveEvent = MenschMoveEvent(
+                                    eventSeq = 1L,
+                                    actorPlayerId = seats.first(),
+                                    rolledValue = 6
+                                )
+                            )
+                        },
+                        onMoveMenschPawn = { idx -> movedPawnIndex = idx }
+                    )
+                }
+            }
+        }
+
+        // All locked tabletop controls must be simultaneously visible without scrolling
+        composeRule.onNodeWithTag("mensch_gameplay_screen").assertIsDisplayed()
+        composeRule.onNodeWithTag("mensch_roll_dice_button").assertIsDisplayed().assertIsEnabled()
+        composeRule.onNodeWithTag("mensch_live_status_pill").assertIsDisplayed()
+        composeRule.onNodeWithTag("in_game_rules_button").assertIsDisplayed()
+        composeRule.onNodeWithTag("in_game_settings_button").assertIsDisplayed()
+        composeRule.onNodeWithTag("tabletop_emote_button").assertIsDisplayed()
+
+        // Tapping Roll Dice updates state to AWAITING_MOVE
+        composeRule.onNodeWithTag("mensch_roll_dice_button").performClick()
+        composeRule.waitForIdle()
+        assertEquals(1, rolledCount)
+
+        // Tapping a legal pawn moves it
+        composeRule.onNodeWithTag("mensch_pawn_red_0").performClick()
+        composeRule.waitForIdle()
+        assertEquals(0, movedPawnIndex)
+
+        // Opening rules guide shows Persian Mensch rules
+        composeRule.onNodeWithTag("in_game_rules_button").performClick()
+        composeRule.onNodeWithTag("in_game_rules_guide_sheet").assertIsDisplayed()
+        composeRule.onNodeWithTag("rules_guide_list")
+            .performScrollToNode(hasText("قوانین کلاسیک منچ ایرانی"))
+        composeRule.onNodeWithText("قوانین کلاسیک منچ ایرانی").assertIsDisplayed()
+        composeRule.onNodeWithTag("rules_guide_close_button").performClick()
+    }
+
+    @Test
+    fun resultsScreen_soloMatchOver_displaysReplayAndReturnHomeButtons() {
+        val (seats, participants) = make4PParticipants()
+        val winnerState = sampleMenschState(
+            seats = seats,
+            participants = participants,
+            phase = MenschPhase.MATCH_OVER,
+            winnerId = seats.first()
+        )
+        val snapshot = LiveSessionUiSnapshot(
+            phase = LiveSessionPhase.ACTIVE,
+            localPeerId = PeerId("p1"),
+            localPlayerId = seats.first(),
+            localDisplayName = "متین",
+            roomId = RoomId("room-mensch-over"),
+            transportKind = TransportKind.TCP_LAN,
+            roomState = baseRoomState(RoomPhase.IN_MATCH, seats, participants),
+            activeGameId = MenschConstants.GAME_ID,
+            activeMenschState = winnerState
+        )
+
+        var replayClicked = false
+        var homeClicked = false
+        composeRule.setContent {
+            JamBaziTheme {
+                CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+                    LiveSessionScreen(
+                        uiState = SessionScreenUiState(liveSnapshot = snapshot),
+                        onConfirmPeerSas = {},
+                        onRejectPeerSas = {},
+                        onDismissSecurityAlert = {},
+                        onToggleReady = {},
+                        onOpenEsmFamilSettings = {},
+                        onCloseEsmFamilSettings = {},
+                        onSaveEsmFamilConfig = {},
+                        onStartMatch = {},
+                        onKickPlayer = {},
+                        onTransferHost = {},
+                        onDraftChanged = { _, _ -> },
+                        onPressStop = {},
+                        onSetWordScore = { _, _, _ -> },
+                        onApproveScores = {},
+                        onNextRound = {},
+                        onReturnToLobby = {},
+                        onProposeEarlyTermination = {},
+                        onCastEarlyTerminationVote = {},
+                        onLeaveRoomGracefully = { homeClicked = true },
+                        onReplaySoloMatch = { replayClicked = true }
+                    )
+                }
+            }
+        }
+
+        composeRule.onNodeWithTag("mensch_results_screen").assertIsDisplayed()
+        composeRule.onNodeWithTag("mensch_winner_card").assertIsDisplayed()
+        composeRule.onNodeWithTag("mensch_replay_solo_button").assertIsDisplayed().performClick()
+        assertTrue(replayClicked)
+        composeRule.onNodeWithTag("mensch_return_home_button").assertIsDisplayed().performClick()
+        assertTrue(homeClicked)
+    }
+}

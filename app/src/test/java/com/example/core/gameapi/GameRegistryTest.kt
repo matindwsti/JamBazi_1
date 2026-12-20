@@ -15,12 +15,15 @@ class GameRegistryTest {
         assertTrue(emptyRegistry.catalogGames().isEmpty())
 
         val prodRegistry = DefaultGameRegistry.create()
-        assertEquals(10, prodRegistry.allVerifiedPlugins().size)
-        assertEquals(10, prodRegistry.catalogGames().size)
+        assertEquals(11, prodRegistry.allVerifiedPlugins().size)
+        assertEquals(11, prodRegistry.catalogGames().size)
         val byId = prodRegistry.catalogGames().associateBy { it.id }
         val hokm = byId.getValue("hokm")
         assertEquals("حکم", hokm.titleFa)
         assertTrue(PluginCapability.HIDDEN_INFORMATION in hokm.capabilities)
+        val mensch = byId.getValue("mensch")
+        assertEquals("منچ", mensch.titleFa)
+        assertEquals(PluginReleaseStatus.PRODUCTION_READY, mensch.releaseStatus)
         val esmFamil = requireNotNull(byId["esm_famil"])
         assertEquals("اسم فامیل", esmFamil.titleFa)
         assertEquals(PluginReleaseStatus.PRODUCTION_READY, esmFamil.releaseStatus)

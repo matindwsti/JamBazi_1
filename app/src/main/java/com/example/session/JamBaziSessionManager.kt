@@ -16,6 +16,7 @@ import com.example.game.dotsandboxes.BoardEdge
 import com.example.game.dotsandboxes.DotsAndBoxesConfig
 import com.example.game.haftkhabis.HaftKhabisConfig
 import com.example.game.hokm.HokmConfig
+import com.example.game.mensch.MenschConfig
 import com.example.game.uno.UnoCardColor
 import com.example.game.uno.UnoConfig
 import com.example.governance.LobbySettings
@@ -214,6 +215,10 @@ interface SessionGateway {
         Result.failure(UnsupportedOperationException("playHokmCard not implemented"))
     suspend fun advanceHokmAfterHandResults(): Result<Unit> =
         Result.failure(UnsupportedOperationException("advanceHokmAfterHandResults not implemented"))
+    suspend fun rollMenschDice(): Result<Unit> =
+        Result.failure(UnsupportedOperationException("rollMenschDice not implemented"))
+    suspend fun moveMenschPawn(pawnIndex: Int): Result<Unit> =
+        Result.failure(UnsupportedOperationException("moveMenschPawn not implemented"))
     suspend fun startKhafashiCountingRound(): Result<Unit> =
         Result.failure(UnsupportedOperationException("startKhafashiCountingRound not implemented"))
     suspend fun completeKhafashiCountStep(expectedStep: Int): Result<Unit> =
@@ -289,6 +294,13 @@ interface SessionGateway {
         config: HokmConfig = HokmConfig()
     ): Result<ListeningEndpoint> =
         Result.failure(UnsupportedOperationException("createSoloHokmRoom not implemented"))
+    suspend fun createSoloMenschRoom(
+        displayName: String,
+        avatarToken: String = "",
+        botCount: Int = 3,
+        config: MenschConfig = MenschConfig()
+    ): Result<ListeningEndpoint> =
+        Result.failure(UnsupportedOperationException("createSoloMenschRoom not implemented"))
     suspend fun addLobbyBotPlayer(): Result<Unit> =
         Result.failure(UnsupportedOperationException("addLobbyBotPlayer not implemented"))
     suspend fun removeLobbyBotPlayer(botPlayerId: PlayerId): Result<Unit> =
@@ -492,6 +504,21 @@ class JamBaziSessionManager(
         config: HokmConfig
     ): Result<ListeningEndpoint> = createSoloRoomInternal { controller, roomId ->
         controller.createSoloHokmRoom(
+            roomId = roomId,
+            displayName = displayName,
+            avatarToken = avatarToken,
+            botCount = botCount,
+            config = config
+        )
+    }
+
+    override suspend fun createSoloMenschRoom(
+        displayName: String,
+        avatarToken: String,
+        botCount: Int,
+        config: MenschConfig
+    ): Result<ListeningEndpoint> = createSoloRoomInternal { controller, roomId ->
+        controller.createSoloMenschRoom(
             roomId = roomId,
             displayName = displayName,
             avatarToken = avatarToken,
@@ -827,6 +854,14 @@ class JamBaziSessionManager(
 
     override suspend fun advanceHokmAfterHandResults(): Result<Unit> =
         activeController?.advanceHokmAfterHandResults()?.map {}
+            ?: Result.failure(IllegalStateException("نشست فعالی وجود ندارد."))
+
+    override suspend fun rollMenschDice(): Result<Unit> =
+        activeController?.rollMenschDice()?.map {}
+            ?: Result.failure(IllegalStateException("نشست فعالی وجود ندارد."))
+
+    override suspend fun moveMenschPawn(pawnIndex: Int): Result<Unit> =
+        activeController?.moveMenschPawn(pawnIndex)?.map {}
             ?: Result.failure(IllegalStateException("نشست فعالی وجود ندارد."))
 
     override suspend fun startKhafashiCountingRound(): Result<Unit> =

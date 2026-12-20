@@ -19,6 +19,8 @@ import com.example.game.hokm.HokmConstants
 import com.example.game.hokm.HokmPhase
 import com.example.game.khafashi.KhafashiConstants
 import com.example.game.khafashi.KhafashiPhase
+import com.example.game.mensch.MenschConstants
+import com.example.game.mensch.MenschPhase
 import com.example.game.spy.SpyConstants
 import com.example.game.spy.SpyRoundPhase
 import com.example.game.uno.UnoConstants
@@ -61,6 +63,8 @@ object CompletedMatchRecordExtractor {
                 Triple(KhafashiConstants.GAME_ID, snapshot.activeKhafashiState.standings, snapshot.activeKhafashiState.participants)
             snapshot.activeYogiState?.phase == YogiPhase.MATCH_FINISHED ->
                 Triple(YogiConstants.GAME_ID, snapshot.activeYogiState.standings, snapshot.activeYogiState.participants)
+            snapshot.activeMenschState?.phase == MenschPhase.MATCH_OVER ->
+                Triple(MenschConstants.GAME_ID, snapshot.activeMenschState.standings, snapshot.activeMenschState.participants)
             else -> null
         }
 
