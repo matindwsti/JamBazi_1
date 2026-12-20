@@ -122,7 +122,7 @@ class MenschGamePlugin : EngineBackedGamePlugin<MenschMatchState, MenschCommand>
         titleEn = "Mensch",
         descriptionEn = "Classic deterministic 40-cell Persian Mensch board game for 2-4 players with 3-roll empty rule, opponent capture, and exact finish lane.",
         commandSchemaVersion = MenschBinaryCodec.schemaVersion,
-        requiresPrivateSealer = false
+        requiresPrivateSealing = false
     )
 
     override val commandCodec: GameCommandCodec<MenschCommand> = MenschBinaryCodec

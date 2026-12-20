@@ -422,14 +422,14 @@ fun MenschGameplayScreen(
                     }
                 }
 
-                snapshot.roomState.pendingEarlyTerminationVote?.let { vote ->
-                    EarlyTerminationVoteBanner(
-                        vote = vote,
-                        localPlayerId = localId,
-                        activeParticipantsCount = snapshot.roomState.activeParticipants.size,
-                        onVote = onCastEarlyTerminationVote
-                    )
-                }
+                EarlyTerminationVoteBanner(
+                    roomState = snapshot.roomState,
+                    localPlayerId = localId,
+                    nowMonotonicMs = snapshot.currentMonotonicMs,
+                    onCastVote = onCastEarlyTerminationVote,
+                    syncedVoteRemainingMs = snapshot.syncedTimerRemainingMsByKey[SyncedTimerKeys.EARLY_TERMINATION_VOTE],
+                    syncedCooldownRemainingMs = snapshot.syncedTimerRemainingMsByKey[SyncedTimerKeys.EARLY_TERMINATION_COOLDOWN]
+                )
 
                 // ۲. نشان‌های دو گوشه بالا (قرمز در چپ، آبی در راست منطبق با تخته)
                 CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
