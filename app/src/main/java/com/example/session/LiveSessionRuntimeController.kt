@@ -130,6 +130,8 @@ import com.example.security.PeerTrustStore
 import com.example.security.PeerVerificationStatus
 import com.example.security.PrivatePayloadSealer
 import com.example.security.SecurityRandom
+import com.example.session.snapshot.SessionSnapshotBuilder
+import com.example.session.snapshot.SessionSnapshotInput
 import com.example.transport.CompactJoinCode
 import com.example.transport.DiscoveredRoom
 import com.example.transport.ListeningEndpoint
@@ -2356,8 +2358,10 @@ class LiveSessionRuntimeController(
             maybeGossipPeerDirectoryOnActor(node)
         }
         maybeResendJoinClusterRequestOnActor()
-        pruneExpiredSocialReactions(clock.nowMs())
-        if (lastErrorFa != null && lastErrorIsTransientSecurity && (clock.nowMs() - lastErrorSetAtMs) >= 4_500L) {
+        val tickNowMs = clock.nowMs()
+        pruneExpiredSocialReactions(tickNowMs)
+        pruneExpiredTabletopEmotes(tickNowMs)
+        if (lastErrorFa != null && lastErrorIsTransientSecurity && (tickNowMs - lastErrorSetAtMs) >= 4_500L) {
             lastErrorFa = null
             lastErrorIsTransientSecurity = false
         }
@@ -5277,6 +5281,8 @@ class LiveSessionRuntimeController(
         nowMs: Long,
         isLocal: Boolean
     ) {
+        pruneExpiredSocialReactions(nowMs)
+        pruneExpiredTabletopEmotes(nowMs)
         while (socialChatHistory.size >= RoomSocialLimits.MAX_CHAT_HISTORY) {
             socialChatHistory.removeFirst()
         }
@@ -5301,6 +5307,7 @@ class LiveSessionRuntimeController(
         nowMs: Long
     ) {
         pruneExpiredSocialReactions(nowMs)
+        pruneExpiredTabletopEmotes(nowMs)
         while (activeSocialReactions.size >= RoomSocialLimits.MAX_FLOATING_REACTIONS) {
             activeSocialReactions.removeFirst()
         }
@@ -5330,6 +5337,7 @@ class LiveSessionRuntimeController(
         def: TabletopEmoteDefinition,
         nowMs: Long
     ) {
+        pruneExpiredSocialReactions(nowMs)
         pruneExpiredTabletopEmotes(nowMs)
         activeTabletopEmotes.removeAll { it.senderPlayerId == senderPlayerId }
         while (activeTabletopEmotes.size >= TabletopEmotes.MAX_ACTIVE_EMOTES) {
@@ -6411,71 +6419,58 @@ class LiveSessionRuntimeController(
     }
 
     private fun buildUiSnapshot(): LiveSessionUiSnapshot {
-        val verifiedSummaries = securityManager.verifiedPeerConnections().map { (pid, pair) ->
-            val (connId, addr) = pair
-            val knownTcp = knownPeerEndpoints[pid]
-            ConnectedPeerSummary(
-                peerId = pid,
-                connectionId = connId,
-                remoteAddress = addr,
-                listeningHost = knownTcp?.host,
-                listeningPort = knownTcp?.port
-            )
-        }
         val nowMs = clock.nowMs()
-        pruneExpiredSocialReactions(nowMs)
-        pruneExpiredTabletopEmotes(nowMs)
-        return LiveSessionUiSnapshot(
-            phase = phase,
-            transportKind = transport.kind,
-            roomId = activeRoomId,
-            localPeerId = localPeerId,
-            localPlayerId = localPlayerId,
-            localDisplayName = localDisplayName,
-            localAvatarToken = localAvatarToken,
-            participantAvatars = peerAvatarTokens.toMap(),
-            chatMessages = socialChatHistory.toList(),
-            activeReactions = activeSocialReactions.toList(),
-            activeEmotes = activeTabletopEmotes.toList(),
-            listeningEndpoint = listeningEndpoint,
-            compactJoinCode = compactJoinCode,
-            discoveredRooms = discoveredRoomsMap.values.toList(),
-            pendingSasVerifications = securityManager.pendingSasVerifications().map { pending ->
-                pending.copy(
-                    peerDisplayName = peerNames[pending.peerId]
-                        ?: stateMachine?.roomState?.participants?.get(PlayerId(pending.peerId.value))?.displayName
-                )
-            },
-            verifiedPeers = verifiedSummaries,
-            roomState = stateMachine?.roomState ?: RoomState(),
-            activeGameId = stateMachine?.activeGameId,
-            activeEsmFamilState = currentEsmFamilState(),
-            activeDotsAndBoxesState = currentDotsAndBoxesState(),
-            activeSpyState = currentSpyState(),
-            localSpyRoleCard = cachedLocalSpyCard,
-            activeCodenamesState = currentCodenamesState(),
-            localCodenamesKeycard = cachedLocalCodenamesKeycard,
-            activeUnoState = currentUnoState(),
-            localUnoHand = cachedLocalUnoHand,
-            activeHaftKhabisState = currentHaftKhabisState(),
-            localHaftKhabisHand = cachedLocalHaftKhabisHand,
-            activeChaharBargState = currentChaharBargState(),
-            localChaharBargHand = cachedLocalChaharBargHand,
-            activeHokmState = currentHokmState(),
-            localHokmHand = cachedLocalHokmHand,
-            activeKhafashiState = currentKhafashiState(),
-            activeYogiState = currentYogiState(),
-            activeMenschState = currentMenschState(),
-            verifiedHpkeKeyCount = verifiedHpkePublicKeys.size,
-            localDraftSnapshot = localDraftController.snapshot(),
-            technicalRaftLeaderId = raftNode?.leaderId,
-            localRaftRoleName = raftNode?.role?.name ?: "NONE",
-            lastErrorFa = lastErrorFa,
-            lastSecurityAlert = lastSecurityAlert,
-            currentMonotonicMs = nowMs,
-            syncedTimerRemainingMsByKey = computeSyncedTimersSnapshotOnActor(nowMs),
-            securityRejectionsCount = securityManager.securityRejectionsCount + extraSecurityRejectionsCount,
-            successfulReconnectionsCount = successfulReconnections
+        return SessionSnapshotBuilder.build(
+            SessionSnapshotInput(
+                phase = phase,
+                transportKind = transport.kind,
+                roomId = activeRoomId,
+                localPeerId = localPeerId,
+                localPlayerId = localPlayerId,
+                localDisplayName = localDisplayName,
+                localAvatarToken = localAvatarToken,
+                participantAvatars = peerAvatarTokens.toMap(),
+                chatMessages = socialChatHistory.toList(),
+                activeReactions = activeSocialReactions.toList(),
+                activeEmotes = activeTabletopEmotes.toList(),
+                listeningEndpoint = listeningEndpoint,
+                compactJoinCode = compactJoinCode,
+                discoveredRooms = discoveredRoomsMap.values.toList(),
+                rawPendingSasVerifications = securityManager.pendingSasVerifications(),
+                peerNames = peerNames.toMap(),
+                verifiedPeerConnections = securityManager.verifiedPeerConnections(),
+                knownPeerEndpoints = knownPeerEndpoints.toMap(),
+                roomState = stateMachine?.roomState ?: RoomState(),
+                activeGameId = stateMachine?.activeGameId,
+                activeEsmFamilState = currentEsmFamilState(),
+                activeDotsAndBoxesState = currentDotsAndBoxesState(),
+                activeSpyState = currentSpyState(),
+                localSpyRoleCard = cachedLocalSpyCard,
+                activeCodenamesState = currentCodenamesState(),
+                localCodenamesKeycard = cachedLocalCodenamesKeycard,
+                activeUnoState = currentUnoState(),
+                localUnoHand = cachedLocalUnoHand,
+                activeHaftKhabisState = currentHaftKhabisState(),
+                localHaftKhabisHand = cachedLocalHaftKhabisHand,
+                activeChaharBargState = currentChaharBargState(),
+                localChaharBargHand = cachedLocalChaharBargHand,
+                activeHokmState = currentHokmState(),
+                localHokmHand = cachedLocalHokmHand,
+                activeKhafashiState = currentKhafashiState(),
+                activeYogiState = currentYogiState(),
+                activeMenschState = currentMenschState(),
+                verifiedHpkeKeyCount = verifiedHpkePublicKeys.size,
+                localDraftSnapshot = localDraftController.snapshot(),
+                technicalRaftLeaderId = raftNode?.leaderId,
+                localRaftRole = raftNode?.role,
+                lastErrorFa = lastErrorFa,
+                lastSecurityAlert = lastSecurityAlert,
+                currentMonotonicMs = nowMs,
+                syncedTimerRemainingMsByKey = computeSyncedTimersSnapshotOnActor(nowMs),
+                securityManagerRejectionsCount = securityManager.securityRejectionsCount,
+                extraSecurityRejectionsCount = extraSecurityRejectionsCount,
+                successfulReconnectionsCount = successfulReconnections
+            )
         )
     }
 
