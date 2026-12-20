@@ -419,8 +419,9 @@ fun RoomLobbyScreen(
                                         style = MaterialTheme.typography.labelMedium,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
-                                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                        availableGames.chunked(3).forEach { rowGames ->
+                                    Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                                        val gamesPerRow = if (availableGames.size > 9) 4 else 3
+                                        availableGames.chunked(gamesPerRow).forEach { rowGames ->
                                             Row(
                                                 modifier = Modifier.fillMaxWidth(),
                                                 horizontalArrangement = Arrangement.spacedBy(6.dp)
@@ -478,7 +479,7 @@ fun RoomLobbyScreen(
                                                         }
                                                     }
                                                 }
-                                                repeat(3 - rowGames.size) {
+                                                repeat(gamesPerRow - rowGames.size) {
                                                     Spacer(modifier = Modifier.weight(1f))
                                                 }
                                             }

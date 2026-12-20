@@ -33,7 +33,7 @@ class Phase19BackdropAndDealingTest {
         }
 
         assertEquals(10, resNames.size)
-        assertEquals(9, resNames.toSet().size)
+        assertEquals(10, resNames.toSet().size)
         assertNull(gameBackdropResName("unknown_game"))
         assertNull(gameBackdropDrawableRes("unknown_game"))
     }

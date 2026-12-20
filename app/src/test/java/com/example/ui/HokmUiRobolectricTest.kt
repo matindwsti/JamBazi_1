@@ -183,6 +183,8 @@ class HokmUiRobolectricTest {
             }
         }
 
+        composeRule.onNodeWithTag("lobby_list")
+            .performScrollToNode(hasTestTag("lobby_hokm_summary"))
         composeRule.onNodeWithTag("lobby_hokm_summary").assertIsDisplayed()
         composeRule.onNodeWithTag("open_hokm_settings_button").assertIsDisplayed()
         composeRule.onNodeWithText("افزودن ربات هوشمند").performScrollTo().performClick()
@@ -479,7 +481,8 @@ class HokmUiRobolectricTest {
         }
 
         composeRule.onNodeWithTag("hokm_results_screen").assertIsDisplayed()
-        composeRule.onNodeWithText("حاکم‌کُت! (+۳)").assertIsDisplayed()
+        composeRule.onNodeWithTag("hokm_kot_badge").assertIsDisplayed()
+        composeRule.onNodeWithText("حاکم‌کُت! +۳ امتیاز").assertIsDisplayed()
         composeRule.onNodeWithTag("hokm_results_list")
             .performScrollToNode(hasTestTag("hokm_replay_solo_button"))
         composeRule.onNodeWithTag("hokm_replay_solo_button").assertIsDisplayed().performClick()
