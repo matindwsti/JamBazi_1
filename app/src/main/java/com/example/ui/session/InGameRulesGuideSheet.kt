@@ -36,6 +36,8 @@ import com.example.game.dotsandboxes.DotsAndBoxesConfig
 import com.example.game.dotsandboxes.DotsAndBoxesConstants
 import com.example.game.haftkhabis.HaftKhabisConfig
 import com.example.game.haftkhabis.HaftKhabisConstants
+import com.example.game.hokm.HokmConfig
+import com.example.game.hokm.HokmConstants
 import com.example.game.uno.UnoConfig
 import com.example.game.uno.UnoConstants
 import com.example.session.LiveSessionUiSnapshot
@@ -63,6 +65,7 @@ fun InGameRulesGuideSheet(
 
     val sheetTitle = when (gameId) {
         ChaharBargConstants.GAME_ID -> "راهنمای قوانین و امتیازات چهاربرگ"
+        HokmConstants.GAME_ID -> "راهنمای قوانین و امتیازات حکم"
         HaftKhabisConstants.GAME_ID -> "راهنمای قوانین هفت خبیث"
         UnoConstants.GAME_ID -> "راهنمای قوانین اونو"
         DotsAndBoxesConstants.GAME_ID -> "راهنمای قوانین نقطه و خط"
@@ -163,6 +166,33 @@ fun InGameRulesGuideSheet(
                             GuideScoreRow("حذف سور حریف با سور زدن", if (cfg.cancelOpponentSurOnSur) "فعال" else "غیرفعال")
                             GuideScoreRow("سور در برگ آخر موج", if (cfg.allowSurOnLastCardOfWave) "مجاز" else "غیرمجاز")
                             GuideScoreRow("سور در موج ششم (دست آخر)", if (cfg.allowSurOnFinalWave) "مجاز" else "غیرمجاز")
+                        }
+                    }
+                }
+
+                HokmConstants.GAME_ID -> {
+                    val cfg = snapshot.activeHokmState?.config
+                        ?: HokmConfig.fromRawConfigMap(snapshot.roomState.settings?.customOptions.orEmpty())
+                            .getOrElse { HokmConfig() }
+                    item(key = "hokm_rules") {
+                        GuideRuleCard(title = "قوانین اصلی بازی حکم") {
+                            GuideBullet("تعیین حاکم و خال حکم:", "در دست اول کسی که اولین آس را بگیرد حاکم می‌شود. حاکم با دیدن ۵ کارت اول، خال حکم را انتخاب می‌کند و سپس بقیه کارت‌ها پخش می‌شوند.")
+                            GuideBullet("ارزش کارت‌ها:", "از بالا به پایین: آس (A) > شاه (K) > بی‌بی (Q) > سرباز (J) > ۱۰ تا ۲.")
+                            GuideBullet("الزام خال زمینه:", "اگر خال کارت اول دور را دارید حتماً باید همان خال را بازی کنید؛ در غیر این صورت می‌توانید حکم ببرید یا کارت دیگری بیندازید.")
+                            GuideBullet("حالت‌های ۲، ۳ و ۴ نفره:", "۴ نفره به‌صورت شراکتی ۲ به ۲ (یار روبه‌رو) و ۲ نفره ۱ به ۱ تا ۷ دور است. در حالت ۳ نفره کارت ۲ گشنیز حذف می‌شود و هر بازیکن ۱۷ برگ می‌گیرد.")
+                        }
+                    }
+                    item(key = "hokm_scoring") {
+                        GuideRuleCard(
+                            title = "جدول امتیازدهی کُت و حاکم‌کُت",
+                            modifier = Modifier.testTag("guide_card_scoring")
+                        ) {
+                            GuideScoreRow("برد عادی یک دست (رسیدن به ۷ دور)", "+۱ امتیاز")
+                            GuideScoreRow("کُت (برد ۷–۰ توسط حاکم)", "+${PersianDigits.format(cfg.kotPoints)} امتیاز", highlight = true)
+                            GuideScoreRow("حاکم‌کُت (برد ۷–۰ علیه حاکم)", "+${PersianDigits.format(cfg.hakemKotPoints)} امتیاز", highlight = true)
+                            GuideScoreRow("کُت ۳ نفره (۹+ دور با رقیب ۰)", "+۲ امتیاز")
+                            HorizontalDivider(color = GuideGoldBorder.copy(alpha = 0.6f))
+                            GuideScoreRow("هدف امتیاز کل این میز", "${PersianDigits.format(cfg.targetMatchPoints)} دست", highlight = true)
                         }
                     }
                 }

@@ -11,11 +11,12 @@ import org.junit.Test
 class Phase19BackdropAndDealingTest {
 
     @Test
-    fun gameBackdropMapping_coversAllNineGamesAndReturnsNullForUnknown() {
+    fun gameBackdropMapping_coversAllTenGamesAndReturnsNullForUnknown() {
         val gameIds = listOf(
             "haft_khabis",
             "uno",
             "chahar_barg",
+            "hokm",
             "yogi",
             "khafashi",
             "dots_and_boxes",
@@ -31,7 +32,8 @@ class Phase19BackdropAndDealingTest {
             name!!
         }
 
-        assertEquals(9, resNames.toSet().size)
+        assertEquals(10, resNames.size)
+        assertEquals(10, resNames.toSet().size)
         assertNull(gameBackdropResName("unknown_game"))
         assertNull(gameBackdropDrawableRes("unknown_game"))
     }
