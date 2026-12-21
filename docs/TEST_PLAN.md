@@ -83,9 +83,18 @@
 
 ## ۲. بررسی ساخت و تحلیل ایستا
 
-- کامپایل بسته دیباگ و اجرای آزمون‌ها (لینوکس/مک): `./gradlew :app:assembleDebug :app:testDebugUnitTest`
-- کامپایل بسته دیباگ و اجرای آزمون‌ها (ویندوز): `gradlew.bat :app:assembleDebug :app:testDebugUnitTest`
-- تحلیل ایستا (در صورت اجرا): `./gradlew :app:lintDebug`
+- کامپایل بسته دیباگ و اجرای آزمون‌ها (لینوکس/مک): `./gradlew :app:assembleDebug :app:testDebugUnitTest :app:lintDebug --console=plain`
+- کامپایل بسته دیباگ و اجرای آزمون‌ها (ویندوز): `gradlew.bat :app:assembleDebug :app:testDebugUnitTest :app:lintDebug --console=plain`
+- بررسی Release در CI بدون keystore انتشار: `./gradlew :app:compileReleaseKotlin :app:compileReleaseJavaWithJavac :app:mergeDexRelease :app:lintVitalRelease --console=plain`
+
+### ۲.۱ وضعیت به‌روز مجموعه آزمون مخزن (هم‌گام با `docs/PROJECT_STATUS.md`)
+- شمارش واقعی فایل‌ها و متدها در مخزن: **۹۷ فایل تست واحد/Robolectric (`۴۱۱` متد `@Test`)** + **۱ فایل `androidTest` (`۱` متد `@Test`)**.
+- مجموعه‌های جدید اضافه‌شده در چرخه بازآرایی و UX تک‌نفره:
+  - `SessionSnapshotBuilderTest` (خلوص اسنپ‌شات و انقضای واکنش/ایموت روی تیک دوره‌ای)
+  - `SessionSocialManagerTest` (سقف‌های FIFO، جایگزینی ایموت یک فرستنده، TTL، کپی محافظتی و پاک‌سازی)
+  - `SessionBotCoordinatorTest` (حذف FIFO سقف ۱۲۸ برای `triggeredBotEmoteKeys`، کول‌داون ربات، زمان‌بندی نوبت و `clearForRematch`/`clearAll`)
+  - `SessionShutdownRaceTest` (رد درخواست‌ها پس از `shutdown()`، ایمنی `shutdown()` تکراری/هم‌زمان و رقابت `leaveRoomGracefully()` با `shutdown()`)
+  - پوشش انتخابگر ۶ بازی هوش مصنوعی در `HomeShellRobolectricTest`
 
 ## ۳. آزمون‌های خارج از محیط فعلی (نیازمند دستگاه فیزیکی یا شبیه‌ساز)
 

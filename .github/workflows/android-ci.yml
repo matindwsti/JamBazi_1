@@ -41,10 +41,24 @@ jobs:
               -dname "CN=Android Debug,O=Android,C=US"
           fi
 
-      - name: Run unit tests and assemble debug APK
+      - name: Run unit tests, assemble debug APK, and run Android Lint
         run: |
           set -o pipefail
-          ./gradlew :app:testDebugUnitTest :app:assembleDebug --console=plain 2>&1 | tee ci-gradle.log
+          ./gradlew :app:testDebugUnitTest :app:assembleDebug :app:lintDebug --console=plain 2>&1 | tee ci-gradle.log
+
+      - name: Verify release build (assembleRelease when signing keystore is available)
+        run: |
+          set -o pipefail
+          if [ -n "${KEYSTORE_PATH:-}" ] && [ -f "${KEYSTORE_PATH}" ] && [ -n "${STORE_PASSWORD:-}" ] && [ -n "${KEY_PASSWORD:-}" ]; then
+            echo "Release signing keystore detected; running :app:assembleRelease"
+            ./gradlew :app:assembleRelease --console=plain 2>&1 | tee -a ci-gradle.log
+          elif [ -f my-upload-key.jks ] && [ -n "${STORE_PASSWORD:-}" ] && [ -n "${KEY_PASSWORD:-}" ]; then
+            echo "Default my-upload-key.jks detected; running :app:assembleRelease"
+            ./gradlew :app:assembleRelease --console=plain 2>&1 | tee -a ci-gradle.log
+          else
+            echo "::notice::No release keystore configured; running release compile/dex/lintVital verification (packageRelease requires signingConfigs.release in app/build.gradle.kts)."
+            ./gradlew :app:compileReleaseKotlin :app:compileReleaseJavaWithJavac :app:mergeDexRelease :app:lintVitalRelease --console=plain 2>&1 | tee -a ci-gradle.log
+          fi
 
       - name: Print failing build and unit test details
         if: failure()
@@ -100,6 +114,17 @@ jobs:
         with:
           name: jambazi-unit-test-report
           path: app/build/reports/tests/testDebugUnitTest
+
+      - name: Upload Android Lint reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: jambazi-lint-report-debug
+          if-no-files-found: warn
+          path: |
+            app/build/reports/lint-results-debug.html
+            app/build/reports/lint-results-debug.xml
+            app/build/intermediates/lint_intermediate_text_report/debug/lintReportDebug/lint-results-debug.txt
 
       - name: Upload debug APK artifact
         uses: actions/upload-artifact@v4

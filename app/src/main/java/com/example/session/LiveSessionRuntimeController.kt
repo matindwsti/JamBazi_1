@@ -130,8 +130,10 @@ import com.example.security.PeerTrustStore
 import com.example.security.PeerVerificationStatus
 import com.example.security.PrivatePayloadSealer
 import com.example.security.SecurityRandom
+import com.example.session.games.SessionBotCoordinator
 import com.example.session.snapshot.SessionSnapshotBuilder
 import com.example.session.snapshot.SessionSnapshotInput
+import com.example.session.social.SessionSocialManager
 import com.example.transport.CompactJoinCode
 import com.example.transport.DiscoveredRoom
 import com.example.transport.ListeningEndpoint
@@ -151,6 +153,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -309,12 +312,7 @@ class LiveSessionRuntimeController(
         var autoStarted: Boolean = false
     )
     private var pendingSoloSetup: PendingSoloSetup? = null
-    @Volatile
-    private var botAnimationSpeed: GameAnimationSpeed = GameAnimationSpeed.NORMAL
-    @Volatile
-    private var botThinkDelayMs: Long = GameAnimationSpeed.NORMAL.botDelayAfterDropMs()
-    private var scheduledBotTurnKey: String? = null
-    private var scheduledBotTurnReadyAtMs: Long = 0L
+    private val botCoordinator = SessionBotCoordinator()
     private var lastObservedCbMatchHandKey: String? = null
     private var lastObservedCbWaveKey: String? = null
     private var lastObservedCbTurnCounter: Int = -1
@@ -349,10 +347,8 @@ class LiveSessionRuntimeController(
     private val knownPeerEndpoints = LinkedHashMap<PeerId, PeerEndpointAddress.TcpAddress>()
     private val peerNames = LinkedHashMap<PeerId, String>()
     private val peerAvatarTokens = LinkedHashMap<PlayerId, String>()
-    private val socialChatHistory = ArrayDeque<RoomChatMessage>()
-    private val activeSocialReactions = ArrayDeque<FloatingRoomReaction>()
-    private val activeTabletopEmotes = ArrayDeque<FloatingTabletopEmote>()
-    private val seenSocialEventIds = HashSet<String>()
+    private val socialManager = SessionSocialManager()
+    private val seenSocialEventIds = LinkedHashSet<String>()
     private val socialSeq = AtomicLong(0L)
     private var lastOutboundReactionMs: Long = Long.MIN_VALUE
     private var lastOutboundChatMs: Long = Long.MIN_VALUE
@@ -360,8 +356,6 @@ class LiveSessionRuntimeController(
     private val lastInboundReactionMsByPeer = HashMap<PeerId, Long>()
     private val lastInboundChatMsByPeer = HashMap<PeerId, Long>()
     private val lastInboundEmoteMsByPeer = HashMap<PeerId, Long>()
-    private val lastBotEmoteMsByPlayer = HashMap<PlayerId, Long>()
-    private val triggeredBotEmoteKeys = HashSet<String>()
     private val pendingAdmissions = LinkedHashMap<PeerId, PendingJoinerAdmission>()
     private val pendingForwards = LinkedHashMap<ActionId, PendingOutboundForward>()
     private val reconnectJobs = LinkedHashMap<PeerId, Job>()
@@ -488,8 +482,7 @@ class LiveSessionRuntimeController(
     }
 
     fun setBotThinkSpeed(speed: GameAnimationSpeed) {
-        botAnimationSpeed = speed
-        botThinkDelayMs = speed.botDelayAfterDropMs()
+        botCoordinator.setAnimationSpeed(speed)
     }
 
     suspend fun replaySoloChaharBargMatch(): Result<ActionId> = replaySoloMatch()
@@ -526,11 +519,9 @@ class LiveSessionRuntimeController(
         cachedLocalHaftKhabisHandKey = null
         cachedLocalHokmHand = emptyList()
         cachedLocalHokmHandKey = null
-        scheduledBotTurnKey = null
         pendingWaveDealKey = null
-        activeTabletopEmotes.clear()
-        lastBotEmoteMsByPlayer.clear()
-        triggeredBotEmoteKeys.clear()
+        socialManager.clearEmotes()
+        botCoordinator.clearForRematch()
         val resolvedGameId = stateMachine?.activeGameId
             ?: room.settings?.selectedGameId
             ?: ChaharBargConstants.GAME_ID
@@ -2126,42 +2117,55 @@ class LiveSessionRuntimeController(
      */
     suspend fun leaveRoomGracefully(transferWaitTimeoutMs: Long = 2_500L): Result<Unit> {
         if (isShutDown.get()) return Result.success(Unit)
-        val waitForTransfer = onActor {
-            if (isShutDown.get()) return@onActor false
-            phase = LiveSessionPhase.LEAVING
-            cancelAllReconnectJobs()
-            val coord = coordinator
-            val node = raftNode
-            if (coord != null && node != null) {
-                val leaveActionId = ActionId("leave-${activeRoomId?.value}-${localPlayerId.value}")
-                if (node.role == RaftRole.LEADER && node.clusterConfig.voters.size > 1) {
-                    coord.governance.initiateGracefulLeave(
-                        leaveActionId = leaveActionId,
-                        leavingPlayerId = localPlayerId,
-                        leavingNodeId = localNodeId
-                    )
-                    publishSnapshot()
-                    return@onActor true
-                } else {
-                    enqueueCommandOnActor(
-                        leaveActionId,
-                        RoomGovernanceCodec.encodeToEnvelope(RoomGovernanceCommand.LeaveRoom(localPlayerId))
-                    )
-                    publishSnapshot()
-                    return@onActor false
+        val waitForTransfer = try {
+            onActor {
+                if (isShutDown.get()) return@onActor false
+                phase = LiveSessionPhase.LEAVING
+                cancelAllReconnectJobs()
+                val coord = coordinator
+                val node = raftNode
+                if (coord != null && node != null) {
+                    val leaveActionId = ActionId("leave-${activeRoomId?.value}-${localPlayerId.value}")
+                    if (node.role == RaftRole.LEADER && node.clusterConfig.voters.size > 1) {
+                        coord.governance.initiateGracefulLeave(
+                            leaveActionId = leaveActionId,
+                            leavingPlayerId = localPlayerId,
+                            leavingNodeId = localNodeId
+                        )
+                        publishSnapshot()
+                        return@onActor true
+                    } else {
+                        enqueueCommandOnActor(
+                            leaveActionId,
+                            RoomGovernanceCodec.encodeToEnvelope(RoomGovernanceCommand.LeaveRoom(localPlayerId))
+                        )
+                        publishSnapshot()
+                        return@onActor false
+                    }
                 }
+                false
             }
-            false
+        } catch (ce: CancellationException) {
+            if (isShutDown.get() && currentCoroutineContext().isActive) {
+                shutdown()
+                return Result.success(Unit)
+            }
+            throw ce
         }
 
         val deadline = clock.nowMs() + transferWaitTimeoutMs
         if (waitForTransfer) {
             while (clock.nowMs() < deadline && !isShutDown.get()) {
-                val transferred = onActor {
-                    val node = raftNode
-                    val leftCommitted = stateMachine?.roomState?.participants?.get(localPlayerId)?.status ==
-                        com.example.governance.ParticipantStatus.LEFT
-                    node == null || (node.role != RaftRole.LEADER && (leftCommitted || node.leaderId != localNodeId))
+                val transferred = try {
+                    onActor {
+                        val node = raftNode
+                        val leftCommitted = stateMachine?.roomState?.participants?.get(localPlayerId)?.status ==
+                            com.example.governance.ParticipantStatus.LEFT
+                        node == null || (node.role != RaftRole.LEADER && (leftCommitted || node.leaderId != localNodeId))
+                    }
+                } catch (ce: CancellationException) {
+                    if (isShutDown.get() && currentCoroutineContext().isActive) break
+                    throw ce
                 }
                 if (transferred) break
                 delay(30L)
@@ -2177,7 +2181,7 @@ class LiveSessionRuntimeController(
     suspend fun shutdown() {
         if (!isShutDown.compareAndSet(false, true)) return
         runCatching {
-            onActor {
+            onActorForShutdown {
                 phase = LiveSessionPhase.SHUTDOWN
                 cancelAllReconnectJobs()
                 tickLoopJob?.cancel()
@@ -2185,6 +2189,9 @@ class LiveSessionRuntimeController(
                 eventCollectorJob?.cancel()
                 eventCollectorJob = null
                 localDraftController.clearDraft()
+                socialManager.clear()
+                botCoordinator.clearAll()
+                seenSocialEventIds.clear()
                 spyDealerSecretBundles.clear()
                 cachedLocalSpyCard = null
                 cachedLocalSpyCardKey = null
@@ -2359,8 +2366,7 @@ class LiveSessionRuntimeController(
         }
         maybeResendJoinClusterRequestOnActor()
         val tickNowMs = clock.nowMs()
-        pruneExpiredSocialReactions(tickNowMs)
-        pruneExpiredTabletopEmotes(tickNowMs)
+        socialManager.pruneExpired(tickNowMs)
         if (lastErrorFa != null && lastErrorIsTransientSecurity && (tickNowMs - lastErrorSetAtMs) >= 4_500L) {
             lastErrorFa = null
             lastErrorIsTransientSecurity = false
@@ -4590,7 +4596,7 @@ class LiveSessionRuntimeController(
             lastObservedUnoTurnCounter = uno.turnCounter
             lastObservedUnoDrawDeliveriesCount = uno.drawDeliveries.size
             lastUnoMoveWasHeavy = false
-            scheduledBotTurnKey = null
+            botCoordinator.clearScheduledTurn()
         } else if (uno.turnCounter != lastObservedUnoTurnCounter ||
             uno.drawDeliveries.size != lastObservedUnoDrawDeliveriesCount
         ) {
@@ -4621,7 +4627,7 @@ class LiveSessionRuntimeController(
             uno.phase !in setOf(UnoPhase.OPENING_WILD_COLOR, UnoPhase.PLAYING)
         ) {
             if (uno.phase != UnoPhase.PLAYING && uno.phase != UnoPhase.OPENING_WILD_COLOR) {
-                scheduledBotTurnKey = null
+                botCoordinator.clearScheduledTurn()
             }
             return
         }
@@ -4637,7 +4643,7 @@ class LiveSessionRuntimeController(
         if (actingBotId == null) {
             lastObservedUnoRoundKey = roundKey
             lastUnoMoveWasHeavy = false
-            scheduledBotTurnKey = null
+            botCoordinator.clearScheduledTurn()
             return
         }
 
@@ -4647,19 +4653,17 @@ class LiveSessionRuntimeController(
             ":v${uno.unoVulnerablePlayerId?.value.orEmpty()}:c${challengeState?.challengeSeq ?: -1}" +
             ":dc${uno.drawnPlayableChoice?.drawnSlotRef?.slotIndex ?: -1}:b${actingBotId.value}"
 
-        if (scheduledBotTurnKey != turnKey) {
-            scheduledBotTurnKey = turnKey
-            val delayMs = ChaharBargBotPacing.delayAfterMoveMs(
-                speed = botAnimationSpeed,
-                isWaveOpening = isRoundOpening,
-                previousMoveWasCapture = lastUnoMoveWasHeavy
-            )
-            lastObservedUnoRoundKey = roundKey
-            lastUnoMoveWasHeavy = false
-            scheduledBotTurnReadyAtMs = nowMs + delayMs
-        }
-
-        if (nowMs < scheduledBotTurnReadyAtMs) return
+        if (!botCoordinator.isTurnReady(turnKey, nowMs) {
+                val delayMs = ChaharBargBotPacing.delayAfterMoveMs(
+                    speed = botCoordinator.currentAnimationSpeed(),
+                    isWaveOpening = isRoundOpening,
+                    previousMoveWasCapture = lastUnoMoveWasHeavy
+                )
+                lastObservedUnoRoundKey = roundKey
+                lastUnoMoveWasHeavy = false
+                delayMs
+            }
+        ) return
 
         val entriesBySlotRef = unoDealerSecretEntries[roundKey]
             ?: UnoDealGenerator.openAllDealerSlotEntries(
@@ -4961,7 +4965,7 @@ class LiveSessionRuntimeController(
             lastObservedHkTurnCounter = hk.turnCounter
             lastObservedHkDrawDeliveriesCount = hk.drawDeliveries.size
             lastHkMoveWasHeavy = false
-            scheduledBotTurnKey = null
+            botCoordinator.clearScheduledTurn()
         } else if (hk.turnCounter != lastObservedHkTurnCounter ||
             hk.drawDeliveries.size != lastObservedHkDrawDeliveriesCount
         ) {
@@ -4990,7 +4994,7 @@ class LiveSessionRuntimeController(
             hk.phase !in setOf(HaftKhabisPhase.OPENING_SUIT_PICK, HaftKhabisPhase.PLAYING)
         ) {
             if (hk.phase != HaftKhabisPhase.PLAYING && hk.phase != HaftKhabisPhase.OPENING_SUIT_PICK) {
-                scheduledBotTurnKey = null
+                botCoordinator.clearScheduledTurn()
             }
             return
         }
@@ -4999,7 +5003,7 @@ class LiveSessionRuntimeController(
         if (actingBotId == null) {
             lastObservedHkRoundKey = roundKey
             lastHkMoveWasHeavy = false
-            scheduledBotTurnKey = null
+            botCoordinator.clearScheduledTurn()
             return
         }
 
@@ -5008,19 +5012,17 @@ class LiveSessionRuntimeController(
             ":d${hk.drawDeliveries.size}:s$calledSingle" +
             ":dc${hk.drawnPlayableChoice?.drawnSlotRef?.slotIndex ?: -1}:b${actingBotId.value}"
 
-        if (scheduledBotTurnKey != turnKey) {
-            scheduledBotTurnKey = turnKey
-            val delayMs = ChaharBargBotPacing.delayAfterMoveMs(
-                speed = botAnimationSpeed,
-                isWaveOpening = isRoundOpening,
-                previousMoveWasCapture = lastHkMoveWasHeavy
-            )
-            lastObservedHkRoundKey = roundKey
-            lastHkMoveWasHeavy = false
-            scheduledBotTurnReadyAtMs = nowMs + delayMs
-        }
-
-        if (nowMs < scheduledBotTurnReadyAtMs) return
+        if (!botCoordinator.isTurnReady(turnKey, nowMs) {
+                val delayMs = ChaharBargBotPacing.delayAfterMoveMs(
+                    speed = botCoordinator.currentAnimationSpeed(),
+                    isWaveOpening = isRoundOpening,
+                    previousMoveWasCapture = lastHkMoveWasHeavy
+                )
+                lastObservedHkRoundKey = roundKey
+                lastHkMoveWasHeavy = false
+                delayMs
+            }
+        ) return
 
         val entriesBySlotRef = haftKhabisDealerSecretEntries[roundKey]
             ?: HaftKhabisDealGenerator.openAllDealerSlotEntries(
@@ -5119,7 +5121,7 @@ class LiveSessionRuntimeController(
             payloadText = clean
         )
         broadcastSocialEventOnActor(event)
-        recordFloatingReactionOnActor(
+        socialManager.recordFloatingReaction(
             id = msgId,
             senderPlayerId = localPlayerId,
             displayName = localDisplayName.ifBlank { "شما" },
@@ -5153,7 +5155,7 @@ class LiveSessionRuntimeController(
             payloadText = wirePayload
         )
         broadcastSocialEventOnActor(event)
-        recordTabletopEmoteOnActor(
+        socialManager.recordTabletopEmote(
             id = msgId,
             senderPlayerId = localPlayerId,
             displayName = localDisplayName.ifBlank { "شما" },
@@ -5187,7 +5189,7 @@ class LiveSessionRuntimeController(
             payloadText = clean
         )
         broadcastSocialEventOnActor(event)
-        recordChatMessageOnActor(
+        socialManager.recordChatMessage(
             id = msgId,
             senderPlayerId = localPlayerId,
             displayName = localDisplayName.ifBlank { "شما" },
@@ -5200,11 +5202,19 @@ class LiveSessionRuntimeController(
         Result.success(Unit)
     }
 
-    private fun broadcastSocialEventOnActor(event: EncryptedSessionMessage.RoomSocialEvent) {
-        seenSocialEventIds += event.messageId
-        if (seenSocialEventIds.size > 256) {
-            seenSocialEventIds.clear()
+    private fun recordSeenSocialEventId(messageId: String): Boolean {
+        if (!seenSocialEventIds.add(messageId)) return false
+        while (seenSocialEventIds.size > MAX_SEEN_SOCIAL_EVENT_IDS) {
+            val iterator = seenSocialEventIds.iterator()
+            if (!iterator.hasNext()) break
+            iterator.next()
+            iterator.remove()
         }
+        return true
+    }
+
+    private fun broadcastSocialEventOnActor(event: EncryptedSessionMessage.RoomSocialEvent) {
+        recordSeenSocialEventId(event.messageId)
         for (peerId in securityManager.verifiedPeerConnections().keys) {
             sendEncryptedToPeer(peerId, event)
         }
@@ -5215,10 +5225,7 @@ class LiveSessionRuntimeController(
         event: EncryptedSessionMessage.RoomSocialEvent
     ) {
         if (event.senderPlayerId.value != senderPeerId.value) return
-        if (!seenSocialEventIds.add(event.messageId)) return
-        if (seenSocialEventIds.size > 256) {
-            seenSocialEventIds.clear()
-        }
+        if (!recordSeenSocialEventId(event.messageId)) return
         val nowMs = clock.nowMs()
         val displayName = stateMachine?.roomState?.participants?.get(event.senderPlayerId)?.displayName
             ?: peerNames[senderPeerId]
@@ -5230,7 +5237,7 @@ class LiveSessionRuntimeController(
                 val prev = lastInboundReactionMsByPeer[senderPeerId]
                 if (prev != null && nowMs - prev < RoomSocialLimits.MIN_INBOUND_REACTION_INTERVAL_MS) return
                 lastInboundReactionMsByPeer[senderPeerId] = nowMs
-                recordFloatingReactionOnActor(
+                socialManager.recordFloatingReaction(
                     id = event.messageId,
                     senderPlayerId = event.senderPlayerId,
                     displayName = displayName,
@@ -5244,7 +5251,7 @@ class LiveSessionRuntimeController(
                     val prevEmote = lastInboundEmoteMsByPeer[senderPeerId]
                     if (prevEmote != null && nowMs - prevEmote < TabletopEmotes.INBOUND_PEER_COOLDOWN_MS) return
                     lastInboundEmoteMsByPeer[senderPeerId] = nowMs
-                    recordTabletopEmoteOnActor(
+                    socialManager.recordTabletopEmote(
                         id = event.messageId,
                         senderPlayerId = event.senderPlayerId,
                         displayName = displayName,
@@ -5259,7 +5266,7 @@ class LiveSessionRuntimeController(
                 val prev = lastInboundChatMsByPeer[senderPeerId]
                 if (prev != null && nowMs - prev < RoomSocialLimits.MIN_INBOUND_CHAT_INTERVAL_MS) return
                 lastInboundChatMsByPeer[senderPeerId] = nowMs
-                recordChatMessageOnActor(
+                socialManager.recordChatMessage(
                     id = event.messageId,
                     senderPlayerId = event.senderPlayerId,
                     displayName = displayName,
@@ -5272,120 +5279,23 @@ class LiveSessionRuntimeController(
         }
     }
 
-    private fun recordChatMessageOnActor(
-        id: String,
-        senderPlayerId: PlayerId,
-        displayName: String,
-        avatarToken: String,
-        text: String,
-        nowMs: Long,
-        isLocal: Boolean
-    ) {
-        pruneExpiredSocialReactions(nowMs)
-        pruneExpiredTabletopEmotes(nowMs)
-        while (socialChatHistory.size >= RoomSocialLimits.MAX_CHAT_HISTORY) {
-            socialChatHistory.removeFirst()
-        }
-        socialChatHistory.addLast(
-            RoomChatMessage(
-                id = id,
-                senderPlayerId = senderPlayerId,
-                senderDisplayName = displayName,
-                senderAvatarToken = avatarToken,
-                text = text,
-                sentAtMonotonicMs = nowMs,
-                isLocal = isLocal
-            )
-        )
-    }
-
-    private fun recordFloatingReactionOnActor(
-        id: String,
-        senderPlayerId: PlayerId,
-        displayName: String,
-        emoji: String,
-        nowMs: Long
-    ) {
-        pruneExpiredSocialReactions(nowMs)
-        pruneExpiredTabletopEmotes(nowMs)
-        while (activeSocialReactions.size >= RoomSocialLimits.MAX_FLOATING_REACTIONS) {
-            activeSocialReactions.removeFirst()
-        }
-        activeSocialReactions.addLast(
-            FloatingRoomReaction(
-                id = id,
-                senderPlayerId = senderPlayerId,
-                senderDisplayName = displayName,
-                emoji = emoji,
-                receivedAtMonotonicMs = nowMs
-            )
-        )
-    }
-
-    private fun pruneExpiredSocialReactions(nowMs: Long) {
-        while (activeSocialReactions.isNotEmpty() &&
-            nowMs - activeSocialReactions.first().receivedAtMonotonicMs >= RoomSocialLimits.REACTION_TTL_MS
-        ) {
-            activeSocialReactions.removeFirst()
-        }
-    }
-
-    private fun recordTabletopEmoteOnActor(
-        id: String,
-        senderPlayerId: PlayerId,
-        displayName: String,
-        def: TabletopEmoteDefinition,
-        nowMs: Long
-    ) {
-        pruneExpiredSocialReactions(nowMs)
-        pruneExpiredTabletopEmotes(nowMs)
-        activeTabletopEmotes.removeAll { it.senderPlayerId == senderPlayerId }
-        while (activeTabletopEmotes.size >= TabletopEmotes.MAX_ACTIVE_EMOTES) {
-            activeTabletopEmotes.removeFirst()
-        }
-        activeTabletopEmotes.addLast(
-            FloatingTabletopEmote(
-                id = id,
-                senderPlayerId = senderPlayerId,
-                senderDisplayName = displayName,
-                emoteId = def.id,
-                emoji = def.emoji,
-                phraseFa = def.phraseFa,
-                receivedAtMonotonicMs = nowMs
-            )
-        )
-    }
-
-    private fun pruneExpiredTabletopEmotes(nowMs: Long) {
-        while (activeTabletopEmotes.isNotEmpty() &&
-            nowMs - activeTabletopEmotes.first().receivedAtMonotonicMs >= TabletopEmotes.EMOTE_TTL_MS
-        ) {
-            activeTabletopEmotes.removeFirst()
-        }
-    }
-
     private fun maybeTriggerBotEmoteOnActor(
         eventKey: String,
         botPlayerId: PlayerId,
         candidateEmoteIds: List<String>,
         nowMs: Long
     ) {
-        if (!BotPlayerCatalog.isBotPlayerId(botPlayerId)) return
-        if (!triggeredBotEmoteKeys.add(eventKey)) return
-        if (triggeredBotEmoteKeys.size > 128) {
-            triggeredBotEmoteKeys.clear()
-        }
-        val hash = eventKey.hashCode() and 0x7fffffff
-        if (hash % 100 >= 42) return
-        val lastBotMs = lastBotEmoteMsByPlayer[botPlayerId]
-        if (lastBotMs != null && nowMs - lastBotMs < TabletopEmotes.BOT_EMOTE_COOLDOWN_MS) return
-        val chosenId = candidateEmoteIds.getOrNull(hash % candidateEmoteIds.size) ?: return
-        val def = TabletopEmotes.findById(chosenId) ?: return
-        val botName = stateMachine?.roomState?.participants?.get(botPlayerId)?.displayName
-            ?: BotPlayerCatalog.findProfile(botPlayerId)?.displayNameFa
-            ?: "ربات"
-        lastBotEmoteMsByPlayer[botPlayerId] = nowMs
-        recordTabletopEmoteOnActor(
+        val def = botCoordinator.selectBotEmoteIfAllowed(
+            eventKey = eventKey,
+            botPlayerId = botPlayerId,
+            candidateEmoteIds = candidateEmoteIds,
+            nowMs = nowMs
+        ) ?: return
+        val botName = botCoordinator.resolveBotDisplayName(
+            roomDisplayName = stateMachine?.roomState?.participants?.get(botPlayerId)?.displayName,
+            botPlayerId = botPlayerId
+        )
+        socialManager.recordTabletopEmote(
             id = "bot-em-${botPlayerId.value}-${socialSeq.incrementAndGet()}",
             senderPlayerId = botPlayerId,
             displayName = botName,
@@ -5476,20 +5386,17 @@ class LiveSessionRuntimeController(
         }
 
         val turnKey = "db:$matchKey:t${db.turnSequenceNumber}:m${db.moveCount}:b${actingBotId.value}"
-        if (scheduledBotTurnKey != turnKey) {
-            scheduledBotTurnKey = turnKey
-            val isChainContinuation = lastObservedDbMatchKey == matchKey &&
-                db.lastMoveGrantedBonusTurn &&
-                db.lastClaimedBy == actingBotId
-            lastObservedDbMatchKey = matchKey
-            val delayMs = DotsAndBoxesBotPacing.delayForTurnMs(
-                speed = botAnimationSpeed,
-                isChainCaptureContinuation = isChainContinuation
-            )
-            scheduledBotTurnReadyAtMs = nowMs + delayMs
-        }
-
-        if (nowMs < scheduledBotTurnReadyAtMs) return
+        if (!botCoordinator.isTurnReady(turnKey, nowMs) {
+                val isChainContinuation = lastObservedDbMatchKey == matchKey &&
+                    db.lastMoveGrantedBonusTurn &&
+                    db.lastClaimedBy == actingBotId
+                lastObservedDbMatchKey = matchKey
+                DotsAndBoxesBotPacing.delayForTurnMs(
+                    speed = botCoordinator.currentAnimationSpeed(),
+                    isChainCaptureContinuation = isChainContinuation
+                )
+            }
+        ) return
 
         val edge = DotsAndBoxesBotAi.chooseNextMove(db) ?: return
         val eventTime = maxOf(db.lastEventLogicalMs + 1L, nowMs)
@@ -5626,7 +5533,7 @@ class LiveSessionRuntimeController(
             lastObservedCbTurnCounter = cb.turnCounter
             lastObservedCbCapturedTotal = capturedTotal
             lastCbMoveWasCapture = false
-            scheduledBotTurnKey = null
+            botCoordinator.clearScheduledTurn()
             pendingWaveDealKey = null
         } else if (cb.turnCounter != lastObservedCbTurnCounter) {
             lastCbMoveWasCapture = capturedTotal > lastObservedCbCapturedTotal
@@ -5653,7 +5560,7 @@ class LiveSessionRuntimeController(
             if (pendingWaveDealKey != wavePendingKey) {
                 pendingWaveDealKey = wavePendingKey
                 val postPlayGap = ChaharBargBotPacing.delayAfterMoveMs(
-                    speed = botAnimationSpeed,
+                    speed = botCoordinator.currentAnimationSpeed(),
                     isWaveOpening = false,
                     previousMoveWasCapture = lastCbMoveWasCapture
                 )
@@ -5723,17 +5630,16 @@ class LiveSessionRuntimeController(
                         .minByOrNull { it.value }
                     if (pendingBotId != null) {
                         val turnKey = "roubaz:${cb.matchId}:h${cb.handIndex}:w${cb.currentWaveIndex}:${pendingBotId.value}"
-                        if (scheduledBotTurnKey != turnKey) {
-                            scheduledBotTurnKey = turnKey
-                            val roubazDelay = ChaharBargBotPacing.delayAfterMoveMs(
-                                speed = botAnimationSpeed,
-                                isWaveOpening = isWaveOpening,
-                                previousMoveWasCapture = false
-                            )
-                            lastObservedCbWaveKey = waveKey
-                            scheduledBotTurnReadyAtMs = nowMs + roubazDelay
-                        }
-                        if (nowMs >= scheduledBotTurnReadyAtMs) {
+                        if (botCoordinator.isTurnReady(turnKey, nowMs) {
+                                val roubazDelay = ChaharBargBotPacing.delayAfterMoveMs(
+                                    speed = botCoordinator.currentAnimationSpeed(),
+                                    isWaveOpening = isWaveOpening,
+                                    previousMoveWasCapture = false
+                                )
+                                lastObservedCbWaveKey = waveKey
+                                roubazDelay
+                            }
+                        ) {
                             val botEntries = cb.handSlotRefsByPlayer[pendingBotId].orEmpty().mapNotNull { slotRef ->
                                 entriesBySlotRef[slotRef]?.toChaharBargLocalCardEntry()
                             }
@@ -5755,25 +5661,24 @@ class LiveSessionRuntimeController(
                         }
                     } else {
                         lastObservedCbWaveKey = waveKey
-                        scheduledBotTurnKey = null
+                        botCoordinator.clearScheduledTurn()
                     }
                 }
                 ChaharBargPhase.PLAYING -> {
                     val turnBotId = cb.currentTurnPlayerId?.takeIf { BotPlayerCatalog.isBotPlayerId(it) }
                     if (turnBotId != null) {
                         val turnKey = "play:${cb.matchId}:h${cb.handIndex}:w${cb.currentWaveIndex}:t${cb.turnCounter}:${turnBotId.value}"
-                        if (scheduledBotTurnKey != turnKey) {
-                            scheduledBotTurnKey = turnKey
-                            val playDelay = ChaharBargBotPacing.delayAfterMoveMs(
-                                speed = botAnimationSpeed,
-                                isWaveOpening = isWaveOpening,
-                                previousMoveWasCapture = lastCbMoveWasCapture
-                            )
-                            lastObservedCbWaveKey = waveKey
-                            lastCbMoveWasCapture = false
-                            scheduledBotTurnReadyAtMs = nowMs + playDelay
-                        }
-                        if (nowMs >= scheduledBotTurnReadyAtMs) {
+                        if (botCoordinator.isTurnReady(turnKey, nowMs) {
+                                val playDelay = ChaharBargBotPacing.delayAfterMoveMs(
+                                    speed = botCoordinator.currentAnimationSpeed(),
+                                    isWaveOpening = isWaveOpening,
+                                    previousMoveWasCapture = lastCbMoveWasCapture
+                                )
+                                lastObservedCbWaveKey = waveKey
+                                lastCbMoveWasCapture = false
+                                playDelay
+                            }
+                        ) {
                             val botEntries = cb.handSlotRefsByPlayer[turnBotId].orEmpty().mapNotNull { slotRef ->
                                 entriesBySlotRef[slotRef]?.toChaharBargLocalCardEntry()
                             }
@@ -5796,12 +5701,12 @@ class LiveSessionRuntimeController(
                     } else {
                         lastObservedCbWaveKey = waveKey
                         lastCbMoveWasCapture = false
-                        scheduledBotTurnKey = null
+                        botCoordinator.clearScheduledTurn()
                     }
                 }
             }
         } else {
-            scheduledBotTurnKey = null
+            botCoordinator.clearScheduledTurn()
         }
     }
 
@@ -5970,7 +5875,7 @@ class LiveSessionRuntimeController(
             lastObservedHokmTurnCounter = hokm.turnCounter
             lastObservedHokmCompletedTricks = hokm.completedTricksCount
             lastHokmMoveCompletedTrick = false
-            scheduledBotTurnKey = null
+            botCoordinator.clearScheduledTurn()
         } else if (hokm.turnCounter != lastObservedHokmTurnCounter) {
             val completedNow = hokm.completedTricksCount > lastObservedHokmCompletedTricks
             lastHokmMoveCompletedTrick = completedNow
@@ -6038,15 +5943,14 @@ class LiveSessionRuntimeController(
                     val hakemBotId = hokm.hakemPlayerId?.takeIf { BotPlayerCatalog.isBotPlayerId(it) }
                     if (hakemBotId != null) {
                         val turnKey = "hokm-trump:$matchHandKey:${hakemBotId.value}"
-                        if (scheduledBotTurnKey != turnKey) {
-                            scheduledBotTurnKey = turnKey
-                            scheduledBotTurnReadyAtMs = nowMs + HokmBotPacing.delayAfterEventMs(
-                                speed = botAnimationSpeed,
-                                isTrumpSelection = true,
-                                previousMoveCompletedTrick = false
-                            )
-                        }
-                        if (nowMs >= scheduledBotTurnReadyAtMs) {
+                        if (botCoordinator.isTurnReady(turnKey, nowMs) {
+                                HokmBotPacing.delayAfterEventMs(
+                                    speed = botCoordinator.currentAnimationSpeed(),
+                                    isTrumpSelection = true,
+                                    previousMoveCompletedTrick = false
+                                )
+                            }
+                        ) {
                             val hakemCards = hokm.handSlotRefsByPlayer[hakemBotId].orEmpty().mapNotNull { ref ->
                                 entriesBySlotRef[ref]?.let { StandardPlayingCard.fromCode(it.cardCode) }
                             }
@@ -6068,24 +5972,23 @@ class LiveSessionRuntimeController(
                             }
                         }
                     } else {
-                        scheduledBotTurnKey = null
+                        botCoordinator.clearScheduledTurn()
                     }
                 }
                 HokmPhase.PLAYING -> {
                     val turnBotId = hokm.currentTurnPlayerId?.takeIf { BotPlayerCatalog.isBotPlayerId(it) }
                     if (turnBotId != null) {
                         val turnKey = "hokm-play:$matchHandKey:t${hokm.turnCounter}:${turnBotId.value}"
-                        if (scheduledBotTurnKey != turnKey) {
-                            scheduledBotTurnKey = turnKey
-                            val playDelay = HokmBotPacing.delayAfterEventMs(
-                                speed = botAnimationSpeed,
-                                isTrumpSelection = false,
-                                previousMoveCompletedTrick = lastHokmMoveCompletedTrick
-                            )
-                            lastHokmMoveCompletedTrick = false
-                            scheduledBotTurnReadyAtMs = nowMs + playDelay
-                        }
-                        if (nowMs >= scheduledBotTurnReadyAtMs) {
+                        if (botCoordinator.isTurnReady(turnKey, nowMs) {
+                                val playDelay = HokmBotPacing.delayAfterEventMs(
+                                    speed = botCoordinator.currentAnimationSpeed(),
+                                    isTrumpSelection = false,
+                                    previousMoveCompletedTrick = lastHokmMoveCompletedTrick
+                                )
+                                lastHokmMoveCompletedTrick = false
+                                playDelay
+                            }
+                        ) {
                             val botEntries = hokm.handSlotRefsByPlayer[turnBotId].orEmpty().mapNotNull { ref ->
                                 entriesBySlotRef[ref]?.toHokmLocalCardEntry()
                             }
@@ -6110,12 +6013,12 @@ class LiveSessionRuntimeController(
                         }
                     } else {
                         lastHokmMoveCompletedTrick = false
-                        scheduledBotTurnKey = null
+                        botCoordinator.clearScheduledTurn()
                     }
                 }
             }
         } else {
-            scheduledBotTurnKey = null
+            botCoordinator.clearScheduledTurn()
         }
     }
 
@@ -6333,11 +6236,10 @@ class LiveSessionRuntimeController(
         when (mensch.phase) {
             MenschPhase.AWAITING_ROLL -> {
                 val turnKey = "mensch-roll:$matchKey:t${mensch.turnSequenceNumber}:b${actingBotId.value}"
-                if (scheduledBotTurnKey != turnKey) {
-                    scheduledBotTurnKey = turnKey
-                    scheduledBotTurnReadyAtMs = nowMs + MenschBotPacing.delayBeforeRollMs(botAnimationSpeed)
-                }
-                if (nowMs < scheduledBotTurnReadyAtMs) return
+                if (!botCoordinator.isTurnReady(turnKey, nowMs) {
+                        MenschBotPacing.delayBeforeRollMs(botCoordinator.currentAnimationSpeed())
+                    }
+                ) return
                 val eventTime = maxOf(mensch.lastEventLogicalMs + 1L, nowMs)
                 val cmd = MenschCommand.RollDice(
                     playerId = actingBotId,
@@ -6352,11 +6254,10 @@ class LiveSessionRuntimeController(
             }
             MenschPhase.AWAITING_MOVE -> {
                 val turnKey = "mensch-move:$matchKey:t${mensch.turnSequenceNumber}:b${actingBotId.value}"
-                if (scheduledBotTurnKey != turnKey) {
-                    scheduledBotTurnKey = turnKey
-                    scheduledBotTurnReadyAtMs = nowMs + MenschBotPacing.delayBeforeMoveMs(botAnimationSpeed)
-                }
-                if (nowMs < scheduledBotTurnReadyAtMs) return
+                if (!botCoordinator.isTurnReady(turnKey, nowMs) {
+                        MenschBotPacing.delayBeforeMoveMs(botCoordinator.currentAnimationSpeed())
+                    }
+                ) return
                 val pawnIndex = MenschBotAi.chooseBestMove(mensch) ?: return
                 val eventTime = maxOf(mensch.lastEventLogicalMs + 1L, nowMs)
                 val cmd = MenschCommand.MovePawn(
@@ -6430,9 +6331,9 @@ class LiveSessionRuntimeController(
                 localDisplayName = localDisplayName,
                 localAvatarToken = localAvatarToken,
                 participantAvatars = peerAvatarTokens.toMap(),
-                chatMessages = socialChatHistory.toList(),
-                activeReactions = activeSocialReactions.toList(),
-                activeEmotes = activeTabletopEmotes.toList(),
+                chatMessages = socialManager.chatMessages(),
+                activeReactions = socialManager.activeReactions(),
+                activeEmotes = socialManager.activeEmotes(),
                 listeningEndpoint = listeningEndpoint,
                 compactJoinCode = compactJoinCode,
                 discoveredRooms = discoveredRoomsMap.values.toList(),
@@ -6474,12 +6375,27 @@ class LiveSessionRuntimeController(
         )
     }
 
-    private suspend fun <T> onActor(block: suspend () -> T): T {
-        if (!actorScope.isActive) {
+    private suspend fun <T> onActor(block: suspend () -> T): T =
+        onActorInternal(allowDuringShutdown = false, block = block)
+
+    private suspend fun <T> onActorForShutdown(block: suspend () -> T): T =
+        onActorInternal(allowDuringShutdown = true, block = block)
+
+    private suspend fun <T> onActorInternal(
+        allowDuringShutdown: Boolean,
+        block: suspend () -> T
+    ): T {
+        if ((!allowDuringShutdown && isShutDown.get()) || !actorScope.isActive) {
             throw CancellationException("LiveSessionRuntimeController actor is shut down")
         }
         val deferred = CompletableDeferred<T>()
         val job = actorScope.launch {
+            if (!allowDuringShutdown && isShutDown.get()) {
+                deferred.completeExceptionally(
+                    CancellationException("LiveSessionRuntimeController actor is shut down")
+                )
+                return@launch
+            }
             try {
                 deferred.complete(block())
             } catch (t: Throwable) {
@@ -6494,5 +6410,9 @@ class LiveSessionRuntimeController(
             }
         }
         return deferred.await()
+    }
+
+    private companion object {
+        const val MAX_SEEN_SOCIAL_EVENT_IDS = 256
     }
 }

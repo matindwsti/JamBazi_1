@@ -7,6 +7,7 @@ import android.net.wifi.WifiManager
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import androidx.annotation.RequiresApi
 import com.example.governance.RoomId
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
@@ -665,6 +666,7 @@ class LocalOnlyHotspotAdapter(
         }
     }
 
+    @RequiresApi(Build.VERSION_CODES.O)
     private fun extractHotspotInfo(reservation: WifiManager.LocalOnlyHotspotReservation): LocalHotspotInfo {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
             val softAp = reservation.softApConfiguration
