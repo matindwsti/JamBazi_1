@@ -5,7 +5,9 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -15,8 +17,15 @@ import com.example.core.resources.AndroidDrawableResourceValidator
 import com.example.data.local.preferences.jamBaziPreferencesDataStore
 import com.example.data.repository.DataStoreAppPreferencesRepository
 import com.example.domain.repository.AppPreferencesRepository
+import com.example.game.chaharbarg.ChaharBargConstants
+import com.example.game.dotsandboxes.DotsAndBoxesConstants
+import com.example.game.haftkhabis.HaftKhabisConstants
+import com.example.game.hokm.HokmConstants
+import com.example.game.mensch.MenschConstants
+import com.example.game.uno.UnoConstants
 import com.example.session.JamBaziSessionManager
 import com.example.session.SessionGateway
+import com.example.ui.chaharbarg.SoloChaharBargSetupDialog
 import com.example.ui.components.LocalCardBackStyle
 import com.example.ui.components.LocalChaharBargTableStyle
 import com.example.ui.components.LocalGameAnimationSpeed
@@ -24,8 +33,12 @@ import com.example.ui.components.LocalTabletopAnimationsEnabled
 import com.example.ui.feedback.JamBaziFeedbackController
 import com.example.ui.feedback.LocalJamBaziFeedback
 import com.example.ui.gamedetail.GameDetailScreen
+import com.example.ui.gamedetail.SoloCardGameSetupDialog
+import com.example.ui.hokm.SoloHokmSetupDialog
 import com.example.ui.home.HomeScreen
 import com.example.ui.home.HomeViewModel
+import com.example.ui.home.SoloAiGamePickerDialog
+import com.example.ui.mensch.SoloMenschSetupDialog
 import com.example.ui.navigation.AppDestination
 import com.example.ui.session.CreateRoomScreen
 import com.example.ui.session.InGamePreferencesUiState
@@ -90,6 +103,8 @@ fun AppRoot(
 
     val homeState by resolvedHomeViewModel.uiState.collectAsStateWithLifecycle()
     val sessionState by resolvedSessionViewModel.uiState.collectAsStateWithLifecycle()
+    var showSoloAiPicker by remember { mutableStateOf(false) }
+    var selectedSoloGameId by remember { mutableStateOf<String?>(null) }
 
     val feedbackController = remember(context) { JamBaziFeedbackController(context) }
     LaunchedEffect(homeState.soundEffectsEnabled, homeState.hapticsEnabled) {
@@ -120,13 +135,7 @@ fun AppRoot(
                     onOpenSettings = resolvedHomeViewModel::onOpenSettings,
                     onGameClick = resolvedHomeViewModel::onOpenGameDetail,
                     onOpenPartyStats = resolvedHomeViewModel::onOpenPartyStats,
-                    onStartSoloChaharBarg = { botCount, config ->
-                        resolvedSessionViewModel.createSoloChaharBargRoom(
-                            botCount = botCount,
-                            config = config,
-                            onEnteredSession = resolvedHomeViewModel::onOpenLiveSession
-                        )
-                    }
+                    onOpenSoloAiPicker = { showSoloAiPicker = true }
                 )
             }
             AppDestination.PartyStats -> {
@@ -222,13 +231,7 @@ fun AppRoot(
                         onOpenSettings = resolvedHomeViewModel::onOpenSettings,
                         onGameClick = resolvedHomeViewModel::onOpenGameDetail,
                         onOpenPartyStats = resolvedHomeViewModel::onOpenPartyStats,
-                        onStartSoloChaharBarg = { botCount, config ->
-                            resolvedSessionViewModel.createSoloChaharBargRoom(
-                                botCount = botCount,
-                                config = config,
-                                onEnteredSession = resolvedHomeViewModel::onOpenLiveSession
-                            )
-                        }
+                        onOpenSoloAiPicker = { showSoloAiPicker = true }
                     )
                 }
             }
@@ -410,6 +413,106 @@ fun AppRoot(
                     onCardBackStyleSelected = resolvedHomeViewModel::onCardBackStyleSelected,
                     onChaharBargTableStyleSelected = resolvedHomeViewModel::onChaharBargTableStyleSelected,
                     onDismissError = resolvedSessionViewModel::clearLocalError
+                )
+            }
+        }
+
+        if (showSoloAiPicker) {
+            SoloAiGamePickerDialog(
+                onGameSelected = { gameId ->
+                    showSoloAiPicker = false
+                    selectedSoloGameId = gameId
+                },
+                onDismiss = { showSoloAiPicker = false }
+            )
+        }
+
+        when (val soloGameId = selectedSoloGameId) {
+            HokmConstants.GAME_ID -> {
+                SoloHokmSetupDialog(
+                    onStartSoloMatch = { botCount, config ->
+                        selectedSoloGameId = null
+                        resolvedSessionViewModel.onPreselectGame(soloGameId)
+                        resolvedSessionViewModel.createSoloHokmRoom(
+                            botCount = botCount,
+                            config = config,
+                            onEnteredSession = resolvedHomeViewModel::onOpenLiveSession
+                        )
+                    },
+                    onDismiss = { selectedSoloGameId = null }
+                )
+            }
+            MenschConstants.GAME_ID -> {
+                SoloMenschSetupDialog(
+                    onStartSoloMatch = { botCount, config ->
+                        selectedSoloGameId = null
+                        resolvedSessionViewModel.onPreselectGame(soloGameId)
+                        resolvedSessionViewModel.createSoloMenschRoom(
+                            botCount = botCount,
+                            config = config,
+                            onEnteredSession = resolvedHomeViewModel::onOpenLiveSession
+                        )
+                    },
+                    onDismiss = { selectedSoloGameId = null }
+                )
+            }
+            ChaharBargConstants.GAME_ID -> {
+                SoloChaharBargSetupDialog(
+                    onStartSoloMatch = { botCount, config ->
+                        selectedSoloGameId = null
+                        resolvedSessionViewModel.onPreselectGame(soloGameId)
+                        resolvedSessionViewModel.createSoloChaharBargRoom(
+                            botCount = botCount,
+                            config = config,
+                            onEnteredSession = resolvedHomeViewModel::onOpenLiveSession
+                        )
+                    },
+                    onDismiss = { selectedSoloGameId = null }
+                )
+            }
+            HaftKhabisConstants.GAME_ID -> {
+                SoloCardGameSetupDialog(
+                    gameId = HaftKhabisConstants.GAME_ID,
+                    onStartSoloHaftKhabis = { botCount, config ->
+                        selectedSoloGameId = null
+                        resolvedSessionViewModel.onPreselectGame(soloGameId)
+                        resolvedSessionViewModel.createSoloHaftKhabisRoom(
+                            botCount = botCount,
+                            config = config,
+                            onEnteredSession = resolvedHomeViewModel::onOpenLiveSession
+                        )
+                    },
+                    onDismiss = { selectedSoloGameId = null }
+                )
+            }
+            UnoConstants.GAME_ID -> {
+                SoloCardGameSetupDialog(
+                    gameId = UnoConstants.GAME_ID,
+                    onStartSoloUno = { botCount, config ->
+                        selectedSoloGameId = null
+                        resolvedSessionViewModel.onPreselectGame(soloGameId)
+                        resolvedSessionViewModel.createSoloUnoRoom(
+                            botCount = botCount,
+                            config = config,
+                            onEnteredSession = resolvedHomeViewModel::onOpenLiveSession
+                        )
+                    },
+                    onDismiss = { selectedSoloGameId = null }
+                )
+            }
+            DotsAndBoxesConstants.GAME_ID -> {
+                SoloCardGameSetupDialog(
+                    gameId = DotsAndBoxesConstants.GAME_ID,
+                    onStartSoloDotsAndBoxes = { botCount, config ->
+                        selectedSoloGameId = null
+                        resolvedSessionViewModel.onPreselectGame(soloGameId)
+                        resolvedSessionViewModel.createSoloDotsAndBoxesRoom(
+                            botCount = botCount,
+                            config = config,
+                            onEnteredSession = resolvedHomeViewModel::onOpenLiveSession
+                        )
+                    },
+                    onDismiss = { selectedSoloGameId = null }
                 )
             }
         }

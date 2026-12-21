@@ -1,14 +1,20 @@
 package com.example.ui.gamedetail
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.SmartToy
@@ -17,6 +23,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -25,9 +32,12 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.core.util.PersianDigits
 import com.example.game.dotsandboxes.DotsAndBoxesConfig
@@ -90,7 +100,9 @@ fun SoloCardGameSetupDialog(
         },
         text = {
             Column(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 Text(
@@ -109,20 +121,14 @@ fun SoloCardGameSetupDialog(
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     listOf(
-                        1 to "۲ نفره (۱ ربات)",
-                        2 to "۳ نفره (۲ ربات)",
-                        3 to "۴ نفره (۳ ربات)"
+                        1 to "۲ نفره\n(۱ ربات)",
+                        2 to "۳ نفره\n(۲ ربات)",
+                        3 to "۴ نفره\n(۳ ربات)"
                     ).forEach { (bots, label) ->
-                        FilterChip(
+                        SoloCardOptionChip(
+                            label = label,
                             selected = botCount == bots,
                             onClick = { botCount = bots },
-                            label = {
-                                Text(
-                                    text = label,
-                                    style = MaterialTheme.typography.labelSmall,
-                                    maxLines = 1
-                                )
-                            },
                             modifier = Modifier
                                 .weight(1f)
                                 .testTag("solo_card_${bots + 1}p_chip")
@@ -149,7 +155,9 @@ fun SoloCardGameSetupDialog(
                                     Text(
                                         text = "${preset.titleFa} (${PersianDigits.format(preset.dotsPerSide)}×${PersianDigits.format(preset.dotsPerSide)})",
                                         style = MaterialTheme.typography.labelSmall,
-                                        maxLines = 1
+                                        maxLines = 2,
+                                        softWrap = true,
+                                        textAlign = TextAlign.Center
                                     )
                                 },
                                 modifier = Modifier.testTag("solo_db_grid_${preset.dotsPerSide}")
@@ -175,7 +183,9 @@ fun SoloCardGameSetupDialog(
                                     Text(
                                         text = mode.titleFa,
                                         style = MaterialTheme.typography.labelSmall,
-                                        maxLines = 1
+                                        maxLines = 2,
+                                        softWrap = true,
+                                        textAlign = TextAlign.Center
                                     )
                                 },
                                 modifier = Modifier.testTag("solo_uno_mode_${mode.wireCode}")
@@ -194,16 +204,10 @@ fun SoloCardGameSetupDialog(
                     ) {
                         listOf(0, 100, 250).forEach { target ->
                             val label = if (target == 0) "تک‌دستی" else PersianDigits.format(target)
-                            FilterChip(
+                            SoloCardOptionChip(
+                                label = label,
                                 selected = unoTargetScore == target,
                                 onClick = { unoTargetScore = target },
-                                label = {
-                                    Text(
-                                        text = label,
-                                        style = MaterialTheme.typography.labelSmall,
-                                        maxLines = 1
-                                    )
-                                },
                                 modifier = Modifier
                                     .weight(1f)
                                     .testTag("solo_uno_target_$target")
@@ -236,7 +240,9 @@ fun SoloCardGameSetupDialog(
                                     Text(
                                         text = title,
                                         style = MaterialTheme.typography.labelSmall,
-                                        maxLines = 1
+                                        maxLines = 2,
+                                        softWrap = true,
+                                        textAlign = TextAlign.Center
                                     )
                                 },
                                 modifier = Modifier.testTag("solo_hk_mode_${mode.wireCode}")
@@ -255,16 +261,10 @@ fun SoloCardGameSetupDialog(
                     ) {
                         listOf(0, 100, 150).forEach { limit ->
                             val label = if (limit == 0) "تک‌دستی" else PersianDigits.format(limit)
-                            FilterChip(
+                            SoloCardOptionChip(
+                                label = label,
                                 selected = hkPenaltyLimit == limit,
                                 onClick = { hkPenaltyLimit = limit },
-                                label = {
-                                    Text(
-                                        text = label,
-                                        style = MaterialTheme.typography.labelSmall,
-                                        maxLines = 1
-                                    )
-                                },
                                 modifier = Modifier
                                     .weight(1f)
                                     .testTag("solo_hk_limit_$limit")
@@ -314,4 +314,50 @@ fun SoloCardGameSetupDialog(
             }
         }
     )
+}
+
+@Composable
+private fun SoloCardOptionChip(
+    label: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Surface(
+        selected = selected,
+        onClick = onClick,
+        modifier = modifier.heightIn(min = 48.dp),
+        shape = MaterialTheme.shapes.small,
+        color = if (selected) {
+            MaterialTheme.colorScheme.secondaryContainer
+        } else {
+            MaterialTheme.colorScheme.surface
+        },
+        contentColor = if (selected) {
+            MaterialTheme.colorScheme.onSecondaryContainer
+        } else {
+            MaterialTheme.colorScheme.onSurfaceVariant
+        },
+        border = if (selected) {
+            BorderStroke(1.dp, MaterialTheme.colorScheme.secondary.copy(alpha = 0.45f))
+        } else {
+            BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+        }
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 6.dp, vertical = 8.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelSmall,
+                maxLines = 2,
+                softWrap = true,
+                textAlign = TextAlign.Center,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+    }
 }

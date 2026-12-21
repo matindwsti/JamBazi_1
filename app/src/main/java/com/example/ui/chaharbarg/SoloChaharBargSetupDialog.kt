@@ -1,20 +1,26 @@
 package com.example.ui.chaharbarg
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.SmartToy
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -26,6 +32,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.core.util.PersianDigits
 import com.example.game.chaharbarg.ChaharBargConfig
@@ -60,7 +68,9 @@ fun SoloChaharBargSetupDialog(
         },
         text = {
             Column(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 Text(
@@ -78,30 +88,18 @@ fun SoloChaharBargSetupDialog(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    FilterChip(
+                    SoloChaharBargOptionChip(
+                        label = "۲ نفره\n(۱ ربات)",
                         selected = botCount == 1,
                         onClick = { botCount = 1 },
-                        label = {
-                            Text(
-                                text = "۲ نفره (۱ ربات)",
-                                style = MaterialTheme.typography.labelMedium,
-                                maxLines = 1
-                            )
-                        },
                         modifier = Modifier
                             .weight(1f)
                             .testTag("solo_cb_2p_chip")
                     )
-                    FilterChip(
+                    SoloChaharBargOptionChip(
+                        label = "۴ نفره شراکتی\n(۳ ربات)",
                         selected = botCount == 3,
                         onClick = { botCount = 3 },
-                        label = {
-                            Text(
-                                text = "۴ نفره شراکتی (۳ ربات)",
-                                style = MaterialTheme.typography.labelMedium,
-                                maxLines = 1
-                            )
-                        },
                         modifier = Modifier
                             .weight(1f)
                             .testTag("solo_cb_4p_chip")
@@ -123,16 +121,10 @@ fun SoloChaharBargSetupDialog(
                             64 -> "۶۴ (اصلی)"
                             else -> PersianDigits.format(value)
                         }
-                        FilterChip(
+                        SoloChaharBargOptionChip(
+                            label = label,
                             selected = targetScore == value,
                             onClick = { targetScore = value },
-                            label = {
-                                Text(
-                                    text = label,
-                                    style = MaterialTheme.typography.labelMedium,
-                                    maxLines = 1
-                                )
-                            },
                             modifier = Modifier
                                 .weight(1f)
                                 .testTag("solo_cb_target_$value")
@@ -162,4 +154,50 @@ fun SoloChaharBargSetupDialog(
             }
         }
     )
+}
+
+@Composable
+private fun SoloChaharBargOptionChip(
+    label: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Surface(
+        selected = selected,
+        onClick = onClick,
+        modifier = modifier.heightIn(min = 48.dp),
+        shape = MaterialTheme.shapes.small,
+        color = if (selected) {
+            MaterialTheme.colorScheme.secondaryContainer
+        } else {
+            MaterialTheme.colorScheme.surface
+        },
+        contentColor = if (selected) {
+            MaterialTheme.colorScheme.onSecondaryContainer
+        } else {
+            MaterialTheme.colorScheme.onSurfaceVariant
+        },
+        border = if (selected) {
+            BorderStroke(1.dp, MaterialTheme.colorScheme.secondary.copy(alpha = 0.45f))
+        } else {
+            BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+        }
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 6.dp, vertical = 8.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelMedium,
+                maxLines = 2,
+                softWrap = true,
+                textAlign = TextAlign.Center,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+    }
 }

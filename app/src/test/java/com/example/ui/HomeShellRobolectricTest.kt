@@ -10,6 +10,7 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.unit.LayoutDirection
 import com.example.AppRoot
@@ -17,6 +18,12 @@ import com.example.core.gameapi.DefaultGameRegistry
 import com.example.core.gameapi.GameRegistry
 import com.example.core.gameapi.PluginReleaseStatus
 import com.example.core.gameapi.TestOnlySampleGamePlugin
+import com.example.game.chaharbarg.ChaharBargConstants
+import com.example.game.dotsandboxes.DotsAndBoxesConstants
+import com.example.game.haftkhabis.HaftKhabisConstants
+import com.example.game.hokm.HokmConstants
+import com.example.game.mensch.MenschConstants
+import com.example.game.uno.UnoConstants
 import com.example.ui.home.HomeViewModel
 import com.example.ui.theme.JamBaziTheme
 import java.util.Locale
@@ -210,5 +217,85 @@ class HomeShellRobolectricTest {
         composeRule.onNodeWithTag("game_detail_list")
             .performScrollToNode(hasText("حد نصاب دکمه «استاپ»"))
         composeRule.onNodeWithText("حد نصاب دکمه «استاپ»").assertIsDisplayed()
+    }
+
+    @Test
+    fun homeSoloAiCard_opensSixGamePicker_andOpensHokmAndMenschSetupDialogs() {
+        val registry = DefaultGameRegistry.create()
+        val viewModel = HomeViewModel(registry)
+
+        composeRule.setContent {
+            AppRoot(gameRegistry = registry, homeViewModel = viewModel)
+        }
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("home_list")
+            .performScrollToNode(hasTestTag("solo_chahar_barg_button"))
+        composeRule.onNodeWithTag("solo_chahar_barg_button")
+            .assertIsDisplayed()
+            .assertTextContains("حکم، منچ، چهاربرگ، هفت خبیث، اونو و نقطه و خط", substring = true)
+            .performClick()
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("solo_ai_picker_dialog").assertIsDisplayed()
+        listOf(
+            HokmConstants.GAME_ID,
+            MenschConstants.GAME_ID,
+            ChaharBargConstants.GAME_ID,
+            HaftKhabisConstants.GAME_ID,
+            UnoConstants.GAME_ID,
+            DotsAndBoxesConstants.GAME_ID
+        ).forEach { gameId ->
+            composeRule.onNodeWithTag("solo_ai_picker_item_$gameId")
+                .performScrollTo()
+                .assertIsDisplayed()
+        }
+
+        // Select Hokm -> picker closes and SoloHokmSetupDialog opens
+        composeRule.onNodeWithTag("solo_ai_picker_item_${HokmConstants.GAME_ID}")
+            .performScrollTo()
+            .performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("solo_ai_picker_dialog").assertDoesNotExist()
+        composeRule.onNodeWithTag("solo_hokm_dialog").assertIsDisplayed()
+        composeRule.onNodeWithText("انصراف").performClick()
+        composeRule.waitForIdle()
+
+        // Reopen picker and select Mensch -> SoloMenschSetupDialog opens
+        composeRule.onNodeWithTag("solo_chahar_barg_button").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("solo_ai_picker_dialog").assertIsDisplayed()
+        composeRule.onNodeWithTag("solo_ai_picker_item_${MenschConstants.GAME_ID}")
+            .performScrollTo()
+            .performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("solo_ai_picker_dialog").assertDoesNotExist()
+        composeRule.onNodeWithTag("solo_mensch_dialog").assertIsDisplayed()
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h640dp-mdpi")
+    fun soloSetupDialogs_renderOnCompact360dpScreen_andAcceptPickerSelection() {
+        val registry = DefaultGameRegistry.create()
+        val viewModel = HomeViewModel(registry)
+
+        composeRule.setContent {
+            AppRoot(gameRegistry = registry, homeViewModel = viewModel)
+        }
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("home_list")
+            .performScrollToNode(hasTestTag("solo_chahar_barg_button"))
+        composeRule.onNodeWithTag("solo_chahar_barg_button").performClick()
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("solo_ai_picker_item_${ChaharBargConstants.GAME_ID}")
+            .performScrollTo()
+            .performClick()
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("solo_chahar_barg_dialog").assertIsDisplayed()
+        composeRule.onNodeWithTag("solo_cb_4p_chip").assertIsDisplayed().performClick()
+        composeRule.onNodeWithTag("solo_cb_target_64").assertIsDisplayed().performClick()
     }
 }

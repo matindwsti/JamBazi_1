@@ -82,7 +82,8 @@ fun HomeScreen(
     onGameClick: (String) -> Unit,
     modifier: Modifier = Modifier,
     onOpenPartyStats: () -> Unit = {},
-    onStartSoloChaharBarg: ((botCount: Int, config: ChaharBargConfig) -> Unit)? = null
+    onStartSoloChaharBarg: ((botCount: Int, config: ChaharBargConfig) -> Unit)? = null,
+    onOpenSoloAiPicker: (() -> Unit)? = null
 ) {
     var showSoloDialog by remember { mutableStateOf(false) }
     Scaffold(
@@ -161,7 +162,7 @@ fun HomeScreen(
                     RoomActionsSection(
                         onCreateRoomClick = onCreateRoomClick,
                         onJoinRoomClick = onJoinRoomClick,
-                        onSoloClick = if (onStartSoloChaharBarg != null) {
+                        onSoloClick = onOpenSoloAiPicker ?: if (onStartSoloChaharBarg != null) {
                             { showSoloDialog = true }
                         } else null
                     )
@@ -194,7 +195,7 @@ fun HomeScreen(
         }
     }
 
-    if (showSoloDialog && onStartSoloChaharBarg != null) {
+    if (showSoloDialog && onOpenSoloAiPicker == null && onStartSoloChaharBarg != null) {
         SoloChaharBargSetupDialog(
             onStartSoloMatch = { botCount, config ->
                 showSoloDialog = false
@@ -312,7 +313,7 @@ private fun RoomActionsSection(
         if (onSoloClick != null) {
             RoomActionCard(
                 title = "بازی تک‌نفره با هوش مصنوعی",
-                subtitle = "چهاربرگ / پاسور فوری ۲ یا ۴ نفره (بدون نیاز به وای‌فای و هات‌اسپات)",
+                subtitle = "حکم، منچ، چهاربرگ، هفت خبیث، اونو و نقطه و خط (آفلاین با ربات)",
                 icon = Icons.Filled.SmartToy,
                 containerColor = MaterialTheme.colorScheme.tertiaryContainer,
                 contentColor = MaterialTheme.colorScheme.onTertiaryContainer,

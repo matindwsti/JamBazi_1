@@ -1,0 +1,249 @@
+package com.example.ui.home
+
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowForward
+import androidx.compose.material.icons.filled.Bolt
+import androidx.compose.material.icons.filled.Casino
+import androidx.compose.material.icons.filled.GridOn
+import androidx.compose.material.icons.filled.Layers
+import androidx.compose.material.icons.filled.SmartToy
+import androidx.compose.material.icons.filled.Style
+import androidx.compose.material.icons.filled.ViewCarousel
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import com.example.game.chaharbarg.ChaharBargConstants
+import com.example.game.dotsandboxes.DotsAndBoxesConstants
+import com.example.game.haftkhabis.HaftKhabisConstants
+import com.example.game.hokm.HokmConstants
+import com.example.game.mensch.MenschConstants
+import com.example.game.uno.UnoConstants
+
+/**
+ * مشخصات یک بازی دارای هوش مصنوعی در پنجره انتخاب بازی تک‌نفره.
+ */
+data class SoloAiGameOption(
+    val gameId: String,
+    val titleFa: String,
+    val playerCountFa: String,
+    val descriptionFa: String,
+    val icon: ImageVector
+)
+
+val SOLO_AI_GAME_OPTIONS: List<SoloAiGameOption> = listOf(
+    SoloAiGameOption(
+        gameId = HokmConstants.GAME_ID,
+        titleFa = "حکم",
+        playerCountFa = "۲ تا ۴ نفره",
+        descriptionFa = "حکم‌کردن و رقابت تیمی یا تک‌نفره با ربات",
+        icon = Icons.Filled.Style
+    ),
+    SoloAiGameOption(
+        gameId = MenschConstants.GAME_ID,
+        titleFa = "منچ",
+        playerCountFa = "۲ تا ۴ نفره",
+        descriptionFa = "تاس‌ریختن و حرکت مهره‌ها روی تخته با ربات",
+        icon = Icons.Filled.Casino
+    ),
+    SoloAiGameOption(
+        gameId = ChaharBargConstants.GAME_ID,
+        titleFa = "چهاربرگ",
+        playerCountFa = "۲ یا ۴ نفره",
+        descriptionFa = "پاسور کلاسیک ایرانی با سور و امتیاز ۶۴",
+        icon = Icons.Filled.ViewCarousel
+    ),
+    SoloAiGameOption(
+        gameId = HaftKhabisConstants.GAME_ID,
+        titleFa = "هفت خبیث",
+        playerCountFa = "۲ تا ۴ نفره",
+        descriptionFa = "کارت‌بازی سریع با جریمه و تغییر خال",
+        icon = Icons.Filled.Layers
+    ),
+    SoloAiGameOption(
+        gameId = UnoConstants.GAME_ID,
+        titleFa = "اونو",
+        playerCountFa = "۲ تا ۴ نفره",
+        descriptionFa = "بازی کارتی رنگارنگ با قوانین دورهمی",
+        icon = Icons.Filled.Bolt
+    ),
+    SoloAiGameOption(
+        gameId = DotsAndBoxesConstants.GAME_ID,
+        titleFa = "نقطه و خط",
+        playerCountFa = "۲ تا ۴ نفره",
+        descriptionFa = "وصل‌کردن نقطه‌ها و تصاحب مربع‌های بیشتر",
+        icon = Icons.Filled.GridOn
+    )
+)
+
+/**
+ * پنجره انتخاب یکی از ۶ بازی دارای ربات آفلاین برای شروع فوری بازی تک‌نفره.
+ */
+@Composable
+fun SoloAiGamePickerDialog(
+    onGameSelected: (gameId: String) -> Unit,
+    onDismiss: () -> Unit,
+    options: List<SoloAiGameOption> = SOLO_AI_GAME_OPTIONS
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        modifier = Modifier.testTag("solo_ai_picker_dialog"),
+        icon = {
+            Icon(
+                imageVector = Icons.Filled.SmartToy,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.primary
+            )
+        },
+        title = {
+            Text(
+                text = "انتخاب بازی با هوش مصنوعی",
+                style = MaterialTheme.typography.titleLarge,
+                fontWeight = FontWeight.Bold
+            )
+        },
+        text = {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(max = 420.dp)
+                    .verticalScroll(rememberScrollState())
+                    .testTag("solo_ai_picker_list"),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Text(
+                    text = "یکی از بازی‌های آفلاین زیر را برای رقابت با ربات انتخاب کنید.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+
+                options.forEach { option ->
+                    SoloAiGamePickerItem(
+                        option = option,
+                        onClick = { onGameSelected(option.gameId) }
+                    )
+                }
+            }
+        },
+        confirmButton = {},
+        dismissButton = {
+            TextButton(
+                onClick = onDismiss,
+                modifier = Modifier.testTag("solo_ai_picker_dismiss_button")
+            ) {
+                Text("بستن")
+            }
+        }
+    )
+}
+
+@Composable
+private fun SoloAiGamePickerItem(
+    option: SoloAiGameOption,
+    onClick: () -> Unit
+) {
+    Surface(
+        onClick = onClick,
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = 64.dp)
+            .testTag("solo_ai_picker_item_${option.gameId}"),
+        shape = MaterialTheme.shapes.medium,
+        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
+        contentColor = MaterialTheme.colorScheme.onSurface,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(40.dp)
+                    .clip(CircleShape)
+                    .background(MaterialTheme.colorScheme.primaryContainer),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = option.icon,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                    modifier = Modifier.size(22.dp)
+                )
+            }
+            Spacer(modifier = Modifier.width(12.dp))
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(2.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = option.titleFa,
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Surface(
+                        shape = CircleShape,
+                        color = MaterialTheme.colorScheme.secondaryContainer,
+                        contentColor = MaterialTheme.colorScheme.onSecondaryContainer
+                    ) {
+                        Text(
+                            text = option.playerCountFa,
+                            style = MaterialTheme.typography.labelSmall,
+                            maxLines = 1,
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
+                        )
+                    }
+                }
+                Text(
+                    text = option.descriptionFa,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+            Spacer(modifier = Modifier.width(8.dp))
+            Icon(
+                imageVector = Icons.AutoMirrored.Filled.ArrowForward,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(18.dp)
+            )
+        }
+    }
+}
