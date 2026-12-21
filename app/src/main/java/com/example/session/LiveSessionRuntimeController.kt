@@ -131,6 +131,8 @@ import com.example.security.PeerVerificationStatus
 import com.example.security.PrivatePayloadSealer
 import com.example.security.SecurityRandom
 import com.example.session.games.SessionBotCoordinator
+import com.example.session.games.lifecycle.DotsAndBoxesLifecycleDriver
+import com.example.session.games.lifecycle.MenschLifecycleDriver
 import com.example.session.snapshot.SessionSnapshotBuilder
 import com.example.session.snapshot.SessionSnapshotInput
 import com.example.session.social.SessionSocialManager
@@ -180,17 +182,6 @@ internal object ChaharBargBotPacing {
     }
 }
 
-internal object DotsAndBoxesBotPacing {
-    fun delayForTurnMs(
-        speed: GameAnimationSpeed,
-        isChainCaptureContinuation: Boolean
-    ): Long {
-        val baseMs = if (isChainCaptureContinuation) 550f else 850f
-        val minMs = if (isChainCaptureContinuation) 140L else 180L
-        return (baseMs * speed.durationMultiplier).toLong().coerceAtLeast(minMs)
-    }
-}
-
 internal object HokmBotPacing {
     fun delayAfterEventMs(
         speed: GameAnimationSpeed,
@@ -209,14 +200,6 @@ internal object HokmBotPacing {
         }
         return (baseMs * speed.durationMultiplier).toLong().coerceAtLeast(minMs)
     }
-}
-
-internal object MenschBotPacing {
-    fun delayBeforeRollMs(speed: GameAnimationSpeed): Long =
-        (750f * speed.durationMultiplier).toLong().coerceAtLeast(180L)
-
-    fun delayBeforeMoveMs(speed: GameAnimationSpeed): Long =
-        (850f * speed.durationMultiplier).toLong().coerceAtLeast(210L)
 }
 
 class LiveSessionRuntimeController(
@@ -313,6 +296,8 @@ class LiveSessionRuntimeController(
     )
     private var pendingSoloSetup: PendingSoloSetup? = null
     private val botCoordinator = SessionBotCoordinator()
+    private val dotsAndBoxesDriver = DotsAndBoxesLifecycleDriver(botCoordinator)
+    private val menschDriver = MenschLifecycleDriver(botCoordinator)
     private var lastObservedCbMatchHandKey: String? = null
     private var lastObservedCbWaveKey: String? = null
     private var lastObservedCbTurnCounter: Int = -1
@@ -326,13 +311,10 @@ class LiveSessionRuntimeController(
     private var lastObservedUnoTurnCounter: Int = -1
     private var lastObservedUnoDrawDeliveriesCount: Int = 0
     private var lastUnoMoveWasHeavy: Boolean = false
-    private var lastObservedDbMatchKey: String? = null
     private var lastObservedHokmMatchHandKey: String? = null
     private var lastObservedHokmTurnCounter: Int = -1
     private var lastObservedHokmCompletedTricks: Int = 0
     private var lastHokmMoveCompletedTrick: Boolean = false
-    private var lastObservedMenschMatchKey: String? = null
-    private var lastObservedMenschEventSeq: Long = -1L
     private var pendingWaveDealKey: String? = null
     private var pendingWaveDealReadyAtMs: Long = 0L
     private val lastBotGovProposedMs = HashMap<String, Long>()
@@ -506,13 +488,12 @@ class LiveSessionRuntimeController(
         lastObservedUnoTurnCounter = -1
         lastObservedUnoDrawDeliveriesCount = 0
         lastUnoMoveWasHeavy = false
-        lastObservedDbMatchKey = null
+        dotsAndBoxesDriver.reset()
         lastObservedHokmMatchHandKey = null
         lastObservedHokmTurnCounter = -1
         lastObservedHokmCompletedTricks = 0
         lastHokmMoveCompletedTrick = false
-        lastObservedMenschMatchKey = null
-        lastObservedMenschEventSeq = -1L
+        menschDriver.reset()
         cachedLocalUnoHand = emptyList()
         cachedLocalUnoHandKey = null
         cachedLocalHaftKhabisHand = emptyList()
@@ -2191,6 +2172,8 @@ class LiveSessionRuntimeController(
                 localDraftController.clearDraft()
                 socialManager.clear()
                 botCoordinator.clearAll()
+                dotsAndBoxesDriver.reset()
+                menschDriver.reset()
                 seenSocialEventIds.clear()
                 spyDealerSecretBundles.clear()
                 cachedLocalSpyCard = null
@@ -5360,58 +5343,19 @@ class LiveSessionRuntimeController(
     private fun driveDotsAndBoxesLifecycleOnActor(node: RaftNode) {
         val roomId = activeRoomId ?: return
         val room = stateMachine?.roomState ?: return
-        val db = stateMachine?.activeGameStateAs(DotsAndBoxesMatchState::class.java)
-        if (db == null || room.phase != RoomPhase.IN_MATCH || db.phase != DotsAndBoxesPhase.PLAYING) {
-            return
-        }
-        if (node.role != RaftRole.LEADER || !node.noOpCommittedInCurrentTerm) {
-            return
-        }
-
-        val nowMs = clock.nowMs()
-        val matchNo = room.completedMatchCount
-        val matchKey = "${roomId.value}:$matchNo"
-        if (db.lastCompletedBoxes.size >= 2) {
-            val botActors = db.turnOrder.filter { BotPlayerCatalog.isBotPlayerId(it) }
-            val chosenBot = db.lastClaimedBy?.takeIf { BotPlayerCatalog.isBotPlayerId(it) } ?: botActors.firstOrNull()
-            if (chosenBot != null) {
-                val emotes = if (chosenBot == db.lastClaimedBy) listOf("cool", "fire") else listOf("clap", "wow")
-                maybeTriggerBotEmoteOnActor("db-emote:$matchKey:t${db.turnSequenceNumber}", chosenBot, emotes, nowMs)
-            }
-        }
-        val actingBotId = db.currentTurnPlayerId?.takeIf { BotPlayerCatalog.isBotPlayerId(it) }
-        if (actingBotId == null) {
-            lastObservedDbMatchKey = matchKey
-            return
-        }
-
-        val turnKey = "db:$matchKey:t${db.turnSequenceNumber}:m${db.moveCount}:b${actingBotId.value}"
-        if (!botCoordinator.isTurnReady(turnKey, nowMs) {
-                val isChainContinuation = lastObservedDbMatchKey == matchKey &&
-                    db.lastMoveGrantedBonusTurn &&
-                    db.lastClaimedBy == actingBotId
-                lastObservedDbMatchKey = matchKey
-                DotsAndBoxesBotPacing.delayForTurnMs(
-                    speed = botCoordinator.currentAnimationSpeed(),
-                    isChainCaptureContinuation = isChainContinuation
-                )
-            }
-        ) return
-
-        val edge = DotsAndBoxesBotAi.chooseNextMove(db) ?: return
-        val eventTime = maxOf(db.lastEventLogicalMs + 1L, nowMs)
-        val cmd = DotsAndBoxesCommand.ClaimEdge(
-            playerId = actingBotId,
-            edge = edge,
-            nowLogicalMs = eventTime
+        dotsAndBoxesDriver.drive(
+            roomId = roomId,
+            roomPhase = room.phase,
+            completedMatchCount = room.completedMatchCount,
+            state = stateMachine?.activeGameStateAs(DotsAndBoxesMatchState::class.java),
+            isLeaderWithCommittedNoOp = node.role == RaftRole.LEADER && node.noOpCommittedInCurrentTerm,
+            nowMs = clock.nowMs(),
+            isActionPendingOrApplied = { actionId ->
+                node.stateMachine.isActionApplied(actionId) || actionId in pendingForwards
+            },
+            enqueueCommand = ::enqueueCommandOnActor,
+            onBotEmoteEvent = ::maybeTriggerBotEmoteOnActor
         )
-        val actionId = ActionId(
-            "db-bot-${roomId.value}-m$matchNo-t${db.turnSequenceNumber}-" +
-                "${edge.orientation.wireCode}-${edge.row}-${edge.col}-${actingBotId.value}"
-        )
-        if (!node.stateMachine.isActionApplied(actionId) && actionId !in pendingForwards) {
-            enqueueCommandOnActor(actionId, DotsAndBoxesBinaryCodec.encodeToEnvelope(cmd))
-        }
     }
 
     private fun driveChaharBargLifecycleOnActor(node: RaftNode) {
@@ -6172,108 +6116,19 @@ class LiveSessionRuntimeController(
     private fun driveMenschLifecycleOnActor(node: RaftNode) {
         val roomId = activeRoomId ?: return
         val room = stateMachine?.roomState ?: return
-        val mensch = stateMachine?.activeGameStateAs(MenschMatchState::class.java)
-        if (mensch == null || room.phase != RoomPhase.IN_MATCH || mensch.phase == MenschPhase.MATCH_OVER) {
-            return
-        }
-        if (node.role != RaftRole.LEADER || !node.noOpCommittedInCurrentTerm) {
-            return
-        }
-
-        val nowMs = clock.nowMs()
-        val matchNo = room.completedMatchCount
-        val matchKey = "${roomId.value}:$matchNo"
-        if (lastObservedMenschMatchKey != matchKey) {
-            lastObservedMenschMatchKey = matchKey
-            lastObservedMenschEventSeq = -1L
-        }
-
-        val lastEvt = mensch.lastMoveEvent
-        if (lastEvt != null && lastEvt.eventSeq != lastObservedMenschEventSeq) {
-            lastObservedMenschEventSeq = lastEvt.eventSeq
-            val capturedId = lastEvt.capturedPlayerId
-            when {
-                capturedId != null && BotPlayerCatalog.isBotPlayerId(capturedId) -> {
-                    maybeTriggerBotEmoteOnActor(
-                        "mensch-emote:$matchKey:e${lastEvt.eventSeq}:victim",
-                        capturedId,
-                        listOf("wow", "luck"),
-                        nowMs
-                    )
-                }
-                capturedId != null && BotPlayerCatalog.isBotPlayerId(lastEvt.actorPlayerId) -> {
-                    maybeTriggerBotEmoteOnActor(
-                        "mensch-emote:$matchKey:e${lastEvt.eventSeq}:cap",
-                        lastEvt.actorPlayerId,
-                        listOf("fire", "cool"),
-                        nowMs
-                    )
-                }
-                lastEvt.enteredFinishLane && BotPlayerCatalog.isBotPlayerId(lastEvt.actorPlayerId) -> {
-                    maybeTriggerBotEmoteOnActor(
-                        "mensch-emote:$matchKey:e${lastEvt.eventSeq}:fin",
-                        lastEvt.actorPlayerId,
-                        listOf("clap", "fire"),
-                        nowMs
-                    )
-                }
-                lastEvt.rolledValue == 6 && !lastEvt.noLegalMoves &&
-                    BotPlayerCatalog.isBotPlayerId(lastEvt.actorPlayerId) &&
-                    lastEvt.eventSeq % 2L == 0L -> {
-                    maybeTriggerBotEmoteOnActor(
-                        "mensch-emote:$matchKey:e${lastEvt.eventSeq}:six",
-                        lastEvt.actorPlayerId,
-                        listOf("luck", "cool"),
-                        nowMs
-                    )
-                }
-            }
-        }
-
-        val actingBotId = mensch.currentTurnPlayerId?.takeIf { BotPlayerCatalog.isBotPlayerId(it) }
-            ?: return
-
-        when (mensch.phase) {
-            MenschPhase.AWAITING_ROLL -> {
-                val turnKey = "mensch-roll:$matchKey:t${mensch.turnSequenceNumber}:b${actingBotId.value}"
-                if (!botCoordinator.isTurnReady(turnKey, nowMs) {
-                        MenschBotPacing.delayBeforeRollMs(botCoordinator.currentAnimationSpeed())
-                    }
-                ) return
-                val eventTime = maxOf(mensch.lastEventLogicalMs + 1L, nowMs)
-                val cmd = MenschCommand.RollDice(
-                    playerId = actingBotId,
-                    nowLogicalMs = eventTime
-                )
-                val actionId = ActionId(
-                    "mensch-bot-roll-${roomId.value}-m$matchNo-t${mensch.turnSequenceNumber}-${actingBotId.value}"
-                )
-                if (!node.stateMachine.isActionApplied(actionId) && actionId !in pendingForwards) {
-                    enqueueCommandOnActor(actionId, MenschBinaryCodec.encodeToEnvelope(cmd))
-                }
-            }
-            MenschPhase.AWAITING_MOVE -> {
-                val turnKey = "mensch-move:$matchKey:t${mensch.turnSequenceNumber}:b${actingBotId.value}"
-                if (!botCoordinator.isTurnReady(turnKey, nowMs) {
-                        MenschBotPacing.delayBeforeMoveMs(botCoordinator.currentAnimationSpeed())
-                    }
-                ) return
-                val pawnIndex = MenschBotAi.chooseBestMove(mensch) ?: return
-                val eventTime = maxOf(mensch.lastEventLogicalMs + 1L, nowMs)
-                val cmd = MenschCommand.MovePawn(
-                    playerId = actingBotId,
-                    pawnIndex = pawnIndex,
-                    nowLogicalMs = eventTime
-                )
-                val actionId = ActionId(
-                    "mensch-bot-move-${roomId.value}-m$matchNo-t${mensch.turnSequenceNumber}-p$pawnIndex-${actingBotId.value}"
-                )
-                if (!node.stateMachine.isActionApplied(actionId) && actionId !in pendingForwards) {
-                    enqueueCommandOnActor(actionId, MenschBinaryCodec.encodeToEnvelope(cmd))
-                }
-            }
-            MenschPhase.MATCH_OVER -> Unit
-        }
+        menschDriver.drive(
+            roomId = roomId,
+            roomPhase = room.phase,
+            completedMatchCount = room.completedMatchCount,
+            state = stateMachine?.activeGameStateAs(MenschMatchState::class.java),
+            isLeaderWithCommittedNoOp = node.role == RaftRole.LEADER && node.noOpCommittedInCurrentTerm,
+            nowMs = clock.nowMs(),
+            isActionPendingOrApplied = { actionId ->
+                node.stateMachine.isActionApplied(actionId) || actionId in pendingForwards
+            },
+            enqueueCommand = ::enqueueCommandOnActor,
+            onBotEmoteEvent = ::maybeTriggerBotEmoteOnActor
+        )
     }
 
     private fun currentHokmState(): HokmMatchState? {
