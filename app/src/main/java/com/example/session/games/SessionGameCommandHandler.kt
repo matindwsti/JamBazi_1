@@ -1,0 +1,1122 @@
+package com.example.session.games
+
+import com.example.game.carddeck.DeckSlotRef
+import com.example.game.carddeck.PlayingSuit
+import com.example.game.chaharbarg.ChaharBargBinaryCodec
+import com.example.game.chaharbarg.ChaharBargCommand
+import com.example.game.chaharbarg.ChaharBargLocalCardEntry
+import com.example.game.chaharbarg.ChaharBargMatchState
+import com.example.game.codenames.CodenamesBinaryCodec
+import com.example.game.codenames.CodenamesCommand
+import com.example.game.codenames.CodenamesMatchState
+import com.example.game.codenames.CodenamesMode
+import com.example.game.codenames.CodenamesTeamRole
+import com.example.game.dotsandboxes.BoardEdge
+import com.example.game.dotsandboxes.DotsAndBoxesBinaryCodec
+import com.example.game.dotsandboxes.DotsAndBoxesCommand
+import com.example.game.dotsandboxes.DotsAndBoxesMatchState
+import com.example.game.dotsandboxes.DotsAndBoxesPhase
+import com.example.game.esmfamil.EsmFamilBinaryCodec
+import com.example.game.esmfamil.EsmFamilCommand
+import com.example.game.esmfamil.EsmFamilMatchState
+import com.example.game.esmfamil.PersianWordNormalizer
+import com.example.game.haftkhabis.HaftKhabisBinaryCodec
+import com.example.game.haftkhabis.HaftKhabisCommand
+import com.example.game.haftkhabis.HaftKhabisLocalCardEntry
+import com.example.game.haftkhabis.HaftKhabisMatchState
+import com.example.game.hokm.HokmBinaryCodec
+import com.example.game.hokm.HokmCommand
+import com.example.game.hokm.HokmLocalCardEntry
+import com.example.game.hokm.HokmMatchState
+import com.example.game.hokm.HokmPhase
+import com.example.game.khafashi.KhafashiBinaryCodec
+import com.example.game.khafashi.KhafashiCommand
+import com.example.game.khafashi.KhafashiMatchState
+import com.example.game.khafashi.KhafashiMistakeReason
+import com.example.game.khafashi.KhafashiPhase
+import com.example.game.mensch.MenschBinaryCodec
+import com.example.game.mensch.MenschCommand
+import com.example.game.mensch.MenschMatchState
+import com.example.game.mensch.MenschPhase
+import com.example.game.spy.SpyBinaryCodec
+import com.example.game.spy.SpyCommand
+import com.example.game.spy.SpyMatchState
+import com.example.game.uno.UnoBinaryCodec
+import com.example.game.uno.UnoCardColor
+import com.example.game.uno.UnoCommand
+import com.example.game.uno.UnoLocalCardEntry
+import com.example.game.uno.UnoMatchState
+import com.example.game.yogi.YogiBinaryCodec
+import com.example.game.yogi.YogiCommand
+import com.example.game.yogi.YogiMatchState
+import com.example.game.yogi.YogiPhase
+import com.example.governance.PlayerId
+import com.example.governance.RoomId
+import com.example.raft.model.ActionId
+import com.example.raft.model.VersionedPayloadEnvelope
+
+/**
+ * Actor-confined command validation, action-ID generation, binary encoding,
+ * and enqueue coordinator for all 11 JamBazi games.
+ *
+ * Strictly synchronous and single-threaded: callers must invoke every method
+ * on the runtime controller's actor dispatcher.
+ */
+internal class SessionGameCommandHandler(
+    private val localPlayerId: PlayerId,
+    private val activeRoomId: () -> RoomId?,
+    private val completedMatchCount: () -> Int,
+    private val nowMs: () -> Long,
+    private val nextActionId: (prefix: String) -> ActionId,
+    private val enqueueCommand: (ActionId, VersionedPayloadEnvelope) -> Unit,
+    private val publishSnapshot: () -> Unit,
+    private val dotsAndBoxesState: () -> DotsAndBoxesMatchState?,
+    private val menschState: () -> MenschMatchState?,
+    private val spyState: () -> SpyMatchState?,
+    private val codenamesState: () -> CodenamesMatchState?,
+    private val unoState: () -> UnoMatchState?,
+    private val haftKhabisState: () -> HaftKhabisMatchState?,
+    private val chaharBargState: () -> ChaharBargMatchState?,
+    private val khafashiState: () -> KhafashiMatchState?,
+    private val yogiState: () -> YogiMatchState?,
+    private val hokmState: () -> HokmMatchState?,
+    private val currentEsmFamilState: () -> EsmFamilMatchState?,
+    private val resolveUnoCard: (RoomId, UnoMatchState, DeckSlotRef) -> UnoLocalCardEntry?,
+    private val openUnoHand: (RoomId, UnoMatchState) -> Result<List<UnoLocalCardEntry>>,
+    private val resolveHaftKhabisCard: (RoomId, HaftKhabisMatchState, DeckSlotRef) -> HaftKhabisLocalCardEntry?,
+    private val resolveChaharBargCard: (RoomId, ChaharBargMatchState, DeckSlotRef) -> ChaharBargLocalCardEntry?,
+    private val resolveHokmCardAndHand: (RoomId, HokmMatchState, DeckSlotRef) -> Pair<HokmLocalCardEntry?, List<HokmLocalCardEntry>>,
+    private val updateLocalDraftEntry: (category: String, value: String) -> Boolean,
+    private val lockDraftForFlush: (roundIndex: Int) -> Map<String, String>?,
+    private val snapshotDraftEntries: () -> Map<String, String>,
+    private val onRoundFlushed: (roundIndex: Int) -> Unit
+) {
+
+    // -------------------------------------------------------------------------
+    // Dots & Boxes
+    // -------------------------------------------------------------------------
+
+    fun claimDotsAndBoxesEdge(edge: BoardEdge): Result<ActionId> {
+        val db = dotsAndBoxesState()
+            ?: return Result.failure(IllegalStateException("مسابقه فعال «نقطه و خط» وجود ندارد."))
+        if (db.phase != DotsAndBoxesPhase.PLAYING) {
+            return Result.failure(IllegalStateException("مسابقه «نقطه و خط» به پایان رسیده است."))
+        }
+        val cmd = DotsAndBoxesCommand.ClaimEdge(
+            playerId = localPlayerId,
+            edge = edge,
+            nowLogicalMs = maxOf(db.lastEventLogicalMs + 1L, nowMs())
+        )
+        val matchNo = completedMatchCount()
+        val actionId = ActionId(
+            "db-edge-${activeRoomId()?.value}-m$matchNo-${edge.orientation.wireCode}-${edge.row}-${edge.col}-${localPlayerId.value.take(20)}"
+        )
+        return dispatch(actionId, DotsAndBoxesBinaryCodec.encodeToEnvelope(cmd))
+    }
+
+    // -------------------------------------------------------------------------
+    // Mensch
+    // -------------------------------------------------------------------------
+
+    fun rollMenschDice(): Result<ActionId> {
+        val mensch = menschState()
+            ?: return Result.failure(IllegalStateException("مسابقه فعال «منچ» وجود ندارد."))
+        if (mensch.phase != MenschPhase.AWAITING_ROLL) {
+            return Result.failure(IllegalStateException("در حال حاضر نوبت تاس ریختن نیست."))
+        }
+        val cmd = MenschCommand.RollDice(
+            playerId = localPlayerId,
+            nowLogicalMs = maxOf(mensch.lastEventLogicalMs + 1L, nowMs())
+        )
+        val matchNo = completedMatchCount()
+        val actionId = ActionId(
+            "mensch-roll-${activeRoomId()?.value}-m$matchNo-t${mensch.turnSequenceNumber}-${localPlayerId.value.take(16)}"
+        )
+        return dispatch(actionId, MenschBinaryCodec.encodeToEnvelope(cmd))
+    }
+
+    fun moveMenschPawn(pawnIndex: Int): Result<ActionId> {
+        val mensch = menschState()
+            ?: return Result.failure(IllegalStateException("مسابقه فعال «منچ» وجود ندارد."))
+        if (mensch.phase != MenschPhase.AWAITING_MOVE) {
+            return Result.failure(IllegalStateException("ابتدا باید تاس بریزید."))
+        }
+        val cmd = MenschCommand.MovePawn(
+            playerId = localPlayerId,
+            pawnIndex = pawnIndex,
+            nowLogicalMs = maxOf(mensch.lastEventLogicalMs + 1L, nowMs())
+        )
+        val matchNo = completedMatchCount()
+        val actionId = ActionId(
+            "mensch-move-${activeRoomId()?.value}-m$matchNo-t${mensch.turnSequenceNumber}-p$pawnIndex-${localPlayerId.value.take(16)}"
+        )
+        return dispatch(actionId, MenschBinaryCodec.encodeToEnvelope(cmd))
+    }
+
+    // -------------------------------------------------------------------------
+    // Spy
+    // -------------------------------------------------------------------------
+
+    fun acknowledgeSpyRoleSeen(): Result<ActionId> {
+        val spy = spyState()
+            ?: return Result.failure(IllegalStateException("مسابقه فعال «جاسوس» وجود ندارد."))
+        val round = spy.currentRound
+            ?: return Result.failure(IllegalStateException("راند فعالی برای «جاسوس» وجود ندارد."))
+        val cmd = SpyCommand.AcknowledgeRoleSeen(
+            playerId = localPlayerId,
+            roundIndex = round.roundIndex,
+            nowLogicalMs = maxOf(round.lastEventLogicalMs + 1L, nowMs())
+        )
+        val actionId = ActionId("spy-ack-${spy.matchId}-r${round.roundIndex}-${localPlayerId.value.take(20)}")
+        return dispatch(actionId, SpyBinaryCodec.encodeToEnvelope(cmd))
+    }
+
+    fun startSpyAccusationVote(accusedPlayerId: PlayerId): Result<ActionId> {
+        val spy = spyState()
+            ?: return Result.failure(IllegalStateException("مسابقه فعال «جاسوس» وجود ندارد."))
+        val round = spy.currentRound
+            ?: return Result.failure(IllegalStateException("راند فعالی برای «جاسوس» وجود ندارد."))
+        val cmd = SpyCommand.StartAccusationVote(
+            accuserPlayerId = localPlayerId,
+            accusedPlayerId = accusedPlayerId,
+            roundIndex = round.roundIndex,
+            nowLogicalMs = maxOf(round.lastEventLogicalMs + 1L, nowMs())
+        )
+        val actionId = nextActionId("spy-accuse")
+        return dispatch(actionId, SpyBinaryCodec.encodeToEnvelope(cmd))
+    }
+
+    fun castSpyVote(suspectPlayerId: PlayerId?): Result<ActionId> {
+        val spy = spyState()
+            ?: return Result.failure(IllegalStateException("مسابقه فعال «جاسوس» وجود ندارد."))
+        val round = spy.currentRound
+            ?: return Result.failure(IllegalStateException("راند فعالی برای «جاسوس» وجود ندارد."))
+        val vote = round.activeVote
+            ?: return Result.failure(IllegalStateException("رأی‌گیری فعالی وجود ندارد."))
+        val cmd = SpyCommand.CastVote(
+            voterPlayerId = localPlayerId,
+            roundIndex = round.roundIndex,
+            voteSeq = vote.voteSeq,
+            suspectPlayerId = suspectPlayerId,
+            nowLogicalMs = maxOf(round.lastEventLogicalMs + 1L, nowMs())
+        )
+        val actionId = ActionId("spy-vote-${spy.matchId}-r${round.roundIndex}-v${vote.voteSeq}-${localPlayerId.value.take(20)}")
+        return dispatch(actionId, SpyBinaryCodec.encodeToEnvelope(cmd))
+    }
+
+    fun submitSpyLocationGuess(locationId: String): Result<ActionId> {
+        val spy = spyState()
+            ?: return Result.failure(IllegalStateException("مسابقه فعال «جاسوس» وجود ندارد."))
+        val round = spy.currentRound
+            ?: return Result.failure(IllegalStateException("راند فعالی برای «جاسوس» وجود ندارد."))
+        val cmd = SpyCommand.SubmitSpyLocationGuess(
+            playerId = localPlayerId,
+            roundIndex = round.roundIndex,
+            guessedLocationId = locationId,
+            nowLogicalMs = maxOf(round.lastEventLogicalMs + 1L, nowMs())
+        )
+        val actionId = ActionId("spy-guess-${spy.matchId}-r${round.roundIndex}-${localPlayerId.value.take(20)}")
+        return dispatch(actionId, SpyBinaryCodec.encodeToEnvelope(cmd))
+    }
+
+    fun advanceSpyAfterRoundReveal(): Result<ActionId> {
+        val spy = spyState()
+            ?: return Result.failure(IllegalStateException("مسابقه فعال «جاسوس» وجود ندارد."))
+        val round = spy.currentRound
+            ?: return Result.failure(IllegalStateException("راند فعالی برای «جاسوس» وجود ندارد."))
+        val cmd = SpyCommand.AdvanceAfterRoundReveal(
+            actorPlayerId = localPlayerId,
+            roundIndex = round.roundIndex,
+            nowLogicalMs = maxOf(round.lastEventLogicalMs + 1L, nowMs())
+        )
+        val actionId = ActionId("spy-advance-${spy.matchId}-r${round.roundIndex}")
+        return dispatch(actionId, SpyBinaryCodec.encodeToEnvelope(cmd))
+    }
+
+    fun sheriffShootSpy(targetPlayerId: PlayerId): Result<ActionId> {
+        val spy = spyState()
+            ?: return Result.failure(IllegalStateException("مسابقه فعال «جاسوس» وجود ندارد."))
+        val round = spy.currentRound
+            ?: return Result.failure(IllegalStateException("راند فعالی برای «جاسوس» وجود ندارد."))
+        val cmd = SpyCommand.SheriffShoot(
+            shooterPlayerId = localPlayerId,
+            targetPlayerId = targetPlayerId,
+            roundIndex = round.roundIndex,
+            nowLogicalMs = maxOf(round.lastEventLogicalMs + 1L, nowMs())
+        )
+        val actionId = ActionId("spy-sheriff-shoot-${spy.matchId}-r${round.roundIndex}-${localPlayerId.value.take(20)}")
+        return dispatch(actionId, SpyBinaryCodec.encodeToEnvelope(cmd))
+    }
+
+    fun submitMrWhiteWordGuess(guessedWordFa: String): Result<ActionId> {
+        val spy = spyState()
+            ?: return Result.failure(IllegalStateException("مسابقه فعال «جاسوس» وجود ندارد."))
+        val round = spy.currentRound
+            ?: return Result.failure(IllegalStateException("راند فعالی برای «جاسوس» وجود ندارد."))
+        val cmd = SpyCommand.SubmitMrWhiteWordGuess(
+            playerId = localPlayerId,
+            roundIndex = round.roundIndex,
+            guessedWordFa = guessedWordFa.trim(),
+            nowLogicalMs = maxOf(round.lastEventLogicalMs + 1L, nowMs())
+        )
+        val actionId = ActionId("spy-mrwhite-guess-${spy.matchId}-r${round.roundIndex}-${localPlayerId.value.take(20)}")
+        return dispatch(actionId, SpyBinaryCodec.encodeToEnvelope(cmd))
+    }
+
+    // -------------------------------------------------------------------------
+    // Codenames
+    // -------------------------------------------------------------------------
+
+    fun assignCodenamesRole(targetPlayerId: PlayerId, role: CodenamesTeamRole): Result<ActionId> {
+        val cn = codenamesState()
+            ?: return Result.failure(IllegalStateException("مسابقه فعال «کدنیمز» وجود ندارد."))
+        val cmd = CodenamesCommand.AssignTeamRole(
+            actorPlayerId = localPlayerId,
+            targetPlayerId = targetPlayerId,
+            role = role,
+            nowLogicalMs = maxOf(cn.lastEventLogicalMs + 1L, nowMs())
+        )
+        val actionId = nextActionId("cn-role")
+        return dispatch(actionId, CodenamesBinaryCodec.encodeToEnvelope(cmd))
+    }
+
+    fun autoAssignCodenamesTeams(): Result<ActionId> {
+        val cn = codenamesState()
+            ?: return Result.failure(IllegalStateException("مسابقه فعال «کدنیمز» وجود ندارد."))
+        val cmd = CodenamesCommand.AutoAssignTeams(
+            actorPlayerId = localPlayerId,
+            nowLogicalMs = maxOf(cn.lastEventLogicalMs + 1L, nowMs())
+        )
+        val actionId = nextActionId("cn-auto-teams")
+        return dispatch(actionId, CodenamesBinaryCodec.encodeToEnvelope(cmd))
+    }
+
+    fun lockCodenamesTeamsAndDeal(): Result<ActionId> {
+        val cn = codenamesState()
+            ?: return Result.failure(IllegalStateException("مسابقه فعال «کدنیمز» وجود ندارد."))
+        if (!cn.canLockTeamsToStart()) {
+            val msg = if (cn.config.mode == CodenamesMode.CLASSIC_TEAMS) {
+                "همه بازیکنان باید انتخاب شوند و هر دو تیم قرمز و آبی حداقل یک سرگروه و یک بازیکن داشته باشند."
+            } else {
+                "هر دو طرف الف و ب در حالت دوتایی باید حداقل یک بازیکن داشته باشند."
+            }
+            return Result.failure(IllegalStateException(msg))
+        }
+        val cmd = CodenamesCommand.LockTeamsToStartDeal(
+            actorPlayerId = localPlayerId,
+            nowLogicalMs = maxOf(cn.lastEventLogicalMs + 1L, nowMs())
+        )
+        val actionId = ActionId("cn-lock-${cn.matchId}")
+        return dispatch(actionId, CodenamesBinaryCodec.encodeToEnvelope(cmd))
+    }
+
+    fun submitCodenamesClue(clueWordFa: String, count: Int): Result<ActionId> {
+        val cn = codenamesState()
+            ?: return Result.failure(IllegalStateException("مسابقه فعال «کدنیمز» وجود ندارد."))
+        val trimmed = clueWordFa.trim()
+        if (trimmed.isEmpty() || trimmed.any { it.isWhitespace() }) {
+            return Result.failure(IllegalArgumentException("سرنخ باید یک واژه تک‌کلمه‌ای و بدون فاصله باشد."))
+        }
+        val normClue = PersianWordNormalizer.normalize(trimmed)
+        if (normClue.isEmpty() || ' ' in normClue) {
+            return Result.failure(IllegalArgumentException("سرنخ باید یک کلمه معتبر بدون فاصله باشد."))
+        }
+        if (cn.config.enforceBoardWordClueCheck) {
+            val conflict = cn.cards.firstOrNull { card ->
+                val activeWord = when (cn.config.mode) {
+                    CodenamesMode.CLASSIC_TEAMS -> !card.isRevealedClassic
+                    CodenamesMode.DUET_COOP -> !card.isDuetGreenSolved
+                }
+                if (!activeWord) false else {
+                    val normCard = PersianWordNormalizer.normalize(card.wordFa)
+                    normCard.isNotEmpty() &&
+                        (normClue == normCard || normClue.contains(normCard) || normCard.contains(normClue))
+                }
+            }
+            if (conflict != null) {
+                return Result.failure(
+                    IllegalArgumentException("سرنخ نمی‌تواند با واژه کشف‌نشده روی صفحه («${conflict.wordFa}») هم‌ریشه یا یکسان باشد.")
+                )
+            }
+        }
+        val cmd = CodenamesCommand.SubmitClue(
+            spymasterPlayerId = localPlayerId,
+            clueWordFa = trimmed,
+            count = count,
+            nowLogicalMs = maxOf(cn.lastEventLogicalMs + 1L, nowMs())
+        )
+        val actionId = ActionId("cn-clue-${cn.matchId}-t${cn.turnCounter}-${localPlayerId.value.take(20)}")
+        return dispatch(actionId, CodenamesBinaryCodec.encodeToEnvelope(cmd))
+    }
+
+    fun toggleCodenamesCardSuggestion(cardIndex: Int): Result<ActionId> {
+        val cn = codenamesState()
+            ?: return Result.failure(IllegalStateException("مسابقه فعال «کدنیمز» وجود ندارد."))
+        val cmd = CodenamesCommand.ToggleCardSuggestion(
+            playerId = localPlayerId,
+            cardIndex = cardIndex,
+            nowLogicalMs = maxOf(cn.lastEventLogicalMs + 1L, nowMs())
+        )
+        val actionId = nextActionId("cn-suggest")
+        return dispatch(actionId, CodenamesBinaryCodec.encodeToEnvelope(cmd))
+    }
+
+    fun confirmCodenamesCardGuess(cardIndex: Int): Result<ActionId> {
+        val cn = codenamesState()
+            ?: return Result.failure(IllegalStateException("مسابقه فعال «کدنیمز» وجود ندارد."))
+        val cmd = CodenamesCommand.ConfirmCardGuess(
+            playerId = localPlayerId,
+            cardIndex = cardIndex,
+            nowLogicalMs = maxOf(cn.lastEventLogicalMs + 1L, nowMs())
+        )
+        val actionId = ActionId("cn-guess-${cn.matchId}-t${cn.turnCounter}-g${cn.guessesMadeThisTurn}-c$cardIndex")
+        return dispatch(actionId, CodenamesBinaryCodec.encodeToEnvelope(cmd))
+    }
+
+    fun endCodenamesGuessTurn(): Result<ActionId> {
+        val cn = codenamesState()
+            ?: return Result.failure(IllegalStateException("مسابقه فعال «کدنیمز» وجود ندارد."))
+        val cmd = CodenamesCommand.EndGuessTurn(
+            playerId = localPlayerId,
+            nowLogicalMs = maxOf(cn.lastEventLogicalMs + 1L, nowMs())
+        )
+        val actionId = ActionId("cn-end-turn-${cn.matchId}-t${cn.turnCounter}")
+        return dispatch(actionId, CodenamesBinaryCodec.encodeToEnvelope(cmd))
+    }
+
+    // -------------------------------------------------------------------------
+    // Uno
+    // -------------------------------------------------------------------------
+
+    fun chooseOpeningUnoWildColor(chosenColor: UnoCardColor): Result<ActionId> {
+        val uno = unoState()
+            ?: return Result.failure(IllegalStateException("مسابقه فعال «اونو» وجود ندارد."))
+        val cmd = UnoCommand.ChooseOpeningWildColor(
+            playerId = localPlayerId,
+            chosenColor = chosenColor,
+            nowLogicalMs = maxOf(uno.lastEventLogicalMs + 1L, nowMs())
+        )
+        val actionId = ActionId("uno-open-color-${uno.matchId}-r${uno.roundIndex}")
+        return dispatch(actionId, UnoBinaryCodec.encodeToEnvelope(cmd))
+    }
+
+    fun playUnoCard(
+        slotRef: DeckSlotRef,
+        chosenWildColor: UnoCardColor? = null,
+        swapTargetPlayerId: PlayerId? = null
+    ): Result<ActionId> {
+        val uno = unoState()
+            ?: return Result.failure(IllegalStateException("مسابقه فعال «اونو» وجود ندارد."))
+        val roomId = activeRoomId()
+            ?: return Result.failure(IllegalStateException("اتاق فعالی وجود ندارد."))
+        val resolvedEntry = resolveUnoCard(roomId, uno, slotRef)
+            ?: return Result.failure(IllegalStateException("این کارت در دست رمزنگاری‌شده شما یافت نشد."))
+        val cmd = UnoCommand.PlayCard(
+            playerId = localPlayerId,
+            entry = resolvedEntry.toSecretEntry(),
+            chosenWildColor = chosenWildColor,
+            swapTargetPlayerId = swapTargetPlayerId,
+            nowLogicalMs = maxOf(uno.lastEventLogicalMs + 1L, nowMs())
+        )
+        val actionId = ActionId(
+            "uno-play-${uno.matchId}-r${uno.roundIndex}-t${uno.turnCounter}-${slotRef.deckEpoch}_${slotRef.slotIndex}"
+        )
+        return dispatch(actionId, UnoBinaryCodec.encodeToEnvelope(cmd))
+    }
+
+    fun playUnoDiscardAll(slotRef: DeckSlotRef): Result<ActionId> {
+        val uno = unoState()
+            ?: return Result.failure(IllegalStateException("مسابقه فعال «اونو» وجود ندارد."))
+        val roomId = activeRoomId()
+            ?: return Result.failure(IllegalStateException("اتاق فعالی وجود ندارد."))
+        val cards = openUnoHand(roomId, uno).getOrElse { return Result.failure(it) }
+        val mainEntry = cards.firstOrNull { it.slotRef == slotRef }
+            ?: return Result.failure(IllegalStateException("این کارت در دست رمزنگاری‌شده شما یافت نشد."))
+        val matchingColor = mainEntry.card.color
+        val extras = cards
+            .filter { it.slotRef != slotRef && it.card.color == matchingColor }
+            .map { it.toSecretEntry() }
+        val cmd = UnoCommand.PlayDiscardAll(
+            playerId = localPlayerId,
+            discardAllEntry = mainEntry.toSecretEntry(),
+            extraMatchingEntries = extras,
+            nowLogicalMs = maxOf(uno.lastEventLogicalMs + 1L, nowMs())
+        )
+        val actionId = ActionId(
+            "uno-discard-all-${uno.matchId}-r${uno.roundIndex}-t${uno.turnCounter}-${slotRef.deckEpoch}_${slotRef.slotIndex}"
+        )
+        return dispatch(actionId, UnoBinaryCodec.encodeToEnvelope(cmd))
+    }
+
+    fun chooseUnoColorRouletteColor(chosenColor: UnoCardColor): Result<ActionId> {
+        val uno = unoState()
+            ?: return Result.failure(IllegalStateException("مسابقه فعال «اونو» وجود ندارد."))
+        val cmd = UnoCommand.ChooseColorRouletteColor(
+            playerId = localPlayerId,
+            chosenColor = chosenColor,
+            nowLogicalMs = maxOf(uno.lastEventLogicalMs + 1L, nowMs())
+        )
+        val actionId = ActionId("uno-roulette-${uno.matchId}-r${uno.roundIndex}-t${uno.turnCounter}")
+        return dispatch(actionId, UnoBinaryCodec.encodeToEnvelope(cmd))
+    }
+
+    fun drawUnoCard(): Result<ActionId> {
+        val uno = unoState()
+            ?: return Result.failure(IllegalStateException("مسابقه فعال «اونو» وجود ندارد."))
+        val cmd = UnoCommand.RequestDrawFromPile(
+            playerId = localPlayerId,
+            nowLogicalMs = maxOf(uno.lastEventLogicalMs + 1L, nowMs())
+        )
+        val actionId = ActionId("uno-draw-req-${uno.matchId}-r${uno.roundIndex}-t${uno.turnCounter}-${localPlayerId.value.take(16)}")
+        return dispatch(actionId, UnoBinaryCodec.encodeToEnvelope(cmd))
+    }
+
+    fun playDrawnUnoCard(
+        chosenWildColor: UnoCardColor? = null,
+        swapTargetPlayerId: PlayerId? = null
+    ): Result<ActionId> {
+        val uno = unoState()
+            ?: return Result.failure(IllegalStateException("مسابقه فعال «اونو» وجود ندارد."))
+        val choice = uno.drawnPlayableChoice
+            ?: return Result.failure(IllegalStateException("کارت کشیده‌شده‌ای در انتظار انتخاب نیست."))
+        val roomId = activeRoomId()
+            ?: return Result.failure(IllegalStateException("اتاق فعالی وجود ندارد."))
+        val resolvedEntry = resolveUnoCard(roomId, uno, choice.drawnSlotRef)
+            ?: return Result.failure(IllegalStateException("کارت کشیده‌شده در دست شما رمزگشایی نشده است."))
+        val cmd = UnoCommand.PlayCard(
+            playerId = localPlayerId,
+            entry = resolvedEntry.toSecretEntry(),
+            chosenWildColor = chosenWildColor,
+            swapTargetPlayerId = swapTargetPlayerId,
+            nowLogicalMs = maxOf(uno.lastEventLogicalMs + 1L, nowMs())
+        )
+        val actionId = ActionId(
+            "uno-play-drawn-${uno.matchId}-r${uno.roundIndex}-t${uno.turnCounter}-${choice.drawnSlotRef.deckEpoch}_${choice.drawnSlotRef.slotIndex}"
+        )
+        return dispatch(actionId, UnoBinaryCodec.encodeToEnvelope(cmd))
+    }
+
+    fun passAfterUnoDraw(): Result<ActionId> {
+        val uno = unoState()
+            ?: return Result.failure(IllegalStateException("مسابقه فعال «اونو» وجود ندارد."))
+        val cmd = UnoCommand.PassAfterDraw(
+            playerId = localPlayerId,
+            nowLogicalMs = maxOf(uno.lastEventLogicalMs + 1L, nowMs())
+        )
+        val actionId = ActionId("uno-pass-${uno.matchId}-r${uno.roundIndex}-t${uno.turnCounter}-${localPlayerId.value.take(16)}")
+        return dispatch(actionId, UnoBinaryCodec.encodeToEnvelope(cmd))
+    }
+
+    fun acceptUnoPenalty(): Result<ActionId> {
+        val uno = unoState()
+            ?: return Result.failure(IllegalStateException("مسابقه فعال «اونو» وجود ندارد."))
+        val cmd = UnoCommand.AcceptPendingPenalty(
+            playerId = localPlayerId,
+            nowLogicalMs = maxOf(uno.lastEventLogicalMs + 1L, nowMs())
+        )
+        val actionId = ActionId("uno-accept-pen-${uno.matchId}-r${uno.roundIndex}-t${uno.turnCounter}-${localPlayerId.value.take(16)}")
+        return dispatch(actionId, UnoBinaryCodec.encodeToEnvelope(cmd))
+    }
+
+    fun callUno(): Result<ActionId> {
+        val uno = unoState()
+            ?: return Result.failure(IllegalStateException("مسابقه فعال «اونو» وجود ندارد."))
+        val cmd = UnoCommand.CallUno(
+            playerId = localPlayerId,
+            nowLogicalMs = maxOf(uno.lastEventLogicalMs + 1L, nowMs())
+        )
+        val actionId = nextActionId("uno-call")
+        return dispatch(actionId, UnoBinaryCodec.encodeToEnvelope(cmd))
+    }
+
+    fun catchForgotUno(targetPlayerId: PlayerId): Result<ActionId> {
+        val uno = unoState()
+            ?: return Result.failure(IllegalStateException("مسابقه فعال «اونو» وجود ندارد."))
+        val cmd = UnoCommand.CatchForgotUno(
+            catcherPlayerId = localPlayerId,
+            targetPlayerId = targetPlayerId,
+            nowLogicalMs = maxOf(uno.lastEventLogicalMs + 1L, nowMs())
+        )
+        val actionId = nextActionId("uno-catch")
+        return dispatch(actionId, UnoBinaryCodec.encodeToEnvelope(cmd))
+    }
+
+    fun challengeWildDrawFour(): Result<ActionId> {
+        val uno = unoState()
+            ?: return Result.failure(IllegalStateException("مسابقه فعال «اونو» وجود ندارد."))
+        val challenge = uno.pendingWildDrawFourChallenge
+            ?: return Result.failure(IllegalStateException("چالش +۴ فعالی وجود ندارد."))
+        val cmd = UnoCommand.ChallengeWildDrawFour(
+            challengerPlayerId = localPlayerId,
+            nowLogicalMs = maxOf(uno.lastEventLogicalMs + 1L, nowMs())
+        )
+        val actionId = ActionId("uno-wd4-chal-${uno.matchId}-r${uno.roundIndex}-c${challenge.challengeSeq}")
+        return dispatch(actionId, UnoBinaryCodec.encodeToEnvelope(cmd))
+    }
+
+    fun declineWildDrawFourChallenge(): Result<ActionId> {
+        val uno = unoState()
+            ?: return Result.failure(IllegalStateException("مسابقه فعال «اونو» وجود ندارد."))
+        val challenge = uno.pendingWildDrawFourChallenge
+            ?: return Result.failure(IllegalStateException("چالش +۴ فعالی وجود ندارد."))
+        val cmd = UnoCommand.DeclineWildDrawFourChallenge(
+            challengerPlayerId = localPlayerId,
+            nowLogicalMs = maxOf(uno.lastEventLogicalMs + 1L, nowMs())
+        )
+        val actionId = ActionId("uno-wd4-decl-${uno.matchId}-r${uno.roundIndex}-c${challenge.challengeSeq}")
+        return dispatch(actionId, UnoBinaryCodec.encodeToEnvelope(cmd))
+    }
+
+    fun advanceUnoAfterRoundResults(): Result<ActionId> {
+        val uno = unoState()
+            ?: return Result.failure(IllegalStateException("مسابقه فعال «اونو» وجود ندارد."))
+        val cmd = UnoCommand.AdvanceToNextRound(
+            actorPlayerId = localPlayerId,
+            completedRoundIndex = uno.roundIndex,
+            nowLogicalMs = maxOf(uno.lastEventLogicalMs + 1L, nowMs())
+        )
+        val actionId = ActionId("uno-adv-${uno.matchId}-r${uno.roundIndex}")
+        return dispatch(actionId, UnoBinaryCodec.encodeToEnvelope(cmd))
+    }
+
+    // -------------------------------------------------------------------------
+    // Haft Khabis
+    // -------------------------------------------------------------------------
+
+    fun chooseOpeningHaftKhabisSuit(chosenSuit: PlayingSuit): Result<ActionId> {
+        val hk = haftKhabisState()
+            ?: return Result.failure(IllegalStateException("مسابقه فعال «هفت خبیث» وجود ندارد."))
+        val cmd = HaftKhabisCommand.ChooseOpeningSuit(
+            playerId = localPlayerId,
+            chosenSuit = chosenSuit,
+            nowLogicalMs = maxOf(hk.lastEventLogicalMs + 1L, nowMs())
+        )
+        val actionId = ActionId("hk-open-suit-${hk.matchId}-r${hk.roundIndex}")
+        return dispatch(actionId, HaftKhabisBinaryCodec.encodeToEnvelope(cmd))
+    }
+
+    fun playHaftKhabisCard(
+        slotRef: DeckSlotRef,
+        chosenWildSuit: PlayingSuit? = null,
+        penaltyTargetPlayerId: PlayerId? = null
+    ): Result<ActionId> {
+        val hk = haftKhabisState()
+            ?: return Result.failure(IllegalStateException("مسابقه فعال «هفت خبیث» وجود ندارد."))
+        val roomId = activeRoomId()
+            ?: return Result.failure(IllegalStateException("اتاق فعالی وجود ندارد."))
+        val resolvedEntry = resolveHaftKhabisCard(roomId, hk, slotRef)
+            ?: return Result.failure(IllegalStateException("این کارت در دست رمزنگاری‌شده شما یافت نشد."))
+        val cmd = HaftKhabisCommand.PlayCard(
+            playerId = localPlayerId,
+            entry = resolvedEntry.toSecretEntry(),
+            chosenWildSuit = chosenWildSuit,
+            penaltyTargetPlayerId = penaltyTargetPlayerId,
+            nowLogicalMs = maxOf(hk.lastEventLogicalMs + 1L, nowMs())
+        )
+        val actionId = ActionId(
+            "hk-play-${hk.matchId}-r${hk.roundIndex}-t${hk.turnCounter}-${slotRef.deckEpoch}_${slotRef.slotIndex}"
+        )
+        return dispatch(actionId, HaftKhabisBinaryCodec.encodeToEnvelope(cmd))
+    }
+
+    fun drawHaftKhabisCard(): Result<ActionId> {
+        val hk = haftKhabisState()
+            ?: return Result.failure(IllegalStateException("مسابقه فعال «هفت خبیث» وجود ندارد."))
+        val cmd = HaftKhabisCommand.RequestDrawFromPile(
+            playerId = localPlayerId,
+            nowLogicalMs = maxOf(hk.lastEventLogicalMs + 1L, nowMs())
+        )
+        val actionId = ActionId(
+            "hk-draw-req-${hk.matchId}-r${hk.roundIndex}-t${hk.turnCounter}-${localPlayerId.value.take(16)}"
+        )
+        return dispatch(actionId, HaftKhabisBinaryCodec.encodeToEnvelope(cmd))
+    }
+
+    fun playDrawnHaftKhabisCard(
+        chosenWildSuit: PlayingSuit? = null,
+        penaltyTargetPlayerId: PlayerId? = null
+    ): Result<ActionId> {
+        val hk = haftKhabisState()
+            ?: return Result.failure(IllegalStateException("مسابقه فعال «هفت خبیث» وجود ندارد."))
+        val choice = hk.drawnPlayableChoice
+            ?: return Result.failure(IllegalStateException("کارت کشیده‌شده‌ای در انتظار انتخاب نیست."))
+        val roomId = activeRoomId()
+            ?: return Result.failure(IllegalStateException("اتاق فعالی وجود ندارد."))
+        val resolvedEntry = resolveHaftKhabisCard(roomId, hk, choice.drawnSlotRef)
+            ?: return Result.failure(IllegalStateException("کارت کشیده‌شده در دست شما رمزگشایی نشده است."))
+        val cmd = HaftKhabisCommand.PlayCard(
+            playerId = localPlayerId,
+            entry = resolvedEntry.toSecretEntry(),
+            chosenWildSuit = chosenWildSuit,
+            penaltyTargetPlayerId = penaltyTargetPlayerId,
+            nowLogicalMs = maxOf(hk.lastEventLogicalMs + 1L, nowMs())
+        )
+        val actionId = ActionId(
+            "hk-play-drawn-${hk.matchId}-r${hk.roundIndex}-t${hk.turnCounter}-${choice.drawnSlotRef.deckEpoch}_${choice.drawnSlotRef.slotIndex}"
+        )
+        return dispatch(actionId, HaftKhabisBinaryCodec.encodeToEnvelope(cmd))
+    }
+
+    fun passAfterHaftKhabisDraw(): Result<ActionId> {
+        val hk = haftKhabisState()
+            ?: return Result.failure(IllegalStateException("مسابقه فعال «هفت خبیث» وجود ندارد."))
+        val cmd = HaftKhabisCommand.PassAfterDraw(
+            playerId = localPlayerId,
+            nowLogicalMs = maxOf(hk.lastEventLogicalMs + 1L, nowMs())
+        )
+        val actionId = ActionId(
+            "hk-pass-${hk.matchId}-r${hk.roundIndex}-t${hk.turnCounter}-${localPlayerId.value.take(16)}"
+        )
+        return dispatch(actionId, HaftKhabisBinaryCodec.encodeToEnvelope(cmd))
+    }
+
+    fun acceptHaftKhabisPenalty(): Result<ActionId> {
+        val hk = haftKhabisState()
+            ?: return Result.failure(IllegalStateException("مسابقه فعال «هفت خبیث» وجود ندارد."))
+        val cmd = HaftKhabisCommand.AcceptPendingPenalty(
+            playerId = localPlayerId,
+            nowLogicalMs = maxOf(hk.lastEventLogicalMs + 1L, nowMs())
+        )
+        val actionId = ActionId(
+            "hk-accept-pen-${hk.matchId}-r${hk.roundIndex}-t${hk.turnCounter}-${localPlayerId.value.take(16)}"
+        )
+        return dispatch(actionId, HaftKhabisBinaryCodec.encodeToEnvelope(cmd))
+    }
+
+    fun callHaftKhabisSingleCard(): Result<ActionId> {
+        val hk = haftKhabisState()
+            ?: return Result.failure(IllegalStateException("مسابقه فعال «هفت خبیث» وجود ندارد."))
+        val cmd = HaftKhabisCommand.CallSingleCard(
+            playerId = localPlayerId,
+            nowLogicalMs = maxOf(hk.lastEventLogicalMs + 1L, nowMs())
+        )
+        val actionId = nextActionId("hk-call")
+        return dispatch(actionId, HaftKhabisBinaryCodec.encodeToEnvelope(cmd))
+    }
+
+    fun catchForgotHaftKhabisSingleCard(targetPlayerId: PlayerId): Result<ActionId> {
+        val hk = haftKhabisState()
+            ?: return Result.failure(IllegalStateException("مسابقه فعال «هفت خبیث» وجود ندارد."))
+        val cmd = HaftKhabisCommand.CatchForgotSingleCard(
+            catcherPlayerId = localPlayerId,
+            targetPlayerId = targetPlayerId,
+            nowLogicalMs = maxOf(hk.lastEventLogicalMs + 1L, nowMs())
+        )
+        val actionId = nextActionId("hk-catch")
+        return dispatch(actionId, HaftKhabisBinaryCodec.encodeToEnvelope(cmd))
+    }
+
+    fun advanceHaftKhabisAfterRoundResults(): Result<ActionId> {
+        val hk = haftKhabisState()
+            ?: return Result.failure(IllegalStateException("مسابقه فعال «هفت خبیث» وجود ندارد."))
+        val cmd = HaftKhabisCommand.AdvanceToNextRound(
+            actorPlayerId = localPlayerId,
+            completedRoundIndex = hk.roundIndex,
+            nowLogicalMs = maxOf(hk.lastEventLogicalMs + 1L, nowMs())
+        )
+        val actionId = ActionId("hk-adv-${hk.matchId}-r${hk.roundIndex}")
+        return dispatch(actionId, HaftKhabisBinaryCodec.encodeToEnvelope(cmd))
+    }
+
+    // -------------------------------------------------------------------------
+    // ChaharBarg
+    // -------------------------------------------------------------------------
+
+    fun exposeChaharBargRoubazCard(slotRef: DeckSlotRef): Result<ActionId> {
+        val cb = chaharBargState()
+            ?: return Result.failure(IllegalStateException("مسابقه فعال «چهاربرگ / پاسور» وجود ندارد."))
+        val roomId = activeRoomId()
+            ?: return Result.failure(IllegalStateException("اتاق فعالی وجود ندارد."))
+        val resolvedEntry = resolveChaharBargCard(roomId, cb, slotRef)
+            ?: return Result.failure(IllegalStateException("این کارت در دست رمزنگاری‌شده شما یافت نشد."))
+        val cmd = ChaharBargCommand.ExposeRoubazCard(
+            playerId = localPlayerId,
+            waveIndex = cb.currentWaveIndex,
+            entry = resolvedEntry.toSecretEntry(),
+            nowLogicalMs = maxOf(cb.lastEventLogicalMs + 1L, nowMs())
+        )
+        val actionId = ActionId(
+            "cb-roubaz-${cb.matchId}-h${cb.handIndex}-w${cb.currentWaveIndex}-${localPlayerId.value.take(16)}"
+        )
+        return dispatch(actionId, ChaharBargBinaryCodec.encodeToEnvelope(cmd))
+    }
+
+    fun playChaharBargCard(
+        slotRef: DeckSlotRef,
+        capturedTableSlotRefs: List<DeckSlotRef> = emptyList()
+    ): Result<ActionId> {
+        val cb = chaharBargState()
+            ?: return Result.failure(IllegalStateException("مسابقه فعال «چهاربرگ / پاسور» وجود ندارد."))
+        val roomId = activeRoomId()
+            ?: return Result.failure(IllegalStateException("اتاق فعالی وجود ندارد."))
+        val resolvedEntry = resolveChaharBargCard(roomId, cb, slotRef)
+            ?: return Result.failure(IllegalStateException("این کارت در دست رمزنگاری‌شده شما یافت نشد."))
+        val cmd = ChaharBargCommand.PlayCard(
+            playerId = localPlayerId,
+            entry = resolvedEntry.toSecretEntry(),
+            capturedTableSlotRefs = capturedTableSlotRefs,
+            nowLogicalMs = maxOf(cb.lastEventLogicalMs + 1L, nowMs())
+        )
+        val actionId = ActionId(
+            "cb-play-${cb.matchId}-h${cb.handIndex}-t${cb.turnCounter}-${slotRef.deckEpoch}_${slotRef.slotIndex}"
+        )
+        return dispatch(actionId, ChaharBargBinaryCodec.encodeToEnvelope(cmd))
+    }
+
+    fun advanceChaharBargAfterHandResults(): Result<ActionId> {
+        val cb = chaharBargState()
+            ?: return Result.failure(IllegalStateException("مسابقه فعال «چهاربرگ / پاسور» وجود ندارد."))
+        val cmd = ChaharBargCommand.AdvanceToNextHand(
+            actorPlayerId = localPlayerId,
+            completedHandIndex = cb.handIndex,
+            nowLogicalMs = maxOf(cb.lastEventLogicalMs + 1L, nowMs())
+        )
+        val actionId = ActionId("cb-adv-${cb.matchId}-h${cb.handIndex}")
+        return dispatch(actionId, ChaharBargBinaryCodec.encodeToEnvelope(cmd))
+    }
+
+    // -------------------------------------------------------------------------
+    // Khafashi
+    // -------------------------------------------------------------------------
+
+    fun startKhafashiCountingRound(): Result<ActionId> {
+        val kh = khafashiState()
+            ?: return Result.failure(IllegalStateException("مسابقه فعال «خفاشی» وجود ندارد."))
+        val cmd = KhafashiCommand.StartCountingRound(
+            actorPlayerId = localPlayerId,
+            nowLogicalMs = maxOf(kh.lastEventLogicalMs + 1L, nowMs())
+        )
+        val actionId = ActionId("kh-start-${kh.matchId}")
+        return dispatch(actionId, KhafashiBinaryCodec.encodeToEnvelope(cmd))
+    }
+
+    fun completeKhafashiCountStep(expectedStep: Int): Result<ActionId> {
+        val kh = khafashiState()
+            ?: return Result.failure(IllegalStateException("مسابقه فعال «خفاشی» وجود ندارد."))
+        if (kh.phase != KhafashiPhase.COUNTING || kh.currentStep != expectedStep) {
+            return Result.failure(IllegalStateException("این شماره دیگر فعال نیست یا قبلاً ثبت شده است."))
+        }
+        val cmd = KhafashiCommand.CompleteCountStep(
+            playerId = localPlayerId,
+            expectedStep = expectedStep,
+            nowLogicalMs = maxOf(kh.lastEventLogicalMs + 1L, nowMs())
+        )
+        val actionId = ActionId(
+            "kh-step-${kh.matchId}-r${kh.completedRunsCount}-a${kh.roundAttemptSeq}-s$expectedStep"
+        )
+        return dispatch(actionId, KhafashiBinaryCodec.encodeToEnvelope(cmd))
+    }
+
+    fun reportKhafashiMistake(accusedPlayerId: PlayerId? = null): Result<ActionId> {
+        val kh = khafashiState()
+            ?: return Result.failure(IllegalStateException("مسابقه فعال «خفاشی» وجود ندارد."))
+        if (kh.phase != KhafashiPhase.COUNTING) {
+            return Result.failure(IllegalStateException("گزارش اشتباه فقط هنگام شمارش فعال است."))
+        }
+        val cmd = KhafashiCommand.ReportMistake(
+            reporterPlayerId = localPlayerId,
+            accusedPlayerId = accusedPlayerId ?: kh.currentTurnPlayerId,
+            stepIndex = kh.currentStep,
+            reason = KhafashiMistakeReason.PLAYER_ERROR,
+            nowLogicalMs = maxOf(kh.lastEventLogicalMs + 1L, nowMs())
+        )
+        val actionId = ActionId(
+            "kh-report-${kh.matchId}-r${kh.completedRunsCount}-a${kh.roundAttemptSeq}-s${kh.currentStep}-t${kh.turnSequenceNumber}"
+        )
+        return dispatch(actionId, KhafashiBinaryCodec.encodeToEnvelope(cmd))
+    }
+
+    fun confirmKhafashiMistake(): Result<ActionId> {
+        val kh = khafashiState()
+            ?: return Result.failure(IllegalStateException("مسابقه فعال «خفاشی» وجود ندارد."))
+        if (kh.phase != KhafashiPhase.MISTAKE_REVIEW) {
+            return Result.failure(IllegalStateException("داوری اشتباه فعالی وجود ندارد."))
+        }
+        val cmd = KhafashiCommand.ConfirmMistake(
+            actorPlayerId = localPlayerId,
+            expectedTurnSeq = kh.turnSequenceNumber,
+            nowLogicalMs = maxOf(kh.lastEventLogicalMs + 1L, nowMs())
+        )
+        val actionId = ActionId("kh-confirm-mistake-${kh.matchId}-t${kh.turnSequenceNumber}")
+        return dispatch(actionId, KhafashiBinaryCodec.encodeToEnvelope(cmd))
+    }
+
+    fun dismissKhafashiMistake(): Result<ActionId> {
+        val kh = khafashiState()
+            ?: return Result.failure(IllegalStateException("مسابقه فعال «خفاشی» وجود ندارد."))
+        if (kh.phase != KhafashiPhase.MISTAKE_REVIEW) {
+            return Result.failure(IllegalStateException("داوری اشتباه فعالی وجود ندارد."))
+        }
+        val cmd = KhafashiCommand.DismissMistake(
+            actorPlayerId = localPlayerId,
+            expectedTurnSeq = kh.turnSequenceNumber,
+            nowLogicalMs = maxOf(kh.lastEventLogicalMs + 1L, nowMs())
+        )
+        val actionId = ActionId("kh-dismiss-mistake-${kh.matchId}-t${kh.turnSequenceNumber}")
+        return dispatch(actionId, KhafashiBinaryCodec.encodeToEnvelope(cmd))
+    }
+
+    fun acknowledgeKhafashiNewRule(): Result<ActionId> {
+        val kh = khafashiState()
+            ?: return Result.failure(IllegalStateException("مسابقه فعال «خفاشی» وجود ندارد."))
+        if (kh.phase != KhafashiPhase.NEW_RULE_REVEAL) {
+            return Result.failure(IllegalStateException("صفحه قانون جدید فعال نیست."))
+        }
+        val cmd = KhafashiCommand.AcknowledgeNewRule(
+            actorPlayerId = localPlayerId,
+            completedRunIndex = kh.completedRunsCount,
+            nowLogicalMs = maxOf(kh.lastEventLogicalMs + 1L, nowMs())
+        )
+        val actionId = ActionId("kh-ack-rule-${kh.matchId}-r${kh.completedRunsCount}")
+        return dispatch(actionId, KhafashiBinaryCodec.encodeToEnvelope(cmd))
+    }
+
+    // -------------------------------------------------------------------------
+    // Yogi
+    // -------------------------------------------------------------------------
+
+    fun drawYogiCard(): Result<ActionId> {
+        val yg = yogiState()
+            ?: return Result.failure(IllegalStateException("مسابقه فعال «یوگی» وجود ندارد."))
+        if (yg.phase != YogiPhase.TURN_DRAW) {
+            return Result.failure(IllegalStateException("در این مرحله امکان کشیدن کارت وجود ندارد."))
+        }
+        val cmd = YogiCommand.DrawConstraintCard(
+            playerId = localPlayerId,
+            expectedTurnSeq = yg.turnSequenceNumber,
+            nowLogicalMs = maxOf(yg.lastEventLogicalMs + 1L, nowMs())
+        )
+        val actionId = ActionId("yg-draw-${yg.matchId}-t${yg.turnSequenceNumber}")
+        return dispatch(actionId, YogiBinaryCodec.encodeToEnvelope(cmd))
+    }
+
+    fun confirmYogiPoseAdopted(): Result<ActionId> {
+        val yg = yogiState()
+            ?: return Result.failure(IllegalStateException("مسابقه فعال «یوگی» وجود ندارد."))
+        if (yg.phase != YogiPhase.POSE_ADOPT) {
+            return Result.failure(IllegalStateException("کارت حرکتی فعالی برای ثبت وجود ندارد."))
+        }
+        val cmd = YogiCommand.ConfirmPoseAdopted(
+            playerId = localPlayerId,
+            expectedTurnSeq = yg.turnSequenceNumber,
+            nowLogicalMs = maxOf(yg.lastEventLogicalMs + 1L, nowMs())
+        )
+        val actionId = ActionId("yg-adopt-${yg.matchId}-t${yg.turnSequenceNumber}")
+        return dispatch(actionId, YogiBinaryCodec.encodeToEnvelope(cmd))
+    }
+
+    fun forfeitYogiPose(): Result<ActionId> {
+        val yg = yogiState()
+            ?: return Result.failure(IllegalStateException("مسابقه فعال «یوگی» وجود ندارد."))
+        if (yg.phase != YogiPhase.POSE_ADOPT) {
+            return Result.failure(IllegalStateException("کارت حرکتی فعالی برای انصراف وجود ندارد."))
+        }
+        val cmd = YogiCommand.ForfeitPose(
+            playerId = localPlayerId,
+            expectedTurnSeq = yg.turnSequenceNumber,
+            nowLogicalMs = maxOf(yg.lastEventLogicalMs + 1L, nowMs())
+        )
+        val actionId = ActionId("yg-forfeit-${yg.matchId}-t${yg.turnSequenceNumber}")
+        return dispatch(actionId, YogiBinaryCodec.encodeToEnvelope(cmd))
+    }
+
+    fun reportYogiViolation(targetPlayerId: PlayerId): Result<ActionId> {
+        val yg = yogiState()
+            ?: return Result.failure(IllegalStateException("مسابقه فعال «یوگی» وجود ندارد."))
+        if (yg.phase != YogiPhase.TURN_DRAW &&
+            yg.phase != YogiPhase.POSE_ADOPT &&
+            yg.phase != YogiPhase.SUDDEN_DEATH_HOLD
+        ) {
+            return Result.failure(IllegalStateException("در این مرحله امکان گزارش خطا وجود ندارد."))
+        }
+        val cmd = YogiCommand.ReportViolation(
+            reporterPlayerId = localPlayerId,
+            targetPlayerId = targetPlayerId,
+            nowLogicalMs = maxOf(yg.lastEventLogicalMs + 1L, nowMs())
+        )
+        val actionId = ActionId("yg-report-${yg.matchId}-t${yg.turnSequenceNumber}-${targetPlayerId.value.take(12)}")
+        return dispatch(actionId, YogiBinaryCodec.encodeToEnvelope(cmd))
+    }
+
+    fun confirmYogiViolation(): Result<ActionId> {
+        val yg = yogiState()
+            ?: return Result.failure(IllegalStateException("مسابقه فعال «یوگی» وجود ندارد."))
+        if (yg.phase != YogiPhase.VIOLATION_REVIEW) {
+            return Result.failure(IllegalStateException("داوری خطای فعالی وجود ندارد."))
+        }
+        val cmd = YogiCommand.ConfirmViolation(
+            actorPlayerId = localPlayerId,
+            expectedTurnSeq = yg.turnSequenceNumber,
+            nowLogicalMs = maxOf(yg.lastEventLogicalMs + 1L, nowMs())
+        )
+        val actionId = ActionId("yg-confirm-${yg.matchId}-t${yg.turnSequenceNumber}")
+        return dispatch(actionId, YogiBinaryCodec.encodeToEnvelope(cmd))
+    }
+
+    fun dismissYogiViolation(): Result<ActionId> {
+        val yg = yogiState()
+            ?: return Result.failure(IllegalStateException("مسابقه فعال «یوگی» وجود ندارد."))
+        if (yg.phase != YogiPhase.VIOLATION_REVIEW) {
+            return Result.failure(IllegalStateException("داوری خطای فعالی وجود ندارد."))
+        }
+        val cmd = YogiCommand.DismissViolation(
+            actorPlayerId = localPlayerId,
+            expectedTurnSeq = yg.turnSequenceNumber,
+            nowLogicalMs = maxOf(yg.lastEventLogicalMs + 1L, nowMs())
+        )
+        val actionId = ActionId("yg-dismiss-${yg.matchId}-t${yg.turnSequenceNumber}")
+        return dispatch(actionId, YogiBinaryCodec.encodeToEnvelope(cmd))
+    }
+
+    fun declareYogiSharedVictory(): Result<ActionId> {
+        val yg = yogiState()
+            ?: return Result.failure(IllegalStateException("مسابقه فعال «یوگی» وجود ندارد."))
+        if (yg.phase != YogiPhase.SUDDEN_DEATH_HOLD) {
+            return Result.failure(IllegalStateException("بازی در مرحله پایداری نهایی نیست."))
+        }
+        val cmd = YogiCommand.DeclareSharedTieVictory(
+            actorPlayerId = localPlayerId,
+            expectedTurnSeq = yg.turnSequenceNumber,
+            nowLogicalMs = maxOf(yg.lastEventLogicalMs + 1L, nowMs())
+        )
+        val actionId = ActionId("yg-shared-win-${yg.matchId}-t${yg.turnSequenceNumber}")
+        return dispatch(actionId, YogiBinaryCodec.encodeToEnvelope(cmd))
+    }
+
+    // -------------------------------------------------------------------------
+    // Hokm
+    // -------------------------------------------------------------------------
+
+    fun selectHokmTrump(trumpSuit: PlayingSuit): Result<ActionId> {
+        val hokm = hokmState()
+            ?: return Result.failure(IllegalStateException("مسابقه فعال «حکم» وجود ندارد."))
+        if (hokm.phase != HokmPhase.TRUMP_SELECTION || hokm.hakemPlayerId != localPlayerId) {
+            return Result.failure(IllegalStateException("تنها حاکم در مرحله انتخاب حکم می‌تواند خال حکم را انتخاب کند."))
+        }
+        val cmd = HokmCommand.SelectTrumpSuit(
+            playerId = localPlayerId,
+            trumpSuit = trumpSuit,
+            nowLogicalMs = maxOf(hokm.lastEventLogicalMs + 1L, nowMs())
+        )
+        val actionId = ActionId("hokm-trump-${hokm.matchId}-h${hokm.handIndex}-${trumpSuit.wireCode}")
+        return dispatch(actionId, HokmBinaryCodec.encodeToEnvelope(cmd))
+    }
+
+    fun playHokmCard(slotRef: DeckSlotRef): Result<ActionId> {
+        val hokm = hokmState()
+            ?: return Result.failure(IllegalStateException("مسابقه فعال «حکم» وجود ندارد."))
+        val roomId = activeRoomId()
+            ?: return Result.failure(IllegalStateException("اتاق فعالی وجود ندارد."))
+        if (hokm.phase != HokmPhase.PLAYING || hokm.currentTurnPlayerId != localPlayerId) {
+            return Result.failure(IllegalStateException("اکنون نوبت بازی شما نیست."))
+        }
+        val (cardEntry, currentHand) = resolveHokmCardAndHand(roomId, hokm, slotRef)
+        val resolvedEntry = cardEntry
+            ?: return Result.failure(IllegalStateException("این کارت در دست رمزنگاری‌شده شما یافت نشد."))
+        if (!hokm.isCardLegalToPlay(resolvedEntry.card, currentHand.map { it.card })) {
+            val leadSuit = hokm.currentTrick.firstOrNull()?.card?.suit
+            val msg = if (leadSuit != null) {
+                "باید خال زمینه (${leadSuit.titleFa}) را بازی کنید."
+            } else {
+                "این کارت در حال حاضر مجاز نیست."
+            }
+            return Result.failure(IllegalStateException(msg))
+        }
+        val cmd = HokmCommand.PlayCard(
+            playerId = localPlayerId,
+            entry = resolvedEntry.toSecretEntry(),
+            nowLogicalMs = maxOf(hokm.lastEventLogicalMs + 1L, nowMs())
+        )
+        val actionId = ActionId(
+            "hokm-play-${hokm.matchId}-h${hokm.handIndex}-t${hokm.turnCounter}-${slotRef.deckEpoch}_${slotRef.slotIndex}"
+        )
+        return dispatch(actionId, HokmBinaryCodec.encodeToEnvelope(cmd))
+    }
+
+    fun advanceHokmAfterHandResults(): Result<ActionId> {
+        val hokm = hokmState()
+            ?: return Result.failure(IllegalStateException("مسابقه فعال «حکم» وجود ندارد."))
+        val cmd = HokmCommand.AdvanceToNextHand(
+            actorPlayerId = localPlayerId,
+            completedHandIndex = hokm.handIndex,
+            nowLogicalMs = maxOf(hokm.lastEventLogicalMs + 1L, nowMs())
+        )
+        val actionId = ActionId("hokm-adv-${hokm.matchId}-h${hokm.handIndex}")
+        return dispatch(actionId, HokmBinaryCodec.encodeToEnvelope(cmd))
+    }
+
+    // -------------------------------------------------------------------------
+    // EsmFamil
+    // -------------------------------------------------------------------------
+
+    fun updateLocalDraft(category: String, value: String): Boolean {
+        val updated = updateLocalDraftEntry(category, value)
+        if (updated) publishSnapshot()
+        return updated
+    }
+
+    fun pressStop(): Result<ActionId> {
+        val esm = currentEsmFamilState()
+            ?: return Result.failure(IllegalStateException("No active EsmFamil match"))
+        val round = esm.currentRound
+            ?: return Result.failure(IllegalStateException("No active round"))
+        val frozen = lockDraftForFlush(round.roundIndex)
+            ?: snapshotDraftEntries()
+        onRoundFlushed(round.roundIndex)
+        val cmd = EsmFamilCommand.PressStop(
+            playerId = localPlayerId,
+            roundIndex = round.roundIndex,
+            answersSnapshot = frozen,
+            nowLogicalMs = maxOf(round.lastEventLogicalMs + 1L, nowMs())
+        )
+        val actionId = ActionId("stop-${activeRoomId()?.value}-r${round.roundIndex}-${localPlayerId.value}")
+        return dispatch(actionId, EsmFamilBinaryCodec.encodeToEnvelope(cmd))
+    }
+
+    fun submitWordScore(
+        targetPlayerId: PlayerId,
+        category: String,
+        score: Int
+    ): Result<ActionId> {
+        val round = currentEsmFamilState()?.currentRound
+            ?: return Result.failure(IllegalStateException("No active round"))
+        val cmd = EsmFamilCommand.SetWordScore(
+            actorPlayerId = localPlayerId,
+            roundIndex = round.roundIndex,
+            targetPlayerId = targetPlayerId,
+            category = category,
+            score = score
+        )
+        val actionId = nextActionId("score")
+        return dispatch(actionId, EsmFamilBinaryCodec.encodeToEnvelope(cmd))
+    }
+
+    fun approveScores(): Result<ActionId> {
+        val round = currentEsmFamilState()?.currentRound
+            ?: return Result.failure(IllegalStateException("No active round"))
+        val cmd = EsmFamilCommand.ApproveRoundScores(
+            playerId = localPlayerId,
+            roundIndex = round.roundIndex
+        )
+        val actionId = ActionId("approve-${activeRoomId()?.value}-r${round.roundIndex}-${localPlayerId.value}")
+        return dispatch(actionId, EsmFamilBinaryCodec.encodeToEnvelope(cmd))
+    }
+
+    fun advanceAfterRoundResults(): Result<ActionId> {
+        val round = currentEsmFamilState()?.currentRound
+            ?: return Result.failure(IllegalStateException("No active round"))
+        val cmd = EsmFamilCommand.AdvanceAfterRoundResults(
+            actorPlayerId = localPlayerId,
+            roundIndex = round.roundIndex,
+            nowLogicalMs = maxOf(round.lastEventLogicalMs + 1L, nowMs())
+        )
+        val actionId = ActionId("advance-${activeRoomId()?.value}-r${round.roundIndex}")
+        return dispatch(actionId, EsmFamilBinaryCodec.encodeToEnvelope(cmd))
+    }
+
+    private fun dispatch(actionId: ActionId, envelope: VersionedPayloadEnvelope): Result<ActionId> {
+        enqueueCommand(actionId, envelope)
+        publishSnapshot()
+        return Result.success(actionId)
+    }
+}

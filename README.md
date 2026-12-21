@@ -37,10 +37,13 @@
   - دست‌دادن احرازشده `X25519` + امضای هویت (`Ed25519` / `ECDSA P-256` در `AndroidKeyStore`) + کد تأیید ۶ رقمی SAS
   - کانال `AES-256-GCM` با پنجره لغزان ضدبازپخش (`JBS1`)
   - مهروموم کردن کارت‌ها و نقش‌های مخفی با **HPKE (RFC 9180)** بدون افشای متن ساده در لاگ Raft یا شبکه
-- **ساختار کنترلر نشست (`com.example.session.*`):**
+- **ساختار کنترلر نشست (`com.example.session.*` — کاهش `LiveSessionRuntimeController.kt` از ~۶٬۵۰۳ به ۲٬۸۱۰ خط):**
   - `snapshot/SessionSnapshotBuilder.kt`: ساخت خالص و بدون اثر جانبی `LiveSessionUiSnapshot`
   - `social/SessionSocialManager.kt`: مدیریت actor-confined چت، واکنش‌ها، کل‌کل‌های رومیزی و انقضای TTL
   - `games/SessionBotCoordinator.kt`: زمان‌بندی نوبت ربات، کول‌داون ایموت ربات و حذف قدیمی‌ترین کلیدهای تکراری با سقف FIFO ۱۲۸
+  - `games/SessionGameCommandHandler.kt`: اعتبارسنجی، تولید `ActionId` و رمزگذاری باینری ۴۹ فرمان بازی‌ها
+  - `runtime/SessionTimerCoordinator.kt`: محاسبه تایمرهای همگام‌شده و انقضای تایمرهای منطقی رهبر
+  - `games/lifecycle/CardGameBotPacing.kt` و ۸ درایور چرخه حیات بازی (`DotsAndBoxes`, `Mensch`, `Uno`, `HaftKhabis`, `ChaharBarg`, `Hokm`, `Spy`, `Codenames`)
   - سخت‌سازی هم‌زمانی `shutdown()` / `onActor()`، سقف FIFO ۲۵۶ برای `seenSocialEventIds` و مدیریت ایمن `CancellationException` در `leaveRoomGracefully()`
 - **امکانات اجتماعی و دورهمی (v1.2.0):**
   - آواتارهای برداری و قاب پروفایل قابل انتخاب و همگام‌سازی در اتاق
@@ -53,7 +56,8 @@
 
 ## وضعیت آزمون‌ها، ساخت و CI
 
-- مجموعه آزمون فعلی مخزن: **۹۷ فایل تست واحد/Robolectric** (**۴۱۱** متد `@Test`) + **۱ فایل `androidTest`** (**۱** متد `@Test`).
+- مجموعه آزمون فعلی مخزن: **۱۰۷ فایل تست واحد/Robolectric** (**۴۴۶** متد `@Test`؛ اجرای **۴۴۶/۴۴۶ موفق** در ۱۰۶ suite XML) + **۱ فایل `androidTest`** (**۱** متد `@Test`).
+- کامپایل Release (`:app:compileReleaseKotlin`): **۰ خطا، ۰ هشدار**؛ Lint دیباگ (`:app:lintDebug`): **۰ خطا، ۷۶ هشدار غیربحرانی**.
 - پایپ‌لاین GitHub Actions (`.github/workflows/android-ci.yml`) اجرا می‌کند:
   - `./gradlew :app:testDebugUnitTest :app:assembleDebug :app:lintDebug --console=plain`
   - بررسی ساخت Release (`:app:assembleRelease` در صورت وجود keystore امضا، و در غیر این صورت `:app:compileReleaseKotlin :app:compileReleaseJavaWithJavac :app:mergeDexRelease :app:lintVitalRelease`)

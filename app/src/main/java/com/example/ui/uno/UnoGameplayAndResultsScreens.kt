@@ -1139,7 +1139,7 @@ fun UnoGameplayScreen(
             val hasActionBanner = !unoState.lastActionBannerFa.isNullOrBlank()
             val statusText = when {
                 hasPendingDealOp -> "در حال پردازش کارت‌های جدید..."
-                hasActionBanner -> unoState.lastActionBannerFa!!
+                hasActionBanner -> unoState.lastActionBannerFa
                 isMyTurn && hasPlayableInHand -> "نوبت شماست — یک کارت مجاز را انتخاب کنید"
                 isMyTurn -> "نوبت شماست — کارت مجاز ندارید؛ از دسته بکشید"
                 else -> {

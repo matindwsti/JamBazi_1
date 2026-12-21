@@ -3,74 +3,43 @@ package com.example.session
 import com.example.core.gameapi.GameRegistry
 import com.example.domain.model.GameAnimationSpeed
 import com.example.game.bot.BotPlayerCatalog
-import com.example.game.codenames.CodenamesBinaryCodec
-import com.example.game.codenames.CodenamesCommand
 import com.example.game.codenames.CodenamesMatchState
-import com.example.game.codenames.CodenamesPhase
 import com.example.game.codenames.CodenamesTeamRole
 import com.example.game.core.HpkeHiddenStateSealerHook
 import com.example.game.core.LocalPrivateDraftController
 import com.example.game.core.RoomAndGameStateMachine
 import com.example.game.core.RoomGameCoordinator
 import com.example.game.dotsandboxes.BoardEdge
-import com.example.game.dotsandboxes.DotsAndBoxesBinaryCodec
 import com.example.game.dotsandboxes.DotsAndBoxesBotAi
-import com.example.game.dotsandboxes.DotsAndBoxesCommand
 import com.example.game.dotsandboxes.DotsAndBoxesConfig
 import com.example.game.dotsandboxes.DotsAndBoxesConstants
 import com.example.game.dotsandboxes.DotsAndBoxesMatchState
-import com.example.game.dotsandboxes.DotsAndBoxesPhase
 import com.example.game.esmfamil.EsmFamilBinaryCodec
 import com.example.game.esmfamil.EsmFamilCommand
 import com.example.game.esmfamil.EsmFamilMatchState
 import com.example.game.esmfamil.EsmFamilRoundPhase
-import com.example.game.spy.SpyBinaryCodec
-import com.example.game.spy.SpyCommand
 import com.example.game.spy.SpyMatchState
-import com.example.game.spy.SpyRoundPhase
 import com.example.game.carddeck.DeckSlotRef
 import com.example.game.carddeck.PlayingSuit
-import com.example.game.chaharbarg.ChaharBargBinaryCodec
-import com.example.game.chaharbarg.ChaharBargCommand
 import com.example.game.chaharbarg.ChaharBargConfig
 import com.example.game.chaharbarg.ChaharBargConstants
 import com.example.game.chaharbarg.ChaharBargMatchState
-import com.example.game.chaharbarg.ChaharBargPhase
-import com.example.game.haftkhabis.HaftKhabisBinaryCodec
-import com.example.game.haftkhabis.HaftKhabisCommand
 import com.example.game.haftkhabis.HaftKhabisConfig
 import com.example.game.haftkhabis.HaftKhabisConstants
 import com.example.game.haftkhabis.HaftKhabisMatchState
-import com.example.game.haftkhabis.HaftKhabisPhase
-import com.example.game.hokm.HokmBinaryCodec
-import com.example.game.hokm.HokmCommand
 import com.example.game.hokm.HokmConfig
 import com.example.game.hokm.HokmConstants
 import com.example.game.hokm.HokmMatchState
-import com.example.game.hokm.HokmPhase
-import com.example.game.khafashi.KhafashiBinaryCodec
-import com.example.game.khafashi.KhafashiCommand
 import com.example.game.khafashi.KhafashiMatchState
-import com.example.game.khafashi.KhafashiMistakeReason
-import com.example.game.khafashi.KhafashiPhase
-import com.example.game.mensch.MenschBinaryCodec
 import com.example.game.mensch.MenschBotAi
-import com.example.game.mensch.MenschCommand
 import com.example.game.mensch.MenschConfig
 import com.example.game.mensch.MenschConstants
 import com.example.game.mensch.MenschMatchState
-import com.example.game.mensch.MenschPhase
-import com.example.game.uno.UnoBinaryCodec
 import com.example.game.uno.UnoCardColor
-import com.example.game.uno.UnoCommand
 import com.example.game.uno.UnoConfig
 import com.example.game.uno.UnoConstants
 import com.example.game.uno.UnoMatchState
-import com.example.game.uno.UnoPhase
-import com.example.game.yogi.YogiBinaryCodec
-import com.example.game.yogi.YogiCommand
 import com.example.game.yogi.YogiMatchState
-import com.example.game.yogi.YogiPhase
 import com.example.governance.LobbySettings
 import com.example.governance.PlayerId
 import com.example.governance.ReadyLockState
@@ -107,6 +76,7 @@ import com.example.security.PeerVerificationStatus
 import com.example.security.PrivatePayloadSealer
 import com.example.security.SecurityRandom
 import com.example.session.games.SessionBotCoordinator
+import com.example.session.games.SessionGameCommandHandler
 import com.example.session.games.lifecycle.CardGameBotPacing
 import com.example.session.games.lifecycle.ChaharBargLifecycleDriver
 import com.example.session.games.lifecycle.DotsAndBoxesLifecycleDriver
@@ -116,6 +86,8 @@ import com.example.session.games.lifecycle.HokmLifecycleDriver
 import com.example.session.games.lifecycle.MenschLifecycleDriver
 import com.example.session.games.lifecycle.SpyLifecycleDriver
 import com.example.session.games.lifecycle.UnoLifecycleDriver
+import com.example.session.runtime.SessionTimerCoordinator
+import com.example.session.runtime.SessionTimerInput
 import com.example.session.snapshot.SessionSnapshotBuilder
 import com.example.session.snapshot.SessionSnapshotInput
 import com.example.session.social.SessionSocialManager
@@ -267,6 +239,80 @@ class LiveSessionRuntimeController(
     private val hokmDriver = HokmLifecycleDriver(botCoordinator)
     private val spyDriver = SpyLifecycleDriver()
     private val codenamesDriver = CodenamesLifecycleDriver()
+    private val timerCoordinator = SessionTimerCoordinator()
+    private val gameCommandHandler = SessionGameCommandHandler(
+        localPlayerId = localPlayerId,
+        activeRoomId = { activeRoomId },
+        completedMatchCount = { stateMachine?.roomState?.completedMatchCount ?: 0 },
+        nowMs = { clock.nowMs() },
+        nextActionId = ::nextActionId,
+        enqueueCommand = ::enqueueCommandOnActor,
+        publishSnapshot = ::publishSnapshot,
+        dotsAndBoxesState = { stateMachine?.activeGameStateAs(DotsAndBoxesMatchState::class.java) },
+        menschState = { stateMachine?.activeGameStateAs(MenschMatchState::class.java) },
+        spyState = { stateMachine?.activeGameStateAs(SpyMatchState::class.java) },
+        codenamesState = { stateMachine?.activeGameStateAs(CodenamesMatchState::class.java) },
+        unoState = { stateMachine?.activeGameStateAs(UnoMatchState::class.java) },
+        haftKhabisState = { stateMachine?.activeGameStateAs(HaftKhabisMatchState::class.java) },
+        chaharBargState = { stateMachine?.activeGameStateAs(ChaharBargMatchState::class.java) },
+        khafashiState = { stateMachine?.activeGameStateAs(KhafashiMatchState::class.java) },
+        yogiState = { stateMachine?.activeGameStateAs(YogiMatchState::class.java) },
+        hokmState = { stateMachine?.activeGameStateAs(HokmMatchState::class.java) },
+        currentEsmFamilState = ::currentEsmFamilState,
+        resolveUnoCard = { roomId, uno, slotRef ->
+            unoDriver.resolveOrOpenLocalCard(
+                roomId = roomId,
+                matchState = uno,
+                localPlayerId = localPlayerId,
+                localHpkeKeyPair = localHpkeKeyPair,
+                sealerHook = hpkeSealerHook,
+                slotRef = slotRef
+            )
+        },
+        openUnoHand = { roomId, uno ->
+            unoDriver.openAndCacheLocalHand(
+                roomId = roomId,
+                matchState = uno,
+                localPlayerId = localPlayerId,
+                localHpkeKeyPair = localHpkeKeyPair,
+                sealerHook = hpkeSealerHook
+            )
+        },
+        resolveHaftKhabisCard = { roomId, hk, slotRef ->
+            haftKhabisDriver.resolveOrOpenLocalCard(
+                roomId = roomId,
+                matchState = hk,
+                localPlayerId = localPlayerId,
+                localHpkeKeyPair = localHpkeKeyPair,
+                sealerHook = hpkeSealerHook,
+                slotRef = slotRef
+            )
+        },
+        resolveChaharBargCard = { roomId, cb, slotRef ->
+            chaharBargDriver.resolveOrOpenLocalCard(
+                roomId = roomId,
+                matchState = cb,
+                localPlayerId = localPlayerId,
+                localHpkeKeyPair = localHpkeKeyPair,
+                sealerHook = hpkeSealerHook,
+                slotRef = slotRef
+            )
+        },
+        resolveHokmCardAndHand = { roomId, hokm, slotRef ->
+            hokmDriver.resolveOrOpenLocalCardAndHand(
+                roomId = roomId,
+                matchState = hokm,
+                localPlayerId = localPlayerId,
+                localHpkeKeyPair = localHpkeKeyPair,
+                sealerHook = hpkeSealerHook,
+                slotRef = slotRef
+            )
+        },
+        updateLocalDraftEntry = { category, value -> localDraftController.updateAnswer(category, value) },
+        lockDraftForFlush = { roundIndex -> localDraftController.lockForFlush(roundIndex) },
+        snapshotDraftEntries = { localDraftController.snapshot().entries },
+        onRoundFlushed = { roundIndex -> flushedRounds += roundIndex }
+    )
     private val lastBotGovProposedMs = HashMap<String, Long>()
     private var joiningAsGuest: Boolean = false
     private var joinRequestActionId: ActionId? = null
@@ -299,7 +345,6 @@ class LiveSessionRuntimeController(
         put(localPlayerId, localHpkePublicKey)
     }
     private val helloReceivedFromPeers = HashSet<PeerId>()
-    private val anchoredTimerStartClockMs = LinkedHashMap<String, Long>()
     private var extraSecurityRejectionsCount: Long = 0L
 
     private var eventCollectorJob: Job? = null
@@ -762,327 +807,75 @@ class LiveSessionRuntimeController(
     }
 
     suspend fun claimDotsAndBoxesEdge(edge: BoardEdge): Result<ActionId> = onActor {
-        val db = stateMachine?.activeGameStateAs(DotsAndBoxesMatchState::class.java)
-            ?: return@onActor Result.failure(IllegalStateException("مسابقه فعال «نقطه و خط» وجود ندارد."))
-        if (db.phase != DotsAndBoxesPhase.PLAYING) {
-            return@onActor Result.failure(IllegalStateException("مسابقه «نقطه و خط» به پایان رسیده است."))
-        }
-        val cmd = DotsAndBoxesCommand.ClaimEdge(
-            playerId = localPlayerId,
-            edge = edge,
-            nowLogicalMs = maxOf(db.lastEventLogicalMs + 1L, clock.nowMs())
-        )
-        val matchNo = stateMachine?.roomState?.completedMatchCount ?: 0
-        val actionId = ActionId(
-            "db-edge-${activeRoomId?.value}-m$matchNo-${edge.orientation.wireCode}-${edge.row}-${edge.col}-${localPlayerId.value.take(20)}"
-        )
-        enqueueCommandOnActor(actionId, DotsAndBoxesBinaryCodec.encodeToEnvelope(cmd))
-        publishSnapshot()
-        Result.success(actionId)
+        gameCommandHandler.claimDotsAndBoxesEdge(edge)
     }
 
     suspend fun rollMenschDice(): Result<ActionId> = onActor {
-        val mensch = stateMachine?.activeGameStateAs(MenschMatchState::class.java)
-            ?: return@onActor Result.failure(IllegalStateException("مسابقه فعال «منچ» وجود ندارد."))
-        if (mensch.phase != MenschPhase.AWAITING_ROLL) {
-            return@onActor Result.failure(IllegalStateException("در حال حاضر نوبت تاس ریختن نیست."))
-        }
-        val cmd = MenschCommand.RollDice(
-            playerId = localPlayerId,
-            nowLogicalMs = maxOf(mensch.lastEventLogicalMs + 1L, clock.nowMs())
-        )
-        val matchNo = stateMachine?.roomState?.completedMatchCount ?: 0
-        val actionId = ActionId(
-            "mensch-roll-${activeRoomId?.value}-m$matchNo-t${mensch.turnSequenceNumber}-${localPlayerId.value.take(16)}"
-        )
-        enqueueCommandOnActor(actionId, MenschBinaryCodec.encodeToEnvelope(cmd))
-        publishSnapshot()
-        Result.success(actionId)
+        gameCommandHandler.rollMenschDice()
     }
 
     suspend fun moveMenschPawn(pawnIndex: Int): Result<ActionId> = onActor {
-        val mensch = stateMachine?.activeGameStateAs(MenschMatchState::class.java)
-            ?: return@onActor Result.failure(IllegalStateException("مسابقه فعال «منچ» وجود ندارد."))
-        if (mensch.phase != MenschPhase.AWAITING_MOVE) {
-            return@onActor Result.failure(IllegalStateException("ابتدا باید تاس بریزید."))
-        }
-        val cmd = MenschCommand.MovePawn(
-            playerId = localPlayerId,
-            pawnIndex = pawnIndex,
-            nowLogicalMs = maxOf(mensch.lastEventLogicalMs + 1L, clock.nowMs())
-        )
-        val matchNo = stateMachine?.roomState?.completedMatchCount ?: 0
-        val actionId = ActionId(
-            "mensch-move-${activeRoomId?.value}-m$matchNo-t${mensch.turnSequenceNumber}-p$pawnIndex-${localPlayerId.value.take(16)}"
-        )
-        enqueueCommandOnActor(actionId, MenschBinaryCodec.encodeToEnvelope(cmd))
-        publishSnapshot()
-        Result.success(actionId)
+        gameCommandHandler.moveMenschPawn(pawnIndex)
     }
 
     suspend fun acknowledgeSpyRoleSeen(): Result<ActionId> = onActor {
-        val spy = stateMachine?.activeGameStateAs(SpyMatchState::class.java)
-            ?: return@onActor Result.failure(IllegalStateException("مسابقه فعال «جاسوس» وجود ندارد."))
-        val round = spy.currentRound
-            ?: return@onActor Result.failure(IllegalStateException("راند فعالی برای «جاسوس» وجود ندارد."))
-        val cmd = SpyCommand.AcknowledgeRoleSeen(
-            playerId = localPlayerId,
-            roundIndex = round.roundIndex,
-            nowLogicalMs = maxOf(round.lastEventLogicalMs + 1L, clock.nowMs())
-        )
-        val actionId = ActionId("spy-ack-${spy.matchId}-r${round.roundIndex}-${localPlayerId.value.take(20)}")
-        enqueueCommandOnActor(actionId, SpyBinaryCodec.encodeToEnvelope(cmd))
-        publishSnapshot()
-        Result.success(actionId)
+        gameCommandHandler.acknowledgeSpyRoleSeen()
     }
 
     suspend fun startSpyAccusationVote(accusedPlayerId: PlayerId): Result<ActionId> = onActor {
-        val spy = stateMachine?.activeGameStateAs(SpyMatchState::class.java)
-            ?: return@onActor Result.failure(IllegalStateException("مسابقه فعال «جاسوس» وجود ندارد."))
-        val round = spy.currentRound
-            ?: return@onActor Result.failure(IllegalStateException("راند فعالی برای «جاسوس» وجود ندارد."))
-        val cmd = SpyCommand.StartAccusationVote(
-            accuserPlayerId = localPlayerId,
-            accusedPlayerId = accusedPlayerId,
-            roundIndex = round.roundIndex,
-            nowLogicalMs = maxOf(round.lastEventLogicalMs + 1L, clock.nowMs())
-        )
-        val actionId = nextActionId("spy-accuse")
-        enqueueCommandOnActor(actionId, SpyBinaryCodec.encodeToEnvelope(cmd))
-        publishSnapshot()
-        Result.success(actionId)
+        gameCommandHandler.startSpyAccusationVote(accusedPlayerId)
     }
 
     suspend fun castSpyVote(suspectPlayerId: PlayerId?): Result<ActionId> = onActor {
-        val spy = stateMachine?.activeGameStateAs(SpyMatchState::class.java)
-            ?: return@onActor Result.failure(IllegalStateException("مسابقه فعال «جاسوس» وجود ندارد."))
-        val round = spy.currentRound
-            ?: return@onActor Result.failure(IllegalStateException("راند فعالی برای «جاسوس» وجود ندارد."))
-        val vote = round.activeVote
-            ?: return@onActor Result.failure(IllegalStateException("رأی‌گیری فعالی وجود ندارد."))
-        val cmd = SpyCommand.CastVote(
-            voterPlayerId = localPlayerId,
-            roundIndex = round.roundIndex,
-            voteSeq = vote.voteSeq,
-            suspectPlayerId = suspectPlayerId,
-            nowLogicalMs = maxOf(round.lastEventLogicalMs + 1L, clock.nowMs())
-        )
-        val actionId = ActionId("spy-vote-${spy.matchId}-r${round.roundIndex}-v${vote.voteSeq}-${localPlayerId.value.take(20)}")
-        enqueueCommandOnActor(actionId, SpyBinaryCodec.encodeToEnvelope(cmd))
-        publishSnapshot()
-        Result.success(actionId)
+        gameCommandHandler.castSpyVote(suspectPlayerId)
     }
 
     suspend fun submitSpyLocationGuess(locationId: String): Result<ActionId> = onActor {
-        val spy = stateMachine?.activeGameStateAs(SpyMatchState::class.java)
-            ?: return@onActor Result.failure(IllegalStateException("مسابقه فعال «جاسوس» وجود ندارد."))
-        val round = spy.currentRound
-            ?: return@onActor Result.failure(IllegalStateException("راند فعالی برای «جاسوس» وجود ندارد."))
-        val cmd = SpyCommand.SubmitSpyLocationGuess(
-            playerId = localPlayerId,
-            roundIndex = round.roundIndex,
-            guessedLocationId = locationId,
-            nowLogicalMs = maxOf(round.lastEventLogicalMs + 1L, clock.nowMs())
-        )
-        val actionId = ActionId("spy-guess-${spy.matchId}-r${round.roundIndex}-${localPlayerId.value.take(20)}")
-        enqueueCommandOnActor(actionId, SpyBinaryCodec.encodeToEnvelope(cmd))
-        publishSnapshot()
-        Result.success(actionId)
+        gameCommandHandler.submitSpyLocationGuess(locationId)
     }
 
     suspend fun advanceSpyAfterRoundReveal(): Result<ActionId> = onActor {
-        val spy = stateMachine?.activeGameStateAs(SpyMatchState::class.java)
-            ?: return@onActor Result.failure(IllegalStateException("مسابقه فعال «جاسوس» وجود ندارد."))
-        val round = spy.currentRound
-            ?: return@onActor Result.failure(IllegalStateException("راند فعالی برای «جاسوس» وجود ندارد."))
-        val cmd = SpyCommand.AdvanceAfterRoundReveal(
-            actorPlayerId = localPlayerId,
-            roundIndex = round.roundIndex,
-            nowLogicalMs = maxOf(round.lastEventLogicalMs + 1L, clock.nowMs())
-        )
-        val actionId = ActionId("spy-advance-${spy.matchId}-r${round.roundIndex}")
-        enqueueCommandOnActor(actionId, SpyBinaryCodec.encodeToEnvelope(cmd))
-        publishSnapshot()
-        Result.success(actionId)
+        gameCommandHandler.advanceSpyAfterRoundReveal()
     }
 
     suspend fun sheriffShootSpy(targetPlayerId: PlayerId): Result<ActionId> = onActor {
-        val spy = stateMachine?.activeGameStateAs(SpyMatchState::class.java)
-            ?: return@onActor Result.failure(IllegalStateException("مسابقه فعال «جاسوس» وجود ندارد."))
-        val round = spy.currentRound
-            ?: return@onActor Result.failure(IllegalStateException("راند فعالی برای «جاسوس» وجود ندارد."))
-        val cmd = SpyCommand.SheriffShoot(
-            shooterPlayerId = localPlayerId,
-            targetPlayerId = targetPlayerId,
-            roundIndex = round.roundIndex,
-            nowLogicalMs = maxOf(round.lastEventLogicalMs + 1L, clock.nowMs())
-        )
-        val actionId = ActionId("spy-sheriff-shoot-${spy.matchId}-r${round.roundIndex}-${localPlayerId.value.take(20)}")
-        enqueueCommandOnActor(actionId, SpyBinaryCodec.encodeToEnvelope(cmd))
-        publishSnapshot()
-        Result.success(actionId)
+        gameCommandHandler.sheriffShootSpy(targetPlayerId)
     }
 
     suspend fun submitMrWhiteWordGuess(guessedWordFa: String): Result<ActionId> = onActor {
-        val spy = stateMachine?.activeGameStateAs(SpyMatchState::class.java)
-            ?: return@onActor Result.failure(IllegalStateException("مسابقه فعال «جاسوس» وجود ندارد."))
-        val round = spy.currentRound
-            ?: return@onActor Result.failure(IllegalStateException("راند فعالی برای «جاسوس» وجود ندارد."))
-        val cmd = SpyCommand.SubmitMrWhiteWordGuess(
-            playerId = localPlayerId,
-            roundIndex = round.roundIndex,
-            guessedWordFa = guessedWordFa.trim(),
-            nowLogicalMs = maxOf(round.lastEventLogicalMs + 1L, clock.nowMs())
-        )
-        val actionId = ActionId("spy-mrwhite-guess-${spy.matchId}-r${round.roundIndex}-${localPlayerId.value.take(20)}")
-        enqueueCommandOnActor(actionId, SpyBinaryCodec.encodeToEnvelope(cmd))
-        publishSnapshot()
-        Result.success(actionId)
+        gameCommandHandler.submitMrWhiteWordGuess(guessedWordFa)
     }
 
     suspend fun assignCodenamesRole(targetPlayerId: PlayerId, role: CodenamesTeamRole): Result<ActionId> = onActor {
-        val cn = stateMachine?.activeGameStateAs(CodenamesMatchState::class.java)
-            ?: return@onActor Result.failure(IllegalStateException("مسابقه فعال «کدنیمز» وجود ندارد."))
-        val cmd = CodenamesCommand.AssignTeamRole(
-            actorPlayerId = localPlayerId,
-            targetPlayerId = targetPlayerId,
-            role = role,
-            nowLogicalMs = maxOf(cn.lastEventLogicalMs + 1L, clock.nowMs())
-        )
-        val actionId = nextActionId("cn-role")
-        enqueueCommandOnActor(actionId, CodenamesBinaryCodec.encodeToEnvelope(cmd))
-        publishSnapshot()
-        Result.success(actionId)
+        gameCommandHandler.assignCodenamesRole(targetPlayerId, role)
     }
 
     suspend fun autoAssignCodenamesTeams(): Result<ActionId> = onActor {
-        val cn = stateMachine?.activeGameStateAs(CodenamesMatchState::class.java)
-            ?: return@onActor Result.failure(IllegalStateException("مسابقه فعال «کدنیمز» وجود ندارد."))
-        val cmd = CodenamesCommand.AutoAssignTeams(
-            actorPlayerId = localPlayerId,
-            nowLogicalMs = maxOf(cn.lastEventLogicalMs + 1L, clock.nowMs())
-        )
-        val actionId = nextActionId("cn-auto-teams")
-        enqueueCommandOnActor(actionId, CodenamesBinaryCodec.encodeToEnvelope(cmd))
-        publishSnapshot()
-        Result.success(actionId)
+        gameCommandHandler.autoAssignCodenamesTeams()
     }
 
     suspend fun lockCodenamesTeamsAndDeal(): Result<ActionId> = onActor {
-        val cn = stateMachine?.activeGameStateAs(CodenamesMatchState::class.java)
-            ?: return@onActor Result.failure(IllegalStateException("مسابقه فعال «کدنیمز» وجود ندارد."))
-        if (!cn.canLockTeamsToStart()) {
-            val msg = if (cn.config.mode == com.example.game.codenames.CodenamesMode.CLASSIC_TEAMS) {
-                "همه بازیکنان باید انتخاب شوند و هر دو تیم قرمز و آبی حداقل یک سرگروه و یک بازیکن داشته باشند."
-            } else {
-                "هر دو طرف الف و ب در حالت دوتایی باید حداقل یک بازیکن داشته باشند."
-            }
-            return@onActor Result.failure(IllegalStateException(msg))
-        }
-        val cmd = CodenamesCommand.LockTeamsToStartDeal(
-            actorPlayerId = localPlayerId,
-            nowLogicalMs = maxOf(cn.lastEventLogicalMs + 1L, clock.nowMs())
-        )
-        val actionId = ActionId("cn-lock-${cn.matchId}")
-        enqueueCommandOnActor(actionId, CodenamesBinaryCodec.encodeToEnvelope(cmd))
-        publishSnapshot()
-        Result.success(actionId)
+        gameCommandHandler.lockCodenamesTeamsAndDeal()
     }
 
     suspend fun submitCodenamesClue(clueWordFa: String, count: Int): Result<ActionId> = onActor {
-        val cn = stateMachine?.activeGameStateAs(CodenamesMatchState::class.java)
-            ?: return@onActor Result.failure(IllegalStateException("مسابقه فعال «کدنیمز» وجود ندارد."))
-        val trimmed = clueWordFa.trim()
-        if (trimmed.isEmpty() || trimmed.any { it.isWhitespace() }) {
-            return@onActor Result.failure(IllegalArgumentException("سرنخ باید یک واژه تک‌کلمه‌ای و بدون فاصله باشد."))
-        }
-        val normClue = com.example.game.esmfamil.PersianWordNormalizer.normalize(trimmed)
-        if (normClue.isEmpty() || ' ' in normClue) {
-            return@onActor Result.failure(IllegalArgumentException("سرنخ باید یک کلمه معتبر بدون فاصله باشد."))
-        }
-        if (cn.config.enforceBoardWordClueCheck) {
-            val conflict = cn.cards.firstOrNull { card ->
-                val activeWord = when (cn.config.mode) {
-                    com.example.game.codenames.CodenamesMode.CLASSIC_TEAMS -> !card.isRevealedClassic
-                    com.example.game.codenames.CodenamesMode.DUET_COOP -> !card.isDuetGreenSolved
-                }
-                if (!activeWord) false else {
-                    val normCard = com.example.game.esmfamil.PersianWordNormalizer.normalize(card.wordFa)
-                    normCard.isNotEmpty() &&
-                        (normClue == normCard || normClue.contains(normCard) || normCard.contains(normClue))
-                }
-            }
-            if (conflict != null) {
-                return@onActor Result.failure(
-                    IllegalArgumentException("سرنخ نمی‌تواند با واژه کشف‌نشده روی صفحه («${conflict.wordFa}») هم‌ریشه یا یکسان باشد.")
-                )
-            }
-        }
-        val cmd = CodenamesCommand.SubmitClue(
-            spymasterPlayerId = localPlayerId,
-            clueWordFa = trimmed,
-            count = count,
-            nowLogicalMs = maxOf(cn.lastEventLogicalMs + 1L, clock.nowMs())
-        )
-        val actionId = ActionId("cn-clue-${cn.matchId}-t${cn.turnCounter}-${localPlayerId.value.take(20)}")
-        enqueueCommandOnActor(actionId, CodenamesBinaryCodec.encodeToEnvelope(cmd))
-        publishSnapshot()
-        Result.success(actionId)
+        gameCommandHandler.submitCodenamesClue(clueWordFa, count)
     }
 
     suspend fun toggleCodenamesCardSuggestion(cardIndex: Int): Result<ActionId> = onActor {
-        val cn = stateMachine?.activeGameStateAs(CodenamesMatchState::class.java)
-            ?: return@onActor Result.failure(IllegalStateException("مسابقه فعال «کدنیمز» وجود ندارد."))
-        val cmd = CodenamesCommand.ToggleCardSuggestion(
-            playerId = localPlayerId,
-            cardIndex = cardIndex,
-            nowLogicalMs = maxOf(cn.lastEventLogicalMs + 1L, clock.nowMs())
-        )
-        val actionId = nextActionId("cn-suggest")
-        enqueueCommandOnActor(actionId, CodenamesBinaryCodec.encodeToEnvelope(cmd))
-        publishSnapshot()
-        Result.success(actionId)
+        gameCommandHandler.toggleCodenamesCardSuggestion(cardIndex)
     }
 
     suspend fun confirmCodenamesCardGuess(cardIndex: Int): Result<ActionId> = onActor {
-        val cn = stateMachine?.activeGameStateAs(CodenamesMatchState::class.java)
-            ?: return@onActor Result.failure(IllegalStateException("مسابقه فعال «کدنیمز» وجود ندارد."))
-        val cmd = CodenamesCommand.ConfirmCardGuess(
-            playerId = localPlayerId,
-            cardIndex = cardIndex,
-            nowLogicalMs = maxOf(cn.lastEventLogicalMs + 1L, clock.nowMs())
-        )
-        val actionId = ActionId("cn-guess-${cn.matchId}-t${cn.turnCounter}-g${cn.guessesMadeThisTurn}-c$cardIndex")
-        enqueueCommandOnActor(actionId, CodenamesBinaryCodec.encodeToEnvelope(cmd))
-        publishSnapshot()
-        Result.success(actionId)
+        gameCommandHandler.confirmCodenamesCardGuess(cardIndex)
     }
 
     suspend fun endCodenamesGuessTurn(): Result<ActionId> = onActor {
-        val cn = stateMachine?.activeGameStateAs(CodenamesMatchState::class.java)
-            ?: return@onActor Result.failure(IllegalStateException("مسابقه فعال «کدنیمز» وجود ندارد."))
-        val cmd = CodenamesCommand.EndGuessTurn(
-            playerId = localPlayerId,
-            nowLogicalMs = maxOf(cn.lastEventLogicalMs + 1L, clock.nowMs())
-        )
-        val actionId = ActionId("cn-end-turn-${cn.matchId}-t${cn.turnCounter}")
-        enqueueCommandOnActor(actionId, CodenamesBinaryCodec.encodeToEnvelope(cmd))
-        publishSnapshot()
-        Result.success(actionId)
+        gameCommandHandler.endCodenamesGuessTurn()
     }
 
     suspend fun chooseOpeningUnoWildColor(chosenColor: UnoCardColor): Result<ActionId> = onActor {
-        val uno = stateMachine?.activeGameStateAs(UnoMatchState::class.java)
-            ?: return@onActor Result.failure(IllegalStateException("مسابقه فعال «اونو» وجود ندارد."))
-        val cmd = UnoCommand.ChooseOpeningWildColor(
-            playerId = localPlayerId,
-            chosenColor = chosenColor,
-            nowLogicalMs = maxOf(uno.lastEventLogicalMs + 1L, clock.nowMs())
-        )
-        val actionId = ActionId("uno-open-color-${uno.matchId}-r${uno.roundIndex}")
-        enqueueCommandOnActor(actionId, UnoBinaryCodec.encodeToEnvelope(cmd))
-        publishSnapshot()
-        Result.success(actionId)
+        gameCommandHandler.chooseOpeningUnoWildColor(chosenColor)
     }
 
     suspend fun playUnoCard(
@@ -1090,234 +883,58 @@ class LiveSessionRuntimeController(
         chosenWildColor: UnoCardColor? = null,
         swapTargetPlayerId: PlayerId? = null
     ): Result<ActionId> = onActor {
-        val uno = stateMachine?.activeGameStateAs(UnoMatchState::class.java)
-            ?: return@onActor Result.failure(IllegalStateException("مسابقه فعال «اونو» وجود ندارد."))
-        val roomId = activeRoomId
-            ?: return@onActor Result.failure(IllegalStateException("اتاق فعالی وجود ندارد."))
-        val resolvedEntry = unoDriver.resolveOrOpenLocalCard(
-            roomId = roomId,
-            matchState = uno,
-            localPlayerId = localPlayerId,
-            localHpkeKeyPair = localHpkeKeyPair,
-            sealerHook = hpkeSealerHook,
-            slotRef = slotRef
-        ) ?: return@onActor Result.failure(IllegalStateException("این کارت در دست رمزنگاری‌شده شما یافت نشد."))
-        val cmd = UnoCommand.PlayCard(
-            playerId = localPlayerId,
-            entry = resolvedEntry.toSecretEntry(),
-            chosenWildColor = chosenWildColor,
-            swapTargetPlayerId = swapTargetPlayerId,
-            nowLogicalMs = maxOf(uno.lastEventLogicalMs + 1L, clock.nowMs())
-        )
-        val actionId = ActionId(
-            "uno-play-${uno.matchId}-r${uno.roundIndex}-t${uno.turnCounter}-${slotRef.deckEpoch}_${slotRef.slotIndex}"
-        )
-        enqueueCommandOnActor(actionId, UnoBinaryCodec.encodeToEnvelope(cmd))
-        publishSnapshot()
-        Result.success(actionId)
+        gameCommandHandler.playUnoCard(slotRef, chosenWildColor, swapTargetPlayerId)
     }
 
     suspend fun playUnoDiscardAll(slotRef: DeckSlotRef): Result<ActionId> = onActor {
-        val uno = stateMachine?.activeGameStateAs(UnoMatchState::class.java)
-            ?: return@onActor Result.failure(IllegalStateException("مسابقه فعال «اونو» وجود ندارد."))
-        val roomId = activeRoomId
-            ?: return@onActor Result.failure(IllegalStateException("اتاق فعالی وجود ندارد."))
-        val cards = unoDriver.openAndCacheLocalHand(
-            roomId = roomId,
-            matchState = uno,
-            localPlayerId = localPlayerId,
-            localHpkeKeyPair = localHpkeKeyPair,
-            sealerHook = hpkeSealerHook
-        ).getOrElse { return@onActor Result.failure(it) }
-        val mainEntry = cards.firstOrNull { it.slotRef == slotRef }
-            ?: return@onActor Result.failure(IllegalStateException("این کارت در دست رمزنگاری‌شده شما یافت نشد."))
-        val matchingColor = mainEntry.card.color
-        val extras = cards
-            .filter { it.slotRef != slotRef && it.card.color == matchingColor }
-            .map { it.toSecretEntry() }
-        val cmd = UnoCommand.PlayDiscardAll(
-            playerId = localPlayerId,
-            discardAllEntry = mainEntry.toSecretEntry(),
-            extraMatchingEntries = extras,
-            nowLogicalMs = maxOf(uno.lastEventLogicalMs + 1L, clock.nowMs())
-        )
-        val actionId = ActionId(
-            "uno-discard-all-${uno.matchId}-r${uno.roundIndex}-t${uno.turnCounter}-${slotRef.deckEpoch}_${slotRef.slotIndex}"
-        )
-        enqueueCommandOnActor(actionId, UnoBinaryCodec.encodeToEnvelope(cmd))
-        publishSnapshot()
-        Result.success(actionId)
+        gameCommandHandler.playUnoDiscardAll(slotRef)
     }
 
     suspend fun chooseUnoColorRouletteColor(chosenColor: UnoCardColor): Result<ActionId> = onActor {
-        val uno = stateMachine?.activeGameStateAs(UnoMatchState::class.java)
-            ?: return@onActor Result.failure(IllegalStateException("مسابقه فعال «اونو» وجود ندارد."))
-        val cmd = UnoCommand.ChooseColorRouletteColor(
-            playerId = localPlayerId,
-            chosenColor = chosenColor,
-            nowLogicalMs = maxOf(uno.lastEventLogicalMs + 1L, clock.nowMs())
-        )
-        val actionId = ActionId("uno-roulette-${uno.matchId}-r${uno.roundIndex}-t${uno.turnCounter}")
-        enqueueCommandOnActor(actionId, UnoBinaryCodec.encodeToEnvelope(cmd))
-        publishSnapshot()
-        Result.success(actionId)
+        gameCommandHandler.chooseUnoColorRouletteColor(chosenColor)
     }
 
     suspend fun drawUnoCard(): Result<ActionId> = onActor {
-        val uno = stateMachine?.activeGameStateAs(UnoMatchState::class.java)
-            ?: return@onActor Result.failure(IllegalStateException("مسابقه فعال «اونو» وجود ندارد."))
-        val cmd = UnoCommand.RequestDrawFromPile(
-            playerId = localPlayerId,
-            nowLogicalMs = maxOf(uno.lastEventLogicalMs + 1L, clock.nowMs())
-        )
-        val actionId = ActionId("uno-draw-req-${uno.matchId}-r${uno.roundIndex}-t${uno.turnCounter}-${localPlayerId.value.take(16)}")
-        enqueueCommandOnActor(actionId, UnoBinaryCodec.encodeToEnvelope(cmd))
-        publishSnapshot()
-        Result.success(actionId)
+        gameCommandHandler.drawUnoCard()
     }
 
     suspend fun playDrawnUnoCard(
         chosenWildColor: UnoCardColor? = null,
         swapTargetPlayerId: PlayerId? = null
     ): Result<ActionId> = onActor {
-        val uno = stateMachine?.activeGameStateAs(UnoMatchState::class.java)
-            ?: return@onActor Result.failure(IllegalStateException("مسابقه فعال «اونو» وجود ندارد."))
-        val choice = uno.drawnPlayableChoice
-            ?: return@onActor Result.failure(IllegalStateException("کارت کشیده‌شده‌ای در انتظار انتخاب نیست."))
-        val roomId = activeRoomId
-            ?: return@onActor Result.failure(IllegalStateException("اتاق فعالی وجود ندارد."))
-        val resolvedEntry = unoDriver.resolveOrOpenLocalCard(
-            roomId = roomId,
-            matchState = uno,
-            localPlayerId = localPlayerId,
-            localHpkeKeyPair = localHpkeKeyPair,
-            sealerHook = hpkeSealerHook,
-            slotRef = choice.drawnSlotRef
-        ) ?: return@onActor Result.failure(IllegalStateException("کارت کشیده‌شده در دست شما رمزگشایی نشده است."))
-        val cmd = UnoCommand.PlayCard(
-            playerId = localPlayerId,
-            entry = resolvedEntry.toSecretEntry(),
-            chosenWildColor = chosenWildColor,
-            swapTargetPlayerId = swapTargetPlayerId,
-            nowLogicalMs = maxOf(uno.lastEventLogicalMs + 1L, clock.nowMs())
-        )
-        val actionId = ActionId(
-            "uno-play-drawn-${uno.matchId}-r${uno.roundIndex}-t${uno.turnCounter}-${choice.drawnSlotRef.deckEpoch}_${choice.drawnSlotRef.slotIndex}"
-        )
-        enqueueCommandOnActor(actionId, UnoBinaryCodec.encodeToEnvelope(cmd))
-        publishSnapshot()
-        Result.success(actionId)
+        gameCommandHandler.playDrawnUnoCard(chosenWildColor, swapTargetPlayerId)
     }
 
     suspend fun passAfterUnoDraw(): Result<ActionId> = onActor {
-        val uno = stateMachine?.activeGameStateAs(UnoMatchState::class.java)
-            ?: return@onActor Result.failure(IllegalStateException("مسابقه فعال «اونو» وجود ندارد."))
-        val cmd = UnoCommand.PassAfterDraw(
-            playerId = localPlayerId,
-            nowLogicalMs = maxOf(uno.lastEventLogicalMs + 1L, clock.nowMs())
-        )
-        val actionId = ActionId("uno-pass-${uno.matchId}-r${uno.roundIndex}-t${uno.turnCounter}-${localPlayerId.value.take(16)}")
-        enqueueCommandOnActor(actionId, UnoBinaryCodec.encodeToEnvelope(cmd))
-        publishSnapshot()
-        Result.success(actionId)
+        gameCommandHandler.passAfterUnoDraw()
     }
 
     suspend fun acceptUnoPenalty(): Result<ActionId> = onActor {
-        val uno = stateMachine?.activeGameStateAs(UnoMatchState::class.java)
-            ?: return@onActor Result.failure(IllegalStateException("مسابقه فعال «اونو» وجود ندارد."))
-        val cmd = UnoCommand.AcceptPendingPenalty(
-            playerId = localPlayerId,
-            nowLogicalMs = maxOf(uno.lastEventLogicalMs + 1L, clock.nowMs())
-        )
-        val actionId = ActionId("uno-accept-pen-${uno.matchId}-r${uno.roundIndex}-t${uno.turnCounter}-${localPlayerId.value.take(16)}")
-        enqueueCommandOnActor(actionId, UnoBinaryCodec.encodeToEnvelope(cmd))
-        publishSnapshot()
-        Result.success(actionId)
+        gameCommandHandler.acceptUnoPenalty()
     }
 
     suspend fun callUno(): Result<ActionId> = onActor {
-        val uno = stateMachine?.activeGameStateAs(UnoMatchState::class.java)
-            ?: return@onActor Result.failure(IllegalStateException("مسابقه فعال «اونو» وجود ندارد."))
-        val cmd = UnoCommand.CallUno(
-            playerId = localPlayerId,
-            nowLogicalMs = maxOf(uno.lastEventLogicalMs + 1L, clock.nowMs())
-        )
-        val actionId = nextActionId("uno-call")
-        enqueueCommandOnActor(actionId, UnoBinaryCodec.encodeToEnvelope(cmd))
-        publishSnapshot()
-        Result.success(actionId)
+        gameCommandHandler.callUno()
     }
 
     suspend fun catchForgotUno(targetPlayerId: PlayerId): Result<ActionId> = onActor {
-        val uno = stateMachine?.activeGameStateAs(UnoMatchState::class.java)
-            ?: return@onActor Result.failure(IllegalStateException("مسابقه فعال «اونو» وجود ندارد."))
-        val cmd = UnoCommand.CatchForgotUno(
-            catcherPlayerId = localPlayerId,
-            targetPlayerId = targetPlayerId,
-            nowLogicalMs = maxOf(uno.lastEventLogicalMs + 1L, clock.nowMs())
-        )
-        val actionId = nextActionId("uno-catch")
-        enqueueCommandOnActor(actionId, UnoBinaryCodec.encodeToEnvelope(cmd))
-        publishSnapshot()
-        Result.success(actionId)
+        gameCommandHandler.catchForgotUno(targetPlayerId)
     }
 
     suspend fun challengeWildDrawFour(): Result<ActionId> = onActor {
-        val uno = stateMachine?.activeGameStateAs(UnoMatchState::class.java)
-            ?: return@onActor Result.failure(IllegalStateException("مسابقه فعال «اونو» وجود ندارد."))
-        val challenge = uno.pendingWildDrawFourChallenge
-            ?: return@onActor Result.failure(IllegalStateException("چالش +۴ فعالی وجود ندارد."))
-        val cmd = UnoCommand.ChallengeWildDrawFour(
-            challengerPlayerId = localPlayerId,
-            nowLogicalMs = maxOf(uno.lastEventLogicalMs + 1L, clock.nowMs())
-        )
-        val actionId = ActionId("uno-wd4-chal-${uno.matchId}-r${uno.roundIndex}-c${challenge.challengeSeq}")
-        enqueueCommandOnActor(actionId, UnoBinaryCodec.encodeToEnvelope(cmd))
-        publishSnapshot()
-        Result.success(actionId)
+        gameCommandHandler.challengeWildDrawFour()
     }
 
     suspend fun declineWildDrawFourChallenge(): Result<ActionId> = onActor {
-        val uno = stateMachine?.activeGameStateAs(UnoMatchState::class.java)
-            ?: return@onActor Result.failure(IllegalStateException("مسابقه فعال «اونو» وجود ندارد."))
-        val challenge = uno.pendingWildDrawFourChallenge
-            ?: return@onActor Result.failure(IllegalStateException("چالش +۴ فعالی وجود ندارد."))
-        val cmd = UnoCommand.DeclineWildDrawFourChallenge(
-            challengerPlayerId = localPlayerId,
-            nowLogicalMs = maxOf(uno.lastEventLogicalMs + 1L, clock.nowMs())
-        )
-        val actionId = ActionId("uno-wd4-decl-${uno.matchId}-r${uno.roundIndex}-c${challenge.challengeSeq}")
-        enqueueCommandOnActor(actionId, UnoBinaryCodec.encodeToEnvelope(cmd))
-        publishSnapshot()
-        Result.success(actionId)
+        gameCommandHandler.declineWildDrawFourChallenge()
     }
 
     suspend fun advanceUnoAfterRoundResults(): Result<ActionId> = onActor {
-        val uno = stateMachine?.activeGameStateAs(UnoMatchState::class.java)
-            ?: return@onActor Result.failure(IllegalStateException("مسابقه فعال «اونو» وجود ندارد."))
-        val cmd = UnoCommand.AdvanceToNextRound(
-            actorPlayerId = localPlayerId,
-            completedRoundIndex = uno.roundIndex,
-            nowLogicalMs = maxOf(uno.lastEventLogicalMs + 1L, clock.nowMs())
-        )
-        val actionId = ActionId("uno-adv-${uno.matchId}-r${uno.roundIndex}")
-        enqueueCommandOnActor(actionId, UnoBinaryCodec.encodeToEnvelope(cmd))
-        publishSnapshot()
-        Result.success(actionId)
+        gameCommandHandler.advanceUnoAfterRoundResults()
     }
 
     suspend fun chooseOpeningHaftKhabisSuit(chosenSuit: PlayingSuit): Result<ActionId> = onActor {
-        val hk = stateMachine?.activeGameStateAs(HaftKhabisMatchState::class.java)
-            ?: return@onActor Result.failure(IllegalStateException("مسابقه فعال «هفت خبیث» وجود ندارد."))
-        val cmd = HaftKhabisCommand.ChooseOpeningSuit(
-            playerId = localPlayerId,
-            chosenSuit = chosenSuit,
-            nowLogicalMs = maxOf(hk.lastEventLogicalMs + 1L, clock.nowMs())
-        )
-        val actionId = ActionId("hk-open-suit-${hk.matchId}-r${hk.roundIndex}")
-        enqueueCommandOnActor(actionId, HaftKhabisBinaryCodec.encodeToEnvelope(cmd))
-        publishSnapshot()
-        Result.success(actionId)
+        gameCommandHandler.chooseOpeningHaftKhabisSuit(chosenSuit)
     }
 
     suspend fun playHaftKhabisCard(
@@ -1325,544 +942,125 @@ class LiveSessionRuntimeController(
         chosenWildSuit: PlayingSuit? = null,
         penaltyTargetPlayerId: PlayerId? = null
     ): Result<ActionId> = onActor {
-        val hk = stateMachine?.activeGameStateAs(HaftKhabisMatchState::class.java)
-            ?: return@onActor Result.failure(IllegalStateException("مسابقه فعال «هفت خبیث» وجود ندارد."))
-        val roomId = activeRoomId
-            ?: return@onActor Result.failure(IllegalStateException("اتاق فعالی وجود ندارد."))
-        val resolvedEntry = haftKhabisDriver.resolveOrOpenLocalCard(
-            roomId = roomId,
-            matchState = hk,
-            localPlayerId = localPlayerId,
-            localHpkeKeyPair = localHpkeKeyPair,
-            sealerHook = hpkeSealerHook,
-            slotRef = slotRef
-        ) ?: return@onActor Result.failure(IllegalStateException("این کارت در دست رمزنگاری‌شده شما یافت نشد."))
-        val cmd = HaftKhabisCommand.PlayCard(
-            playerId = localPlayerId,
-            entry = resolvedEntry.toSecretEntry(),
-            chosenWildSuit = chosenWildSuit,
-            penaltyTargetPlayerId = penaltyTargetPlayerId,
-            nowLogicalMs = maxOf(hk.lastEventLogicalMs + 1L, clock.nowMs())
-        )
-        val actionId = ActionId(
-            "hk-play-${hk.matchId}-r${hk.roundIndex}-t${hk.turnCounter}-${slotRef.deckEpoch}_${slotRef.slotIndex}"
-        )
-        enqueueCommandOnActor(actionId, HaftKhabisBinaryCodec.encodeToEnvelope(cmd))
-        publishSnapshot()
-        Result.success(actionId)
+        gameCommandHandler.playHaftKhabisCard(slotRef, chosenWildSuit, penaltyTargetPlayerId)
     }
 
     suspend fun drawHaftKhabisCard(): Result<ActionId> = onActor {
-        val hk = stateMachine?.activeGameStateAs(HaftKhabisMatchState::class.java)
-            ?: return@onActor Result.failure(IllegalStateException("مسابقه فعال «هفت خبیث» وجود ندارد."))
-        val cmd = HaftKhabisCommand.RequestDrawFromPile(
-            playerId = localPlayerId,
-            nowLogicalMs = maxOf(hk.lastEventLogicalMs + 1L, clock.nowMs())
-        )
-        val actionId = ActionId(
-            "hk-draw-req-${hk.matchId}-r${hk.roundIndex}-t${hk.turnCounter}-${localPlayerId.value.take(16)}"
-        )
-        enqueueCommandOnActor(actionId, HaftKhabisBinaryCodec.encodeToEnvelope(cmd))
-        publishSnapshot()
-        Result.success(actionId)
+        gameCommandHandler.drawHaftKhabisCard()
     }
 
     suspend fun playDrawnHaftKhabisCard(
         chosenWildSuit: PlayingSuit? = null,
         penaltyTargetPlayerId: PlayerId? = null
     ): Result<ActionId> = onActor {
-        val hk = stateMachine?.activeGameStateAs(HaftKhabisMatchState::class.java)
-            ?: return@onActor Result.failure(IllegalStateException("مسابقه فعال «هفت خبیث» وجود ندارد."))
-        val choice = hk.drawnPlayableChoice
-            ?: return@onActor Result.failure(IllegalStateException("کارت کشیده‌شده‌ای در انتظار انتخاب نیست."))
-        val roomId = activeRoomId
-            ?: return@onActor Result.failure(IllegalStateException("اتاق فعالی وجود ندارد."))
-        val resolvedEntry = haftKhabisDriver.resolveOrOpenLocalCard(
-            roomId = roomId,
-            matchState = hk,
-            localPlayerId = localPlayerId,
-            localHpkeKeyPair = localHpkeKeyPair,
-            sealerHook = hpkeSealerHook,
-            slotRef = choice.drawnSlotRef
-        ) ?: return@onActor Result.failure(IllegalStateException("کارت کشیده‌شده در دست شما رمزگشایی نشده است."))
-        val cmd = HaftKhabisCommand.PlayCard(
-            playerId = localPlayerId,
-            entry = resolvedEntry.toSecretEntry(),
-            chosenWildSuit = chosenWildSuit,
-            penaltyTargetPlayerId = penaltyTargetPlayerId,
-            nowLogicalMs = maxOf(hk.lastEventLogicalMs + 1L, clock.nowMs())
-        )
-        val actionId = ActionId(
-            "hk-play-drawn-${hk.matchId}-r${hk.roundIndex}-t${hk.turnCounter}-${choice.drawnSlotRef.deckEpoch}_${choice.drawnSlotRef.slotIndex}"
-        )
-        enqueueCommandOnActor(actionId, HaftKhabisBinaryCodec.encodeToEnvelope(cmd))
-        publishSnapshot()
-        Result.success(actionId)
+        gameCommandHandler.playDrawnHaftKhabisCard(chosenWildSuit, penaltyTargetPlayerId)
     }
 
     suspend fun passAfterHaftKhabisDraw(): Result<ActionId> = onActor {
-        val hk = stateMachine?.activeGameStateAs(HaftKhabisMatchState::class.java)
-            ?: return@onActor Result.failure(IllegalStateException("مسابقه فعال «هفت خبیث» وجود ندارد."))
-        val cmd = HaftKhabisCommand.PassAfterDraw(
-            playerId = localPlayerId,
-            nowLogicalMs = maxOf(hk.lastEventLogicalMs + 1L, clock.nowMs())
-        )
-        val actionId = ActionId(
-            "hk-pass-${hk.matchId}-r${hk.roundIndex}-t${hk.turnCounter}-${localPlayerId.value.take(16)}"
-        )
-        enqueueCommandOnActor(actionId, HaftKhabisBinaryCodec.encodeToEnvelope(cmd))
-        publishSnapshot()
-        Result.success(actionId)
+        gameCommandHandler.passAfterHaftKhabisDraw()
     }
 
     suspend fun acceptHaftKhabisPenalty(): Result<ActionId> = onActor {
-        val hk = stateMachine?.activeGameStateAs(HaftKhabisMatchState::class.java)
-            ?: return@onActor Result.failure(IllegalStateException("مسابقه فعال «هفت خبیث» وجود ندارد."))
-        val cmd = HaftKhabisCommand.AcceptPendingPenalty(
-            playerId = localPlayerId,
-            nowLogicalMs = maxOf(hk.lastEventLogicalMs + 1L, clock.nowMs())
-        )
-        val actionId = ActionId(
-            "hk-accept-pen-${hk.matchId}-r${hk.roundIndex}-t${hk.turnCounter}-${localPlayerId.value.take(16)}"
-        )
-        enqueueCommandOnActor(actionId, HaftKhabisBinaryCodec.encodeToEnvelope(cmd))
-        publishSnapshot()
-        Result.success(actionId)
+        gameCommandHandler.acceptHaftKhabisPenalty()
     }
 
     suspend fun callHaftKhabisSingleCard(): Result<ActionId> = onActor {
-        val hk = stateMachine?.activeGameStateAs(HaftKhabisMatchState::class.java)
-            ?: return@onActor Result.failure(IllegalStateException("مسابقه فعال «هفت خبیث» وجود ندارد."))
-        val cmd = HaftKhabisCommand.CallSingleCard(
-            playerId = localPlayerId,
-            nowLogicalMs = maxOf(hk.lastEventLogicalMs + 1L, clock.nowMs())
-        )
-        val actionId = nextActionId("hk-call")
-        enqueueCommandOnActor(actionId, HaftKhabisBinaryCodec.encodeToEnvelope(cmd))
-        publishSnapshot()
-        Result.success(actionId)
+        gameCommandHandler.callHaftKhabisSingleCard()
     }
 
     suspend fun catchForgotHaftKhabisSingleCard(targetPlayerId: PlayerId): Result<ActionId> = onActor {
-        val hk = stateMachine?.activeGameStateAs(HaftKhabisMatchState::class.java)
-            ?: return@onActor Result.failure(IllegalStateException("مسابقه فعال «هفت خبیث» وجود ندارد."))
-        val cmd = HaftKhabisCommand.CatchForgotSingleCard(
-            catcherPlayerId = localPlayerId,
-            targetPlayerId = targetPlayerId,
-            nowLogicalMs = maxOf(hk.lastEventLogicalMs + 1L, clock.nowMs())
-        )
-        val actionId = nextActionId("hk-catch")
-        enqueueCommandOnActor(actionId, HaftKhabisBinaryCodec.encodeToEnvelope(cmd))
-        publishSnapshot()
-        Result.success(actionId)
+        gameCommandHandler.catchForgotHaftKhabisSingleCard(targetPlayerId)
     }
 
     suspend fun advanceHaftKhabisAfterRoundResults(): Result<ActionId> = onActor {
-        val hk = stateMachine?.activeGameStateAs(HaftKhabisMatchState::class.java)
-            ?: return@onActor Result.failure(IllegalStateException("مسابقه فعال «هفت خبیث» وجود ندارد."))
-        val cmd = HaftKhabisCommand.AdvanceToNextRound(
-            actorPlayerId = localPlayerId,
-            completedRoundIndex = hk.roundIndex,
-            nowLogicalMs = maxOf(hk.lastEventLogicalMs + 1L, clock.nowMs())
-        )
-        val actionId = ActionId("hk-adv-${hk.matchId}-r${hk.roundIndex}")
-        enqueueCommandOnActor(actionId, HaftKhabisBinaryCodec.encodeToEnvelope(cmd))
-        publishSnapshot()
-        Result.success(actionId)
+        gameCommandHandler.advanceHaftKhabisAfterRoundResults()
     }
 
     suspend fun exposeChaharBargRoubazCard(slotRef: DeckSlotRef): Result<ActionId> = onActor {
-        val cb = stateMachine?.activeGameStateAs(ChaharBargMatchState::class.java)
-            ?: return@onActor Result.failure(IllegalStateException("مسابقه فعال «چهاربرگ / پاسور» وجود ندارد."))
-        val roomId = activeRoomId
-            ?: return@onActor Result.failure(IllegalStateException("اتاق فعالی وجود ندارد."))
-        val resolvedEntry = chaharBargDriver.resolveOrOpenLocalCard(
-            roomId = roomId,
-            matchState = cb,
-            localPlayerId = localPlayerId,
-            localHpkeKeyPair = localHpkeKeyPair,
-            sealerHook = hpkeSealerHook,
-            slotRef = slotRef
-        ) ?: return@onActor Result.failure(IllegalStateException("این کارت در دست رمزنگاری‌شده شما یافت نشد."))
-        val cmd = ChaharBargCommand.ExposeRoubazCard(
-            playerId = localPlayerId,
-            waveIndex = cb.currentWaveIndex,
-            entry = resolvedEntry.toSecretEntry(),
-            nowLogicalMs = maxOf(cb.lastEventLogicalMs + 1L, clock.nowMs())
-        )
-        val actionId = ActionId(
-            "cb-roubaz-${cb.matchId}-h${cb.handIndex}-w${cb.currentWaveIndex}-${localPlayerId.value.take(16)}"
-        )
-        enqueueCommandOnActor(actionId, ChaharBargBinaryCodec.encodeToEnvelope(cmd))
-        publishSnapshot()
-        Result.success(actionId)
+        gameCommandHandler.exposeChaharBargRoubazCard(slotRef)
     }
 
     suspend fun startKhafashiCountingRound(): Result<ActionId> = onActor {
-        val kh = stateMachine?.activeGameStateAs(KhafashiMatchState::class.java)
-            ?: return@onActor Result.failure(IllegalStateException("مسابقه فعال «خفاشی» وجود ندارد."))
-        val cmd = KhafashiCommand.StartCountingRound(
-            actorPlayerId = localPlayerId,
-            nowLogicalMs = maxOf(kh.lastEventLogicalMs + 1L, clock.nowMs())
-        )
-        val actionId = ActionId("kh-start-${kh.matchId}")
-        enqueueCommandOnActor(actionId, KhafashiBinaryCodec.encodeToEnvelope(cmd))
-        publishSnapshot()
-        Result.success(actionId)
+        gameCommandHandler.startKhafashiCountingRound()
     }
 
     suspend fun drawYogiCard(): Result<ActionId> = onActor {
-        val yg = stateMachine?.activeGameStateAs(YogiMatchState::class.java)
-            ?: return@onActor Result.failure(IllegalStateException("مسابقه فعال «یوگی» وجود ندارد."))
-        if (yg.phase != YogiPhase.TURN_DRAW) {
-            return@onActor Result.failure(IllegalStateException("در این مرحله امکان کشیدن کارت وجود ندارد."))
-        }
-        val cmd = YogiCommand.DrawConstraintCard(
-            playerId = localPlayerId,
-            expectedTurnSeq = yg.turnSequenceNumber,
-            nowLogicalMs = maxOf(yg.lastEventLogicalMs + 1L, clock.nowMs())
-        )
-        val actionId = ActionId("yg-draw-${yg.matchId}-t${yg.turnSequenceNumber}")
-        enqueueCommandOnActor(actionId, YogiBinaryCodec.encodeToEnvelope(cmd))
-        publishSnapshot()
-        Result.success(actionId)
+        gameCommandHandler.drawYogiCard()
     }
 
     suspend fun confirmYogiPoseAdopted(): Result<ActionId> = onActor {
-        val yg = stateMachine?.activeGameStateAs(YogiMatchState::class.java)
-            ?: return@onActor Result.failure(IllegalStateException("مسابقه فعال «یوگی» وجود ندارد."))
-        if (yg.phase != YogiPhase.POSE_ADOPT) {
-            return@onActor Result.failure(IllegalStateException("کارت حرکتی فعالی برای ثبت وجود ندارد."))
-        }
-        val cmd = YogiCommand.ConfirmPoseAdopted(
-            playerId = localPlayerId,
-            expectedTurnSeq = yg.turnSequenceNumber,
-            nowLogicalMs = maxOf(yg.lastEventLogicalMs + 1L, clock.nowMs())
-        )
-        val actionId = ActionId("yg-adopt-${yg.matchId}-t${yg.turnSequenceNumber}")
-        enqueueCommandOnActor(actionId, YogiBinaryCodec.encodeToEnvelope(cmd))
-        publishSnapshot()
-        Result.success(actionId)
+        gameCommandHandler.confirmYogiPoseAdopted()
     }
 
     suspend fun forfeitYogiPose(): Result<ActionId> = onActor {
-        val yg = stateMachine?.activeGameStateAs(YogiMatchState::class.java)
-            ?: return@onActor Result.failure(IllegalStateException("مسابقه فعال «یوگی» وجود ندارد."))
-        if (yg.phase != YogiPhase.POSE_ADOPT) {
-            return@onActor Result.failure(IllegalStateException("کارت حرکتی فعالی برای انصراف وجود ندارد."))
-        }
-        val cmd = YogiCommand.ForfeitPose(
-            playerId = localPlayerId,
-            expectedTurnSeq = yg.turnSequenceNumber,
-            nowLogicalMs = maxOf(yg.lastEventLogicalMs + 1L, clock.nowMs())
-        )
-        val actionId = ActionId("yg-forfeit-${yg.matchId}-t${yg.turnSequenceNumber}")
-        enqueueCommandOnActor(actionId, YogiBinaryCodec.encodeToEnvelope(cmd))
-        publishSnapshot()
-        Result.success(actionId)
+        gameCommandHandler.forfeitYogiPose()
     }
 
     suspend fun reportYogiViolation(targetPlayerId: PlayerId): Result<ActionId> = onActor {
-        val yg = stateMachine?.activeGameStateAs(YogiMatchState::class.java)
-            ?: return@onActor Result.failure(IllegalStateException("مسابقه فعال «یوگی» وجود ندارد."))
-        if (yg.phase != YogiPhase.TURN_DRAW &&
-            yg.phase != YogiPhase.POSE_ADOPT &&
-            yg.phase != YogiPhase.SUDDEN_DEATH_HOLD
-        ) {
-            return@onActor Result.failure(IllegalStateException("در این مرحله امکان گزارش خطا وجود ندارد."))
-        }
-        val cmd = YogiCommand.ReportViolation(
-            reporterPlayerId = localPlayerId,
-            targetPlayerId = targetPlayerId,
-            nowLogicalMs = maxOf(yg.lastEventLogicalMs + 1L, clock.nowMs())
-        )
-        val actionId = ActionId("yg-report-${yg.matchId}-t${yg.turnSequenceNumber}-${targetPlayerId.value.take(12)}")
-        enqueueCommandOnActor(actionId, YogiBinaryCodec.encodeToEnvelope(cmd))
-        publishSnapshot()
-        Result.success(actionId)
+        gameCommandHandler.reportYogiViolation(targetPlayerId)
     }
 
     suspend fun confirmYogiViolation(): Result<ActionId> = onActor {
-        val yg = stateMachine?.activeGameStateAs(YogiMatchState::class.java)
-            ?: return@onActor Result.failure(IllegalStateException("مسابقه فعال «یوگی» وجود ندارد."))
-        if (yg.phase != YogiPhase.VIOLATION_REVIEW) {
-            return@onActor Result.failure(IllegalStateException("داوری خطای فعالی وجود ندارد."))
-        }
-        val cmd = YogiCommand.ConfirmViolation(
-            actorPlayerId = localPlayerId,
-            expectedTurnSeq = yg.turnSequenceNumber,
-            nowLogicalMs = maxOf(yg.lastEventLogicalMs + 1L, clock.nowMs())
-        )
-        val actionId = ActionId("yg-confirm-${yg.matchId}-t${yg.turnSequenceNumber}")
-        enqueueCommandOnActor(actionId, YogiBinaryCodec.encodeToEnvelope(cmd))
-        publishSnapshot()
-        Result.success(actionId)
+        gameCommandHandler.confirmYogiViolation()
     }
 
     suspend fun dismissYogiViolation(): Result<ActionId> = onActor {
-        val yg = stateMachine?.activeGameStateAs(YogiMatchState::class.java)
-            ?: return@onActor Result.failure(IllegalStateException("مسابقه فعال «یوگی» وجود ندارد."))
-        if (yg.phase != YogiPhase.VIOLATION_REVIEW) {
-            return@onActor Result.failure(IllegalStateException("داوری خطای فعالی وجود ندارد."))
-        }
-        val cmd = YogiCommand.DismissViolation(
-            actorPlayerId = localPlayerId,
-            expectedTurnSeq = yg.turnSequenceNumber,
-            nowLogicalMs = maxOf(yg.lastEventLogicalMs + 1L, clock.nowMs())
-        )
-        val actionId = ActionId("yg-dismiss-${yg.matchId}-t${yg.turnSequenceNumber}")
-        enqueueCommandOnActor(actionId, YogiBinaryCodec.encodeToEnvelope(cmd))
-        publishSnapshot()
-        Result.success(actionId)
+        gameCommandHandler.dismissYogiViolation()
     }
 
     suspend fun declareYogiSharedVictory(): Result<ActionId> = onActor {
-        val yg = stateMachine?.activeGameStateAs(YogiMatchState::class.java)
-            ?: return@onActor Result.failure(IllegalStateException("مسابقه فعال «یوگی» وجود ندارد."))
-        if (yg.phase != YogiPhase.SUDDEN_DEATH_HOLD) {
-            return@onActor Result.failure(IllegalStateException("بازی در مرحله پایداری نهایی نیست."))
-        }
-        val cmd = YogiCommand.DeclareSharedTieVictory(
-            actorPlayerId = localPlayerId,
-            expectedTurnSeq = yg.turnSequenceNumber,
-            nowLogicalMs = maxOf(yg.lastEventLogicalMs + 1L, clock.nowMs())
-        )
-        val actionId = ActionId("yg-shared-win-${yg.matchId}-t${yg.turnSequenceNumber}")
-        enqueueCommandOnActor(actionId, YogiBinaryCodec.encodeToEnvelope(cmd))
-        publishSnapshot()
-        Result.success(actionId)
+        gameCommandHandler.declareYogiSharedVictory()
     }
 
     suspend fun completeKhafashiCountStep(expectedStep: Int): Result<ActionId> = onActor {
-        val kh = stateMachine?.activeGameStateAs(KhafashiMatchState::class.java)
-            ?: return@onActor Result.failure(IllegalStateException("مسابقه فعال «خفاشی» وجود ندارد."))
-        if (kh.phase != KhafashiPhase.COUNTING || kh.currentStep != expectedStep) {
-            return@onActor Result.failure(IllegalStateException("این شماره دیگر فعال نیست یا قبلاً ثبت شده است."))
-        }
-        val cmd = KhafashiCommand.CompleteCountStep(
-            playerId = localPlayerId,
-            expectedStep = expectedStep,
-            nowLogicalMs = maxOf(kh.lastEventLogicalMs + 1L, clock.nowMs())
-        )
-        val actionId = ActionId(
-            "kh-step-${kh.matchId}-r${kh.completedRunsCount}-a${kh.roundAttemptSeq}-s$expectedStep"
-        )
-        enqueueCommandOnActor(actionId, KhafashiBinaryCodec.encodeToEnvelope(cmd))
-        publishSnapshot()
-        Result.success(actionId)
+        gameCommandHandler.completeKhafashiCountStep(expectedStep)
     }
 
     suspend fun reportKhafashiMistake(accusedPlayerId: PlayerId? = null): Result<ActionId> = onActor {
-        val kh = stateMachine?.activeGameStateAs(KhafashiMatchState::class.java)
-            ?: return@onActor Result.failure(IllegalStateException("مسابقه فعال «خفاشی» وجود ندارد."))
-        if (kh.phase != KhafashiPhase.COUNTING) {
-            return@onActor Result.failure(IllegalStateException("گزارش اشتباه فقط هنگام شمارش فعال است."))
-        }
-        val cmd = KhafashiCommand.ReportMistake(
-            reporterPlayerId = localPlayerId,
-            accusedPlayerId = accusedPlayerId ?: kh.currentTurnPlayerId,
-            stepIndex = kh.currentStep,
-            reason = KhafashiMistakeReason.PLAYER_ERROR,
-            nowLogicalMs = maxOf(kh.lastEventLogicalMs + 1L, clock.nowMs())
-        )
-        val actionId = ActionId(
-            "kh-report-${kh.matchId}-r${kh.completedRunsCount}-a${kh.roundAttemptSeq}-s${kh.currentStep}-t${kh.turnSequenceNumber}"
-        )
-        enqueueCommandOnActor(actionId, KhafashiBinaryCodec.encodeToEnvelope(cmd))
-        publishSnapshot()
-        Result.success(actionId)
+        gameCommandHandler.reportKhafashiMistake(accusedPlayerId)
     }
 
     suspend fun confirmKhafashiMistake(): Result<ActionId> = onActor {
-        val kh = stateMachine?.activeGameStateAs(KhafashiMatchState::class.java)
-            ?: return@onActor Result.failure(IllegalStateException("مسابقه فعال «خفاشی» وجود ندارد."))
-        if (kh.phase != KhafashiPhase.MISTAKE_REVIEW) {
-            return@onActor Result.failure(IllegalStateException("داوری اشتباه فعالی وجود ندارد."))
-        }
-        val cmd = KhafashiCommand.ConfirmMistake(
-            actorPlayerId = localPlayerId,
-            expectedTurnSeq = kh.turnSequenceNumber,
-            nowLogicalMs = maxOf(kh.lastEventLogicalMs + 1L, clock.nowMs())
-        )
-        val actionId = ActionId("kh-confirm-mistake-${kh.matchId}-t${kh.turnSequenceNumber}")
-        enqueueCommandOnActor(actionId, KhafashiBinaryCodec.encodeToEnvelope(cmd))
-        publishSnapshot()
-        Result.success(actionId)
+        gameCommandHandler.confirmKhafashiMistake()
     }
 
     suspend fun dismissKhafashiMistake(): Result<ActionId> = onActor {
-        val kh = stateMachine?.activeGameStateAs(KhafashiMatchState::class.java)
-            ?: return@onActor Result.failure(IllegalStateException("مسابقه فعال «خفاشی» وجود ندارد."))
-        if (kh.phase != KhafashiPhase.MISTAKE_REVIEW) {
-            return@onActor Result.failure(IllegalStateException("داوری اشتباه فعالی وجود ندارد."))
-        }
-        val cmd = KhafashiCommand.DismissMistake(
-            actorPlayerId = localPlayerId,
-            expectedTurnSeq = kh.turnSequenceNumber,
-            nowLogicalMs = maxOf(kh.lastEventLogicalMs + 1L, clock.nowMs())
-        )
-        val actionId = ActionId("kh-dismiss-mistake-${kh.matchId}-t${kh.turnSequenceNumber}")
-        enqueueCommandOnActor(actionId, KhafashiBinaryCodec.encodeToEnvelope(cmd))
-        publishSnapshot()
-        Result.success(actionId)
+        gameCommandHandler.dismissKhafashiMistake()
     }
 
     suspend fun acknowledgeKhafashiNewRule(): Result<ActionId> = onActor {
-        val kh = stateMachine?.activeGameStateAs(KhafashiMatchState::class.java)
-            ?: return@onActor Result.failure(IllegalStateException("مسابقه فعال «خفاشی» وجود ندارد."))
-        if (kh.phase != KhafashiPhase.NEW_RULE_REVEAL) {
-            return@onActor Result.failure(IllegalStateException("صفحه قانون جدید فعال نیست."))
-        }
-        val cmd = KhafashiCommand.AcknowledgeNewRule(
-            actorPlayerId = localPlayerId,
-            completedRunIndex = kh.completedRunsCount,
-            nowLogicalMs = maxOf(kh.lastEventLogicalMs + 1L, clock.nowMs())
-        )
-        val actionId = ActionId("kh-ack-rule-${kh.matchId}-r${kh.completedRunsCount}")
-        enqueueCommandOnActor(actionId, KhafashiBinaryCodec.encodeToEnvelope(cmd))
-        publishSnapshot()
-        Result.success(actionId)
+        gameCommandHandler.acknowledgeKhafashiNewRule()
     }
 
     suspend fun playChaharBargCard(
         slotRef: DeckSlotRef,
         capturedTableSlotRefs: List<DeckSlotRef> = emptyList()
     ): Result<ActionId> = onActor {
-        val cb = stateMachine?.activeGameStateAs(ChaharBargMatchState::class.java)
-            ?: return@onActor Result.failure(IllegalStateException("مسابقه فعال «چهاربرگ / پاسور» وجود ندارد."))
-        val roomId = activeRoomId
-            ?: return@onActor Result.failure(IllegalStateException("اتاق فعالی وجود ندارد."))
-        val resolvedEntry = chaharBargDriver.resolveOrOpenLocalCard(
-            roomId = roomId,
-            matchState = cb,
-            localPlayerId = localPlayerId,
-            localHpkeKeyPair = localHpkeKeyPair,
-            sealerHook = hpkeSealerHook,
-            slotRef = slotRef
-        ) ?: return@onActor Result.failure(IllegalStateException("این کارت در دست رمزنگاری‌شده شما یافت نشد."))
-        val cmd = ChaharBargCommand.PlayCard(
-            playerId = localPlayerId,
-            entry = resolvedEntry.toSecretEntry(),
-            capturedTableSlotRefs = capturedTableSlotRefs,
-            nowLogicalMs = maxOf(cb.lastEventLogicalMs + 1L, clock.nowMs())
-        )
-        val actionId = ActionId(
-            "cb-play-${cb.matchId}-h${cb.handIndex}-t${cb.turnCounter}-${slotRef.deckEpoch}_${slotRef.slotIndex}"
-        )
-        enqueueCommandOnActor(actionId, ChaharBargBinaryCodec.encodeToEnvelope(cmd))
-        publishSnapshot()
-        Result.success(actionId)
+        gameCommandHandler.playChaharBargCard(slotRef, capturedTableSlotRefs)
     }
 
     suspend fun advanceChaharBargAfterHandResults(): Result<ActionId> = onActor {
-        val cb = stateMachine?.activeGameStateAs(ChaharBargMatchState::class.java)
-            ?: return@onActor Result.failure(IllegalStateException("مسابقه فعال «چهاربرگ / پاسور» وجود ندارد."))
-        val cmd = ChaharBargCommand.AdvanceToNextHand(
-            actorPlayerId = localPlayerId,
-            completedHandIndex = cb.handIndex,
-            nowLogicalMs = maxOf(cb.lastEventLogicalMs + 1L, clock.nowMs())
-        )
-        val actionId = ActionId("cb-adv-${cb.matchId}-h${cb.handIndex}")
-        enqueueCommandOnActor(actionId, ChaharBargBinaryCodec.encodeToEnvelope(cmd))
-        publishSnapshot()
-        Result.success(actionId)
+        gameCommandHandler.advanceChaharBargAfterHandResults()
     }
 
     suspend fun selectHokmTrump(trumpSuit: PlayingSuit): Result<ActionId> = onActor {
-        val hokm = stateMachine?.activeGameStateAs(HokmMatchState::class.java)
-            ?: return@onActor Result.failure(IllegalStateException("مسابقه فعال «حکم» وجود ندارد."))
-        if (hokm.phase != HokmPhase.TRUMP_SELECTION || hokm.hakemPlayerId != localPlayerId) {
-            return@onActor Result.failure(IllegalStateException("تنها حاکم در مرحله انتخاب حکم می‌تواند خال حکم را انتخاب کند."))
-        }
-        val cmd = HokmCommand.SelectTrumpSuit(
-            playerId = localPlayerId,
-            trumpSuit = trumpSuit,
-            nowLogicalMs = maxOf(hokm.lastEventLogicalMs + 1L, clock.nowMs())
-        )
-        val actionId = ActionId("hokm-trump-${hokm.matchId}-h${hokm.handIndex}-${trumpSuit.wireCode}")
-        enqueueCommandOnActor(actionId, HokmBinaryCodec.encodeToEnvelope(cmd))
-        publishSnapshot()
-        Result.success(actionId)
+        gameCommandHandler.selectHokmTrump(trumpSuit)
     }
 
     suspend fun playHokmCard(slotRef: DeckSlotRef): Result<ActionId> = onActor {
-        val hokm = stateMachine?.activeGameStateAs(HokmMatchState::class.java)
-            ?: return@onActor Result.failure(IllegalStateException("مسابقه فعال «حکم» وجود ندارد."))
-        val roomId = activeRoomId
-            ?: return@onActor Result.failure(IllegalStateException("اتاق فعالی وجود ندارد."))
-        if (hokm.phase != HokmPhase.PLAYING || hokm.currentTurnPlayerId != localPlayerId) {
-            return@onActor Result.failure(IllegalStateException("اکنون نوبت بازی شما نیست."))
-        }
-        val (cardEntry, currentHand) = hokmDriver.resolveOrOpenLocalCardAndHand(
-            roomId = roomId,
-            matchState = hokm,
-            localPlayerId = localPlayerId,
-            localHpkeKeyPair = localHpkeKeyPair,
-            sealerHook = hpkeSealerHook,
-            slotRef = slotRef
-        )
-        val resolvedEntry = cardEntry
-            ?: return@onActor Result.failure(IllegalStateException("این کارت در دست رمزنگاری‌شده شما یافت نشد."))
-        if (!hokm.isCardLegalToPlay(resolvedEntry.card, currentHand.map { it.card })) {
-            val leadSuit = hokm.currentTrick.firstOrNull()?.card?.suit
-            val msg = if (leadSuit != null) {
-                "باید خال زمینه (${leadSuit.titleFa}) را بازی کنید."
-            } else {
-                "این کارت در حال حاضر مجاز نیست."
-            }
-            return@onActor Result.failure(IllegalStateException(msg))
-        }
-        val cmd = HokmCommand.PlayCard(
-            playerId = localPlayerId,
-            entry = resolvedEntry.toSecretEntry(),
-            nowLogicalMs = maxOf(hokm.lastEventLogicalMs + 1L, clock.nowMs())
-        )
-        val actionId = ActionId(
-            "hokm-play-${hokm.matchId}-h${hokm.handIndex}-t${hokm.turnCounter}-${slotRef.deckEpoch}_${slotRef.slotIndex}"
-        )
-        enqueueCommandOnActor(actionId, HokmBinaryCodec.encodeToEnvelope(cmd))
-        publishSnapshot()
-        Result.success(actionId)
+        gameCommandHandler.playHokmCard(slotRef)
     }
 
     suspend fun advanceHokmAfterHandResults(): Result<ActionId> = onActor {
-        val hokm = stateMachine?.activeGameStateAs(HokmMatchState::class.java)
-            ?: return@onActor Result.failure(IllegalStateException("مسابقه فعال «حکم» وجود ندارد."))
-        val cmd = HokmCommand.AdvanceToNextHand(
-            actorPlayerId = localPlayerId,
-            completedHandIndex = hokm.handIndex,
-            nowLogicalMs = maxOf(hokm.lastEventLogicalMs + 1L, clock.nowMs())
-        )
-        val actionId = ActionId("hokm-adv-${hokm.matchId}-h${hokm.handIndex}")
-        enqueueCommandOnActor(actionId, HokmBinaryCodec.encodeToEnvelope(cmd))
-        publishSnapshot()
-        Result.success(actionId)
+        gameCommandHandler.advanceHokmAfterHandResults()
     }
 
     suspend fun updateLocalDraft(category: String, value: String): Boolean = onActor {
-        val updated = localDraftController.updateAnswer(category, value)
-        if (updated) publishSnapshot()
-        updated
+        gameCommandHandler.updateLocalDraft(category, value)
     }
 
     suspend fun pressStop(): Result<ActionId> = onActor {
-        val esm = currentEsmFamilState()
-            ?: return@onActor Result.failure(IllegalStateException("No active EsmFamil match"))
-        val round = esm.currentRound
-            ?: return@onActor Result.failure(IllegalStateException("No active round"))
-        val frozen = localDraftController.lockForFlush(round.roundIndex)
-            ?: localDraftController.snapshot().entries
-        flushedRounds += round.roundIndex
-        val cmd = EsmFamilCommand.PressStop(
-            playerId = localPlayerId,
-            roundIndex = round.roundIndex,
-            answersSnapshot = frozen,
-            nowLogicalMs = maxOf(round.lastEventLogicalMs + 1L, clock.nowMs())
-        )
-        val actionId = ActionId("stop-${activeRoomId?.value}-r${round.roundIndex}-${localPlayerId.value}")
-        enqueueCommandOnActor(actionId, EsmFamilBinaryCodec.encodeToEnvelope(cmd))
-        publishSnapshot()
-        Result.success(actionId)
+        gameCommandHandler.pressStop()
     }
 
     suspend fun submitWordScore(
@@ -1870,46 +1068,15 @@ class LiveSessionRuntimeController(
         category: String,
         score: Int
     ): Result<ActionId> = onActor {
-        val round = currentEsmFamilState()?.currentRound
-            ?: return@onActor Result.failure(IllegalStateException("No active round"))
-        val cmd = EsmFamilCommand.SetWordScore(
-            actorPlayerId = localPlayerId,
-            roundIndex = round.roundIndex,
-            targetPlayerId = targetPlayerId,
-            category = category,
-            score = score
-        )
-        val actionId = nextActionId("score")
-        enqueueCommandOnActor(actionId, EsmFamilBinaryCodec.encodeToEnvelope(cmd))
-        publishSnapshot()
-        Result.success(actionId)
+        gameCommandHandler.submitWordScore(targetPlayerId, category, score)
     }
 
     suspend fun approveScores(): Result<ActionId> = onActor {
-        val round = currentEsmFamilState()?.currentRound
-            ?: return@onActor Result.failure(IllegalStateException("No active round"))
-        val cmd = EsmFamilCommand.ApproveRoundScores(
-            playerId = localPlayerId,
-            roundIndex = round.roundIndex
-        )
-        val actionId = ActionId("approve-${activeRoomId?.value}-r${round.roundIndex}-${localPlayerId.value}")
-        enqueueCommandOnActor(actionId, EsmFamilBinaryCodec.encodeToEnvelope(cmd))
-        publishSnapshot()
-        Result.success(actionId)
+        gameCommandHandler.approveScores()
     }
 
     suspend fun advanceAfterRoundResults(): Result<ActionId> = onActor {
-        val round = currentEsmFamilState()?.currentRound
-            ?: return@onActor Result.failure(IllegalStateException("No active round"))
-        val cmd = EsmFamilCommand.AdvanceAfterRoundResults(
-            actorPlayerId = localPlayerId,
-            roundIndex = round.roundIndex,
-            nowLogicalMs = maxOf(round.lastEventLogicalMs + 1L, clock.nowMs())
-        )
-        val actionId = ActionId("advance-${activeRoomId?.value}-r${round.roundIndex}")
-        enqueueCommandOnActor(actionId, EsmFamilBinaryCodec.encodeToEnvelope(cmd))
-        publishSnapshot()
-        Result.success(actionId)
+        gameCommandHandler.advanceAfterRoundResults()
     }
 
     suspend fun castEarlyTerminationVote(
@@ -2035,7 +1202,7 @@ class LiveSessionRuntimeController(
                 chaharBargDriver.reset()
                 hokmDriver.clearSecrets()
                 hokmDriver.reset()
-                anchoredTimerStartClockMs.clear()
+                timerCoordinator.reset()
                 securityManager.closeAllAndZeroize()
                 publishSnapshot()
             }
@@ -2801,685 +1968,110 @@ class LiveSessionRuntimeController(
         }
     }
 
-    private fun localAnchoredRemainingMs(
-        instanceKey: String,
-        remoteStartedAtMs: Long,
-        durationMs: Long,
-        nowMs: Long
-    ): Long {
-        val safeDuration = durationMs.coerceAtLeast(0L)
-        val anchorMs = anchoredTimerStartClockMs.getOrPut(instanceKey) {
-            if (anchoredTimerStartClockMs.size >= 48) {
-                anchoredTimerStartClockMs.keys.firstOrNull()?.let { anchoredTimerStartClockMs.remove(it) }
-            }
-            if (nowMs >= remoteStartedAtMs && (nowMs - remoteStartedAtMs) <= 250L) {
-                remoteStartedAtMs
-            } else {
-                nowMs
-            }
-        }
-        val elapsed = (nowMs - anchorMs).coerceAtLeast(0L)
-        return (safeDuration - elapsed).coerceAtLeast(0L)
+    private fun buildSnapshotTimerInput(): SessionTimerInput {
+        val sm = stateMachine ?: return SessionTimerInput(activeRoomId = activeRoomId, roomState = null)
+        return SessionTimerInput(
+            activeRoomId = activeRoomId,
+            roomState = sm.roomState,
+            esmFamil = currentEsmFamilState(),
+            dotsAndBoxes = currentDotsAndBoxesState(),
+            mensch = currentMenschState(),
+            spy = currentSpyState(),
+            codenames = currentCodenamesState(),
+            uno = currentUnoState(),
+            haftKhabis = currentHaftKhabisState(),
+            chaharBarg = currentChaharBargState(),
+            hokm = currentHokmState(),
+            khafashi = currentKhafashiState(),
+            yogi = currentYogiState()
+        )
     }
 
-    private fun computeSyncedTimersSnapshotOnActor(nowMs: Long): Map<String, Long> {
-        val sm = stateMachine ?: return emptyMap()
-        val room = sm.roomState
-        val result = LinkedHashMap<String, Long>()
-
-        val activeVote = room.activeVote
-        if (activeVote != null && activeVote.isOpen) {
-            val duration = (activeVote.expiresAtLogicalMs - activeVote.startedAtLogicalMs).coerceAtLeast(0L)
-            result[SyncedTimerKeys.EARLY_TERMINATION_VOTE] = localAnchoredRemainingMs(
-                instanceKey = "vote:${activeRoomId?.value}:${activeVote.voteId}",
-                remoteStartedAtMs = activeVote.startedAtLogicalMs,
-                durationMs = duration,
-                nowMs = nowMs
-            )
-        } else {
-            val lastVote = room.lastCompletedVote
-            if (lastVote != null &&
-                (lastVote.resolution == com.example.governance.VoteResolution.FAILED_REJECTED ||
-                    lastVote.resolution == com.example.governance.VoteResolution.EXPIRED_TIMEOUT)
-            ) {
-                val cooldownStart = (room.nextEarlyTerminationAllowedAtMs - 30_000L).coerceAtLeast(0L)
-                val rem = localAnchoredRemainingMs(
-                    instanceKey = "vote_cd:${activeRoomId?.value}:${lastVote.voteId}:${room.nextEarlyTerminationAllowedAtMs}",
-                    remoteStartedAtMs = cooldownStart,
-                    durationMs = 30_000L,
-                    nowMs = nowMs
-                )
-                if (rem > 0L) {
-                    result[SyncedTimerKeys.EARLY_TERMINATION_COOLDOWN] = rem
-                }
-            }
-        }
-
-        val esm = currentEsmFamilState()
-        val esmRound = esm?.currentRound
-        if (esm != null && esmRound != null) {
-            if (esm.phase == EsmFamilRoundPhase.WRITING) {
-                val limitMs = esm.config.roundTimeLimitMs
-                if (limitMs != null) {
-                    result[SyncedTimerKeys.ESMFAMIL_ROUND] = localAnchoredRemainingMs(
-                        instanceKey = "ef_write:${activeRoomId?.value}:${room.completedMatchCount}:${esmRound.roundIndex}:${esmRound.startedAtLogicalMs}",
-                        remoteStartedAtMs = esmRound.startedAtLogicalMs,
-                        durationMs = limitMs,
-                        nowMs = nowMs
-                    )
-                }
-            } else if (esm.phase == EsmFamilRoundPhase.LOCKED_COLLECTING) {
-                val graceDeadline = esmRound.lockFlushDeadlineLogicalMs
-                if (graceDeadline != null) {
-                    val graceStart = graceDeadline - esm.config.lockFlushGraceMs
-                    result[SyncedTimerKeys.ESMFAMIL_LOCK_GRACE] = localAnchoredRemainingMs(
-                        instanceKey = "ef_grace:${activeRoomId?.value}:${room.completedMatchCount}:${esmRound.roundIndex}:$graceDeadline",
-                        remoteStartedAtMs = graceStart,
-                        durationMs = esm.config.lockFlushGraceMs,
-                        nowMs = nowMs
-                    )
-                }
-            }
-        }
-
-        val db = currentDotsAndBoxesState()
-        if (db != null && db.phase == DotsAndBoxesPhase.PLAYING) {
-            val turnLimitMs = db.config.turnTimeLimitMs
-            val startedMs = db.turnStartedAtLogicalMs
-            if (turnLimitMs != null && startedMs != null) {
-                result[SyncedTimerKeys.DOTS_AND_BOXES_TURN] = localAnchoredRemainingMs(
-                    instanceKey = "db:${activeRoomId?.value}:${room.completedMatchCount}:${db.turnSequenceNumber}:$startedMs",
-                    remoteStartedAtMs = startedMs,
-                    durationMs = turnLimitMs,
-                    nowMs = nowMs
-                )
-            }
-        }
-
-        val mensch = currentMenschState()
-        if (mensch != null && mensch.phase != MenschPhase.MATCH_OVER) {
-            val turnLimitMs = mensch.config.turnTimeLimitMs
-            val startedMs = mensch.turnStartedAtLogicalMs
-            if (turnLimitMs != null && startedMs != null) {
-                result[SyncedTimerKeys.MENSCH_TURN] = localAnchoredRemainingMs(
-                    instanceKey = "mensch:${activeRoomId?.value}:${room.completedMatchCount}:${mensch.turnSequenceNumber}:$startedMs",
-                    remoteStartedAtMs = startedMs,
-                    durationMs = turnLimitMs,
-                    nowMs = nowMs
-                )
-            }
-        }
-
-        val spy = currentSpyState()
-        val spyRound = spy?.currentRound
-        if (spy != null && spyRound != null) {
-            if (spy.phase == SpyRoundPhase.DISCUSSION && !spyRound.awaitingReveal) {
-                val resumed = spyRound.discussionResumedAtLogicalMs
-                if (resumed != null) {
-                    result[SyncedTimerKeys.SPY_DISCUSSION] = localAnchoredRemainingMs(
-                        instanceKey = "spy_disc:${spy.matchId}:${spyRound.roundIndex}:$resumed:${spyRound.discussionRemainingMs}",
-                        remoteStartedAtMs = resumed,
-                        durationMs = spyRound.discussionRemainingMs,
-                        nowMs = nowMs
-                    )
-                } else {
-                    result[SyncedTimerKeys.SPY_DISCUSSION] = spyRound.discussionRemainingMs
-                }
-            }
-            val spyVote = spyRound.activeVote
-            if ((spy.phase == SpyRoundPhase.VOTING || spy.phase == SpyRoundPhase.FINAL_VOTING) && spyVote != null) {
-                val duration = (spyVote.expiresAtLogicalMs - spyVote.startedAtLogicalMs).coerceAtLeast(0L)
-                result[SyncedTimerKeys.SPY_VOTE] = localAnchoredRemainingMs(
-                    instanceKey = "spy_vote:${spy.matchId}:${spyRound.roundIndex}:${spyVote.voteSeq}",
-                    remoteStartedAtMs = spyVote.startedAtLogicalMs,
-                    durationMs = duration,
-                    nowMs = nowMs
-                )
-            }
-        }
-
-        val cn = currentCodenamesState()
-        val cnTimerMs = cn?.config?.turnTimerMs
-        val cnStarted = cn?.turnPhaseStartedAtLogicalMs
-        if (cn != null &&
-            cnTimerMs != null &&
-            cnStarted != null &&
-            (cn.phase == CodenamesPhase.SPYMASTER_CLUE || cn.phase == CodenamesPhase.OPERATIVE_GUESS)
-        ) {
-            result[SyncedTimerKeys.CODENAMES_TURN] = localAnchoredRemainingMs(
-                instanceKey = "cn:${cn.matchId}:${cn.turnCounter}:${cn.phase}:$cnStarted",
-                remoteStartedAtMs = cnStarted,
-                durationMs = cnTimerMs,
-                nowMs = nowMs
-            )
-        }
-
-        val uno = currentUnoState()
-        val unoTimerMs = uno?.config?.turnTimerMs
-        if (uno != null &&
-            unoTimerMs != null &&
-            (uno.phase == UnoPhase.OPENING_WILD_COLOR || uno.phase == UnoPhase.PLAYING)
-        ) {
-            result[SyncedTimerKeys.UNO_TURN] = localAnchoredRemainingMs(
-                instanceKey = "uno:${uno.matchId}:${uno.roundIndex}:${uno.turnCounter}:${uno.phase}:${uno.turnStartedAtLogicalMs}",
-                remoteStartedAtMs = uno.turnStartedAtLogicalMs,
-                durationMs = unoTimerMs,
-                nowMs = nowMs
-            )
-        }
-
-        val hk = currentHaftKhabisState()
-        val hkTimerMs = hk?.config?.turnTimerMs
-        if (hk != null &&
-            hkTimerMs != null &&
-            (hk.phase == HaftKhabisPhase.OPENING_SUIT_PICK || hk.phase == HaftKhabisPhase.PLAYING)
-        ) {
-            result[SyncedTimerKeys.HAFT_KHABIS_TURN] = localAnchoredRemainingMs(
-                instanceKey = "hk:${hk.matchId}:${hk.roundIndex}:${hk.turnCounter}:${hk.phase}:${hk.turnStartedAtLogicalMs}",
-                remoteStartedAtMs = hk.turnStartedAtLogicalMs,
-                durationMs = hkTimerMs,
-                nowMs = nowMs
-            )
-        }
-
-        val cb = currentChaharBargState()
-        val cbTimerMs = cb?.config?.turnTimerMs
-        if (cb != null &&
-            cbTimerMs != null &&
-            (cb.phase == ChaharBargPhase.WAVE_ROUBAZ_EXPOSE || cb.phase == ChaharBargPhase.PLAYING)
-        ) {
-            val started = if (cb.phase == ChaharBargPhase.WAVE_ROUBAZ_EXPOSE) {
-                cb.phaseStartedAtLogicalMs
-            } else {
-                cb.turnStartedAtLogicalMs
-            }
-            result[SyncedTimerKeys.CHAHAR_BARG_TURN] = localAnchoredRemainingMs(
-                instanceKey = "cb:${cb.matchId}:${cb.handIndex}:${cb.currentWaveIndex}:${cb.turnCounter}:${cb.phase}:$started",
-                remoteStartedAtMs = started,
-                durationMs = cbTimerMs,
-                nowMs = nowMs
-            )
-        }
-
-        val hokm = currentHokmState()
-        val hokmTimerMs = hokm?.config?.turnTimerMs
-        if (hokm != null &&
-            hokmTimerMs != null &&
-            (hokm.phase == HokmPhase.TRUMP_SELECTION || hokm.phase == HokmPhase.PLAYING)
-        ) {
-            val started = if (hokm.phase == HokmPhase.TRUMP_SELECTION) {
-                hokm.phaseStartedAtLogicalMs
-            } else {
-                hokm.turnStartedAtLogicalMs
-            }
-            result[SyncedTimerKeys.HOKM_TURN] = localAnchoredRemainingMs(
-                instanceKey = "hokm:${hokm.matchId}:${hokm.handIndex}:${hokm.turnCounter}:${hokm.phase}:$started",
-                remoteStartedAtMs = started,
-                durationMs = hokmTimerMs,
-                nowMs = nowMs
-            )
-        }
-
-        val kh = currentKhafashiState()
-        val khLimitMs = kh?.config?.turnTimerMs
-        val khStarted = kh?.turnStartedAtLogicalMs
-        if (kh != null &&
-            kh.phase == KhafashiPhase.COUNTING &&
-            khLimitMs != null &&
-            khStarted != null
-        ) {
-            result[SyncedTimerKeys.KHAFASHI_TURN] = localAnchoredRemainingMs(
-                instanceKey = "kh:${kh.matchId}:${kh.completedRunsCount}:${kh.roundAttemptSeq}:${kh.currentStep}:${kh.turnSequenceNumber}:$khStarted",
-                remoteStartedAtMs = khStarted,
-                durationMs = khLimitMs,
-                nowMs = nowMs
-            )
-        }
-
-        val yg = currentYogiState()
-        val ygLimitMs = yg?.config?.poseAdoptTimerMs
-        val ygStarted = yg?.phaseStartedAtLogicalMs
-        if (yg != null &&
-            yg.phase == YogiPhase.POSE_ADOPT &&
-            ygLimitMs != null &&
-            ygStarted != null
-        ) {
-            result[SyncedTimerKeys.YOGI_POSE] = localAnchoredRemainingMs(
-                instanceKey = "yg:${yg.matchId}:${yg.turnSequenceNumber}:$ygStarted",
-                remoteStartedAtMs = ygStarted,
-                durationMs = ygLimitMs,
-                nowMs = nowMs
-            )
-        }
-
-        return result
+    private fun buildActiveTimerInput(): SessionTimerInput {
+        val sm = stateMachine ?: return SessionTimerInput(activeRoomId = activeRoomId, roomState = null)
+        return SessionTimerInput(
+            activeRoomId = activeRoomId,
+            roomState = sm.roomState,
+            esmFamil = sm.activeGameStateAs(EsmFamilMatchState::class.java),
+            dotsAndBoxes = sm.activeGameStateAs(DotsAndBoxesMatchState::class.java),
+            mensch = sm.activeGameStateAs(MenschMatchState::class.java),
+            spy = sm.activeGameStateAs(SpyMatchState::class.java),
+            codenames = sm.activeGameStateAs(CodenamesMatchState::class.java),
+            uno = sm.activeGameStateAs(UnoMatchState::class.java),
+            haftKhabis = sm.activeGameStateAs(HaftKhabisMatchState::class.java),
+            chaharBarg = sm.activeGameStateAs(ChaharBargMatchState::class.java),
+            hokm = sm.activeGameStateAs(HokmMatchState::class.java),
+            khafashi = sm.activeGameStateAs(KhafashiMatchState::class.java),
+            yogi = sm.activeGameStateAs(YogiMatchState::class.java)
+        )
     }
+
+    private fun computeSyncedTimersSnapshotOnActor(nowMs: Long): Map<String, Long> =
+        timerCoordinator.computeSyncedTimersSnapshot(buildSnapshotTimerInput(), nowMs)
 
     private fun driveLogicalTimeoutsOnActor(node: RaftNode) {
         if (node.role != RaftRole.LEADER || !node.noOpCommittedInCurrentTerm) return
         val nowMs = clock.nowMs()
-        val room = stateMachine?.roomState
-        val activeVote = room?.activeVote
-        if (activeVote != null && activeVote.isOpen) {
-            val voteDurationMs = (activeVote.expiresAtLogicalMs - activeVote.startedAtLogicalMs).coerceAtLeast(0L)
-            val voteRemaining = localAnchoredRemainingMs(
-                instanceKey = "vote:${activeRoomId?.value}:${activeVote.voteId}",
-                remoteStartedAtMs = activeVote.startedAtLogicalMs,
-                durationMs = voteDurationMs,
-                nowMs = nowMs
-            )
-            if (voteRemaining == 0L) {
-                val timeoutActionId = ActionId("vote-timeout-${activeRoomId?.value}-${activeVote.voteId}")
-                if (!node.stateMachine.isActionApplied(timeoutActionId)) {
-                    val effectiveNow = maxOf(nowMs, activeVote.expiresAtLogicalMs)
-                    node.proposeCommand(
-                        actionId = timeoutActionId,
-                        envelope = RoomGovernanceCodec.encodeToEnvelope(
-                            RoomGovernanceCommand.ResolveEarlyTerminationTimeout(
-                                voteId = activeVote.voteId,
-                                nowLogicalMs = effectiveNow
-                            )
-                        )
-                    )
-                }
-            }
-        }
-
-        val esm = stateMachine?.activeGameStateAs(EsmFamilMatchState::class.java)
-        val round = esm?.currentRound
-        if (esm != null && round != null) {
-            if (esm.phase == EsmFamilRoundPhase.WRITING) {
-                val limitMs = esm.config.roundTimeLimitMs
-                if (limitMs != null &&
-                    localAnchoredRemainingMs(
-                        instanceKey = "ef_write:${activeRoomId?.value}:${room?.completedMatchCount ?: 0}:${round.roundIndex}:${round.startedAtLogicalMs}",
-                        remoteStartedAtMs = round.startedAtLogicalMs,
-                        durationMs = limitMs,
-                        nowMs = nowMs
-                    ) == 0L
-                ) {
-                    val expireActionId = ActionId("round-timer-${activeRoomId?.value}-m${room?.completedMatchCount ?: 0}-r${round.roundIndex}")
-                    if (!node.stateMachine.isActionApplied(expireActionId)) {
-                        val effectiveNow = maxOf(nowMs, round.startedAtLogicalMs + limitMs)
-                        node.proposeCommand(
-                            actionId = expireActionId,
-                            envelope = EsmFamilBinaryCodec.encodeToEnvelope(
-                                EsmFamilCommand.ExpireRoundTimer(
-                                    roundIndex = round.roundIndex,
-                                    nowLogicalMs = effectiveNow
-                                )
-                            )
-                        )
-                    }
-                }
-            } else if (esm.phase == EsmFamilRoundPhase.LOCKED_COLLECTING) {
-                val graceDeadline = round.lockFlushDeadlineLogicalMs
-                if (graceDeadline != null &&
-                    localAnchoredRemainingMs(
-                        instanceKey = "ef_grace:${activeRoomId?.value}:${room?.completedMatchCount ?: 0}:${round.roundIndex}:$graceDeadline",
-                        remoteStartedAtMs = graceDeadline - esm.config.lockFlushGraceMs,
-                        durationMs = esm.config.lockFlushGraceMs,
-                        nowMs = nowMs
-                    ) == 0L
-                ) {
-                    val graceActionId = ActionId("lock-grace-${activeRoomId?.value}-m${room?.completedMatchCount ?: 0}-r${round.roundIndex}")
-                    if (!node.stateMachine.isActionApplied(graceActionId)) {
-                        val effectiveNow = maxOf(nowMs, graceDeadline)
-                        node.proposeCommand(
-                            actionId = graceActionId,
-                            envelope = EsmFamilBinaryCodec.encodeToEnvelope(
-                                EsmFamilCommand.ExpireLockFlushGrace(
-                                    roundIndex = round.roundIndex,
-                                    nowLogicalMs = effectiveNow
-                                )
-                            )
-                        )
-                    }
-                }
-            }
-        }
-
-        val db = stateMachine?.activeGameStateAs(DotsAndBoxesMatchState::class.java)
-        if (db != null && db.phase == DotsAndBoxesPhase.PLAYING) {
-            val turnLimitMs = db.config.turnTimeLimitMs
-            if (turnLimitMs != null) {
-                val startedMs = db.turnStartedAtLogicalMs
-                val matchNo = room?.completedMatchCount ?: 0
-                if (startedMs == null) {
-                    val startClockActionId = ActionId("db-clock-${activeRoomId?.value}-m$matchNo")
-                    if (!node.stateMachine.isActionApplied(startClockActionId)) {
-                        node.proposeCommand(
-                            actionId = startClockActionId,
-                            envelope = DotsAndBoxesBinaryCodec.encodeToEnvelope(
-                                DotsAndBoxesCommand.StartTurnClock(nowLogicalMs = nowMs)
-                            )
-                        )
-                    }
-                } else if (
-                    localAnchoredRemainingMs(
-                        instanceKey = "db:${activeRoomId?.value}:$matchNo:${db.turnSequenceNumber}:$startedMs",
-                        remoteStartedAtMs = startedMs,
-                        durationMs = turnLimitMs,
-                        nowMs = nowMs
-                    ) == 0L
-                ) {
-                    val expireTurnActionId = ActionId("db-timeout-${activeRoomId?.value}-m$matchNo-t${db.turnSequenceNumber}")
-                    if (!node.stateMachine.isActionApplied(expireTurnActionId)) {
-                        val effectiveNow = maxOf(nowMs, startedMs + turnLimitMs)
-                        node.proposeCommand(
-                            actionId = expireTurnActionId,
-                            envelope = DotsAndBoxesBinaryCodec.encodeToEnvelope(
-                                DotsAndBoxesCommand.ExpireTurnTimer(
-                                    expectedTurnSeq = db.turnSequenceNumber,
-                                    nowLogicalMs = effectiveNow
-                                )
-                            )
-                        )
-                    }
-                }
-            }
-        }
-
-        val mensch = stateMachine?.activeGameStateAs(MenschMatchState::class.java)
-        if (mensch != null && mensch.phase != MenschPhase.MATCH_OVER) {
-            val turnLimitMs = mensch.config.turnTimeLimitMs
-            if (turnLimitMs != null) {
-                val startedMs = mensch.turnStartedAtLogicalMs
-                val matchNo = room?.completedMatchCount ?: 0
-                if (startedMs == null) {
-                    val startClockActionId = ActionId("mensch-clock-${activeRoomId?.value}-m$matchNo")
-                    if (!node.stateMachine.isActionApplied(startClockActionId)) {
-                        node.proposeCommand(
-                            actionId = startClockActionId,
-                            envelope = MenschBinaryCodec.encodeToEnvelope(
-                                MenschCommand.StartTurnClock(nowLogicalMs = nowMs)
-                            )
-                        )
-                    }
-                } else if (
-                    localAnchoredRemainingMs(
-                        instanceKey = "mensch:${activeRoomId?.value}:$matchNo:${mensch.turnSequenceNumber}:$startedMs",
-                        remoteStartedAtMs = startedMs,
-                        durationMs = turnLimitMs,
-                        nowMs = nowMs
-                    ) == 0L
-                ) {
-                    val expireTurnActionId = ActionId("mensch-timeout-${activeRoomId?.value}-m$matchNo-t${mensch.turnSequenceNumber}")
-                    if (!node.stateMachine.isActionApplied(expireTurnActionId)) {
-                        val effectiveNow = maxOf(nowMs, startedMs + turnLimitMs)
-                        node.proposeCommand(
-                            actionId = expireTurnActionId,
-                            envelope = MenschBinaryCodec.encodeToEnvelope(
-                                MenschCommand.ExpireTurnTimer(
-                                    expectedTurnSeq = mensch.turnSequenceNumber,
-                                    nowLogicalMs = effectiveNow
-                                )
-                            )
-                        )
-                    }
-                }
-            }
-        }
-
-        val spy = stateMachine?.activeGameStateAs(SpyMatchState::class.java)
-        val spyRound = spy?.currentRound
-        if (spy != null && spyRound != null) {
-            when (spy.phase) {
-                SpyRoundPhase.ROLE_REVEAL -> {
-                    val graceDuration = (spyRound.roleRevealGraceDeadlineLogicalMs - spyRound.roleRevealStartedAtLogicalMs).coerceAtLeast(0L)
-                    if (
-                        localAnchoredRemainingMs(
-                            instanceKey = "spy_role:${spy.matchId}:${spyRound.roundIndex}:${spyRound.roleRevealStartedAtLogicalMs}",
-                            remoteStartedAtMs = spyRound.roleRevealStartedAtLogicalMs,
-                            durationMs = graceDuration,
-                            nowMs = nowMs
-                        ) == 0L
-                    ) {
-                        val actionId = ActionId("spy-role-grace-${spy.matchId}-r${spyRound.roundIndex}")
-                        if (!node.stateMachine.isActionApplied(actionId)) {
-                            val effectiveNow = maxOf(nowMs, spyRound.roleRevealGraceDeadlineLogicalMs)
-                            node.proposeCommand(
-                                actionId = actionId,
-                                envelope = SpyBinaryCodec.encodeToEnvelope(
-                                    SpyCommand.ExpireRoleRevealGrace(spyRound.roundIndex, effectiveNow)
-                                )
-                            )
-                        }
-                    }
-                }
-                SpyRoundPhase.DISCUSSION -> {
-                    val resumedAt = spyRound.discussionResumedAtLogicalMs
-                    val discExpired = if (!spyRound.awaitingReveal) {
-                        if (resumedAt == null) {
-                            spyRound.discussionRemainingMs <= 0L
-                        } else {
-                            localAnchoredRemainingMs(
-                                instanceKey = "spy_disc:${spy.matchId}:${spyRound.roundIndex}:$resumedAt:${spyRound.discussionRemainingMs}",
-                                remoteStartedAtMs = resumedAt,
-                                durationMs = spyRound.discussionRemainingMs,
-                                nowMs = nowMs
-                            ) == 0L
-                        }
-                    } else {
-                        false
-                    }
-                    if (discExpired) {
-                        val actionId = ActionId("spy-disc-timeout-${spy.matchId}-r${spyRound.roundIndex}")
-                        if (!node.stateMachine.isActionApplied(actionId)) {
-                            val baseResumed = resumedAt ?: spyRound.roleRevealStartedAtLogicalMs
-                            val effectiveNow = maxOf(nowMs, baseResumed + spyRound.discussionRemainingMs)
-                            node.proposeCommand(
-                                actionId = actionId,
-                                envelope = SpyBinaryCodec.encodeToEnvelope(
-                                    SpyCommand.ExpireDiscussionTimer(spyRound.roundIndex, effectiveNow)
-                                )
-                            )
-                        }
-                    }
-                }
-                SpyRoundPhase.VOTING,
-                SpyRoundPhase.FINAL_VOTING -> {
-                    val activeSpyVote = spyRound.activeVote
-                    if (activeSpyVote != null &&
-                        !spyRound.awaitingIndictmentResolution &&
-                        !spyRound.awaitingReveal &&
-                        localAnchoredRemainingMs(
-                            instanceKey = "spy_vote:${spy.matchId}:${spyRound.roundIndex}:${activeSpyVote.voteSeq}",
-                            remoteStartedAtMs = activeSpyVote.startedAtLogicalMs,
-                            durationMs = (activeSpyVote.expiresAtLogicalMs - activeSpyVote.startedAtLogicalMs).coerceAtLeast(0L),
-                            nowMs = nowMs
-                        ) == 0L
-                    ) {
-                        val actionId = ActionId("spy-vote-timeout-${spy.matchId}-r${spyRound.roundIndex}-v${activeSpyVote.voteSeq}")
-                        if (!node.stateMachine.isActionApplied(actionId)) {
-                            val effectiveNow = maxOf(nowMs, activeSpyVote.expiresAtLogicalMs)
-                            node.proposeCommand(
-                                actionId = actionId,
-                                envelope = SpyBinaryCodec.encodeToEnvelope(
-                                    SpyCommand.ExpireVoteTimer(spyRound.roundIndex, activeSpyVote.voteSeq, effectiveNow)
-                                )
-                            )
-                        }
-                    }
-                }
-                SpyRoundPhase.SPY_GUESS -> {
-                    val deadline = spyRound.spyGuessDeadlineLogicalMs
-                    if (!spyRound.awaitingReveal &&
-                        deadline != null &&
-                        localAnchoredRemainingMs(
-                            instanceKey = "spy_guess:${spy.matchId}:${spyRound.roundIndex}:$deadline",
-                            remoteStartedAtMs = deadline - spy.config.spyGuessDurationMs,
-                            durationMs = spy.config.spyGuessDurationMs,
-                            nowMs = nowMs
-                        ) == 0L
-                    ) {
-                        val actionId = ActionId("spy-guess-timeout-${spy.matchId}-r${spyRound.roundIndex}")
-                        if (!node.stateMachine.isActionApplied(actionId)) {
-                            val effectiveNow = maxOf(nowMs, deadline)
-                            node.proposeCommand(
-                                actionId = actionId,
-                                envelope = SpyBinaryCodec.encodeToEnvelope(
-                                    SpyCommand.ExpireSpyGuessTimer(spyRound.roundIndex, effectiveNow)
-                                )
-                            )
-                        }
-                    }
-                }
-                else -> Unit
-            }
-        }
-
-        val cn = stateMachine?.activeGameStateAs(CodenamesMatchState::class.java)
-        val cnTimerMs = cn?.config?.turnTimerMs
-        val cnStarted = cn?.turnPhaseStartedAtLogicalMs
-        if (cn != null &&
-            cnTimerMs != null &&
-            cnStarted != null &&
-            (cn.phase == CodenamesPhase.SPYMASTER_CLUE || cn.phase == CodenamesPhase.OPERATIVE_GUESS) &&
-            localAnchoredRemainingMs(
-                instanceKey = "cn:${cn.matchId}:${cn.turnCounter}:${cn.phase}:$cnStarted",
-                remoteStartedAtMs = cnStarted,
-                durationMs = cnTimerMs,
-                nowMs = nowMs
-            ) == 0L
-        ) {
-            val effectiveNow = maxOf(nowMs, cnStarted + cnTimerMs)
-            when (cn.phase) {
-                CodenamesPhase.SPYMASTER_CLUE -> {
-                    val actionId = ActionId("cn-clue-timeout-${cn.matchId}-t${cn.turnCounter}")
-                    if (!node.stateMachine.isActionApplied(actionId)) {
-                        node.proposeCommand(
-                            actionId = actionId,
-                            envelope = CodenamesBinaryCodec.encodeToEnvelope(
-                                CodenamesCommand.ExpireClueTimer(cn.turnCounter, effectiveNow)
-                            )
-                        )
-                    }
-                }
-                CodenamesPhase.OPERATIVE_GUESS -> {
-                    if (cn.pendingRevealCardIndex == null) {
-                        val actionId = ActionId("cn-guess-timeout-${cn.matchId}-t${cn.turnCounter}")
-                        if (!node.stateMachine.isActionApplied(actionId)) {
-                            node.proposeCommand(
-                                actionId = actionId,
-                                envelope = CodenamesBinaryCodec.encodeToEnvelope(
-                                    CodenamesCommand.ExpireGuessTimer(cn.turnCounter, effectiveNow)
-                                )
-                            )
-                        }
-                    }
-                }
-            }
-        }
-
-        unoDriver.driveTurnTimeout(
-            uno = stateMachine?.activeGameStateAs(UnoMatchState::class.java),
+        val input = buildActiveTimerInput()
+        timerCoordinator.driveLogicalTimeouts(
+            input = input,
             isLeaderWithCommittedNoOp = true,
             nowMs = nowMs,
-            localAnchoredRemainingMs = ::localAnchoredRemainingMs,
             isActionApplied = node.stateMachine::isActionApplied,
-            proposeCommand = node::proposeCommand
-        )
-
-        haftKhabisDriver.driveTurnTimeout(
-            hk = stateMachine?.activeGameStateAs(HaftKhabisMatchState::class.java),
-            isLeaderWithCommittedNoOp = true,
-            nowMs = nowMs,
-            localAnchoredRemainingMs = ::localAnchoredRemainingMs,
-            isActionApplied = node.stateMachine::isActionApplied,
-            proposeCommand = node::proposeCommand
-        )
-
-        chaharBargDriver.driveTurnTimeout(
-            roomId = activeRoomId,
-            cb = stateMachine?.activeGameStateAs(ChaharBargMatchState::class.java),
-            localPlayerId = localPlayerId,
-            localHpkeKeyPair = localHpkeKeyPair,
-            sealerHook = hpkeSealerHook,
-            isLeaderWithCommittedNoOp = true,
-            nowMs = nowMs,
-            localAnchoredRemainingMs = ::localAnchoredRemainingMs,
-            isActionPendingOrApplied = { actionId ->
-                node.stateMachine.isActionApplied(actionId) || actionId in pendingForwards
+            proposeCommand = node::proposeCommand,
+            onDriveUnoTimeout = { anchoredRemaining ->
+                unoDriver.driveTurnTimeout(
+                    uno = input.uno,
+                    isLeaderWithCommittedNoOp = true,
+                    nowMs = nowMs,
+                    localAnchoredRemainingMs = anchoredRemaining,
+                    isActionApplied = node.stateMachine::isActionApplied,
+                    proposeCommand = node::proposeCommand
+                )
             },
-            proposeCommand = node::proposeCommand
-        )
-
-        hokmDriver.driveTurnTimeout(
-            roomId = activeRoomId,
-            hokm = stateMachine?.activeGameStateAs(HokmMatchState::class.java),
-            localPlayerId = localPlayerId,
-            localHpkeKeyPair = localHpkeKeyPair,
-            sealerHook = hpkeSealerHook,
-            isLeaderWithCommittedNoOp = true,
-            nowMs = nowMs,
-            localAnchoredRemainingMs = ::localAnchoredRemainingMs,
-            isActionPendingOrApplied = { actionId ->
-                node.stateMachine.isActionApplied(actionId) || actionId in pendingForwards
+            onDriveHaftKhabisTimeout = { anchoredRemaining ->
+                haftKhabisDriver.driveTurnTimeout(
+                    hk = input.haftKhabis,
+                    isLeaderWithCommittedNoOp = true,
+                    nowMs = nowMs,
+                    localAnchoredRemainingMs = anchoredRemaining,
+                    isActionApplied = node.stateMachine::isActionApplied,
+                    proposeCommand = node::proposeCommand
+                )
             },
-            proposeCommand = node::proposeCommand
-        )
-
-        val kh = stateMachine?.activeGameStateAs(KhafashiMatchState::class.java)
-        val khLimitMs = kh?.config?.turnTimerMs
-        val khStarted = kh?.turnStartedAtLogicalMs
-        if (kh != null &&
-            kh.phase == KhafashiPhase.COUNTING &&
-            khLimitMs != null &&
-            khStarted != null &&
-            localAnchoredRemainingMs(
-                instanceKey = "kh:${kh.matchId}:${kh.completedRunsCount}:${kh.roundAttemptSeq}:${kh.currentStep}:${kh.turnSequenceNumber}:$khStarted",
-                remoteStartedAtMs = khStarted,
-                durationMs = khLimitMs,
-                nowMs = nowMs
-            ) == 0L
-        ) {
-            val actionId = ActionId(
-                "kh-timeout-${kh.matchId}-r${kh.completedRunsCount}-a${kh.roundAttemptSeq}-s${kh.currentStep}-t${kh.turnSequenceNumber}"
-            )
-            if (!node.stateMachine.isActionApplied(actionId)) {
-                val effectiveNow = maxOf(nowMs, khStarted + khLimitMs)
-                node.proposeCommand(
-                    actionId = actionId,
-                    envelope = KhafashiBinaryCodec.encodeToEnvelope(
-                        KhafashiCommand.ExpireStepTimer(
-                            expectedStep = kh.currentStep,
-                            expectedTurnSeq = kh.turnSequenceNumber,
-                            nowLogicalMs = effectiveNow
-                        )
-                    )
+            onDriveChaharBargTimeout = { anchoredRemaining ->
+                chaharBargDriver.driveTurnTimeout(
+                    roomId = activeRoomId,
+                    cb = input.chaharBarg,
+                    localPlayerId = localPlayerId,
+                    localHpkeKeyPair = localHpkeKeyPair,
+                    sealerHook = hpkeSealerHook,
+                    isLeaderWithCommittedNoOp = true,
+                    nowMs = nowMs,
+                    localAnchoredRemainingMs = anchoredRemaining,
+                    isActionPendingOrApplied = { actionId ->
+                        node.stateMachine.isActionApplied(actionId) || actionId in pendingForwards
+                    },
+                    proposeCommand = node::proposeCommand
+                )
+            },
+            onDriveHokmTimeout = { anchoredRemaining ->
+                hokmDriver.driveTurnTimeout(
+                    roomId = activeRoomId,
+                    hokm = input.hokm,
+                    localPlayerId = localPlayerId,
+                    localHpkeKeyPair = localHpkeKeyPair,
+                    sealerHook = hpkeSealerHook,
+                    isLeaderWithCommittedNoOp = true,
+                    nowMs = nowMs,
+                    localAnchoredRemainingMs = anchoredRemaining,
+                    isActionPendingOrApplied = { actionId ->
+                        node.stateMachine.isActionApplied(actionId) || actionId in pendingForwards
+                    },
+                    proposeCommand = node::proposeCommand
                 )
             }
-        }
-
-        val yg = stateMachine?.activeGameStateAs(YogiMatchState::class.java)
-        val ygLimitMs = yg?.config?.poseAdoptTimerMs
-        val ygStarted = yg?.phaseStartedAtLogicalMs
-        if (yg != null &&
-            yg.phase == YogiPhase.POSE_ADOPT &&
-            ygLimitMs != null &&
-            ygStarted != null &&
-            localAnchoredRemainingMs(
-                instanceKey = "yg:${yg.matchId}:${yg.turnSequenceNumber}:$ygStarted",
-                remoteStartedAtMs = ygStarted,
-                durationMs = ygLimitMs,
-                nowMs = nowMs
-            ) == 0L
-        ) {
-            val actionId = ActionId("yg-timeout-${yg.matchId}-t${yg.turnSequenceNumber}")
-            if (!node.stateMachine.isActionApplied(actionId)) {
-                val effectiveNow = maxOf(nowMs, ygStarted + ygLimitMs)
-                node.proposeCommand(
-                    actionId = actionId,
-                    envelope = YogiBinaryCodec.encodeToEnvelope(
-                        YogiCommand.ExpirePoseTimer(
-                            expectedTurnSeq = yg.turnSequenceNumber,
-                            nowLogicalMs = effectiveNow
-                        )
-                    )
-                )
-            }
-        }
+        )
     }
 
     private fun driveSpyLifecycleOnActor(node: RaftNode) {

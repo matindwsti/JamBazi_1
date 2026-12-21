@@ -410,7 +410,7 @@ fun HaftKhabisGameplayScreen(
             val actorId = prev.currentTurnPlayerId ?: localId
             val actorRaw = room.participants[actorId]?.displayName ?: actorId.value.take(6)
             val actorShort = if (actorId == localId) "شما" else shortTabletopPlayerName(actorRaw, actorId).first
-            val played = hkState.topDiscardCard!!
+            val played = hkState.topDiscardCard
             lastTurnReportFa = when {
                 played.rank == PlayingRank.JACK && hkState.activeSuit != null ->
                     "$actorShort سرباز بازی کرد — خال به ${hkState.activeSuit.titleFa} تغییر یافت"

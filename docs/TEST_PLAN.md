@@ -88,11 +88,15 @@
 - بررسی Release در CI بدون keystore انتشار: `./gradlew :app:compileReleaseKotlin :app:compileReleaseJavaWithJavac :app:mergeDexRelease :app:lintVitalRelease --console=plain`
 
 ### ۲.۱ وضعیت به‌روز مجموعه آزمون مخزن (هم‌گام با `docs/PROJECT_STATUS.md`)
-- شمارش واقعی فایل‌ها و متدها در مخزن: **۹۷ فایل تست واحد/Robolectric (`۴۱۱` متد `@Test`)** + **۱ فایل `androidTest` (`۱` متد `@Test`)**.
+- شمارش واقعی فایل‌ها و متدها در مخزن: **۱۰۷ فایل تست واحد/Robolectric (`۴۴۶` متد `@Test`؛ ۴۴۶/۴۴۶ موفق در ۱۰۶ suite XML)** + **۱ فایل `androidTest` (`۱` متد `@Test`)**.
+- وضعیت ساخت و Lint: `:app:compileReleaseKotlin` با **۰ خطا و ۰ هشدار**؛ `:app:lintDebug` با **۰ خطا و ۷۶ هشدار غیربحرانی**؛ `:app:compileReleaseJavaWithJavac`، `:app:mergeDexRelease`، `:app:lintVitalRelease` و `:app:assembleDebug` موفق.
 - مجموعه‌های جدید اضافه‌شده در چرخه بازآرایی و UX تک‌نفره:
   - `SessionSnapshotBuilderTest` (خلوص اسنپ‌شات و انقضای واکنش/ایموت روی تیک دوره‌ای)
   - `SessionSocialManagerTest` (سقف‌های FIFO، جایگزینی ایموت یک فرستنده، TTL، کپی محافظتی و پاک‌سازی)
   - `SessionBotCoordinatorTest` (حذف FIFO سقف ۱۲۸ برای `triggeredBotEmoteKeys`، کول‌داون ربات، زمان‌بندی نوبت و `clearForRematch`/`clearAll`)
+  - `SessionGameCommandHandlerTest` (اعتبارسنجی، پیام‌های خطا، رمزگذاری باینری و تخلیه پیش‌نویس اسم فامیل برای ۱۱ بازی)
+  - `SessionTimerCoordinatorTest` (محاسبه تایمرهای همگام‌شده و انقضای تایمرهای منطقی در رهبر)
+  - آزمون‌های واحد ۸ درایور چرخه حیات: `DotsAndBoxesLifecycleDriverTest`، `MenschLifecycleDriverTest`، `UnoLifecycleDriverTest`، `HaftKhabisLifecycleDriverTest`، `ChaharBargLifecycleDriverTest`، `HokmLifecycleDriverTest`، `SpyLifecycleDriverTest`، `CodenamesLifecycleDriverTest`
   - `SessionShutdownRaceTest` (رد درخواست‌ها پس از `shutdown()`، ایمنی `shutdown()` تکراری/هم‌زمان و رقابت `leaveRoomGracefully()` با `shutdown()`)
   - پوشش انتخابگر ۶ بازی هوش مصنوعی در `HomeShellRobolectricTest`
 

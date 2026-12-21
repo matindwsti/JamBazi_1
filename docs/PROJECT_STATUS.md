@@ -35,24 +35,37 @@
 
 ## ۳. وضعیت بازآرایی `LiveSessionRuntimeController`
 
-طول فعلی `app/src/main/java/com/example/session/LiveSessionRuntimeController.kt`: **۶٬۴۱۸ خط** (بدون تغییر در پروتکل سیمی Raft، رمزنگاری HPKE/AEAD، طرح Room یا موتورهای بازی).
+طول فعلی `app/src/main/java/com/example/session/LiveSessionRuntimeController.kt`: **۲٬۸۱۰ خط** (کاهش از ~**۶٬۵۰۳ خط**؛ بدون تغییر در پروتکل سیمی Raft، رمزنگاری HPKE/AEAD، طرح Room یا موتورهای بازی). اکنون این کلاس صرفاً به‌عنوان نمای هماهنگ‌کننده (Actor/Transport/Governance Facade) عمل می‌کند.
 
-### استخراج‌ها و سخت‌سازی‌های انجام‌شده
+### ماژول‌های استخراج‌شده و سخت‌سازی‌های انجام‌شده
 - `session/snapshot/SessionSnapshotBuilder.kt`: سازنده خالص و بدون اثر جانبی `LiveSessionUiSnapshot` (حذف pruning از مسیر ساخت اسنپ‌شات).
 - `session/social/SessionSocialManager.kt`: مدیریت actor-confined تاریخچه چت، واکنش‌های شناور، کل‌کل‌های رومیزی، انقضای TTL (`pruneExpired`) و کپی محافظتی در گترها.
 - `session/games/SessionBotCoordinator.kt`: مدیریت actor-confined سرعت/تاخیر ربات، زمان‌بندی نوبت ربات (`isTurnReady`)، کول‌داون ایموت ربات و حذف قدیمی‌ترین کلیدهای `triggeredBotEmoteKeys` با سقف FIFO **۱۲۸**.
+- `session/games/SessionGameCommandHandler.kt`: اعتبارسنجی، تولید `ActionId`، رمزگذاری باینری و صف‌بندی ۴۹ فرمان بازی‌ها برای هر ۱۱ بازی با حفظ کامل پیام‌های خطا و API عمومی.
+- `session/runtime/SessionTimerCoordinator.kt`: محاسبه تایمرهای همگام‌شده و انقضای تایمرهای منطقی در رهبر.
+- `session/games/lifecycle/CardGameBotPacing.kt`: زمان‌بندی مشترک تاخیر حرکت ربات در بازی‌های کارتی.
+- **۸ درایور چرخه حیات بازی (`session/games/lifecycle/`):**
+  - `DotsAndBoxesLifecycleDriver.kt`
+  - `MenschLifecycleDriver.kt`
+  - `UnoLifecycleDriver.kt`
+  - `HaftKhabisLifecycleDriver.kt`
+  - `ChaharBargLifecycleDriver.kt`
+  - `HokmLifecycleDriver.kt`
+  - `SpyLifecycleDriver.kt`
+  - `CodenamesLifecycleDriver.kt`
 - سخت‌سازی هم‌زمانی و شبکه:
   - رد درخواست‌های بیرونی در `onActor()` بلافاصله پس از `isShutDown == true` با `CancellationException` (در حالی که پاک‌سازی خود `shutdown()` از طریق `onActorForShutdown()` اجرا می‌شود).
   - جایگزینی `.clear()` یک‌باره `seenSocialEventIds` با حذف قدیمی‌ترین شناسه (FIFO `LinkedHashSet`، سقف **۲۵۶**).
   - مدیریت تمیز `CancellationException` در `leaveRoomGracefully()` هنگام تداخل با `shutdown()` هم‌زمان.
-- رفع خطای تنها `NewApi` در `LanDiscoveryAdapters.kt` با `@RequiresApi(Build.VERSION_CODES.O)` روی `extractHotspotInfo(...)`.
+- رفع خطای تنها `NewApi` در `LanDiscoveryAdapters.kt` با `@RequiresApi(Build.VERSION_CODES.O)` روی `extractHotspotInfo(...)` و رفع ۳ هشدار خفیف Kotlin در `compileReleaseKotlin` (`ChaharBargGameplayScreen.kt:966`، `HaftKhabisGameplayScreen.kt:413`، `UnoGameplayAndResultsScreens.kt:1142`).
 
 ---
 
 ## ۴. آمار دقیق آزمون‌ها و CI
 
-- **فایل‌های آزمون واحد/Robolectric (`app/src/test/java/`):** **۹۷ فایل** — **۴۱۱** متد `@Test`
-- **فایل‌های آزمون ابزارمند (`app/src/androidTest/java/`):** **۱ فایل** — **۱** متد `@Test`
+- **فایل‌های آزمون واحد/Robolectric (`app/src/test/`):** **۱۰۷ فایل `.kt`** — **۴۴۶** متد `@Test` (**۴۴۶/۴۴۶ موفق** در ۱۰۶ suite XML، ۰ خطا، ۰ ناموفق، ۰ ردشده)
+- **فایل‌های آزمون ابزارمند (`app/src/androidTest/`):** **۱ فایل `.kt`** — **۱** متد `@Test`
+- **کامپایل Release (`:app:compileReleaseKotlin`):** **۰ خطا، ۰ هشدار** (`compileReleaseJavaWithJavac`، `mergeDexRelease`، `lintVitalRelease` و `assembleDebug` همگی موفق)
 - **CI (`.github/workflows/android-ci.yml`):**
   - اجرا: `:app:testDebugUnitTest :app:assembleDebug :app:lintDebug`
   - بررسی Release: `:app:assembleRelease` هنگام موجود بودن keystore امضای انتشار، و در غیر این صورت `:app:compileReleaseKotlin :app:compileReleaseJavaWithJavac :app:mergeDexRelease :app:lintVitalRelease` (به دلیل الزام عدم تغییر `signingConfigs.release` در `app/build.gradle.kts`).
@@ -65,7 +78,6 @@
 1. **`applicationId` موقت:** هنوز مقدار `com.aistudio.jambazi.kqvmpx` در `app/build.gradle.kts` قرار دارد و باید پیش از انتشار در استورها تصمیم‌گیری شود.
 2. **کوچک‌سازی R8 غیرفعال است:** `isMinifyEnabled = false` در `buildTypes.release`. قوانین اولیه در `app/proguard-rules.pro` نوشته شده‌اند اما یک ساخت Release با `isMinifyEnabled = true` هنوز روی Tink، Compose، Room و کدگذارها راستی‌آزمایی نشده است.
 3. **امضای Release:** فایل `my-upload-key.jks` در مخزن/CI وجود ندارد؛ بنابراین `:app:packageRelease` نیازمند تأمین keystore واقعی از طریق متغیرهای محیطی `KEYSTORE_PATH`، `STORE_PASSWORD` و `KEY_PASSWORD` است.
-4. **هشدارهای باقی‌مانده Lint و کامپایلر:** `:app:lintDebug` پس از رفع `NewApi` با **۰ خطا** و **۷۶ هشدار** عبور می‌کند (بیشتر `GradleDependency`، `IconLocation`، `NewerVersionAvailable`، `UnusedResources`، `InlinedApi`، `IconLauncherShape`، `ApplySharedPref`، `UseKtx`، `AndroidGradlePluginVersion`، `MonochromeLauncherIcon`، `OldTargetApi`، `RedundantLabel`). همچنین ۳ هشدار خفیف Kotlin در `compileReleaseKotlin` (`ChaharBargGameplayScreen.kt:966`، `HaftKhabisGameplayScreen.kt:413`، `UnoGameplayAndResultsScreens.kt:1142`) باقی مانده است.
+4. **هشدارهای غیربحرانی باقی‌مانده Lint:** `:app:lintDebug` با **۰ خطا** و **۷۶ هشدار** عبور می‌کند (بیشتر `GradleDependency`، `IconLocation`، `NewerVersionAvailable`، `UnusedResources`، `InlinedApi`، `IconLauncherShape`، `ApplySharedPref`، `UseKtx`، `AndroidGradlePluginVersion`، `MonochromeLauncherIcon`، `OldTargetApi`، `RedundantLabel`). کامپایل Release Kotlin (**۰ هشدار**) پاک است.
 5. **نام قالب پیش‌فرض مانیفست:** `Theme.MyApplication` در `AndroidManifest.xml` و `themes.xml` هنوز نام قالب اولیه پروژه است.
-6. **ادامه بازآرایی `LiveSessionRuntimeController`:** درایورهای `drive*LifecycleOnActor` و وضعیت‌های مشاهده‌شده هر بازی (`lastObserved*`)، بسته‌های محرمانه پخش‌کننده (`*DealerSecret*`) و کش دست محلی (`cachedLocal*`) هنوز درون `LiveSessionRuntimeController.kt` قرار دارند.
-7. **آزمون دستگاه‌های فیزیکی متعدد:** آزمون شبکه واقعی چندگوشی (Wi-Fi/Hotspot/Bluetooth) با بیش از چند دستگاه همچنان خارج از محیط ابری است و باید پیش از انتشار عمومی کامل اجرا شود.
+6. **آزمون دستگاه‌های فیزیکی متعدد:** آزمون شبکه واقعی چندگوشی (Wi-Fi/Hotspot/Bluetooth) با بیش از چند دستگاه همچنان خارج از محیط ابری است و باید پیش از انتشار عمومی کامل اجرا شود.

@@ -171,9 +171,12 @@
 ### ۳.۴ به‌روزرسانی معماری فعلی (کاتالوگ ۱۱ بازی، هوش مصنوعی آفلاین و بازآرایی نشست)
 - **رجیستری فعلی (`DefaultGameRegistry.create()`):** علاوه بر ۹ بازی فوق، بازی‌های **«حکم» (`hokm`)** و **«منچ» (`mensch`)** نیز ثبت شده‌اند (مجموع **۱۱ بازی**). **۶ بازی** (`حکم`، `منچ`، `چهاربرگ`، `هفت خبیث`، `اونو` و `نقطه و خط`) دارای هوش مصنوعی آفلاین (تک‌نفره/ربات لابی) و ۵ بازی دیگر صرفاً چندنفره انسانی هستند.
 - **انتخابگر تک‌نفره (`SoloAiGamePickerDialog`):** کارت هوش مصنوعی در `HomeScreen` هر ۶ بازی دارای ربات را نمایش می‌دهد و به دیالوگ راه‌اندازی تک‌نفره هر بازی متصل است.
-- **تفکیک ماژولار کنترلر نشست (`com.example.session.*`):**
+- **تفکیک ماژولار کنترلر نشست (`com.example.session.*` — کاهش `LiveSessionRuntimeController.kt` از ~۶٬۵۰۳ به ۲٬۸۱۰ خط به‌عنوان نمای Actor/Transport/Governance):**
   - `session/snapshot/SessionSnapshotBuilder.kt`: ساخت خالص و بدون اثر جانبی `LiveSessionUiSnapshot`.
   - `session/social/SessionSocialManager.kt`: مدیریت actor-confined چت، واکنش‌ها، کل‌کل‌های رومیزی و انقضای TTL.
   - `session/games/SessionBotCoordinator.kt`: زمان‌بندی نوبت ربات، کول‌داون ایموت و حذف FIFO کلیدهای تکراری با سقف ۱۲۸.
+  - `session/games/SessionGameCommandHandler.kt`: اعتبارسنجی، تولید `ActionId` و رمزگذاری باینری ۴۹ فرمان بازی‌ها.
+  - `session/runtime/SessionTimerCoordinator.kt`: محاسبه تایمرهای همگام‌شده و انقضای تایمرهای منطقی در رهبر.
+  - `session/games/lifecycle/CardGameBotPacing.kt` و ۸ درایور چرخه حیات بازی (`DotsAndBoxes`, `Mensch`, `Uno`, `HaftKhabis`, `ChaharBarg`, `Hokm`, `Spy`, `Codenames`).
   - سخت‌سازی `shutdown()` / `onActor()`، سقف FIFO ۲۵۶ برای `seenSocialEventIds` و مدیریت ایمن `CancellationException` در `leaveRoomGracefully()`.
 - وضعیت جامع و شکاف‌های باقی‌مانده در `docs/PROJECT_STATUS.md` نگهداری می‌شود.

@@ -963,7 +963,7 @@ fun ChaharBargGameplayScreen(
                         }
 
                         val surEvent = cbState.lastSurEvent
-                        if (showSurBanner && surEvent != null && surEvent.turnCounter == cbState.turnCounter) {
+                        if (showSurBanner && surEvent.turnCounter == cbState.turnCounter) {
                             val rawName = room.participants[surEvent.playerId]?.displayName ?: "بازیکن"
                             val surName = if (surEvent.playerId == localId) {
                                 "شما"

@@ -4,18 +4,22 @@
 
 ### افزوده‌شده و بهبودیافته
 - **کاتالوگ ۱۱ بازی و انتخابگر تک‌نفره (`SoloAiGamePickerDialog.kt`, `HomeScreen.kt`, `AppRoot.kt`):** جایگزینی اکشن مستقیم «چهاربرگ» با انتخابگر پیمایشی هر ۶ بازی دارای هوش مصنوعی (`حکم، منچ، چهاربرگ، هفت خبیث، اونو، نقطه و خط`) و اصلاح بریدگی افقی دکمه‌ها در دیالوگ‌های تک‌نفره برای عرض‌های باریک گوشی.
-- **بازآرایی کنترلر نشست (`com.example.session.*`):**
+- **بازآرایی کنترلر نشست (`com.example.session.*` — کاهش `LiveSessionRuntimeController.kt` از ~۶٬۵۰۳ به ۲٬۸۱۰ خط):**
   - استخراج `session/snapshot/SessionSnapshotBuilder.kt` (ساخت خالص و بدون اثر جانبی `LiveSessionUiSnapshot`).
   - استخراج `session/social/SessionSocialManager.kt` (مدیریت actor-confined چت، واکنش‌ها، کل‌کل‌های رومیزی و انقضای TTL).
   - استخراج `session/games/SessionBotCoordinator.kt` (زمان‌بندی نوبت ربات، کول‌داون ایموت و حذف قدیمی‌ترین کلیدهای `triggeredBotEmoteKeys` با سقف FIFO ۱۲۸).
-- **سخت‌سازی هم‌زمانی و شبکه:**
+  - استخراج `session/games/SessionGameCommandHandler.kt` (اعتبارسنجی، تولید `ActionId` و رمزگذاری باینری ۴۹ فرمان بازی‌ها).
+  - استخراج `session/runtime/SessionTimerCoordinator.kt` (محاسبه تایمرهای همگام‌شده و انقضای تایمرهای منطقی در رهبر).
+  - استخراج `session/games/lifecycle/CardGameBotPacing.kt` و ۸ درایور چرخه حیات بازی (`DotsAndBoxes`, `Mensch`, `Uno`, `HaftKhabis`, `ChaharBarg`, `Hokm`, `Spy`, `Codenames`).
+- **سخت‌سازی هم‌زمانی، شبکه و رفع هشدارها:**
   - بستن پنجره رقابت `shutdown()` / `onActor()` با رد فوری درخواست‌های بیرونی پس از `isShutDown == true` و جداسازی مسیر پاک‌سازی `onActorForShutdown()`.
   - جایگزینی `.clear()` یک‌باره `seenSocialEventIds` با حذف FIFO (سقف ۲۵۶).
   - مدیریت ایمن `CancellationException` در `leaveRoomGracefully()` هنگام تداخل با `shutdown()` هم‌زمان.
   - رفع تنها خطای Lint (`NewApi` در `LanDiscoveryAdapters.kt` روی `extractHotspotInfo`) با `@RequiresApi(Build.VERSION_CODES.O)`.
-- **CI و مستندات (`.github/workflows/android-ci.yml`, `README.md`, `docs/PROJECT_STATUS.md`):**
+  - رفع ۳ هشدار خفیف Kotlin در `compileReleaseKotlin` (`ChaharBargGameplayScreen.kt:966`، `HaftKhabisGameplayScreen.kt:413`، `UnoGameplayAndResultsScreens.kt:1142`) — اکنون **۰ هشدار کامپایل Release**.
+- **CI و مستندات (`.github/workflows/android-ci.yml`, `README.md`, `docs/PROJECT_STATUS.md`, `docs/ARCHITECTURE.md`, `docs/TEST_PLAN.md`):**
   - افزودن `:app:lintDebug`، آپلود گزارش‌های HTML/XML/TXT Lint و بررسی ساخت Release (اجرای `:app:assembleRelease` در صورت وجود keystore، و در غیر این صورت `compileReleaseKotlin` + `compileReleaseJavaWithJavac` + `mergeDexRelease` + `lintVitalRelease`).
-  - هم‌گام‌سازی مستندات با وضعیت واقعی ۱۱ بازی، ۶ بازی ربات‌دار و آمار دقیق مخزن (**۹۷ فایل تست واحد / ۴۱۱ متد `@Test`** + **۱ `androidTest`**).
+  - هم‌گام‌سازی مستندات با وضعیت واقعی ۱۱ بازی، ۶ بازی ربات‌دار و آمار دقیق مخزن (**۱۰۷ فایل تست واحد/Robolectric / ۴۴۶ متد `@Test` — ۴۴۶/۴۴۶ موفق** + **۱ `androidTest` / ۱ متد `@Test`**).
 
 ## [1.2.0-phase18] — فاز ۱۸ (A تا C — نسخه ۱.۲.۰): آواتارها، صدا و لرزش، پیش‌تنظیم‌ها، چت و واکنش‌ها، و جام دورهمی
 
