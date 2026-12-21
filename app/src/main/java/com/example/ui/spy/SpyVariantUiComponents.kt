@@ -47,6 +47,8 @@ import com.example.game.spy.SpyRoundRevealedOutcome
 import com.example.game.spy.SpySecretRole
 import com.example.game.spy.SpyVariantMode
 import com.example.governance.PlayerId
+import com.example.ui.components.GameMomentBanner
+import com.example.ui.theme.SaffronGold
 
 @Composable
 internal fun SpyEliminatedPlayersBanner(
@@ -69,20 +71,12 @@ internal fun SpyEliminatedPlayersBanner(
                 .padding(14.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                Icon(
-                    imageVector = Icons.Filled.PersonOff,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.error
-                )
-                Text(
-                    text = "بازیکنان حذف‌شده در این راند",
-                    style = MaterialTheme.typography.titleSmall
-                )
-            }
+            GameMomentBanner(
+                titleFa = "بازیکنان حذف‌شده در این راند",
+                subtitleFa = if (eliminatedHistory.any { it.viaSheriffShot }) "شلیک کلانتر در این راند ثبت شده است" else null,
+                icon = Icons.Filled.PersonOff,
+                accentColor = MaterialTheme.colorScheme.error
+            )
             eliminatedHistory.forEach { rec ->
                 val name = spyState.participants[rec.playerId]?.displayName ?: rec.playerId.value
                 val cause = if (rec.viaSheriffShot) "با تیر کلانتر" else "با رأی‌گیری"
@@ -282,25 +276,11 @@ internal fun MrWhiteWordGuessCard(
                 .padding(20.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                Icon(
-                    imageVector = Icons.Filled.Psychology,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onTertiaryContainer
-                )
-                Text(
-                    text = "شانس طلایی مستر وایت!",
-                    style = MaterialTheme.typography.titleLarge,
-                    color = MaterialTheme.colorScheme.onTertiaryContainer
-                )
-            }
-            Text(
-                text = "شما با رأی‌گیری شناسایی شدید، اما اگر کلمه مخفی شهروندان را درست بنویسید، فوراً برنده راند می‌شوید! (اختلاف حروف ی/ي و ک/ك یا فاصله به‌صورت خودکار یکسان می‌شود)",
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onTertiaryContainer
+            GameMomentBanner(
+                titleFa = "شانس طلایی مستر وایت!",
+                subtitleFa = "شما با رأی‌گیری شناسایی شدید، اما اگر کلمه مخفی شهروندان را درست بنویسید، فوراً برنده راند می‌شوید! (اختلاف حروف ی/ي و ک/ك یا فاصله به‌صورت خودکار یکسان می‌شود)",
+                icon = Icons.Filled.Psychology,
+                accentColor = SaffronGold
             )
             OutlinedTextField(
                 value = guessInput,

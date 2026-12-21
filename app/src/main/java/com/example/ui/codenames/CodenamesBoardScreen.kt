@@ -1,6 +1,7 @@
 package com.example.ui.codenames
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
@@ -33,6 +34,7 @@ import androidx.compose.material.icons.automirrored.filled.ExitToApp
 import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.EmojiEvents
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.Flag
@@ -96,12 +98,18 @@ import com.example.governance.EarlyTerminationVoteState
 import com.example.governance.PlayerId
 import com.example.session.LiveSessionUiSnapshot
 import com.example.session.SyncedTimerKeys
+import com.example.ui.components.CompactGamePhaseTimerPill
 import com.example.ui.components.FlipRevealCardBox
+import com.example.ui.components.GameAtmosphereOverlay
 import com.example.ui.components.GameBackdropScaffold
+import com.example.ui.components.GameMomentBanner
+import com.example.ui.components.GameTableAtmosphere
 import com.example.ui.components.LocalTabletopAnimationsEnabled
-import com.example.ui.components.SyncedCountdownPill
+import com.example.ui.components.MatchVictoryHeader
+import com.example.ui.components.playableCardLift
 import com.example.ui.components.rememberSyncedCountdownRemainingMs
 import com.example.ui.components.rememberTabletopImpactShakePx
+import com.example.ui.theme.SaffronGold
 import com.example.ui.session.ErrorMessageCard
 import com.example.ui.session.LocalSessionChatAction
 import com.example.ui.theme.CodenamesAssassinDarkFill
@@ -222,6 +230,10 @@ fun CodenamesDealingPendingScreen(
         gameId = "codenames",
         modifier = modifier
     ) {
+    GameAtmosphereOverlay(
+        atmosphere = GameTableAtmosphere.MIDNIGHT_TABLE,
+        overlayAlpha = 0.48f
+    )
     Scaffold(
         modifier = Modifier
             .fillMaxSize()
@@ -346,10 +358,29 @@ fun CodenamesBoardScreen(
         }
     }
 
+    val isMatchFinished = cnState.phase == CodenamesPhase.MATCH_FINISHED
+    val targetSpotlightColor = when {
+        isMatchFinished -> SaffronGold
+        cnState.config.mode == CodenamesMode.CLASSIC_TEAMS && cnState.currentTeam == CodenamesTeam.RED -> palette.redAccent
+        cnState.config.mode == CodenamesMode.CLASSIC_TEAMS && cnState.currentTeam == CodenamesTeam.BLUE -> palette.blueAccent
+        cnState.config.mode == CodenamesMode.DUET_COOP -> palette.greenAccent
+        else -> palette.blueAccent
+    }
+    val animatedSpotlightColor by animateColorAsState(
+        targetValue = targetSpotlightColor,
+        animationSpec = tween(durationMillis = 420, easing = FastOutSlowInEasing),
+        label = "cn_team_spotlight"
+    )
+
     GameBackdropScaffold(
         gameId = "codenames",
         modifier = modifier
     ) {
+    GameAtmosphereOverlay(
+        atmosphere = if (isMatchFinished) GameTableAtmosphere.VICTORY_GOLD else GameTableAtmosphere.MIDNIGHT_TABLE,
+        overlayAlpha = if (isMatchFinished) 0.68f else 0.44f,
+        spotlightOverride = if (isMatchFinished) null else animatedSpotlightColor
+    )
     Scaffold(
         modifier = Modifier
             .fillMaxSize()
@@ -765,13 +796,10 @@ private fun CodenamesScoreboardBar(
                 isActive = baseRemainingMs != null && cnState.phase != CodenamesPhase.MATCH_FINISHED
             )
             if (liveRemainingMs != null && cnState.phase != CodenamesPhase.MATCH_FINISHED) {
-                SyncedCountdownPill(
+                CompactGamePhaseTimerPill(
                     remainingMs = liveRemainingMs,
                     urgentThresholdSec = 3,
-                    normalContainerColor = MaterialTheme.colorScheme.tertiaryContainer,
-                    normalContentColor = MaterialTheme.colorScheme.onTertiaryContainer,
                     unitSuffix = " ثانیه",
-                    textStyle = MaterialTheme.typography.labelMedium,
                     testTag = "codenames_timer_chip"
                 )
             }
@@ -887,38 +915,19 @@ private fun CodenamesTurnAndClueBanner(
 
             val clue = cnState.currentClue
             if (clue != null && cnState.phase == CodenamesPhase.OPERATIVE_GUESS) {
-                Surface(
-                    shape = MaterialTheme.shapes.medium,
-                    color = MaterialTheme.colorScheme.surface,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("codenames_active_clue_banner")
-                ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 12.dp, vertical = 8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Text(
-                            text = "سرنخ فعال: ${clue.wordFa}",
-                            style = MaterialTheme.typography.titleMedium,
-                            color = MaterialTheme.colorScheme.primary
-                        )
-                        Surface(
-                            shape = CircleShape,
-                            color = MaterialTheme.colorScheme.primaryContainer
-                        ) {
-                            Text(
-                                text = clue.displayCountFa,
-                                style = MaterialTheme.typography.titleMedium,
-                                color = MaterialTheme.colorScheme.onPrimaryContainer,
-                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp)
-                            )
-                        }
-                    }
+                val clueAccent = when {
+                    cnState.config.mode == CodenamesMode.CLASSIC_TEAMS && cnState.currentTeam == CodenamesTeam.RED -> palette.redAccent
+                    cnState.config.mode == CodenamesMode.CLASSIC_TEAMS && cnState.currentTeam == CodenamesTeam.BLUE -> palette.blueAccent
+                    cnState.config.mode == CodenamesMode.DUET_COOP -> palette.greenAccent
+                    else -> MaterialTheme.colorScheme.primary
                 }
+                GameMomentBanner(
+                    titleFa = "سرنخ فعال: ${clue.wordFa}",
+                    subtitleFa = "تعداد کارت: ${clue.displayCountFa}",
+                    icon = Icons.Filled.TouchApp,
+                    accentColor = clueAccent,
+                    modifier = Modifier.testTag("codenames_active_clue_banner")
+                )
             }
 
             if (localKeycard != null && hideKeycardOverlay && cnState.phase != CodenamesPhase.MATCH_FINISHED) {
@@ -1008,6 +1017,12 @@ private fun CodenamesFiveByFiveGrid(
                             onTap = { onCardTapped(idx) },
                             modifier = Modifier
                                 .weight(1f)
+                                .playableCardLift(
+                                    isPlayable = guessable,
+                                    isSelected = selectedCardIndex == idx,
+                                    playableLift = 2.dp,
+                                    selectedLift = 5.dp
+                                )
                                 .graphicsLayer {
                                     val s = 0.88f + 0.12f * staggerFraction
                                     scaleX = s
@@ -1399,22 +1414,18 @@ private fun CodenamesMatchFinishedCard(
                 .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            Text(
-                text = winnerText,
-                style = MaterialTheme.typography.headlineSmall,
-                color = when (cnState.winningTeam) {
-                    CodenamesTeam.RED -> palette.redAccent
-                    CodenamesTeam.BLUE -> palette.blueAccent
-                    null -> MaterialTheme.colorScheme.primary
-                },
+            val winnerAccent = when (cnState.winningTeam) {
+                CodenamesTeam.RED -> palette.redAccent
+                CodenamesTeam.BLUE -> palette.blueAccent
+                null -> if (cnState.duetVictory == true) palette.greenAccent else SaffronGold
+            }
+            MatchVictoryHeader(
+                titleFa = winnerText,
+                subtitleFa = cnState.finishReason?.titleFa ?: "پایان بازی کدنیمز",
+                accentColor = winnerAccent,
+                icon = Icons.Filled.EmojiEvents,
                 modifier = Modifier.testTag("cn_match_winner_banner")
             )
-            cnState.finishReason?.let { reason ->
-                Text(
-                    text = reason.titleFa,
-                    style = MaterialTheme.typography.bodyMedium
-                )
-            }
 
             cnState.standings.forEach { st ->
                 val name = cnState.participants[st.playerId]?.displayName ?: st.playerId.value

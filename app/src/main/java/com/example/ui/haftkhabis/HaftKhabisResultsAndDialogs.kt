@@ -61,7 +61,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.example.core.util.PersianDigits
 import com.example.game.bot.BotPlayerCatalog
+import com.example.ui.components.GameAtmosphereOverlay
 import com.example.ui.components.GameBackdropScaffold
+import com.example.ui.components.GameTableAtmosphere
+import com.example.ui.components.MatchVictoryHeader
 import com.example.game.carddeck.PlayingSuit
 import com.example.game.haftkhabis.HaftKhabisMatchState
 import com.example.game.haftkhabis.HaftKhabisPhase
@@ -102,7 +105,15 @@ fun HaftKhabisResultsScreen(
     val lastRound = hkState.completedRounds.lastOrNull()
 
     GameBackdropScaffold(gameId = "haft_khabis") {
-    Scaffold(
+        GameAtmosphereOverlay(
+            atmosphere = if (isMatchFinished) {
+                GameTableAtmosphere.VICTORY_GOLD
+            } else {
+                GameTableAtmosphere.MIDNIGHT_TABLE
+            },
+            overlayAlpha = if (isMatchFinished) 0.72f else 0.44f
+        )
+        Scaffold(
         modifier = modifier
             .fillMaxSize()
             .testTag("haft_khabis_results_screen"),
@@ -172,63 +183,36 @@ fun HaftKhabisResultsScreen(
                         room.participants[it]?.displayName ?: it.value
                     } ?: "نامشخص"
 
-                    ElevatedCard(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("haft_khabis_winner_banner"),
-                        shape = MaterialTheme.shapes.extraLarge,
-                        colors = CardDefaults.elevatedCardColors(
-                            containerColor = Color(0xEB0E1E24),
-                            contentColor = Color.White
-                        )
+                    Column(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally
                     ) {
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(16.dp),
-                            verticalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        MatchVictoryHeader(
+                            titleFa = if (isMatchFinished) {
+                                "برنده نهایی (کمترین منفی): $winnerName"
+                            } else {
+                                "برنده راند ${PersianDigits.format(hkState.roundIndex)}: $winnerName"
+                            },
+                            subtitleFa = lastRound?.finishReasonFa
+                                ?: "نتیجه راند ${PersianDigits.format(hkState.roundIndex)}",
+                            accentColor = SaffronGold,
+                            icon = Icons.Filled.EmojiEvents,
+                            modifier = Modifier.testTag("haft_khabis_winner_banner")
+                        )
+                        if (lastRound != null && lastRound.jackFinishMultiplierApplied) {
+                            Surface(
+                                shape = RoundedCornerShape(10.dp),
+                                color = SaffronGold,
+                                modifier = Modifier.testTag("hk_jack_multiplier_banner")
                             ) {
-                                Icon(
-                                    imageVector = Icons.Filled.EmojiEvents,
-                                    contentDescription = null,
-                                    tint = SaffronGold
-                                )
                                 Text(
-                                    text = if (isMatchFinished) {
-                                        "برنده نهایی (کمترین منفی): $winnerName"
-                                    } else {
-                                        "برنده راند ${PersianDigits.format(hkState.roundIndex)}: $winnerName"
-                                    },
-                                    style = MaterialTheme.typography.headlineSmall,
-                                    fontWeight = FontWeight.Bold,
-                                    color = Color.White
+                                    text = "پایان با سرباز (امتیاز منفی ۲×)!",
+                                    style = MaterialTheme.typography.labelLarge,
+                                    fontWeight = FontWeight.Black,
+                                    color = SaffronGoldInkFallback,
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
                                 )
-                            }
-                            if (lastRound != null) {
-                                Text(
-                                    text = lastRound.finishReasonFa,
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = Color(0xFFE0E9EE)
-                                )
-                                if (lastRound.jackFinishMultiplierApplied) {
-                                    Surface(
-                                        shape = RoundedCornerShape(10.dp),
-                                        color = SaffronGold,
-                                        modifier = Modifier.testTag("hk_jack_multiplier_banner")
-                                    ) {
-                                        Text(
-                                            text = "پایان با سرباز (امتیاز منفی ۲×)!",
-                                            style = MaterialTheme.typography.labelLarge,
-                                            fontWeight = FontWeight.Black,
-                                            color = SaffronGoldInkFallback,
-                                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
-                                        )
-                                    }
-                                }
                             }
                         }
                     }

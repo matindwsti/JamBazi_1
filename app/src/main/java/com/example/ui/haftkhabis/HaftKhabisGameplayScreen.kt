@@ -100,16 +100,19 @@ import com.example.ui.carddeck.partitionPeripheralOpponents
 import com.example.ui.carddeck.peripheralSeatAnchorNorm
 import com.example.ui.carddeck.rotateOpponentsFromLocal
 import com.example.ui.carddeck.shortTabletopPlayerName
+import com.example.ui.components.CompactGamePhaseTimerPill
+import com.example.ui.components.GameAtmosphereOverlay
 import com.example.ui.components.GameBackdropScaffold
+import com.example.ui.components.GameTableAtmosphere
 import com.example.ui.components.LocalCardBackStyle
 import com.example.ui.components.LocalGameAnimationSpeed
 import com.example.ui.components.LocalTabletopAnimationsEnabled
 import com.example.ui.components.RadialBurstEffectOverlay
-import com.example.ui.components.SyncedCountdownPill
 import com.example.ui.components.TabletopDealingOverlay
 import com.example.ui.components.TabletopDealingPlanner
 import com.example.ui.components.TabletopEmoteOverlayLayer
 import com.example.ui.components.TabletopEmoteTriggerButton
+import com.example.ui.components.playableCardLift
 import com.example.ui.components.rememberSyncedCountdownRemainingMs
 import com.example.ui.components.rememberTabletopDealController
 import com.example.ui.components.rememberTabletopImpactShakePx
@@ -505,6 +508,15 @@ fun HaftKhabisGameplayScreen(
         gameId = "haft_khabis",
         ambientTintColor = if (hkState.activeSuit != null) animatedSuitTint else null
     ) {
+        GameAtmosphereOverlay(
+            atmosphere = GameTableAtmosphere.MIDNIGHT_TABLE,
+            overlayAlpha = 0.36f,
+            spotlightOverride = when {
+                hkState.pendingDrawCount > 0 -> HaftKhabisPenaltyRed
+                hkState.activeSuit != null -> animatedSuitTint
+                else -> null
+            }
+        )
         // چیدمان قفل‌شده تمام‌صفحه بدون اسکرول عمودی برای تمام بازی‌های ۲ تا ۸+ نفره
         BoxWithConstraints(
             modifier = modifier
@@ -601,15 +613,11 @@ fun HaftKhabisGameplayScreen(
                                     }
                                     if (liveRemainingMs != null) {
                                         CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
-                                            SyncedCountdownPill(
+                                            CompactGamePhaseTimerPill(
                                                 remainingMs = liveRemainingMs,
                                                 urgentThresholdSec = 3,
-                                                normalContainerColor = Color(0xBD0D1528),
-                                                normalContentColor = Color.White,
+                                                warningThresholdSec = 10,
                                                 unitSuffix = "ث",
-                                                shape = RoundedCornerShape(7.dp),
-                                                textStyle = MaterialTheme.typography.labelSmall,
-                                                iconSizeDp = 11,
                                                 testTag = "hk_turn_timer_chip"
                                             )
                                         }
@@ -893,15 +901,28 @@ fun HaftKhabisGameplayScreen(
                                 Surface(
                                     shape = RoundedCornerShape(10.dp),
                                     color = HaftKhabisPenaltyRed,
+                                    border = BorderStroke(1.2.dp, SaffronGold.copy(alpha = 0.85f)),
+                                    shadowElevation = 4.dp,
                                     modifier = Modifier.testTag("hk_pending_penalty_badge")
                                 ) {
-                                    Text(
-                                        text = "+${PersianDigits.format(hkState.pendingDrawCount)} کارت",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        fontWeight = FontWeight.Black,
-                                        color = PlayingCardIvoryFace,
-                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
-                                    )
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Filled.Warning,
+                                            contentDescription = null,
+                                            tint = PlayingCardIvoryFace,
+                                            modifier = Modifier.size(13.dp)
+                                        )
+                                        Text(
+                                            text = "+${PersianDigits.format(hkState.pendingDrawCount)} کارت",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            fontWeight = FontWeight.Black,
+                                            color = PlayingCardIvoryFace
+                                        )
+                                    }
                                 }
                             }
 
@@ -1350,6 +1371,12 @@ fun HaftKhabisGameplayScreen(
                                 }
                             } else null,
                             modifier = Modifier
+                                .playableCardLift(
+                                    isPlayable = (canPlayCard && !isSelected) || (isDrawnEntry && drawnCanBePlayed),
+                                    isSelected = isSelected || isDrawnEntry,
+                                    playableLift = if (isCompactViewport) 4.dp else 6.dp,
+                                    selectedLift = if (isCompactViewport) 7.dp else 10.dp
+                                )
                                 .graphicsLayer { alpha = if (isCardRevealed) 1f else 0f }
                                 .testTag("hk_hand_card_$idx")
                         )

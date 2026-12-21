@@ -1,6 +1,7 @@
 package com.example.ui.spy
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.Spring
@@ -105,11 +106,17 @@ import com.example.ui.session.LocalSessionChatAction
 import com.example.governance.PlayerId
 import com.example.session.LiveSessionUiSnapshot
 import com.example.session.SyncedTimerKeys
+import com.example.ui.components.CompactGamePhaseTimerPill
+import com.example.ui.components.GameAtmosphereOverlay
 import com.example.ui.components.GameBackdropScaffold
+import com.example.ui.components.GameMomentBanner
+import com.example.ui.components.GameTableAtmosphere
 import com.example.ui.components.LocalTabletopAnimationsEnabled
+import com.example.ui.components.MatchVictoryHeader
 import com.example.ui.components.RadialBurstEffectOverlay
 import com.example.ui.components.rememberSyncedCountdownRemainingMs
 import com.example.ui.esmfamil.EarlyTerminationVoteBanner
+import com.example.ui.theme.SaffronGold
 
 /**
  * صفحه انتظار توزیع رمزنگاری‌شده HPKE (در بازه کوتاه شروع راند تا تعهد بسته‌های مهروموم‌شده در Raft).
@@ -125,6 +132,10 @@ fun SpyDealingPendingScreen(
         gameId = "spy",
         modifier = modifier
     ) {
+    GameAtmosphereOverlay(
+        atmosphere = GameTableAtmosphere.NOCTURNAL_MAFIA,
+        overlayAlpha = 0.54f
+    )
     Scaffold(
         modifier = Modifier
             .fillMaxSize()
@@ -210,6 +221,10 @@ fun SpyRoleRevealScreen(
         gameId = "spy",
         modifier = modifier
     ) {
+    GameAtmosphereOverlay(
+        atmosphere = GameTableAtmosphere.NOCTURNAL_MAFIA,
+        overlayAlpha = 0.56f
+    )
     Scaffold(
         modifier = Modifier
             .fillMaxSize()
@@ -410,6 +425,10 @@ fun SpyDiscussionScreen(
         gameId = "spy",
         modifier = modifier
     ) {
+    GameAtmosphereOverlay(
+        atmosphere = GameTableAtmosphere.DAYLIGHT_COUNCIL,
+        overlayAlpha = 0.44f
+    )
     Scaffold(
         modifier = Modifier
             .fillMaxSize()
@@ -509,6 +528,14 @@ fun SpyDiscussionScreen(
                                     modifier = Modifier.testTag("spy_discussion_timer")
                                 )
                             }
+
+                            CompactGamePhaseTimerPill(
+                                remainingMs = liveRemainingMs,
+                                urgentThresholdSec = 30,
+                                warningThresholdSec = 60,
+                                unitSuffix = "ث",
+                                testTag = "spy_discussion_timer_pill"
+                            )
 
                             Surface(
                                 shape = CircleShape,
@@ -856,6 +883,10 @@ fun SpyVotingAndGuessScreen(
         gameId = "spy",
         modifier = modifier
     ) {
+    GameAtmosphereOverlay(
+        atmosphere = GameTableAtmosphere.NOCTURNAL_MAFIA,
+        overlayAlpha = 0.56f
+    )
     Scaffold(
         modifier = Modifier
             .fillMaxSize()
@@ -922,44 +953,60 @@ fun SpyVotingAndGuessScreen(
                         val yesCount = if (vote != null && accusedId != null) vote.countVotesFor(accusedId) else 0
                         val noCount = vote?.countRejections() ?: 0
 
+                        val voteRemainingMs = vote?.expiresAtLogicalMs?.let { exp ->
+                            (exp - snapshot.currentMonotonicMs).coerceAtLeast(0L)
+                        }
                         item(key = "mid_vote_card") {
-                            ElevatedCard(
+                            val liveVoteRemainingMs = rememberSyncedCountdownRemainingMs(
+                                phaseInstanceKey = "spy_vote_timer:${spyState.matchId}:${round.roundIndex}:${vote?.voteSeq}",
+                                baseRemainingMs = voteRemainingMs,
+                                isActive = vote != null && voteRemainingMs != null
+                            )
+                            Column(
                                 modifier = Modifier.fillMaxWidth(),
-                                shape = MaterialTheme.shapes.extraLarge,
-                                colors = CardDefaults.elevatedCardColors(
-                                    containerColor = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.5f)
-                                )
+                                verticalArrangement = Arrangement.spacedBy(10.dp)
                             ) {
-                                Column(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(20.dp),
-                                    horizontalAlignment = Alignment.CenterHorizontally,
-                                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                                GameMomentBanner(
+                                    titleFa = "$accuserName بازیکن «$accusedName» را متهم کرد!",
+                                    subtitleFa = "آیا موافق هستید که «$accusedName» جاسوس است؟ برای تأیید، اکثریت قاطع بازیکنان (به جز متهم) لازم است.",
+                                    icon = Icons.Filled.Gavel,
+                                    accentColor = MaterialTheme.colorScheme.error
+                                )
+                                ElevatedCard(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    shape = MaterialTheme.shapes.extraLarge,
+                                    colors = CardDefaults.elevatedCardColors(
+                                        containerColor = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.72f)
+                                    )
                                 ) {
-                                    Icon(
-                                        imageVector = Icons.Filled.Gavel,
-                                        contentDescription = null,
-                                        modifier = Modifier.size(36.dp),
-                                        tint = MaterialTheme.colorScheme.primary
-                                    )
-                                    Text(
-                                        text = "$accuserName بازیکن «$accusedName» را متهم کرد!",
-                                        style = MaterialTheme.typography.titleLarge,
-                                        textAlign = TextAlign.Center
-                                    )
-                                    Text(
-                                        text = "آیا موافق هستید که «$accusedName» جاسوس است؟ برای تأیید، اکثریت قاطع بازیکنان (به جز متهم) لازم است.",
-                                        style = MaterialTheme.typography.bodyMedium,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        textAlign = TextAlign.Center
-                                    )
-                                    Text(
-                                        text = "موافق: ${PersianDigits.format(yesCount)} • مخالف: ${PersianDigits.format(noCount)}",
-                                        style = MaterialTheme.typography.titleSmall,
-                                        color = MaterialTheme.colorScheme.primary,
-                                        modifier = Modifier.testTag("spy_vote_tally")
-                                    )
+                                    Column(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(18.dp),
+                                        horizontalAlignment = Alignment.CenterHorizontally,
+                                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                                    ) {
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.SpaceBetween,
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            Text(
+                                                text = "موافق: ${PersianDigits.format(yesCount)} • مخالف: ${PersianDigits.format(noCount)}",
+                                                style = MaterialTheme.typography.titleSmall,
+                                                color = MaterialTheme.colorScheme.primary,
+                                                modifier = Modifier.testTag("spy_vote_tally")
+                                            )
+                                            if (liveVoteRemainingMs != null) {
+                                                CompactGamePhaseTimerPill(
+                                                    remainingMs = liveVoteRemainingMs,
+                                                    urgentThresholdSec = 5,
+                                                    warningThresholdSec = 12,
+                                                    unitSuffix = "ث",
+                                                    testTag = "spy_vote_timer_pill"
+                                                )
+                                            }
+                                        }
 
                                     if (isAccusedLocal || isLocalEliminated) {
                                         Surface(
@@ -1009,6 +1056,7 @@ fun SpyVotingAndGuessScreen(
                                                 style = MaterialTheme.typography.labelMedium,
                                                 color = MaterialTheme.colorScheme.secondary
                                             )
+                                        }
                                         }
                                     }
                                 }
@@ -1136,29 +1184,23 @@ fun SpyVotingAndGuessScreen(
                                 searchQuery.isBlank() || loc.nameFa.contains(searchQuery.trim(), ignoreCase = true)
                             }
                             item(key = "caught_spy_header") {
-                                ElevatedCard(
+                                Column(
                                     modifier = Modifier.fillMaxWidth(),
-                                    shape = MaterialTheme.shapes.extraLarge,
-                                    colors = CardDefaults.elevatedCardColors(
-                                        containerColor = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.7f)
-                                    )
+                                    verticalArrangement = Arrangement.spacedBy(10.dp)
                                 ) {
-                                    Column(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .padding(18.dp),
-                                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                                    GameMomentBanner(
+                                        titleFa = "شناسایی شدید — فرصت آخر برای حدس مکان!",
+                                        subtitleFa = "اگر مکان مخفی این راند را درست انتخاب کنید، برد به نام جاسوس‌ها ثبت می‌شود.",
+                                        icon = Icons.Filled.Shield,
+                                        accentColor = MaterialTheme.colorScheme.error
+                                    )
+                                    ElevatedCard(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        shape = MaterialTheme.shapes.large,
+                                        colors = CardDefaults.elevatedCardColors(
+                                            containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.92f)
+                                        )
                                     ) {
-                                        Text(
-                                            text = "شناسایی شدید — فرصت آخر برای حدس مکان!",
-                                            style = MaterialTheme.typography.titleLarge,
-                                            color = MaterialTheme.colorScheme.onErrorContainer
-                                        )
-                                        Text(
-                                            text = "اگر مکان مخفی این راند را درست انتخاب کنید، برد به نام جاسوس‌ها ثبت می‌شود.",
-                                            style = MaterialTheme.typography.bodyMedium,
-                                            color = MaterialTheme.colorScheme.onErrorContainer
-                                        )
                                         OutlinedTextField(
                                             value = searchQuery,
                                             onValueChange = { searchQuery = it },
@@ -1170,6 +1212,7 @@ fun SpyVotingAndGuessScreen(
                                             textStyle = LocalTextStyle.current.copy(textDirection = TextDirection.Rtl),
                                             modifier = Modifier
                                                 .fillMaxWidth()
+                                                .padding(14.dp)
                                                 .testTag("spy_last_chance_search_input")
                                         )
                                     }
@@ -1283,6 +1326,10 @@ fun SpyRoundRevealAndResultsScreen(
         gameId = "spy",
         modifier = modifier
     ) {
+    GameAtmosphereOverlay(
+        atmosphere = GameTableAtmosphere.VICTORY_GOLD,
+        overlayAlpha = if (isMatchFinished) 0.68f else 0.50f
+    )
     Scaffold(
         modifier = Modifier
             .fillMaxSize()
@@ -1381,38 +1428,44 @@ fun SpyRoundRevealAndResultsScreen(
                         } else {
                             BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.65f))
                         }
-                        Surface(
+                        val heroAccent = when (outcome.winnerSide) {
+                            SpyRoundWinnerSide.CITIZENS -> SaffronGold
+                            SpyRoundWinnerSide.SPIES -> Color(0xFFE05263)
+                            SpyRoundWinnerSide.NONE_CANCELLED -> MaterialTheme.colorScheme.outline
+                        }
+                        val winnerTitleFa = when (outcome.winnerSide) {
+                            SpyRoundWinnerSide.CITIZENS -> "پیروزی شهروندان!"
+                            SpyRoundWinnerSide.SPIES -> "پیروزی جاسوس‌ها!"
+                            SpyRoundWinnerSide.NONE_CANCELLED -> "لغو بدون امتیاز راند"
+                        }
+                        Column(
                             modifier = Modifier.fillMaxWidth(),
-                            shape = MaterialTheme.shapes.extraLarge,
-                            color = winnerBannerColor,
-                            border = revealBorder,
-                            tonalElevation = 4.dp
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            Column(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(20.dp),
-                                verticalArrangement = Arrangement.spacedBy(10.dp)
+                            MatchVictoryHeader(
+                                titleFa = winnerTitleFa,
+                                subtitleFa = resolutionReasonLabelFa(outcome.reason),
+                                accentColor = heroAccent,
+                                icon = if (outcome.winnerSide == SpyRoundWinnerSide.SPIES) {
+                                    Icons.Filled.Shield
+                                } else {
+                                    Icons.Filled.EmojiEvents
+                                },
+                                modifier = Modifier.testTag("spy_reveal_winner_title")
+                            )
+                            Surface(
+                                modifier = Modifier.fillMaxWidth(),
+                                shape = MaterialTheme.shapes.large,
+                                color = winnerBannerColor,
+                                border = revealBorder,
+                                tonalElevation = 4.dp
                             ) {
-                                Text(
-                                    text = when (outcome.winnerSide) {
-                                        SpyRoundWinnerSide.CITIZENS -> "پیروزی شهروندان!"
-                                        SpyRoundWinnerSide.SPIES -> "پیروزی جاسوس‌ها!"
-                                        SpyRoundWinnerSide.NONE_CANCELLED -> "لغو بدون امتیاز راند"
-                                    },
-                                    style = MaterialTheme.typography.headlineSmall,
-                                    fontWeight = FontWeight.Bold,
-                                    color = winnerBannerOnColor,
-                                    modifier = Modifier.testTag("spy_reveal_winner_title")
-                                )
-
-                                Text(
-                                    text = resolutionReasonLabelFa(outcome.reason),
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = winnerBannerOnColor
-                                )
-
-                                HorizontalDivider(color = winnerBannerOnColor.copy(alpha = 0.2f))
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 14.dp, vertical = 12.dp),
+                                    verticalArrangement = Arrangement.spacedBy(5.dp)
+                                ) {
 
                                 if (outcome.winnerSide != SpyRoundWinnerSide.NONE_CANCELLED) {
                                     if (outcome.revealPayload.variantMode.usesSimilarWordCatalog) {
@@ -1490,6 +1543,7 @@ fun SpyRoundRevealAndResultsScreen(
                                 }
                             }
                         }
+                    }
                     }
 
                     if (outcome.revealPayload.trueRoleByPlayerId.isNotEmpty() || outcome.revealPayload.variantMode != SpyVariantMode.SIMPLE_LOCATION) {
@@ -1757,6 +1811,17 @@ private fun SpyPrivateCardSurface(
         )
     }
 
+    val animatedBorderColor by animateColorAsState(
+        targetValue = when {
+            !isRevealed -> SaffronGold.copy(alpha = 0.42f)
+            isAlertStyledCard -> MaterialTheme.colorScheme.error.copy(alpha = 0.72f)
+            isJokerStyledCard -> MaterialTheme.colorScheme.tertiary.copy(alpha = 0.72f)
+            else -> MaterialTheme.colorScheme.primary.copy(alpha = 0.68f)
+        },
+        animationSpec = tween(durationMillis = 260),
+        label = "spy_role_card_border"
+    )
+
     ElevatedCard(
         modifier = Modifier
             .fillMaxWidth()
@@ -1768,10 +1833,17 @@ private fun SpyPrivateCardSurface(
             }
             .testTag("spy_private_role_card"),
         shape = MaterialTheme.shapes.extraLarge,
+        elevation = CardDefaults.elevatedCardElevation(defaultElevation = if (isRevealed) 8.dp else 4.dp),
         colors = CardDefaults.elevatedCardColors(
             containerColor = containerColor
         )
     ) {
+        Surface(
+            modifier = Modifier.fillMaxWidth(),
+            shape = MaterialTheme.shapes.extraLarge,
+            color = Color.Transparent,
+            border = BorderStroke(1.5.dp, animatedBorderColor)
+        ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -2029,6 +2101,7 @@ private fun SpyPrivateCardSurface(
                 Spacer(modifier = Modifier.width(8.dp))
                 Text(if (isRevealed) "پنهان کردن کارت" else "نمایش کارت نقش")
             }
+        }
         }
     }
 }

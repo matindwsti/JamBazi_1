@@ -74,6 +74,9 @@ import com.example.governance.EarlyTerminationVoteState
 import com.example.governance.PlayerId
 import com.example.governance.RoomGovernanceMode
 import com.example.session.LiveSessionUiSnapshot
+import com.example.ui.components.GameAtmosphereOverlay
+import com.example.ui.components.GameTableAtmosphere
+import com.example.ui.components.MatchVictoryHeader
 import com.example.ui.theme.ChaharBargSurEmerald
 import com.example.ui.theme.PlayingCardIvoryFace
 import com.example.ui.theme.SaffronGold
@@ -107,10 +110,13 @@ fun HokmResultsScreen(
     val lastHand = hokmState.completedHands.lastOrNull()
 
     com.example.ui.components.GameBackdropScaffold(gameId = "hokm") {
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(Color(0x99060B14))
+        GameAtmosphereOverlay(
+            atmosphere = if (isMatchFinished) {
+                GameTableAtmosphere.VICTORY_GOLD
+            } else {
+                GameTableAtmosphere.EMERALD_FELT
+            },
+            overlayAlpha = if (isMatchFinished) 0.72f else 0.56f
         )
         Scaffold(
             modifier = modifier
@@ -187,79 +193,51 @@ fun HokmResultsScreen(
                             } ?: "نامشخص"
                         }
 
-                        OutlinedCard(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .testTag("hokm_winner_banner"),
-                            shape = RoundedCornerShape(16.dp),
-                            colors = CardDefaults.outlinedCardColors(
-                                containerColor = Color(0xEB0B1322),
-                                contentColor = Color.White
-                            ),
-                            border = BorderStroke(1.2.dp, SaffronGold.copy(alpha = 0.72f))
+                        Column(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally
                         ) {
-                            Column(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(16.dp),
-                                verticalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            MatchVictoryHeader(
+                                titleFa = if (isMatchFinished) {
+                                    "قهرمان نهایی: $winnerText"
+                                } else {
+                                    "پیشتاز تا پایان دست ${PersianDigits.format(hokmState.handIndex)}: $winnerText"
+                                },
+                                subtitleFa = lastHand?.finishReasonFa
+                                    ?: "نتیجه رسمی دست ${PersianDigits.format(hokmState.handIndex)}",
+                                accentColor = SaffronGold,
+                                icon = Icons.Filled.EmojiEvents,
+                                modifier = Modifier.testTag("hokm_winner_banner")
+                            )
+                            if (lastHand != null && (lastHand.isKot || lastHand.isHakemKot)) {
+                                Surface(
+                                    shape = RoundedCornerShape(50),
+                                    color = if (lastHand.isHakemKot) SaffronGold else ChaharBargSurEmerald,
+                                    modifier = Modifier.testTag("hokm_kot_badge")
                                 ) {
-                                    Icon(
-                                        imageVector = Icons.Filled.EmojiEvents,
-                                        contentDescription = null,
-                                        tint = SaffronGold
-                                    )
-                                    Text(
-                                        text = if (isMatchFinished) {
-                                            "قهرمان نهایی: $winnerText"
-                                        } else {
-                                            "پیشتاز تا پایان دست ${PersianDigits.format(hokmState.handIndex)}: $winnerText"
-                                        },
-                                        style = MaterialTheme.typography.headlineSmall,
-                                        fontWeight = FontWeight.Black,
-                                        color = Color.White
-                                    )
-                                }
-                                if (lastHand != null) {
-                                    if (lastHand.isKot || lastHand.isHakemKot) {
-                                        Surface(
-                                            shape = RoundedCornerShape(50),
-                                            color = if (lastHand.isHakemKot) SaffronGold else ChaharBargSurEmerald,
-                                            modifier = Modifier.testTag("hokm_kot_badge")
-                                        ) {
-                                            Row(
-                                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
-                                                verticalAlignment = Alignment.CenterVertically,
-                                                horizontalArrangement = Arrangement.spacedBy(5.dp)
-                                            ) {
-                                                Icon(
-                                                    imageVector = Icons.Filled.AutoAwesome,
-                                                    contentDescription = null,
-                                                    modifier = Modifier.size(14.dp),
-                                                    tint = if (lastHand.isHakemKot) SaffronGoldInkFallback else PlayingCardIvoryFace
-                                                )
-                                                Text(
-                                                    text = if (lastHand.isHakemKot) {
-                                                        "حاکم‌کُت! +${PersianDigits.format(lastHand.pointsAwarded)} امتیاز"
-                                                    } else {
-                                                        "کُت! +${PersianDigits.format(lastHand.pointsAwarded)} امتیاز"
-                                                    },
-                                                    style = MaterialTheme.typography.labelMedium,
-                                                    fontWeight = FontWeight.Black,
-                                                    color = if (lastHand.isHakemKot) SaffronGoldInkFallback else PlayingCardIvoryFace
-                                                )
-                                            }
-                                        }
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(5.dp)
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Filled.AutoAwesome,
+                                            contentDescription = null,
+                                            modifier = Modifier.size(14.dp),
+                                            tint = if (lastHand.isHakemKot) SaffronGoldInkFallback else PlayingCardIvoryFace
+                                        )
+                                        Text(
+                                            text = if (lastHand.isHakemKot) {
+                                                "حاکم‌کُت! +${PersianDigits.format(lastHand.pointsAwarded)} امتیاز"
+                                            } else {
+                                                "کُت! +${PersianDigits.format(lastHand.pointsAwarded)} امتیاز"
+                                            },
+                                            style = MaterialTheme.typography.labelMedium,
+                                            fontWeight = FontWeight.Black,
+                                            color = if (lastHand.isHakemKot) SaffronGoldInkFallback else PlayingCardIvoryFace
+                                        )
                                     }
-                                    Text(
-                                        text = lastHand.finishReasonFa,
-                                        style = MaterialTheme.typography.bodyMedium,
-                                        color = Color(0xFFE6ECF6)
-                                    )
                                 }
                             }
                         }

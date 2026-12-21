@@ -76,7 +76,10 @@ import com.example.game.carddeck.PlayingRank
 import com.example.game.carddeck.PlayingSuit
 import com.example.game.carddeck.StandardPlayingCard
 import com.example.ui.carddeck.StandardPlayingCardFace
+import com.example.ui.components.GameAtmosphereOverlay
 import com.example.ui.components.GameBackdropScaffold
+import com.example.ui.components.GameTableAtmosphere
+import com.example.ui.components.MatchVictoryHeader
 import com.example.ui.theme.ChaharBargCaptureTeal
 import com.example.ui.theme.ChaharBargSurEmerald
 import com.example.ui.theme.SaffronGold
@@ -115,11 +118,14 @@ fun ChaharBargResultsScreen(
     val lastHand = cbState.completedHands.lastOrNull()
 
     GameBackdropScaffold(gameId = "chahar_barg") {
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(Color(0x99060B14))
-    )
+        GameAtmosphereOverlay(
+            atmosphere = if (isMatchFinished) {
+                GameTableAtmosphere.VICTORY_GOLD
+            } else {
+                GameTableAtmosphere.ROYAL_BURGUNDY
+            },
+            overlayAlpha = if (isMatchFinished) 0.72f else 0.34f
+        )
     Scaffold(
         modifier = modifier
             .fillMaxSize()
@@ -194,59 +200,27 @@ fun ChaharBargResultsScreen(
                         } ?: "نامشخص"
                     }
 
-                    OutlinedCard(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("chahar_barg_winner_banner"),
-                        shape = RoundedCornerShape(16.dp),
-                        colors = CardDefaults.outlinedCardColors(
-                            containerColor = Color(0xEB0B1322),
-                            contentColor = Color.White
-                        ),
-                        border = BorderStroke(1.2.dp, SaffronGold.copy(alpha = 0.72f))
-                    ) {
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(16.dp),
-                            verticalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Filled.EmojiEvents,
-                                    contentDescription = null,
-                                    tint = SaffronGold
-                                )
-                                Text(
-                                    text = if (isMatchFinished) {
-                                        "قهرمان نهایی: $winnerText"
-                                    } else {
-                                        "پیشتاز تا پایان دست ${PersianDigits.format(cbState.handIndex)}: $winnerText"
-                                    },
-                                    style = MaterialTheme.typography.headlineSmall,
-                                    fontWeight = FontWeight.Black,
-                                    color = Color.White
-                                )
+                    val subtitle = buildString {
+                        if (lastHand != null) {
+                            append(lastHand.finishReasonFa)
+                            if (lastHand.leftoverTableCardsSwept.isNotEmpty()) {
+                                append(" • جاروی آخر زمین: ${PersianDigits.format(lastHand.leftoverTableCardsSwept.size)} کارت به آخرین جمع‌کننده رسید.")
                             }
-                            if (lastHand != null) {
-                                Text(
-                                    text = lastHand.finishReasonFa,
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = Color(0xFFE6ECF6)
-                                )
-                                if (lastHand.leftoverTableCardsSwept.isNotEmpty()) {
-                                    Text(
-                                        text = "جاروی آخر زمین: ${PersianDigits.format(lastHand.leftoverTableCardsSwept.size)} کارت به آخرین جمع‌کننده رسید.",
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = Color(0xFFB8C4D8)
-                                    )
-                                }
-                            }
+                        } else {
+                            append("نتیجه دست ${PersianDigits.format(cbState.handIndex)}")
                         }
                     }
+                    MatchVictoryHeader(
+                        titleFa = if (isMatchFinished) {
+                            "قهرمان نهایی: $winnerText"
+                        } else {
+                            "پیشتاز تا پایان دست ${PersianDigits.format(cbState.handIndex)}: $winnerText"
+                        },
+                        subtitleFa = subtitle,
+                        accentColor = SaffronGold,
+                        icon = Icons.Filled.EmojiEvents,
+                        modifier = Modifier.testTag("chahar_barg_winner_banner")
+                    )
                 }
 
                 if (lastHand != null) {

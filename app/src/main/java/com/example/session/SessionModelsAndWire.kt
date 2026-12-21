@@ -13,6 +13,9 @@ import com.example.game.haftkhabis.HaftKhabisMatchState
 import com.example.game.hokm.HokmLocalCardEntry
 import com.example.game.hokm.HokmMatchState
 import com.example.game.khafashi.KhafashiMatchState
+import com.example.game.mafia.MafiaMatchState
+import com.example.game.mafia.MafiaPrivateDetectiveReport
+import com.example.game.mafia.MafiaPrivateRoleCard
 import com.example.game.mensch.MenschMatchState
 import com.example.game.spy.SpyMatchState
 import com.example.game.spy.SpyPrivateRoleCard
@@ -123,6 +126,7 @@ object SyncedTimerKeys {
     const val MENSCH_TURN = "mensch_turn"
     const val SPY_DISCUSSION = "spy_discussion"
     const val SPY_VOTE = "spy_vote"
+    const val MAFIA_PHASE = "mafia_phase"
 }
 
 /**
@@ -214,6 +218,9 @@ data class LiveSessionUiSnapshot(
     val activeKhafashiState: KhafashiMatchState? = null,
     val activeYogiState: YogiMatchState? = null,
     val activeMenschState: MenschMatchState? = null,
+    val activeMafiaState: MafiaMatchState? = null,
+    val localMafiaRoleCard: MafiaPrivateRoleCard? = null,
+    val localMafiaDetectiveReports: List<MafiaPrivateDetectiveReport> = emptyList(),
     val verifiedHpkeKeyCount: Int = 0,
     val localDraftSnapshot: LocalPrivateDraftSnapshot? = null,
     val technicalRaftLeaderId: RaftNodeId? = null,

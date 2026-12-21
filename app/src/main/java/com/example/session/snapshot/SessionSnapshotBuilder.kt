@@ -12,6 +12,9 @@ import com.example.game.haftkhabis.HaftKhabisMatchState
 import com.example.game.hokm.HokmLocalCardEntry
 import com.example.game.hokm.HokmMatchState
 import com.example.game.khafashi.KhafashiMatchState
+import com.example.game.mafia.MafiaMatchState
+import com.example.game.mafia.MafiaPrivateDetectiveReport
+import com.example.game.mafia.MafiaPrivateRoleCard
 import com.example.game.mensch.MenschMatchState
 import com.example.game.spy.SpyMatchState
 import com.example.game.spy.SpyPrivateRoleCard
@@ -80,6 +83,9 @@ data class SessionSnapshotInput(
     val activeKhafashiState: KhafashiMatchState? = null,
     val activeYogiState: YogiMatchState? = null,
     val activeMenschState: MenschMatchState? = null,
+    val activeMafiaState: MafiaMatchState? = null,
+    val localMafiaRoleCard: MafiaPrivateRoleCard? = null,
+    val localMafiaDetectiveReports: List<MafiaPrivateDetectiveReport> = emptyList(),
     val verifiedHpkeKeyCount: Int = 0,
     val localDraftSnapshot: LocalPrivateDraftSnapshot? = null,
     val technicalRaftLeaderId: RaftNodeId? = null,
@@ -151,6 +157,9 @@ object SessionSnapshotBuilder {
             activeKhafashiState = input.activeKhafashiState,
             activeYogiState = input.activeYogiState,
             activeMenschState = input.activeMenschState,
+            activeMafiaState = input.activeMafiaState,
+            localMafiaRoleCard = input.localMafiaRoleCard,
+            localMafiaDetectiveReports = input.localMafiaDetectiveReports.toList(),
             verifiedHpkeKeyCount = input.verifiedHpkeKeyCount,
             localDraftSnapshot = input.localDraftSnapshot,
             technicalRaftLeaderId = input.technicalRaftLeaderId,

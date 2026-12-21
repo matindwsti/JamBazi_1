@@ -31,6 +31,8 @@ import com.example.game.hokm.HokmConfig
 import com.example.game.hokm.HokmConstants
 import com.example.game.hokm.HokmMatchState
 import com.example.game.khafashi.KhafashiMatchState
+import com.example.game.mafia.MafiaMatchState
+import com.example.game.mafia.MafiaNightActionType
 import com.example.game.mensch.MenschBotAi
 import com.example.game.mensch.MenschConfig
 import com.example.game.mensch.MenschConstants
@@ -83,6 +85,7 @@ import com.example.session.games.lifecycle.DotsAndBoxesLifecycleDriver
 import com.example.session.games.lifecycle.CodenamesLifecycleDriver
 import com.example.session.games.lifecycle.HaftKhabisLifecycleDriver
 import com.example.session.games.lifecycle.HokmLifecycleDriver
+import com.example.session.games.lifecycle.MafiaLifecycleDriver
 import com.example.session.games.lifecycle.MenschLifecycleDriver
 import com.example.session.games.lifecycle.SpyLifecycleDriver
 import com.example.session.games.lifecycle.UnoLifecycleDriver
@@ -238,6 +241,7 @@ class LiveSessionRuntimeController(
     private val chaharBargDriver = ChaharBargLifecycleDriver(botCoordinator)
     private val hokmDriver = HokmLifecycleDriver(botCoordinator)
     private val spyDriver = SpyLifecycleDriver()
+    private val mafiaDriver = MafiaLifecycleDriver()
     private val codenamesDriver = CodenamesLifecycleDriver()
     private val timerCoordinator = SessionTimerCoordinator()
     private val gameCommandHandler = SessionGameCommandHandler(
@@ -311,7 +315,9 @@ class LiveSessionRuntimeController(
         updateLocalDraftEntry = { category, value -> localDraftController.updateAnswer(category, value) },
         lockDraftForFlush = { roundIndex -> localDraftController.lockForFlush(roundIndex) },
         snapshotDraftEntries = { localDraftController.snapshot().entries },
-        onRoundFlushed = { roundIndex -> flushedRounds += roundIndex }
+        onRoundFlushed = { roundIndex -> flushedRounds += roundIndex },
+        mafiaState = { stateMachine?.activeGameStateAs(MafiaMatchState::class.java) },
+        dealerHpkePublicKey = { verifiedHpkePublicKeys[it] }
     )
     private val lastBotGovProposedMs = HashMap<String, Long>()
     private var joiningAsGuest: Boolean = false
@@ -451,6 +457,7 @@ class LiveSessionRuntimeController(
         dotsAndBoxesDriver.reset()
         hokmDriver.reset()
         menschDriver.reset()
+        mafiaDriver.reset()
         socialManager.clearEmotes()
         botCoordinator.clearForRematch()
         val resolvedGameId = stateMachine?.activeGameId
@@ -846,6 +853,37 @@ class LiveSessionRuntimeController(
         gameCommandHandler.submitMrWhiteWordGuess(guessedWordFa)
     }
 
+    suspend fun acknowledgeMafiaRoleSeen(): Result<ActionId> = onActor {
+        gameCommandHandler.acknowledgeMafiaRoleSeen()
+    }
+
+    suspend fun advanceMafiaDiscussion(): Result<ActionId> = onActor {
+        gameCommandHandler.advanceMafiaDiscussion()
+    }
+
+    suspend fun castMafiaDayVote(targetPlayerId: PlayerId?): Result<ActionId> = onActor {
+        gameCommandHandler.castMafiaDayVote(targetPlayerId)
+    }
+
+    suspend fun finishMafiaDefense(): Result<ActionId> = onActor {
+        gameCommandHandler.finishMafiaDefense()
+    }
+
+    suspend fun castMafiaEliminationVote(eliminate: Boolean): Result<ActionId> = onActor {
+        gameCommandHandler.castMafiaEliminationVote(eliminate)
+    }
+
+    suspend fun submitMafiaNightAction(
+        actionType: MafiaNightActionType,
+        targetPlayerId: PlayerId?
+    ): Result<ActionId> = onActor {
+        gameCommandHandler.submitMafiaNightAction(actionType, targetPlayerId)
+    }
+
+    suspend fun advanceMafiaMorningReport(): Result<ActionId> = onActor {
+        gameCommandHandler.advanceMafiaMorningReport()
+    }
+
     suspend fun assignCodenamesRole(targetPlayerId: PlayerId, role: CodenamesTeamRole): Result<ActionId> = onActor {
         gameCommandHandler.assignCodenamesRole(targetPlayerId, role)
     }
@@ -1192,6 +1230,8 @@ class LiveSessionRuntimeController(
                 seenSocialEventIds.clear()
                 spyDriver.clearSecrets()
                 spyDriver.reset()
+                mafiaDriver.clearSecrets()
+                mafiaDriver.reset()
                 codenamesDriver.clearSecrets()
                 codenamesDriver.reset()
                 unoDriver.clearSecrets()
@@ -1346,6 +1386,7 @@ class LiveSessionRuntimeController(
             driveLogicalTimeoutsOnActor(node)
             syncDraftLifecycleWithEsmFamilOnActor()
             driveSpyLifecycleOnActor(node)
+            driveMafiaLifecycleOnActor(node)
             driveCodenamesLifecycleOnActor(node)
             driveUnoLifecycleOnActor(node)
             driveHaftKhabisLifecycleOnActor(node)
@@ -1571,6 +1612,7 @@ class LiveSessionRuntimeController(
                 syncDraftLifecycleWithEsmFamilOnActor()
                 raftNode?.let {
                     driveSpyLifecycleOnActor(it)
+                    driveMafiaLifecycleOnActor(it)
                     driveCodenamesLifecycleOnActor(it)
                     driveUnoLifecycleOnActor(it)
                     driveHaftKhabisLifecycleOnActor(it)
@@ -1983,7 +2025,8 @@ class LiveSessionRuntimeController(
             chaharBarg = currentChaharBargState(),
             hokm = currentHokmState(),
             khafashi = currentKhafashiState(),
-            yogi = currentYogiState()
+            yogi = currentYogiState(),
+            mafia = currentMafiaState()
         )
     }
 
@@ -2002,7 +2045,8 @@ class LiveSessionRuntimeController(
             chaharBarg = sm.activeGameStateAs(ChaharBargMatchState::class.java),
             hokm = sm.activeGameStateAs(HokmMatchState::class.java),
             khafashi = sm.activeGameStateAs(KhafashiMatchState::class.java),
-            yogi = sm.activeGameStateAs(YogiMatchState::class.java)
+            yogi = sm.activeGameStateAs(YogiMatchState::class.java),
+            mafia = sm.activeGameStateAs(MafiaMatchState::class.java)
         )
     }
 
@@ -2019,6 +2063,9 @@ class LiveSessionRuntimeController(
             nowMs = nowMs,
             isActionApplied = node.stateMachine::isActionApplied,
             proposeCommand = node::proposeCommand,
+            isActionPendingOrApplied = { actionId ->
+                node.stateMachine.isActionApplied(actionId) || actionId in pendingForwards
+            },
             onDriveUnoTimeout = { anchoredRemaining ->
                 unoDriver.driveTurnTimeout(
                     uno = input.uno,
@@ -2081,6 +2128,32 @@ class LiveSessionRuntimeController(
             roomId = roomId,
             roomPhase = room.phase,
             state = stateMachine?.activeGameStateAs(SpyMatchState::class.java),
+            localPlayerId = localPlayerId,
+            localHpkeKeyPair = localHpkeKeyPair,
+            verifiedHpkePublicKeys = verifiedHpkePublicKeys,
+            sealerHook = hpkeSealerHook,
+            securityRandom = securityRandom,
+            isLeader = node.role == RaftRole.LEADER,
+            isLeaderWithCommittedNoOp = node.role == RaftRole.LEADER && node.noOpCommittedInCurrentTerm,
+            nowMs = clock.nowMs(),
+            isActionPendingOrApplied = { actionId ->
+                node.stateMachine.isActionApplied(actionId) || actionId in pendingForwards
+            },
+            proposeCommand = { actionId, envelope ->
+                node.proposeCommand(actionId = actionId, envelope = envelope)
+            },
+            enqueueCommand = { actionId, envelope -> enqueueCommandOnActor(actionId, envelope) },
+            onErrorFa = { lastErrorFa = it }
+        )
+    }
+
+    private fun driveMafiaLifecycleOnActor(node: RaftNode) {
+        val roomId = activeRoomId ?: return
+        val room = stateMachine?.roomState ?: return
+        mafiaDriver.drive(
+            roomId = roomId,
+            roomPhase = room.phase,
+            state = stateMachine?.activeGameStateAs(MafiaMatchState::class.java),
             localPlayerId = localPlayerId,
             localHpkeKeyPair = localHpkeKeyPair,
             verifiedHpkePublicKeys = verifiedHpkePublicKeys,
@@ -2704,6 +2777,15 @@ class LiveSessionRuntimeController(
         }
     }
 
+    private fun currentMafiaState(): MafiaMatchState? {
+        val sm = stateMachine ?: return null
+        return if (sm.activeGameId != null) {
+            sm.activeGameStateAs(MafiaMatchState::class.java)
+        } else {
+            sm.lastCompletedGameStateAs(MafiaMatchState::class.java)
+        }
+    }
+
     private fun nextActionId(prefix: String): ActionId =
         ActionId("$prefix-${localPeerId.value.take(20)}-${actionSeq.incrementAndGet()}")
 
@@ -2752,6 +2834,9 @@ class LiveSessionRuntimeController(
                 activeKhafashiState = currentKhafashiState(),
                 activeYogiState = currentYogiState(),
                 activeMenschState = currentMenschState(),
+                activeMafiaState = currentMafiaState(),
+                localMafiaRoleCard = mafiaDriver.localRoleCard(),
+                localMafiaDetectiveReports = mafiaDriver.localDetectiveReports(),
                 verifiedHpkeKeyCount = verifiedHpkePublicKeys.size,
                 localDraftSnapshot = localDraftController.snapshot(),
                 technicalRaftLeaderId = raftNode?.leaderId,

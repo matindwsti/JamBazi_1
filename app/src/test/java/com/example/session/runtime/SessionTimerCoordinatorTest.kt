@@ -11,6 +11,11 @@ import com.example.game.khafashi.KhafashiCommand
 import com.example.game.khafashi.KhafashiConfig
 import com.example.game.khafashi.KhafashiMatchState
 import com.example.game.khafashi.KhafashiPhase
+import com.example.game.mafia.MafiaBinaryCodec
+import com.example.game.mafia.MafiaCommand
+import com.example.game.mafia.MafiaConfig
+import com.example.game.mafia.MafiaMatchState
+import com.example.game.mafia.MafiaPhase
 import com.example.game.yogi.YogiBinaryCodec
 import com.example.game.yogi.YogiCommand
 import com.example.game.yogi.YogiConfig
@@ -319,6 +324,161 @@ class SessionTimerCoordinatorTest {
         assertTrue(
             DotsAndBoxesBinaryCodec.decodeFromEnvelope(proposed.single().second)
                 is DotsAndBoxesCommand.StartTurnClock
+        )
+    }
+
+    @Test
+    fun mafia_syncedTimer_andLeaderOnlyTimeouts_respectPendingGuard() {
+        val coordinator = SessionTimerCoordinator()
+        val baseMafia = MafiaMatchState(
+            matchId = "mafia-t1",
+            config = MafiaConfig(),
+            phase = MafiaPhase.ROLE_REVEAL,
+            dayRound = 1,
+            participants = participantsMap,
+            roleRevealStartedAtLogicalMs = 1_000L,
+            roleRevealGraceDeadlineLogicalMs = 11_000L,
+            alivePlayerIds = setOf(p1, p2)
+        )
+        val input = SessionTimerInput(
+            activeRoomId = roomId,
+            roomState = RoomState(roomId = roomId),
+            mafia = baseMafia
+        )
+
+        val initialSnap = coordinator.computeSyncedTimersSnapshot(input, nowMs = 1_000L)
+        assertEquals(10_000L, initialSnap[SyncedTimerKeys.MAFIA_PHASE])
+        val snap = coordinator.computeSyncedTimersSnapshot(input, nowMs = 3_000L)
+        assertEquals(8_000L, snap[SyncedTimerKeys.MAFIA_PHASE])
+
+        val pending = HashSet<ActionId>()
+        val proposed = mutableListOf<Pair<ActionId, VersionedPayloadEnvelope>>()
+
+        // Non-leader must not propose timeout even after deadline
+        coordinator.driveLogicalTimeouts(
+            input = input,
+            isLeaderWithCommittedNoOp = false,
+            nowMs = 12_000L,
+            isActionApplied = { false },
+            proposeCommand = { id, env ->
+                proposed += id to env
+                ProposalResult.Accepted(1L, 1L, id)
+            },
+            isActionPendingOrApplied = { it in pending }
+        )
+        assertTrue(proposed.isEmpty())
+
+        // Leader proposes ExpireRoleRevealGrace once; second tick blocked by isActionPendingOrApplied
+        coordinator.driveLogicalTimeouts(
+            input = input,
+            isLeaderWithCommittedNoOp = true,
+            nowMs = 12_000L,
+            isActionApplied = { false },
+            proposeCommand = { id, env ->
+                pending += id
+                proposed += id to env
+                ProposalResult.Accepted(1L, 1L, id)
+            },
+            isActionPendingOrApplied = { it in pending }
+        )
+        assertEquals(1, proposed.size)
+        assertTrue(
+            MafiaBinaryCodec.decodeFromEnvelope(proposed.single().second)
+                is MafiaCommand.ExpireRoleRevealGrace
+        )
+
+        proposed.clear()
+        coordinator.driveLogicalTimeouts(
+            input = input,
+            isLeaderWithCommittedNoOp = true,
+            nowMs = 13_000L,
+            isActionApplied = { false },
+            proposeCommand = { id, env ->
+                proposed += id to env
+                ProposalResult.Accepted(2L, 1L, id)
+            },
+            isActionPendingOrApplied = { it in pending }
+        )
+        assertTrue(proposed.isEmpty())
+
+        // DAY_VOTING with pendingDayEliminationPlayerId must NOT emit a timer or timeout
+        val awaitingElim = baseMafia.copy(
+            phase = MafiaPhase.DAY_VOTING,
+            phaseStartedAtLogicalMs = 20_000L,
+            phaseDeadlineLogicalMs = 25_000L,
+            pendingDayEliminationPlayerId = p2
+        )
+        val awaitingInput = SessionTimerInput(
+            activeRoomId = roomId,
+            roomState = RoomState(roomId = roomId),
+            mafia = awaitingElim
+        )
+        assertFalse(SyncedTimerKeys.MAFIA_PHASE in coordinator.computeSyncedTimersSnapshot(awaitingInput, 26_000L))
+        coordinator.driveLogicalTimeouts(
+            input = awaitingInput,
+            isLeaderWithCommittedNoOp = true,
+            nowMs = 26_000L,
+            isActionApplied = { false },
+            proposeCommand = { id, env ->
+                proposed += id to env
+                ProposalResult.Accepted(3L, 1L, id)
+            },
+            isActionPendingOrApplied = { it in pending }
+        )
+        assertTrue(proposed.isEmpty())
+
+        // DEFENSE & NIGHT_ACTIONS emit expected commands
+        val defenseInput = SessionTimerInput(
+            activeRoomId = roomId,
+            roomState = RoomState(roomId = roomId),
+            mafia = baseMafia.copy(
+                phase = MafiaPhase.DEFENSE,
+                defenseSpeakerPlayerId = p2,
+                phaseStartedAtLogicalMs = 30_000L,
+                phaseDeadlineLogicalMs = 35_000L
+            )
+        )
+        coordinator.computeSyncedTimersSnapshot(defenseInput, nowMs = 30_000L)
+        coordinator.driveLogicalTimeouts(
+            input = defenseInput,
+            isLeaderWithCommittedNoOp = true,
+            nowMs = 36_000L,
+            isActionApplied = { false },
+            proposeCommand = { id, env ->
+                pending += id
+                proposed += id to env
+                ProposalResult.Accepted(4L, 1L, id)
+            },
+            isActionPendingOrApplied = { it in pending }
+        )
+        val defCmd = MafiaBinaryCodec.decodeFromEnvelope(proposed.last().second) as MafiaCommand.FinishDefense
+        assertEquals(p2, defCmd.actorPlayerId)
+
+        val nightInput = SessionTimerInput(
+            activeRoomId = roomId,
+            roomState = RoomState(roomId = roomId),
+            mafia = baseMafia.copy(
+                phase = MafiaPhase.NIGHT_ACTIONS,
+                phaseStartedAtLogicalMs = 40_000L,
+                phaseDeadlineLogicalMs = 45_000L
+            )
+        )
+        coordinator.computeSyncedTimersSnapshot(nightInput, nowMs = 40_000L)
+        coordinator.driveLogicalTimeouts(
+            input = nightInput,
+            isLeaderWithCommittedNoOp = true,
+            nowMs = 46_000L,
+            isActionApplied = { false },
+            proposeCommand = { id, env ->
+                pending += id
+                proposed += id to env
+                ProposalResult.Accepted(5L, 1L, id)
+            },
+            isActionPendingOrApplied = { it in pending }
+        )
+        assertTrue(
+            MafiaBinaryCodec.decodeFromEnvelope(proposed.last().second)
+                is MafiaCommand.ExpireNightActionsTimer
         )
     }
 }

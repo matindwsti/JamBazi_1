@@ -110,15 +110,19 @@ import com.example.ui.carddeck.UnoRadialPartyTable
 import com.example.ui.carddeck.partitionPeripheralOpponents
 import com.example.ui.carddeck.peripheralSeatAnchorNorm
 import com.example.ui.carddeck.rotateOpponentsFromLocal
+import com.example.ui.components.CompactGamePhaseTimerPill
+import com.example.ui.components.GameAtmosphereOverlay
 import com.example.ui.components.GameBackdropScaffold
+import com.example.ui.components.GameTableAtmosphere
 import com.example.ui.components.LocalGameAnimationSpeed
 import com.example.ui.components.LocalTabletopAnimationsEnabled
+import com.example.ui.components.MatchVictoryHeader
 import com.example.ui.components.RadialBurstEffectOverlay
-import com.example.ui.components.SyncedCountdownPill
 import com.example.ui.components.TabletopDealingOverlay
 import com.example.ui.components.TabletopDealingPlanner
 import com.example.ui.components.TabletopEmoteOverlayLayer
 import com.example.ui.components.TabletopEmoteTriggerButton
+import com.example.ui.components.playableCardLift
 import com.example.ui.components.rememberSyncedCountdownRemainingMs
 import com.example.ui.components.rememberTabletopDealController
 import com.example.ui.components.rememberTabletopImpactShakePx
@@ -417,6 +421,11 @@ fun UnoGameplayScreen(
         gameId = "uno",
         ambientTintColor = animatedRingColor
     ) {
+    GameAtmosphereOverlay(
+        atmosphere = GameTableAtmosphere.MIDNIGHT_TABLE,
+        overlayAlpha = 0.36f,
+        spotlightOverride = animatedRingColor
+    )
     BoxWithConstraints(
         modifier = modifier
             .fillMaxSize()
@@ -509,15 +518,11 @@ fun UnoGameplayScreen(
                     LocalInGameUtilityHudActions.current?.invoke()
                     LocalSessionChatAction.current?.invoke()
                     if (liveRemainingMs != null) {
-                        SyncedCountdownPill(
+                        CompactGamePhaseTimerPill(
                             remainingMs = liveRemainingMs,
                             urgentThresholdSec = 3,
-                            normalContainerColor = MaterialTheme.colorScheme.secondaryContainer,
-                            normalContentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                            warningThresholdSec = 10,
                             unitSuffix = "ث",
-                            shape = MaterialTheme.shapes.small,
-                            textStyle = MaterialTheme.typography.labelMedium,
-                            iconSizeDp = 14,
                             testTag = "uno_turn_timer_chip"
                         )
                     }
@@ -1156,10 +1161,28 @@ fun UnoGameplayScreen(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
+                val isSpecialCallout = hasActionBanner && (
+                    statusText.contains("اونو") ||
+                        statusText.contains("+") ||
+                        statusText.contains("تغییر") ||
+                        statusText.contains("پرش") ||
+                        statusText.contains("رنگ") ||
+                        statusText.contains("فلیپ")
+                    )
+                val statusAccent = when {
+                    unoState.pendingDrawCount > 0 -> UnoPenaltyCrimson
+                    isSpecialCallout -> animatedRingColor
+                    isMyTurn -> SaffronGold
+                    else -> Color(0x66FFFFFF)
+                }
                 Surface(
-                    shape = RoundedCornerShape(10.dp),
-                    color = Color(0xD80A0F1A),
-                    border = BorderStroke(0.8.dp, Color(0x44FFFFFF)),
+                    shape = RoundedCornerShape(if (isSpecialCallout) 14.dp else 10.dp),
+                    color = if (isSpecialCallout) Color(0xEB0E1525) else Color(0xD80A0F1A),
+                    border = BorderStroke(
+                        width = if (isSpecialCallout || isMyTurn) 1.2.dp else 0.8.dp,
+                        color = if (isSpecialCallout) statusAccent.copy(alpha = 0.85f) else statusAccent.copy(alpha = 0.55f)
+                    ),
+                    shadowElevation = if (isSpecialCallout) 4.dp else 0.dp,
                     modifier = Modifier
                         .weight(1f)
                         .testTag("uno_live_status_pill")
@@ -1169,9 +1192,18 @@ fun UnoGameplayScreen(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
+                        if (isSpecialCallout) {
+                            Icon(
+                                imageVector = if (statusText.contains("تغییر")) Icons.Filled.SwapHoriz else Icons.Filled.Campaign,
+                                contentDescription = null,
+                                tint = statusAccent,
+                                modifier = Modifier.size(16.dp)
+                            )
+                        }
                         Text(
                             text = statusText,
                             style = MaterialTheme.typography.bodySmall,
+                            fontWeight = if (isSpecialCallout) FontWeight.Bold else FontWeight.Normal,
                             color = Color.White,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
@@ -1286,6 +1318,12 @@ fun UnoGameplayScreen(
                             }
                         } else null,
                         modifier = Modifier
+                            .playableCardLift(
+                                isPlayable = (canPlayCard && !isSelected) || (isDrawnEntry && drawnCanPlay),
+                                isSelected = isSelected || isDrawnEntry,
+                                playableLift = if (isCompactViewport) 4.dp else 6.dp,
+                                selectedLift = if (isCompactViewport) 7.dp else 10.dp
+                            )
                             .graphicsLayer { alpha = if (isRevealed) 1f else 0f }
                             .testTag("uno_hand_card_$globalIdx")
                     )
@@ -1546,6 +1584,14 @@ fun UnoResultsScreen(
     val lastRound = unoState.completedRounds.lastOrNull()
 
     GameBackdropScaffold(gameId = "uno") {
+        GameAtmosphereOverlay(
+            atmosphere = if (isMatchFinished) {
+                GameTableAtmosphere.VICTORY_GOLD
+            } else {
+                GameTableAtmosphere.MIDNIGHT_TABLE
+            },
+            overlayAlpha = if (isMatchFinished) 0.72f else 0.44f
+        )
     Scaffold(
         modifier = modifier
             .fillMaxSize()
@@ -1613,51 +1659,22 @@ fun UnoResultsScreen(
                         room.participants[it]?.displayName ?: it.value
                     } ?: "نامشخص"
 
-                    ElevatedCard(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("uno_winner_banner"),
-                        shape = MaterialTheme.shapes.extraLarge,
-                        colors = CardDefaults.elevatedCardColors(
-                            containerColor = Color(0xEB0E1E24),
-                            contentColor = Color.White
-                        )
-                    ) {
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(16.dp),
-                            verticalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Filled.EmojiEvents,
-                                    contentDescription = null,
-                                    tint = SaffronGold
-                                )
-                                Text(
-                                    text = if (isMatchFinished) {
-                                        "قهرمان مسابقه: $winnerName"
-                                    } else {
-                                        "برنده راند ${PersianDigits.format(unoState.roundIndex)}: $winnerName"
-                                    },
-                                    style = MaterialTheme.typography.headlineSmall,
-                                    fontWeight = FontWeight.Bold,
-                                    color = Color.White
-                                )
-                            }
-                            if (lastRound != null) {
-                                Text(
-                                    text = "${lastRound.finishReasonFa} • +${PersianDigits.format(lastRound.pointsAwarded)} امتیاز از کارت‌های باقی‌مانده",
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = Color(0xFFE0E9EE)
-                                )
-                            }
-                        }
+                    val subtitle = if (lastRound != null) {
+                        "${lastRound.finishReasonFa} • +${PersianDigits.format(lastRound.pointsAwarded)} امتیاز از کارت‌های باقی‌مانده"
+                    } else {
+                        "نتیجه راند ${PersianDigits.format(unoState.roundIndex)}"
                     }
+                    MatchVictoryHeader(
+                        titleFa = if (isMatchFinished) {
+                            "قهرمان مسابقه: $winnerName"
+                        } else {
+                            "برنده راند ${PersianDigits.format(unoState.roundIndex)}: $winnerName"
+                        },
+                        subtitleFa = subtitle,
+                        accentColor = SaffronGold,
+                        icon = Icons.Filled.EmojiEvents,
+                        modifier = Modifier.testTag("uno_winner_banner")
+                    )
                 }
 
                 // کارت‌های باقی‌مانده حریفان در این راند

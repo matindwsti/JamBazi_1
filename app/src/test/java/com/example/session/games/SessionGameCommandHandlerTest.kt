@@ -45,6 +45,13 @@ import com.example.game.khafashi.KhafashiConfig
 import com.example.game.khafashi.KhafashiMatchState
 import com.example.game.khafashi.KhafashiMistakeReason
 import com.example.game.khafashi.KhafashiPhase
+import com.example.game.mafia.MafiaBinaryCodec
+import com.example.game.mafia.MafiaCommand
+import com.example.game.mafia.MafiaConfig
+import com.example.game.mafia.MafiaDealGenerator
+import com.example.game.mafia.MafiaMatchState
+import com.example.game.mafia.MafiaNightActionType
+import com.example.game.mafia.MafiaPhase
 import com.example.game.mensch.MenschBinaryCodec
 import com.example.game.mensch.MenschColor
 import com.example.game.mensch.MenschCommand
@@ -75,6 +82,8 @@ import com.example.governance.PlayerId
 import com.example.governance.RoomId
 import com.example.raft.model.ActionId
 import com.example.raft.model.VersionedPayloadEnvelope
+import com.example.security.HpkePublicKey
+import com.example.security.PrivatePayloadSealer
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -113,7 +122,9 @@ class SessionGameCommandHandlerTest {
         var resolveHokmCardAndHand: (RoomId, HokmMatchState, DeckSlotRef) -> Pair<HokmLocalCardEntry?, List<HokmLocalCardEntry>> = { _, _, _ -> null to emptyList() },
         var draftChanged: Boolean = false,
         var lockedDraft: Map<String, String>? = null,
-        var draftSnapshot: Map<String, String> = emptyMap()
+        var draftSnapshot: Map<String, String> = emptyMap(),
+        var mafia: MafiaMatchState? = null,
+        var dealerKeys: Map<PlayerId, HpkePublicKey> = emptyMap()
     ) {
         private var seq = 0
         val enqueued = mutableListOf<Pair<ActionId, VersionedPayloadEnvelope>>()
@@ -147,7 +158,9 @@ class SessionGameCommandHandlerTest {
             updateLocalDraftEntry = { _, _ -> draftChanged },
             lockDraftForFlush = { lockedDraft },
             snapshotDraftEntries = { draftSnapshot },
-            onRoundFlushed = { flushedRounds += it }
+            onRoundFlushed = { flushedRounds += it },
+            mafiaState = { mafia },
+            dealerHpkePublicKey = { dealerKeys[it] }
         )
     }
 
@@ -496,5 +509,93 @@ class SessionGameCommandHandlerTest {
         assertEquals(listOf(2), h.flushedRounds)
         val stopCmd = EsmFamilBinaryCodec.decodeFromEnvelope(h.enqueued[3].second) as EsmFamilCommand.PressStop
         assertEquals(mapOf("اسم" to "بهرام"), stopCmd.answersSnapshot)
+    }
+
+    @Test
+    fun mafiaCommands_dispatchAndSealNightActionWithDealerHpkeKey() {
+        val dealerKeyPair = PrivatePayloadSealer.generateRecipientKeyPair()
+        val dealerPub = dealerKeyPair.exportPublicKey()
+        val h = Harness(localPlayer = localPlayer)
+
+        // Inactive match returns exact Persian error
+        assertEquals(
+            "مسابقه فعال «مافیا» وجود ندارد.",
+            h.handler.acknowledgeMafiaRoleSeen().exceptionOrNull()?.message
+        )
+        assertTrue(h.enqueued.isEmpty())
+
+        val nightState = MafiaMatchState(
+            matchId = "mafia-cmd-1",
+            config = MafiaConfig(),
+            phase = MafiaPhase.NIGHT_ACTIONS,
+            dayRound = 1,
+            participants = participants,
+            dealerPlayerId = otherPlayer,
+            alivePlayerIds = setOf(localPlayer, otherPlayer),
+            lastEventLogicalMs = 2_000L
+        )
+        h.mafia = nightState
+
+        // Missing dealer HPKE key must fail with Persian error and enqueue nothing
+        assertEquals(
+            "کلید عمومی رمزنگاری پخش‌کننده هنوز تأیید نشده است.",
+            h.handler.submitMafiaNightAction(MafiaNightActionType.DETECTIVE_INSPECT, otherPlayer)
+                .exceptionOrNull()?.message
+        )
+        assertTrue(h.enqueued.isEmpty())
+
+        // With verified dealer key, night action is HPKE-sealed and decryptable only by dealer
+        h.dealerKeys = mapOf(otherPlayer to dealerPub)
+        val nightId = h.handler.submitMafiaNightAction(
+            MafiaNightActionType.DETECTIVE_INSPECT,
+            otherPlayer
+        ).getOrThrow()
+        assertEquals("mafia-night-mafia-cmd-1-n1-${localPlayer.value.take(20)}", nightId.value)
+        val nightCmd = MafiaBinaryCodec.decodeFromEnvelope(h.enqueued.last().second) as MafiaCommand.SubmitSealedNightAction
+        val opened = MafiaDealGenerator.openNightActionByDealer(
+            roomId = roomId,
+            matchId = "mafia-cmd-1",
+            nightRound = 1,
+            dealerPlayerId = otherPlayer,
+            dealerHpkeKeyPair = dealerKeyPair,
+            ciphertext = nightCmd.sealedActionPayload
+        ).getOrThrow()
+        assertEquals(localPlayer, opened.actorPlayerId)
+        assertEquals(MafiaNightActionType.DETECTIVE_INSPECT, opened.actionType)
+        assertEquals(otherPlayer, opened.targetPlayerId)
+
+        // Wrong peer cannot decrypt sealed night action
+        val eavesdropper = PrivatePayloadSealer.generateRecipientKeyPair()
+        assertTrue(
+            MafiaDealGenerator.openNightActionByDealer(
+                roomId = roomId,
+                matchId = "mafia-cmd-1",
+                nightRound = 1,
+                dealerPlayerId = otherPlayer,
+                dealerHpkeKeyPair = eavesdropper,
+                ciphertext = nightCmd.sealedActionPayload
+            ).isFailure
+        )
+
+        // Remaining 6 commands dispatch expected envelopes
+        h.handler.acknowledgeMafiaRoleSeen().getOrThrow()
+        assertTrue(MafiaBinaryCodec.decodeFromEnvelope(h.enqueued.last().second) is MafiaCommand.AcknowledgeRoleSeen)
+
+        h.handler.advanceMafiaDiscussion().getOrThrow()
+        assertTrue(MafiaBinaryCodec.decodeFromEnvelope(h.enqueued.last().second) is MafiaCommand.AdvanceDiscussion)
+
+        h.handler.castMafiaDayVote(otherPlayer).getOrThrow()
+        val dayVote = MafiaBinaryCodec.decodeFromEnvelope(h.enqueued.last().second) as MafiaCommand.CastDayVote
+        assertEquals(otherPlayer, dayVote.targetPlayerId)
+
+        h.handler.finishMafiaDefense().getOrThrow()
+        assertTrue(MafiaBinaryCodec.decodeFromEnvelope(h.enqueued.last().second) is MafiaCommand.FinishDefense)
+
+        h.handler.castMafiaEliminationVote(true).getOrThrow()
+        val elimVote = MafiaBinaryCodec.decodeFromEnvelope(h.enqueued.last().second) as MafiaCommand.CastEliminationVote
+        assertTrue(elimVote.approveElimination)
+
+        h.handler.advanceMafiaMorningReport().getOrThrow()
+        assertTrue(MafiaBinaryCodec.decodeFromEnvelope(h.enqueued.last().second) is MafiaCommand.AdvanceAfterMorningReport)
     }
 }

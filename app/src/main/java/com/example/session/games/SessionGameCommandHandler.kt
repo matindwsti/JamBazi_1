@@ -34,6 +34,13 @@ import com.example.game.khafashi.KhafashiCommand
 import com.example.game.khafashi.KhafashiMatchState
 import com.example.game.khafashi.KhafashiMistakeReason
 import com.example.game.khafashi.KhafashiPhase
+import com.example.game.mafia.MafiaBinaryCodec
+import com.example.game.mafia.MafiaCommand
+import com.example.game.mafia.MafiaDealGenerator
+import com.example.game.mafia.MafiaMatchState
+import com.example.game.mafia.MafiaNightActionPayload
+import com.example.game.mafia.MafiaNightActionType
+import com.example.game.mafia.MafiaPhase
 import com.example.game.mensch.MenschBinaryCodec
 import com.example.game.mensch.MenschCommand
 import com.example.game.mensch.MenschMatchState
@@ -54,6 +61,7 @@ import com.example.governance.PlayerId
 import com.example.governance.RoomId
 import com.example.raft.model.ActionId
 import com.example.raft.model.VersionedPayloadEnvelope
+import com.example.security.HpkePublicKey
 
 /**
  * Actor-confined command validation, action-ID generation, binary encoding,
@@ -89,7 +97,9 @@ internal class SessionGameCommandHandler(
     private val updateLocalDraftEntry: (category: String, value: String) -> Boolean,
     private val lockDraftForFlush: (roundIndex: Int) -> Map<String, String>?,
     private val snapshotDraftEntries: () -> Map<String, String>,
-    private val onRoundFlushed: (roundIndex: Int) -> Unit
+    private val onRoundFlushed: (roundIndex: Int) -> Unit,
+    private val mafiaState: () -> MafiaMatchState? = { null },
+    private val dealerHpkePublicKey: (PlayerId) -> HpkePublicKey? = { null }
 ) {
 
     // -------------------------------------------------------------------------
@@ -261,6 +271,131 @@ internal class SessionGameCommandHandler(
         )
         val actionId = ActionId("spy-mrwhite-guess-${spy.matchId}-r${round.roundIndex}-${localPlayerId.value.take(20)}")
         return dispatch(actionId, SpyBinaryCodec.encodeToEnvelope(cmd))
+    }
+
+    // -------------------------------------------------------------------------
+    // Mafia
+    // -------------------------------------------------------------------------
+
+    fun acknowledgeMafiaRoleSeen(): Result<ActionId> {
+        val mafia = mafiaState()
+            ?: return Result.failure(IllegalStateException("مسابقه فعال «مافیا» وجود ندارد."))
+        val cmd = MafiaCommand.AcknowledgeRoleSeen(
+            playerId = localPlayerId,
+            nowLogicalMs = maxOf(mafia.lastEventLogicalMs + 1L, nowMs())
+        )
+        val actionId = ActionId("mafia-ack-${mafia.matchId}-${localPlayerId.value.take(20)}")
+        return dispatch(actionId, MafiaBinaryCodec.encodeToEnvelope(cmd))
+    }
+
+    fun advanceMafiaDiscussion(): Result<ActionId> {
+        val mafia = mafiaState()
+            ?: return Result.failure(IllegalStateException("مسابقه فعال «مافیا» وجود ندارد."))
+        val cmd = MafiaCommand.AdvanceDiscussion(
+            actorPlayerId = localPlayerId,
+            dayRound = mafia.dayRound,
+            nowLogicalMs = maxOf(mafia.lastEventLogicalMs + 1L, nowMs())
+        )
+        val actionId = ActionId("mafia-disc-adv-${mafia.matchId}-d${mafia.dayRound}-${localPlayerId.value.take(20)}")
+        return dispatch(actionId, MafiaBinaryCodec.encodeToEnvelope(cmd))
+    }
+
+    fun castMafiaDayVote(targetPlayerId: PlayerId?): Result<ActionId> {
+        val mafia = mafiaState()
+            ?: return Result.failure(IllegalStateException("مسابقه فعال «مافیا» وجود ندارد."))
+        val cmd = MafiaCommand.CastDayVote(
+            voterPlayerId = localPlayerId,
+            dayRound = mafia.dayRound,
+            targetPlayerId = targetPlayerId,
+            nowLogicalMs = maxOf(mafia.lastEventLogicalMs + 1L, nowMs())
+        )
+        val actionId = nextActionId("mafia-day-vote-d${mafia.dayRound}")
+        return dispatch(actionId, MafiaBinaryCodec.encodeToEnvelope(cmd))
+    }
+
+    fun finishMafiaDefense(): Result<ActionId> {
+        val mafia = mafiaState()
+            ?: return Result.failure(IllegalStateException("مسابقه فعال «مافیا» وجود ندارد."))
+        val cmd = MafiaCommand.FinishDefense(
+            actorPlayerId = localPlayerId,
+            dayRound = mafia.dayRound,
+            nowLogicalMs = maxOf(mafia.lastEventLogicalMs + 1L, nowMs())
+        )
+        val actionId = ActionId("mafia-def-done-${mafia.matchId}-d${mafia.dayRound}-${localPlayerId.value.take(20)}")
+        return dispatch(actionId, MafiaBinaryCodec.encodeToEnvelope(cmd))
+    }
+
+    fun castMafiaEliminationVote(eliminate: Boolean): Result<ActionId> {
+        val mafia = mafiaState()
+            ?: return Result.failure(IllegalStateException("مسابقه فعال «مافیا» وجود ندارد."))
+        val cmd = MafiaCommand.CastEliminationVote(
+            voterPlayerId = localPlayerId,
+            dayRound = mafia.dayRound,
+            approveElimination = eliminate,
+            nowLogicalMs = maxOf(mafia.lastEventLogicalMs + 1L, nowMs())
+        )
+        val actionId = nextActionId("mafia-elim-vote-d${mafia.dayRound}")
+        return dispatch(actionId, MafiaBinaryCodec.encodeToEnvelope(cmd))
+    }
+
+    fun submitMafiaNightAction(
+        actionType: MafiaNightActionType,
+        targetPlayerId: PlayerId?
+    ): Result<ActionId> {
+        val roomId = activeRoomId()
+            ?: return Result.failure(IllegalStateException("اتاق فعالی برای ارسال عمل شب مافیا وجود ندارد."))
+        val mafia = mafiaState()
+            ?: return Result.failure(IllegalStateException("مسابقه فعال «مافیا» وجود ندارد."))
+        if (mafia.phase != MafiaPhase.NIGHT_ACTIONS) {
+            return Result.failure(IllegalStateException("در حال حاضر نوبت ارسال عمل شب نیست."))
+        }
+        if (localPlayerId !in mafia.eligibleAliveActivePlayerIds()) {
+            return Result.failure(IllegalStateException("فقط بازیکنان زنده و فعال می‌توانند در فاز شب اقدام کنند."))
+        }
+        if (localPlayerId in mafia.sealedNightActionsByPlayer) {
+            return Result.failure(IllegalStateException("عمل شب شما در این راند قبلاً ثبت شده است."))
+        }
+        val dealerId = mafia.dealerPlayerId
+            ?: return Result.failure(IllegalStateException("پخش‌کننده فعال برای رمزنگاری عمل شب در دسترس نیست."))
+        val dealerKey = dealerHpkePublicKey(dealerId)
+            ?: return Result.failure(IllegalStateException("کلید عمومی رمزنگاری پخش‌کننده هنوز تأیید نشده است."))
+        val payload = MafiaNightActionPayload(
+            nightRound = mafia.dayRound,
+            actorPlayerId = localPlayerId,
+            actionType = actionType,
+            targetPlayerId = targetPlayerId
+        )
+        val sealedBytes = MafiaDealGenerator.sealNightActionForDealer(
+            roomId = roomId,
+            matchId = mafia.matchId,
+            dealerPlayerId = dealerId,
+            dealerHpkePublicKey = dealerKey,
+            payload = payload
+        ).getOrElse { err ->
+            return Result.failure(
+                IllegalStateException("رمزنگاری امن عمل شب ناموفق بود: ${err.message}", err)
+            )
+        }
+        val cmd = MafiaCommand.SubmitSealedNightAction(
+            actorPlayerId = localPlayerId,
+            nightRound = mafia.dayRound,
+            sealedActionPayload = sealedBytes,
+            nowLogicalMs = maxOf(mafia.lastEventLogicalMs + 1L, nowMs())
+        )
+        val actionId = ActionId("mafia-night-${mafia.matchId}-n${mafia.dayRound}-${localPlayerId.value.take(20)}")
+        return dispatch(actionId, MafiaBinaryCodec.encodeToEnvelope(cmd))
+    }
+
+    fun advanceMafiaMorningReport(): Result<ActionId> {
+        val mafia = mafiaState()
+            ?: return Result.failure(IllegalStateException("مسابقه فعال «مافیا» وجود ندارد."))
+        val cmd = MafiaCommand.AdvanceAfterMorningReport(
+            actorPlayerId = localPlayerId,
+            roundNumber = mafia.dayRound,
+            nowLogicalMs = maxOf(mafia.lastEventLogicalMs + 1L, nowMs())
+        )
+        val actionId = ActionId("mafia-morning-adv-${mafia.matchId}-r${mafia.dayRound}")
+        return dispatch(actionId, MafiaBinaryCodec.encodeToEnvelope(cmd))
     }
 
     // -------------------------------------------------------------------------

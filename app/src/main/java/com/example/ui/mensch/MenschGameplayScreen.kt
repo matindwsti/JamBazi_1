@@ -1,10 +1,17 @@
 package com.example.ui.mensch
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -31,6 +38,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ExitToApp
+import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Flag
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.SmartToy
@@ -88,11 +96,14 @@ import com.example.governance.PlayerId
 import com.example.session.LiveSessionUiSnapshot
 import com.example.session.SyncedTimerKeys
 import com.example.ui.carddeck.shortTabletopPlayerName
+import com.example.ui.components.CompactGamePhaseTimerPill
+import com.example.ui.components.GameAtmosphereOverlay
 import com.example.ui.components.GameBackdropScaffold
+import com.example.ui.components.GameMomentBanner
+import com.example.ui.components.GameTableAtmosphere
 import com.example.ui.components.LocalGameAnimationSpeed
 import com.example.ui.components.LocalTabletopAnimationsEnabled
 import com.example.ui.components.PlayerAvatarBadge
-import com.example.ui.components.SyncedCountdownPill
 import com.example.ui.components.TabletopEmoteOverlayLayer
 import com.example.ui.components.TabletopEmoteTriggerButton
 import com.example.ui.components.rememberSyncedCountdownRemainingMs
@@ -303,7 +314,44 @@ fun MenschGameplayScreen(
         buildLiveMenschStatusText(menschState, localId)
     }
 
+    val isMatchOver = menschState.phase == MenschPhase.MATCH_OVER
+    val momentBannerInfo = remember(lastEvt?.eventSeq, menschState.phase, localId) {
+        val evt = lastEvt ?: return@remember null
+        val actorName = if (evt.actorPlayerId == localId) "شما" else {
+            val raw = menschState.participants[evt.actorPlayerId]?.displayName ?: evt.actorPlayerId.value
+            shortTabletopPlayerName(raw, evt.actorPlayerId).first
+        }
+        when {
+            evt.capturedPlayerId != null -> {
+                val victimName = if (evt.capturedPlayerId == localId) "شما" else {
+                    val raw = menschState.participants[evt.capturedPlayerId]?.displayName ?: evt.capturedPlayerId.value
+                    shortTabletopPlayerName(raw, evt.capturedPlayerId).first
+                }
+                Triple(
+                    "$actorName مهره $victimName را زد!",
+                    if (evt.bonusRollGranted) "جایزه تاس دوباره!" else "مهره به خانه شروع برگشت",
+                    Color(0xFFE05263)
+                )
+            }
+            evt.forfeitedTripleSix -> Triple(
+                "سه بار ۶ پیاپی!",
+                "نوبت $actorName سوخت",
+                Color(0xFFF0A83C)
+            )
+            evt.bonusRollGranted || evt.rolledValue == 6 -> Triple(
+                if (evt.actorPlayerId == localId) "تاس ۶ آوردید!" else "$actorName تاس ۶ آورد!",
+                if (evt.bonusRollGranted) "فرصت تاس جایزه فعال شد" else "می‌توانید مهره جدید وارد کنید",
+                SaffronGold
+            )
+            else -> null
+        }
+    }
+
     GameBackdropScaffold(gameId = MenschConstants.GAME_ID) {
+        GameAtmosphereOverlay(
+            atmosphere = if (isMatchOver) GameTableAtmosphere.VICTORY_GOLD else GameTableAtmosphere.EMERALD_FELT,
+            overlayAlpha = if (isMatchOver) 0.72f else 0.42f
+        )
         BoxWithConstraints(
             modifier = modifier
                 .fillMaxSize()
@@ -365,15 +413,10 @@ fun MenschGameplayScreen(
                         LocalInGameUtilityHudActions.current?.invoke()
                         LocalSessionChatAction.current?.invoke()
                         if (liveRemainingMs != null) {
-                            SyncedCountdownPill(
+                            CompactGamePhaseTimerPill(
                                 remainingMs = liveRemainingMs,
                                 urgentThresholdSec = 4,
-                                normalContainerColor = MaterialTheme.colorScheme.secondaryContainer,
-                                normalContentColor = MaterialTheme.colorScheme.onSecondaryContainer,
                                 unitSuffix = "ث",
-                                shape = MaterialTheme.shapes.small,
-                                textStyle = MaterialTheme.typography.labelMedium,
-                                iconSizeDp = 14,
                                 testTag = "mensch_turn_timer_chip"
                             )
                         }
@@ -458,6 +501,22 @@ fun MenschGameplayScreen(
                     }
                 }
 
+                AnimatedVisibility(
+                    visible = momentBannerInfo != null && !isCompactViewport,
+                    enter = fadeIn(tween(220)) + expandVertically(),
+                    exit = fadeOut(tween(180)) + shrinkVertically()
+                ) {
+                    momentBannerInfo?.let { (titleFa, subtitleFa, accentColor) ->
+                        GameMomentBanner(
+                            titleFa = titleFa,
+                            subtitleFa = subtitleFa,
+                            icon = Icons.Filled.AutoAwesome,
+                            accentColor = accentColor,
+                            modifier = Modifier.testTag("mensch_moment_banner")
+                        )
+                    }
+                }
+
                 // ۳. صفحه کلاسیک ۴۰ خانه‌ای منچ با تعامل لمسی دقیق (در مرکز، بدون اسکرول)
                 Box(
                     modifier = Modifier
@@ -524,12 +583,21 @@ fun MenschGameplayScreen(
                         compact = isCompactViewport
                     )
 
+                    val statusBorderColor by animateColorAsState(
+                        targetValue = when {
+                            momentBannerInfo != null && isCompactViewport -> momentBannerInfo.third
+                            isLocalTurn -> SaffronGold
+                            else -> Color(0x38FFFFFF)
+                        },
+                        animationSpec = tween(durationMillis = 240),
+                        label = "mensch_status_border"
+                    )
                     Surface(
                         shape = RoundedCornerShape(14.dp),
                         color = Color(0xD90A0F1A),
                         border = BorderStroke(
-                            width = if (isLocalTurn) 1.2.dp else 0.8.dp,
-                            color = if (isLocalTurn) SaffronGold else Color(0x38FFFFFF)
+                            width = if (isLocalTurn || (momentBannerInfo != null && isCompactViewport)) 1.3.dp else 0.8.dp,
+                            color = statusBorderColor
                         ),
                         modifier = Modifier
                             .weight(1f)
@@ -628,13 +696,24 @@ private fun MenschCornerSeatBadge(
         ?: BotPlayerCatalog.avatarTokenFor(playerId)
         ?: if (isYou) snapshot.localAvatarToken else null
 
+    val seatContainerColor by animateColorAsState(
+        targetValue = if (isTurn) Color(0xEC101A2C) else Color(0xBF0A0F1A),
+        animationSpec = tween(durationMillis = 240),
+        label = "mensch_seat_bg"
+    )
+    val seatBorderColor by animateColorAsState(
+        targetValue = if (isTurn) SaffronGold else accent.copy(alpha = 0.72f),
+        animationSpec = tween(durationMillis = 240),
+        label = "mensch_seat_border"
+    )
+
     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
         Surface(
             shape = RoundedCornerShape(12.dp),
-            color = if (isTurn) Color(0xEC101A2C) else Color(0xBF0A0F1A),
+            color = seatContainerColor,
             border = BorderStroke(
                 width = if (isTurn) 1.8.dp else 1.dp,
-                color = if (isTurn) SaffronGold else accent.copy(alpha = 0.72f)
+                color = seatBorderColor
             ),
             shadowElevation = if (isTurn) 5.dp else 1.dp,
             modifier = modifier.testTag("mensch_seat_badge_${color.name.lowercase()}")
@@ -1137,6 +1216,15 @@ private fun MenschDiceTrayButton(
     onClick: () -> Unit
 ) {
     val dieSize = if (compact) 36.dp else 42.dp
+    val tactileScale by animateFloatAsState(
+        targetValue = when {
+            enabled -> 1.04f
+            isLocalTurn && isAwaitingMove -> 1.0f
+            else -> 0.97f
+        },
+        animationSpec = tween(durationMillis = 200, easing = FastOutSlowInEasing),
+        label = "mensch_dice_scale"
+    )
     Surface(
         onClick = onClick,
         enabled = enabled,
@@ -1152,6 +1240,10 @@ private fun MenschDiceTrayButton(
         ),
         shadowElevation = if (enabled) 6.dp else 2.dp,
         modifier = Modifier
+            .graphicsLayer {
+                scaleX = tactileScale
+                scaleY = tactileScale
+            }
             .heightIn(min = if (compact) 44.dp else 50.dp)
             .testTag("mensch_roll_dice_button")
     ) {

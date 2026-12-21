@@ -16,6 +16,7 @@ import com.example.game.dotsandboxes.BoardEdge
 import com.example.game.dotsandboxes.DotsAndBoxesConfig
 import com.example.game.haftkhabis.HaftKhabisConfig
 import com.example.game.hokm.HokmConfig
+import com.example.game.mafia.MafiaNightActionType
 import com.example.game.mensch.MenschConfig
 import com.example.game.uno.UnoCardColor
 import com.example.game.uno.UnoConfig
@@ -133,6 +134,23 @@ interface SessionGateway {
         Result.failure(UnsupportedOperationException("submitMrWhiteWordGuess not implemented"))
     suspend fun advanceSpyAfterRoundReveal(): Result<Unit> =
         Result.failure(UnsupportedOperationException("advanceSpyAfterRoundReveal not implemented"))
+    suspend fun acknowledgeMafiaRoleSeen(): Result<Unit> =
+        Result.failure(UnsupportedOperationException("acknowledgeMafiaRoleSeen not implemented"))
+    suspend fun advanceMafiaDiscussion(): Result<Unit> =
+        Result.failure(UnsupportedOperationException("advanceMafiaDiscussion not implemented"))
+    suspend fun castMafiaDayVote(targetPlayerId: PlayerId?): Result<Unit> =
+        Result.failure(UnsupportedOperationException("castMafiaDayVote not implemented"))
+    suspend fun finishMafiaDefense(): Result<Unit> =
+        Result.failure(UnsupportedOperationException("finishMafiaDefense not implemented"))
+    suspend fun castMafiaEliminationVote(eliminate: Boolean): Result<Unit> =
+        Result.failure(UnsupportedOperationException("castMafiaEliminationVote not implemented"))
+    suspend fun submitMafiaNightAction(
+        actionType: MafiaNightActionType,
+        targetPlayerId: PlayerId?
+    ): Result<Unit> =
+        Result.failure(UnsupportedOperationException("submitMafiaNightAction not implemented"))
+    suspend fun advanceMafiaMorningReport(): Result<Unit> =
+        Result.failure(UnsupportedOperationException("advanceMafiaMorningReport not implemented"))
     suspend fun assignCodenamesRole(targetPlayerId: PlayerId, role: CodenamesTeamRole): Result<Unit> =
         Result.failure(UnsupportedOperationException("assignCodenamesRole not implemented"))
     suspend fun autoAssignCodenamesTeams(): Result<Unit> =
@@ -697,6 +715,37 @@ class JamBaziSessionManager(
 
     override suspend fun advanceSpyAfterRoundReveal(): Result<Unit> =
         activeController?.advanceSpyAfterRoundReveal()?.map {}
+            ?: Result.failure(IllegalStateException("نشست فعالی وجود ندارد."))
+
+    override suspend fun acknowledgeMafiaRoleSeen(): Result<Unit> =
+        activeController?.acknowledgeMafiaRoleSeen()?.map {}
+            ?: Result.failure(IllegalStateException("نشست فعالی وجود ندارد."))
+
+    override suspend fun advanceMafiaDiscussion(): Result<Unit> =
+        activeController?.advanceMafiaDiscussion()?.map {}
+            ?: Result.failure(IllegalStateException("نشست فعالی وجود ندارد."))
+
+    override suspend fun castMafiaDayVote(targetPlayerId: PlayerId?): Result<Unit> =
+        activeController?.castMafiaDayVote(targetPlayerId)?.map {}
+            ?: Result.failure(IllegalStateException("نشست فعالی وجود ندارد."))
+
+    override suspend fun finishMafiaDefense(): Result<Unit> =
+        activeController?.finishMafiaDefense()?.map {}
+            ?: Result.failure(IllegalStateException("نشست فعالی وجود ندارد."))
+
+    override suspend fun castMafiaEliminationVote(eliminate: Boolean): Result<Unit> =
+        activeController?.castMafiaEliminationVote(eliminate)?.map {}
+            ?: Result.failure(IllegalStateException("نشست فعالی وجود ندارد."))
+
+    override suspend fun submitMafiaNightAction(
+        actionType: MafiaNightActionType,
+        targetPlayerId: PlayerId?
+    ): Result<Unit> =
+        activeController?.submitMafiaNightAction(actionType, targetPlayerId)?.map {}
+            ?: Result.failure(IllegalStateException("نشست فعالی وجود ندارد."))
+
+    override suspend fun advanceMafiaMorningReport(): Result<Unit> =
+        activeController?.advanceMafiaMorningReport()?.map {}
             ?: Result.failure(IllegalStateException("نشست فعالی وجود ندارد."))
 
     override suspend fun assignCodenamesRole(targetPlayerId: PlayerId, role: CodenamesTeamRole): Result<Unit> =

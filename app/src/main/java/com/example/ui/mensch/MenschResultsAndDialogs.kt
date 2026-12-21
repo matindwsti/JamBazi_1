@@ -55,7 +55,10 @@ import com.example.game.mensch.MenschFinishReason
 import com.example.game.mensch.MenschMatchState
 import com.example.session.LiveSessionUiSnapshot
 import com.example.ui.carddeck.shortTabletopPlayerName
+import com.example.ui.components.GameAtmosphereOverlay
 import com.example.ui.components.GameBackdropScaffold
+import com.example.ui.components.GameTableAtmosphere
+import com.example.ui.components.MatchVictoryHeader
 import com.example.ui.theme.SaffronGold
 
 private fun resultColorAccent(color: MenschColor?): Color = when (color) {
@@ -101,6 +104,10 @@ fun MenschResultsScreen(
     }
 
     GameBackdropScaffold(gameId = MenschConstants.GAME_ID) {
+        GameAtmosphereOverlay(
+            atmosphere = GameTableAtmosphere.VICTORY_GOLD,
+            overlayAlpha = 0.68f
+        )
         Scaffold(
             modifier = modifier
                 .fillMaxSize()
@@ -233,44 +240,13 @@ fun MenschResultsScreen(
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     item(key = "winner_card") {
-                        ElevatedCard(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .testTag("mensch_winner_card"),
-                            shape = MaterialTheme.shapes.extraLarge,
-                            colors = CardDefaults.elevatedCardColors(
-                                containerColor = Color(0xEB0E1E24),
-                                contentColor = Color.White
-                            )
-                        ) {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(18.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(12.dp)
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Filled.EmojiEvents,
-                                    contentDescription = null,
-                                    tint = SaffronGold,
-                                    modifier = Modifier.size(40.dp)
-                                )
-                                Column {
-                                    Text(
-                                        text = if (winners.size > 1) "برندگان مشترک منچ" else "برنده مسابقه منچ",
-                                        style = MaterialTheme.typography.labelLarge,
-                                        color = SaffronGold
-                                    )
-                                    Text(
-                                        text = winnerNames.ifBlank { "پایان مسابقه" },
-                                        style = MaterialTheme.typography.headlineSmall,
-                                        fontWeight = FontWeight.Bold,
-                                        color = Color.White
-                                    )
-                                }
-                            }
-                        }
+                        MatchVictoryHeader(
+                            titleFa = winnerNames.ifBlank { "پایان مسابقه" },
+                            subtitleFa = if (winners.size > 1) "برندگان مشترک منچ • $finishReasonText" else "برنده مسابقه منچ • $finishReasonText",
+                            accentColor = SaffronGold,
+                            icon = Icons.Filled.EmojiEvents,
+                            modifier = Modifier.testTag("mensch_winner_card")
+                        )
                     }
 
                     items(

@@ -35,6 +35,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ExitToApp
 import androidx.compose.material.icons.filled.Flag
 import androidx.compose.material.icons.filled.SmartToy
+import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -94,14 +95,18 @@ import com.example.session.SyncedTimerKeys
 import com.example.ui.carddeck.StandardPlayingCardBack
 import com.example.ui.carddeck.StandardPlayingCardFace
 import com.example.ui.carddeck.rotateOpponentsFromLocal
+import com.example.ui.components.CompactGamePhaseTimerPill
+import com.example.ui.components.GameAtmosphereOverlay
 import com.example.ui.components.GameBackdropScaffold
+import com.example.ui.components.GameMomentBanner
+import com.example.ui.components.GameTableAtmosphere
 import com.example.ui.components.LocalCardBackStyle
 import com.example.ui.components.LocalGameAnimationSpeed
 import com.example.ui.components.LocalTabletopAnimationsEnabled
-import com.example.ui.components.SyncedCountdownPill
 import com.example.ui.components.TabletopEmoteOverlayLayer
 import com.example.ui.components.TabletopEmoteTriggerButton
 import com.example.ui.components.activeTurnGlow
+import com.example.ui.components.playableCardLift
 import com.example.ui.components.rememberSyncedCountdownRemainingMs
 import com.example.ui.feedback.JamBaziFeedbackController
 import com.example.ui.feedback.JamBaziSoundEffect
@@ -478,6 +483,10 @@ fun HokmGameplayScreen(
     }
 
     GameBackdropScaffold(gameId = "hokm") {
+        GameAtmosphereOverlay(
+            atmosphere = GameTableAtmosphere.EMERALD_FELT,
+            overlayAlpha = 0.56f
+        )
         BoxWithConstraints(
             modifier = modifier
                 .fillMaxSize()
@@ -588,17 +597,12 @@ fun HokmGameplayScreen(
                                     }
                                     if (liveRemainingMs != null) {
                                         CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
-                                            SyncedCountdownPill(
+                                            CompactGamePhaseTimerPill(
                                                 remainingMs = liveRemainingMs,
                                                 urgentThresholdSec = 3,
-                                                normalContainerColor = Color(0xBD0D1528),
-                                                normalContentColor = Color.White,
+                                                warningThresholdSec = 10,
                                                 unitSuffix = "ث",
-                                                shape = RoundedCornerShape(7.dp),
-                                                textStyle = MaterialTheme.typography.labelSmall,
-                                                iconSizeDp = 11,
-                                                testTag = "hokm_turn_timer_chip",
-                                                modifier = Modifier.semantics(mergeDescendants = true) {}
+                                                testTag = "hokm_turn_timer_chip"
                                             )
                                         }
                                     }
@@ -830,24 +834,19 @@ fun HokmGameplayScreen(
                         val hakemName = if (hakemId == localId) "شما" else shortHokmSeatNameFa(hakemRaw, hakemId).first
                         val aceCard = hokmState.hakemDrawSteps.lastOrNull()?.card
                         val aceLabel = aceCard?.shortBadge()?.let { " ($it\uFE0E)" }.orEmpty()
-                        Surface(
-                            shape = RoundedCornerShape(50),
-                            color = Color(0xCC080D18),
-                            border = BorderStroke(1.dp, SaffronGold.copy(alpha = 0.8f)),
+                        Box(
                             modifier = Modifier
                                 .align(Alignment.TopCenter)
-                                .padding(top = 6.dp)
+                                .padding(top = 6.dp, start = 16.dp, end = 16.dp)
+                                .widthIn(max = 320.dp)
                                 .zIndex(3f)
-                                .testTag("hokm_hakem_draw_pill")
                         ) {
-                            Text(
-                                text = "👑 قرعه‌کشی حاکم: $hakemName با آس$aceLabel حاکم شد",
-                                style = MaterialTheme.typography.labelSmall,
-                                fontWeight = FontWeight.Bold,
-                                color = SaffronGold,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp)
+                            GameMomentBanner(
+                                titleFa = "👑 قرعه‌کشی حاکم: $hakemName با آس$aceLabel حاکم شد",
+                                subtitleFa = null,
+                                icon = Icons.Rounded.AutoAwesome,
+                                accentColor = SaffronGold,
+                                modifier = Modifier.testTag("hokm_hakem_draw_pill")
                             )
                         }
                     }
@@ -997,9 +996,14 @@ fun HokmGameplayScreen(
                                                 } else {
                                                     null
                                                 },
-                                                modifier = Modifier.testTag(
-                                                    "hokm_hand_card_${entry.slotRef.deckEpoch}_${entry.slotRef.slotIndex}"
-                                                )
+                                                modifier = Modifier
+                                                    .playableCardLift(
+                                                        isPlayable = isMyTurn && isLegal,
+                                                        playableLift = if (isCompactViewport) 4.dp else 7.dp
+                                                    )
+                                                    .testTag(
+                                                        "hokm_hand_card_${entry.slotRef.deckEpoch}_${entry.slotRef.slotIndex}"
+                                                    )
                                             )
                                         }
                                     }
@@ -1112,8 +1116,9 @@ private fun HokmTrumpSuitPill(
     val suitColor = if (suit.isRed) Color(0xFFFF7B72) else Color.White
     Surface(
         shape = RoundedCornerShape(50),
-        color = Color(0xCC090E1B),
-        border = BorderStroke(1.1.dp, SaffronGold.copy(alpha = 0.85f)),
+        color = Color(0xE6081A14),
+        border = BorderStroke(1.4.dp, SaffronGold.copy(alpha = 0.92f)),
+        shadowElevation = 4.dp,
         modifier = Modifier
             .semantics(mergeDescendants = true) {}
             .testTag("hokm_trump_badge")
@@ -1127,8 +1132,8 @@ private fun HokmTrumpSuitPill(
             color = suitColor,
             maxLines = 1,
             modifier = Modifier.padding(
-                horizontal = if (compact) 10.dp else 14.dp,
-                vertical = if (compact) 3.dp else 4.dp
+                horizontal = if (compact) 11.dp else 15.dp,
+                vertical = if (compact) 4.dp else 5.dp
             )
         )
     }

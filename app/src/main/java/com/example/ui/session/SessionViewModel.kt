@@ -32,6 +32,9 @@ import com.example.game.hokm.HokmConfig
 import com.example.game.hokm.HokmConstants
 import com.example.game.khafashi.KhafashiConfig
 import com.example.game.khafashi.KhafashiConstants
+import com.example.game.mafia.MafiaConfig
+import com.example.game.mafia.MafiaConstants
+import com.example.game.mafia.MafiaNightActionType
 import com.example.game.mensch.MenschConfig
 import com.example.game.mensch.MenschConstants
 import com.example.game.spy.SpyConfig
@@ -92,6 +95,7 @@ data class SessionScreenUiState(
     val showEsmFamilSettingsSheet: Boolean = false,
     val showDotsAndBoxesSettingsSheet: Boolean = false,
     val showSpySettingsSheet: Boolean = false,
+    val showMafiaSettingsSheet: Boolean = false,
     val showCodenamesSettingsSheet: Boolean = false,
     val showUnoSettingsSheet: Boolean = false,
     val showHaftKhabisSettingsSheet: Boolean = false,
@@ -619,6 +623,7 @@ class SessionViewModel(
                         showEsmFamilSettingsSheet = false,
                         showDotsAndBoxesSettingsSheet = false,
                         showSpySettingsSheet = false,
+                        showMafiaSettingsSheet = false,
                         showCodenamesSettingsSheet = false,
                         showUnoSettingsSheet = false,
                         showHaftKhabisSettingsSheet = false,
@@ -649,6 +654,7 @@ class SessionViewModel(
                 showEsmFamilSettingsSheet = selectedGameId == EsmFamilConstants.GAME_ID,
                 showDotsAndBoxesSettingsSheet = selectedGameId == DotsAndBoxesConstants.GAME_ID,
                 showSpySettingsSheet = selectedGameId == SpyConstants.GAME_ID,
+                showMafiaSettingsSheet = selectedGameId == MafiaConstants.GAME_ID,
                 showCodenamesSettingsSheet = selectedGameId == CodenamesConstants.GAME_ID,
                 showUnoSettingsSheet = selectedGameId == UnoConstants.GAME_ID,
                 showHaftKhabisSettingsSheet = selectedGameId == HaftKhabisConstants.GAME_ID,
@@ -667,6 +673,7 @@ class SessionViewModel(
                 showEsmFamilSettingsSheet = false,
                 showDotsAndBoxesSettingsSheet = false,
                 showSpySettingsSheet = false,
+                showMafiaSettingsSheet = false,
                 showCodenamesSettingsSheet = false,
                 showUnoSettingsSheet = false,
                 showHaftKhabisSettingsSheet = false,
@@ -843,6 +850,99 @@ class SessionViewModel(
     fun advanceSpyAfterRoundReveal() {
         viewModelScope.launch {
             val res = sessionGateway.advanceSpyAfterRoundReveal()
+            if (res.isFailure) {
+                _uiState.update { it.copy(localErrorFa = res.exceptionOrNull()?.message) }
+            }
+        }
+    }
+
+    fun saveMafiaConfig(config: MafiaConfig) {
+        val snap = _uiState.value.liveSnapshot ?: return
+        val existingSettings = snap.roomState.settings ?: LobbySettings(
+            selectedGameId = MafiaConstants.GAME_ID,
+            maxPlayers = _uiState.value.selectedMaxPlayers
+        )
+        val updated = existingSettings.copy(
+            selectedGameId = MafiaConstants.GAME_ID,
+            customOptions = config.toRawConfigMap()
+        )
+        viewModelScope.launch {
+            val res = sessionGateway.updateLobbySettings(updated)
+            if (res.isSuccess) {
+                _uiState.update {
+                    it.copy(
+                        showMafiaSettingsSheet = false,
+                        localErrorFa = null,
+                        statusMessageFa = "تنظیمات مافیا ذخیره شد."
+                    )
+                }
+            } else {
+                _uiState.update {
+                    it.copy(
+                        localErrorFa = res.exceptionOrNull()?.message ?: "امکان ذخیره تنظیمات مافیا وجود ندارد."
+                    )
+                }
+            }
+        }
+    }
+
+    fun acknowledgeMafiaRoleSeen() {
+        viewModelScope.launch {
+            val res = sessionGateway.acknowledgeMafiaRoleSeen()
+            if (res.isFailure) {
+                _uiState.update { it.copy(localErrorFa = res.exceptionOrNull()?.message) }
+            }
+        }
+    }
+
+    fun advanceMafiaDiscussion() {
+        viewModelScope.launch {
+            val res = sessionGateway.advanceMafiaDiscussion()
+            if (res.isFailure) {
+                _uiState.update { it.copy(localErrorFa = res.exceptionOrNull()?.message) }
+            }
+        }
+    }
+
+    fun castMafiaDayVote(targetPlayerId: PlayerId?) {
+        viewModelScope.launch {
+            val res = sessionGateway.castMafiaDayVote(targetPlayerId)
+            if (res.isFailure) {
+                _uiState.update { it.copy(localErrorFa = res.exceptionOrNull()?.message) }
+            }
+        }
+    }
+
+    fun finishMafiaDefense() {
+        viewModelScope.launch {
+            val res = sessionGateway.finishMafiaDefense()
+            if (res.isFailure) {
+                _uiState.update { it.copy(localErrorFa = res.exceptionOrNull()?.message) }
+            }
+        }
+    }
+
+    fun castMafiaEliminationVote(eliminate: Boolean) {
+        viewModelScope.launch {
+            val res = sessionGateway.castMafiaEliminationVote(eliminate)
+            if (res.isFailure) {
+                _uiState.update { it.copy(localErrorFa = res.exceptionOrNull()?.message) }
+            }
+        }
+    }
+
+    fun submitMafiaNightAction(actionType: MafiaNightActionType, targetPlayerId: PlayerId?) {
+        viewModelScope.launch {
+            val res = sessionGateway.submitMafiaNightAction(actionType, targetPlayerId)
+            if (res.isFailure) {
+                _uiState.update { it.copy(localErrorFa = res.exceptionOrNull()?.message) }
+            }
+        }
+    }
+
+    fun advanceMafiaMorningReport() {
+        viewModelScope.launch {
+            val res = sessionGateway.advanceMafiaMorningReport()
             if (res.isFailure) {
                 _uiState.update { it.copy(localErrorFa = res.exceptionOrNull()?.message) }
             }
@@ -1699,6 +1799,7 @@ class SessionViewModel(
                     showEsmFamilSettingsSheet = false,
                     showDotsAndBoxesSettingsSheet = false,
                     showSpySettingsSheet = false,
+                    showMafiaSettingsSheet = false,
                     showCodenamesSettingsSheet = false,
                     showUnoSettingsSheet = false,
                     showHaftKhabisSettingsSheet = false,

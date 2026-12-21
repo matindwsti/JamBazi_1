@@ -58,6 +58,10 @@ import com.example.game.hokm.HokmConfig
 import com.example.game.hokm.HokmPhase
 import com.example.game.khafashi.KhafashiConfig
 import com.example.game.khafashi.KhafashiPhase
+import com.example.game.mafia.MafiaConfig
+import com.example.game.mafia.MafiaConstants
+import com.example.game.mafia.MafiaNightActionType
+import com.example.game.mafia.MafiaPhase
 import com.example.game.mensch.MenschConfig
 import com.example.game.mensch.MenschPhase
 import com.example.game.uno.UnoCardColor
@@ -103,6 +107,8 @@ import com.example.ui.hokm.HokmSettingsSheet
 import com.example.ui.khafashi.KhafashiGameplayScreen
 import com.example.ui.khafashi.KhafashiResultsScreen
 import com.example.ui.khafashi.KhafashiSettingsSheet
+import com.example.ui.mafia.MafiaGameplayAndResultsScreen
+import com.example.ui.mafia.MafiaSettingsSheet
 import com.example.ui.mensch.MenschGameplayScreen
 import com.example.ui.mensch.MenschResultsScreen
 import com.example.ui.mensch.MenschSettingsSheet
@@ -159,6 +165,14 @@ fun LiveSessionScreen(
     onSheriffShoot: (PlayerId) -> Unit = {},
     onSubmitMrWhiteWordGuess: (String) -> Unit = {},
     onAdvanceSpyAfterRoundReveal: () -> Unit = {},
+    onSaveMafiaConfig: (MafiaConfig) -> Unit = {},
+    onAcknowledgeMafiaRoleSeen: () -> Unit = {},
+    onAdvanceMafiaDiscussion: () -> Unit = {},
+    onCastMafiaDayVote: (PlayerId?) -> Unit = {},
+    onFinishMafiaDefense: () -> Unit = {},
+    onCastMafiaEliminationVote: (Boolean) -> Unit = {},
+    onSubmitMafiaNightAction: (MafiaNightActionType, PlayerId?) -> Unit = { _, _ -> },
+    onAdvanceMafiaMorningReport: () -> Unit = {},
     onSaveCodenamesConfig: (CodenamesConfig) -> Unit = {},
     onAssignCodenamesRole: (PlayerId, CodenamesTeamRole) -> Unit = { _, _ -> },
     onAutoAssignCodenamesTeams: () -> Unit = {},
@@ -274,6 +288,7 @@ fun LiveSessionScreen(
     val esmState = snapshot.activeEsmFamilState
     val dotsState = snapshot.activeDotsAndBoxesState
     val spyState = snapshot.activeSpyState
+    val mafiaState = snapshot.activeMafiaState
     val codenamesState = snapshot.activeCodenamesState
     val unoState = snapshot.activeUnoState
     val hkState = snapshot.activeHaftKhabisState
@@ -324,6 +339,7 @@ fun LiveSessionScreen(
             uiState.showUnoSettingsSheet ||
             uiState.showCodenamesSettingsSheet ||
             uiState.showSpySettingsSheet ||
+            uiState.showMafiaSettingsSheet ||
             uiState.showDotsAndBoxesSettingsSheet ||
             uiState.showEsmFamilSettingsSheet
         )
@@ -331,6 +347,7 @@ fun LiveSessionScreen(
         esmState?.phase == EsmFamilRoundPhase.MATCH_FINISHED ||
             dotsState?.phase == DotsAndBoxesPhase.MATCH_FINISHED ||
             spyState?.phase == SpyRoundPhase.MATCH_FINISHED ||
+            mafiaState?.phase == MafiaPhase.FINISHED ||
             codenamesState?.phase == CodenamesPhase.MATCH_FINISHED ||
             unoState?.phase == UnoPhase.MATCH_FINISHED ||
             hkState?.phase == HaftKhabisPhase.MATCH_FINISHED ||
@@ -494,6 +511,19 @@ fun LiveSessionScreen(
             initialConfig = currentConfig,
             playerCountForValidation = room.activeParticipants.size.coerceAtLeast(3),
             onSave = onSaveSpyConfig,
+            onDismiss = onCloseEsmFamilSettings,
+            modifier = modifier,
+            presetsSection = presetsSlot
+        )
+    } else if (uiState.showMafiaSettingsSheet && room.phase == RoomPhase.LOBBY) {
+        val currentConfig = remember(room.settings?.customOptions) {
+            MafiaConfig.fromRawConfigMap(room.settings?.customOptions.orEmpty())
+                .getOrElse { MafiaConfig() }
+        }
+        MafiaSettingsSheet(
+            initialConfig = currentConfig,
+            playerCountForValidation = room.activeParticipants.size.coerceAtLeast(MafiaConstants.MIN_PLAYERS),
+            onSave = onSaveMafiaConfig,
             onDismiss = onCloseEsmFamilSettings,
             modifier = modifier,
             presetsSection = presetsSlot
@@ -828,6 +858,23 @@ fun LiveSessionScreen(
                 )
             }
         }
+    } else if (room.phase == RoomPhase.IN_MATCH && mafiaState != null) {
+        MafiaGameplayAndResultsScreen(
+            snapshot = snapshot,
+            mafiaState = mafiaState,
+            onAcknowledgeRoleSeen = onAcknowledgeMafiaRoleSeen,
+            onAdvanceDiscussion = onAdvanceMafiaDiscussion,
+            onCastDayVote = onCastMafiaDayVote,
+            onFinishDefense = onFinishMafiaDefense,
+            onCastEliminationVote = onCastMafiaEliminationVote,
+            onSubmitNightAction = onSubmitMafiaNightAction,
+            onAdvanceMorningReport = onAdvanceMafiaMorningReport,
+            onReturnToLobby = onReturnToLobby,
+            onProposeEarlyTermination = onProposeEarlyTermination,
+            onCastEarlyTerminationVote = onCastEarlyTerminationVote,
+            onRequestLeaveRoom = onLeaveRoomGracefully,
+            modifier = modifier
+        )
     } else if (room.phase == RoomPhase.IN_MATCH && spyState != null) {
         when (spyState.phase) {
             SpyRoundPhase.DEALING_PENDING -> {

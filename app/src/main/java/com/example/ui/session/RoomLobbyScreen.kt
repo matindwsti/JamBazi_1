@@ -96,6 +96,8 @@ import com.example.game.hokm.HokmConfig
 import com.example.game.hokm.HokmConstants
 import com.example.game.khafashi.KhafashiConfig
 import com.example.game.khafashi.KhafashiConstants
+import com.example.game.mafia.MafiaConfig
+import com.example.game.mafia.MafiaConstants
 import com.example.game.mensch.MenschConfig
 import com.example.game.mensch.MenschConstants
 import com.example.game.spy.SpyConfig
@@ -194,6 +196,10 @@ fun RoomLobbyScreen(
     val menschConfig = remember(room.settings?.customOptions, selectedGameId) {
         MenschConfig.fromRawConfigMap(room.settings?.customOptions.orEmpty())
             .getOrElse { MenschConfig() }
+    }
+    val mafiaConfig = remember(room.settings?.customOptions, selectedGameId) {
+        MafiaConfig.fromRawConfigMap(room.settings?.customOptions.orEmpty())
+            .getOrElse { MafiaConfig() }
     }
     val effectiveGameMinPlayers = when (selectedGameId) {
         SpyConstants.GAME_ID -> spyConfig.resolvedVariantMode.minPlayers
@@ -496,6 +502,7 @@ fun RoomLobbyScreen(
 
                             val isDotsAndBoxes = selectedGameId == DotsAndBoxesConstants.GAME_ID
                             val isSpy = selectedGameId == SpyConstants.GAME_ID
+                            val isMafia = selectedGameId == MafiaConstants.GAME_ID
                             val isCodenames = selectedGameId == CodenamesConstants.GAME_ID
                             val isUno = selectedGameId == UnoConstants.GAME_ID
                             val isHaftKhabis = selectedGameId == HaftKhabisConstants.GAME_ID
@@ -521,6 +528,7 @@ fun RoomLobbyScreen(
                                             isUno -> "اونو"
                                             isCodenames -> "کدنیمز"
                                             isSpy -> "جاسوس"
+                                            isMafia -> "مافیا"
                                             isDotsAndBoxes -> "نقطه و خط"
                                             else -> "اسم فامیل"
                                         }}",
@@ -702,6 +710,16 @@ fun RoomLobbyScreen(
                                                 style = MaterialTheme.typography.bodySmall,
                                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                                 modifier = Modifier.testTag("lobby_spy_summary")
+                                            )
+                                        }
+                                        isMafia -> {
+                                            val defenseText = if (mafiaConfig.enableDefensePhase) "با دفاعیه" else "بدون دفاعیه"
+                                            val sniperText = if (mafiaConfig.enableSniper) "تک‌تیرانداز فعال" else "بدون تک‌تیرانداز"
+                                            Text(
+                                                text = "گفتگو ${PersianDigits.format(mafiaConfig.dayDiscussionSeconds)}ث • رأی ${PersianDigits.format(mafiaConfig.dayVotingSeconds)}ث • شب ${PersianDigits.format(mafiaConfig.nightActionsSeconds)}ث • $defenseText • $sniperText",
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                modifier = Modifier.testTag("lobby_mafia_summary")
                                             )
                                         }
                                         isDotsAndBoxes -> {

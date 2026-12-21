@@ -100,17 +100,21 @@ import com.example.ui.carddeck.FannedCardsRow
 import com.example.ui.carddeck.StandardPlayingCardBack
 import com.example.ui.carddeck.StandardPlayingCardFace
 import com.example.ui.carddeck.TabletopOpponentsPerimeter
+import com.example.ui.components.CompactGamePhaseTimerPill
+import com.example.ui.components.GameAtmosphereOverlay
 import com.example.ui.components.GameBackdropScaffold
+import com.example.ui.components.GameMomentBanner
+import com.example.ui.components.GameTableAtmosphere
 import com.example.ui.components.LocalCardBackStyle
 import com.example.ui.components.LocalGameAnimationSpeed
 import com.example.ui.components.LocalTabletopAnimationsEnabled
 import com.example.ui.components.RadialBurstEffectOverlay
-import com.example.ui.components.SyncedCountdownPill
 import com.example.ui.components.TabletopDealingOverlay
 import com.example.ui.components.TabletopDealingPlanner
 import com.example.ui.components.TabletopEmoteOverlayLayer
 import com.example.ui.components.TabletopEmoteTriggerButton
 import com.example.ui.components.activeTurnGlow
+import com.example.ui.components.playableCardLift
 import com.example.ui.components.rememberSyncedCountdownRemainingMs
 import com.example.ui.components.rememberTabletopDealController
 import com.example.ui.feedback.JamBaziFeedbackController
@@ -552,6 +556,10 @@ fun ChaharBargGameplayScreen(
     }
 
     GameBackdropScaffold(gameId = "chahar_barg") {
+        GameAtmosphereOverlay(
+            atmosphere = GameTableAtmosphere.ROYAL_BURGUNDY,
+            overlayAlpha = 0.28f
+        )
         // چیدمان ۱۰۰٪ قفل بدون اسکرول عمودی: همه اجزا هم‌زمان در صفحه جا می‌گیرند
         BoxWithConstraints(
             modifier = modifier
@@ -693,17 +701,12 @@ fun ChaharBargGameplayScreen(
                                     }
                                     if (liveRemainingMs != null) {
                                         CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
-                                            SyncedCountdownPill(
+                                            CompactGamePhaseTimerPill(
                                                 remainingMs = liveRemainingMs,
                                                 urgentThresholdSec = 3,
-                                                normalContainerColor = Color(0xBD0D1528),
-                                                normalContentColor = Color.White,
+                                                warningThresholdSec = 10,
                                                 unitSuffix = "ث",
-                                                shape = RoundedCornerShape(7.dp),
-                                                textStyle = MaterialTheme.typography.labelSmall,
-                                                iconSizeDp = 11,
-                                                testTag = "cb_turn_timer_chip",
-                                                modifier = Modifier.semantics(mergeDescendants = true) {}
+                                                testTag = "cb_turn_timer_chip"
                                             )
                                         }
                                     }
@@ -975,41 +978,24 @@ fun ChaharBargGameplayScreen(
                                 animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy),
                                 label = "cbSurScale"
                             )
-                            Surface(
-                                shape = RoundedCornerShape(50),
-                                color = if (surEvent.isJackSur) SaffronGold else ChaharBargSurEmerald,
+                            GameMomentBanner(
+                                titleFa = if (surEvent.isJackSur) {
+                                    "سور سرباز! +۱۰ برای $surName"
+                                } else {
+                                    "سور! +۵ برای $surName"
+                                },
+                                subtitleFa = null,
+                                icon = Icons.Filled.AutoAwesome,
+                                accentColor = if (surEvent.isJackSur) SaffronGold else ChaharBargSurEmerald,
                                 modifier = Modifier
+                                    .widthIn(max = 280.dp)
                                     .graphicsLayer {
                                         scaleX = surScale
                                         scaleY = surScale
                                     }
                                     .semantics(mergeDescendants = true) {}
                                     .testTag("cb_sur_celebration_badge")
-                            ) {
-                                Row(
-                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(5.dp)
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Filled.AutoAwesome,
-                                        contentDescription = null,
-                                        modifier = Modifier.size(14.dp),
-                                        tint = if (surEvent.isJackSur) SaffronGoldInkFallback else PlayingCardIvoryFace
-                                    )
-                                    Text(
-                                        text = if (surEvent.isJackSur) {
-                                            "سور سرباز! +۱۰ برای $surName"
-                                        } else {
-                                            "سور! +۵ برای $surName"
-                                        },
-                                        style = MaterialTheme.typography.labelMedium,
-                                        fontWeight = FontWeight.Black,
-                                        color = if (surEvent.isJackSur) SaffronGoldInkFallback else PlayingCardIvoryFace,
-                                        maxLines = 1
-                                    )
-                                }
-                            }
+                            )
                         }
                     }
 
@@ -1128,6 +1114,12 @@ fun ChaharBargGameplayScreen(
                                                         null
                                                     },
                                                     modifier = Modifier
+                                                        .playableCardLift(
+                                                            isPlayable = isCandidate && !isChosen,
+                                                            isSelected = isChosen,
+                                                            playableLift = if (isCompactViewport) 3.dp else 4.dp,
+                                                            selectedLift = if (isCompactViewport) 6.dp else 8.dp
+                                                        )
                                                         .graphicsLayer { alpha = if (isTableRevealed) 1f else 0f }
                                                         .testTag(
                                                             "cb_table_card_${slotCard.slotRef.deckEpoch}_${slotCard.slotRef.slotIndex}"
@@ -1547,6 +1539,12 @@ fun ChaharBargGameplayScreen(
                                         null
                                     },
                                     modifier = Modifier
+                                        .playableCardLift(
+                                            isPlayable = hasAnyCapture,
+                                            isSelected = isSelected,
+                                            playableLift = if (isCompactViewport) 4.dp else 6.dp,
+                                            selectedLift = if (isCompactViewport) 7.dp else 10.dp
+                                        )
                                         .graphicsLayer { alpha = if (isHandRevealed) 1f else 0f }
                                         .testTag(
                                             "cb_hand_card_${entry.slotRef.deckEpoch}_${entry.slotRef.slotIndex}"

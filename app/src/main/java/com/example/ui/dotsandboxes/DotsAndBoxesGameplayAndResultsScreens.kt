@@ -1,6 +1,7 @@
 package com.example.ui.dotsandboxes
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.Spring
@@ -112,12 +113,16 @@ import com.example.governance.PlayerId
 import com.example.session.LiveSessionUiSnapshot
 import com.example.session.SyncedTimerKeys
 import com.example.ui.carddeck.shortTabletopPlayerName
+import com.example.ui.components.CompactGamePhaseTimerPill
+import com.example.ui.components.GameAtmosphereOverlay
 import com.example.ui.components.GameBackdropScaffold
+import com.example.ui.components.GameMomentBanner
+import com.example.ui.components.GameTableAtmosphere
 import com.example.ui.components.LocalGameAnimationSpeed
 import com.example.ui.components.LocalTabletopAnimationsEnabled
+import com.example.ui.components.MatchVictoryHeader
 import com.example.ui.components.PlayerAvatarBadge
 import com.example.ui.components.RadialBurstEffectOverlay
-import com.example.ui.components.SyncedCountdownPill
 import com.example.ui.components.TabletopEmoteOverlayLayer
 import com.example.ui.components.TabletopEmoteTriggerButton
 import com.example.ui.components.activeTurnGlow
@@ -213,7 +218,13 @@ fun DotsAndBoxesGameplayScreen(
         null
     }
 
+    val isMatchFinished = dbState.phase == DotsAndBoxesPhase.MATCH_FINISHED
     GameBackdropScaffold(gameId = "dots_and_boxes") {
+        GameAtmosphereOverlay(
+            atmosphere = if (isMatchFinished) GameTableAtmosphere.VICTORY_GOLD else GameTableAtmosphere.MIDNIGHT_TABLE,
+            overlayAlpha = if (isMatchFinished) 0.72f else 0.42f,
+            spotlightOverride = if (isMatchFinished) null else currentTurnColor
+        )
         BoxWithConstraints(
             modifier = modifier
                 .fillMaxSize()
@@ -302,15 +313,10 @@ fun DotsAndBoxesGameplayScreen(
                         LocalInGameUtilityHudActions.current?.invoke()
                         LocalSessionChatAction.current?.invoke()
                         if (liveRemainingMs != null) {
-                            SyncedCountdownPill(
+                            CompactGamePhaseTimerPill(
                                 remainingMs = liveRemainingMs,
                                 urgentThresholdSec = 3,
-                                normalContainerColor = MaterialTheme.colorScheme.secondaryContainer,
-                                normalContentColor = MaterialTheme.colorScheme.onSecondaryContainer,
                                 unitSuffix = "ث",
-                                shape = MaterialTheme.shapes.small,
-                                textStyle = MaterialTheme.typography.labelMedium,
-                                iconSizeDp = 14,
                                 testTag = "db_turn_timer_chip"
                             )
                         }
@@ -394,16 +400,27 @@ fun DotsAndBoxesGameplayScreen(
                         val isActive = participant?.isActive == true
                         val isYou = playerId == localId
 
-                        Surface(
-                            shape = RoundedCornerShape(12.dp),
-                            color = if (isTurn) {
+                        val chipContainerColor by animateColorAsState(
+                            targetValue = if (isTurn) {
                                 lerp(Color(0xE00A0F1A), color, 0.28f)
                             } else {
                                 Color(0xC20A0F1A)
                             },
+                            animationSpec = tween(durationMillis = 260),
+                            label = "db_chip_bg_${playerId.value}"
+                        )
+                        val chipBorderColor by animateColorAsState(
+                            targetValue = if (isTurn) color else Color(0x4DFFFFFF),
+                            animationSpec = tween(durationMillis = 260),
+                            label = "db_chip_border_${playerId.value}"
+                        )
+
+                        Surface(
+                            shape = RoundedCornerShape(12.dp),
+                            color = chipContainerColor,
                             border = BorderStroke(
                                 width = if (isTurn) 1.8.dp else 0.9.dp,
-                                color = if (isTurn) color else Color(0x4DFFFFFF)
+                                color = chipBorderColor
                             ),
                             modifier = Modifier
                                 .activeTurnGlow(isTurn = isTurn, glowColor = color, cornerRadius = 12.dp)
@@ -634,31 +651,13 @@ fun DotsAndBoxesGameplayScreen(
 
                         if (dbState.lastMoveGrantedBonusTurn && dbState.lastCompletedBoxes.isNotEmpty()) {
                             val bonusCountFa = PersianDigits.format(dbState.lastCompletedBoxes.size)
-                            Surface(
-                                shape = CircleShape,
-                                color = Color(0x38FFCA3A),
-                                border = BorderStroke(0.8.dp, SaffronGold),
+                            GameMomentBanner(
+                                titleFa = "جایزه +$bonusCountFa مربع و تکرار نوبت!",
+                                subtitleFa = null,
+                                icon = Icons.Filled.AutoAwesome,
+                                accentColor = SaffronGold,
                                 modifier = Modifier.testTag("db_bonus_turn_badge")
-                            ) {
-                                Row(
-                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 2.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Filled.AutoAwesome,
-                                        contentDescription = null,
-                                        modifier = Modifier.size(13.dp),
-                                        tint = SaffronGold
-                                    )
-                                    Text(
-                                        text = "جایزه +$bonusCountFa مربع و تکرار نوبت!",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        fontWeight = FontWeight.Bold,
-                                        color = SaffronGold
-                                    )
-                                }
-                            }
+                            )
                         }
                     }
                 }
@@ -1135,6 +1134,10 @@ fun DotsAndBoxesResultsScreen(
     }
 
     GameBackdropScaffold(gameId = "dots_and_boxes") {
+        GameAtmosphereOverlay(
+            atmosphere = GameTableAtmosphere.VICTORY_GOLD,
+            overlayAlpha = 0.68f
+        )
         Scaffold(
             modifier = modifier
                 .fillMaxSize()
@@ -1151,12 +1154,13 @@ fun DotsAndBoxesResultsScreen(
                             Text(
                                 text = "نتیجه نهایی نقطه و خط",
                                 style = MaterialTheme.typography.titleLarge,
-                                fontWeight = FontWeight.Bold
+                                fontWeight = FontWeight.Bold,
+                                color = Color.White
                             )
                             Text(
                                 text = finishReasonText,
                                 style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                color = Color(0xFFE3D5BC)
                             )
                         }
                     },
@@ -1266,44 +1270,13 @@ fun DotsAndBoxesResultsScreen(
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     item(key = "winner_card") {
-                        ElevatedCard(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .testTag("db_winner_card"),
-                            shape = MaterialTheme.shapes.extraLarge,
-                            colors = CardDefaults.elevatedCardColors(
-                                containerColor = Color(0xEB0E1E24),
-                                contentColor = Color.White
-                            )
-                        ) {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(18.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(12.dp)
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Filled.EmojiEvents,
-                                    contentDescription = null,
-                                    tint = SaffronGold,
-                                    modifier = Modifier.size(40.dp)
-                                )
-                                Column {
-                                    Text(
-                                        text = if (winners.size > 1) "برندگان مشترک مسابقه" else "برنده مسابقه",
-                                        style = MaterialTheme.typography.labelLarge,
-                                        color = SaffronGold
-                                    )
-                                    Text(
-                                        text = winnerNames.ifBlank { "پایان مسابقه" },
-                                        style = MaterialTheme.typography.headlineSmall,
-                                        fontWeight = FontWeight.Bold,
-                                        color = Color.White
-                                    )
-                                }
-                            }
-                        }
+                        MatchVictoryHeader(
+                            titleFa = winnerNames.ifBlank { "پایان مسابقه" },
+                            subtitleFa = if (winners.size > 1) "برندگان مشترک مسابقه • $finishReasonText" else "برنده مسابقه • $finishReasonText",
+                            accentColor = SaffronGold,
+                            icon = Icons.Filled.EmojiEvents,
+                            modifier = Modifier.testTag("db_winner_card")
+                        )
                     }
 
                     items(

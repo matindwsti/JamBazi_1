@@ -22,6 +22,10 @@ import com.example.game.khafashi.KhafashiBinaryCodec
 import com.example.game.khafashi.KhafashiCommand
 import com.example.game.khafashi.KhafashiMatchState
 import com.example.game.khafashi.KhafashiPhase
+import com.example.game.mafia.MafiaBinaryCodec
+import com.example.game.mafia.MafiaCommand
+import com.example.game.mafia.MafiaMatchState
+import com.example.game.mafia.MafiaPhase
 import com.example.game.mensch.MenschBinaryCodec
 import com.example.game.mensch.MenschCommand
 import com.example.game.mensch.MenschMatchState
@@ -69,7 +73,8 @@ internal data class SessionTimerInput(
     val chaharBarg: ChaharBargMatchState? = null,
     val hokm: HokmMatchState? = null,
     val khafashi: KhafashiMatchState? = null,
-    val yogi: YogiMatchState? = null
+    val yogi: YogiMatchState? = null,
+    val mafia: MafiaMatchState? = null
 )
 
 /**
@@ -338,6 +343,19 @@ internal class SessionTimerCoordinator {
             )
         }
 
+        val mafia = input.mafia
+        if (mafia != null) {
+            val mafiaTiming = mafiaPhaseTiming(mafia)
+            if (mafiaTiming != null) {
+                result[SyncedTimerKeys.MAFIA_PHASE] = localAnchoredRemainingMs(
+                    instanceKey = mafiaTiming.instanceKey,
+                    remoteStartedAtMs = mafiaTiming.startedAtMs,
+                    durationMs = mafiaTiming.durationMs,
+                    nowMs = nowMs
+                )
+            }
+        }
+
         return result
     }
 
@@ -350,7 +368,8 @@ internal class SessionTimerCoordinator {
         onDriveUnoTimeout: (AnchoredRemainingMsFn) -> Unit = {},
         onDriveHaftKhabisTimeout: (AnchoredRemainingMsFn) -> Unit = {},
         onDriveChaharBargTimeout: (AnchoredRemainingMsFn) -> Unit = {},
-        onDriveHokmTimeout: (AnchoredRemainingMsFn) -> Unit = {}
+        onDriveHokmTimeout: (AnchoredRemainingMsFn) -> Unit = {},
+        isActionPendingOrApplied: (ActionId) -> Boolean = isActionApplied
     ) {
         if (!isLeaderWithCommittedNoOp) return
         val roomIdValue = input.activeRoomId?.value
@@ -741,6 +760,128 @@ internal class SessionTimerCoordinator {
                 )
             }
         }
+
+        val m = input.mafia
+        if (m != null) {
+            val mafiaTiming = mafiaPhaseTiming(m)
+            if (mafiaTiming != null &&
+                localAnchoredRemainingMs(
+                    instanceKey = mafiaTiming.instanceKey,
+                    remoteStartedAtMs = mafiaTiming.startedAtMs,
+                    durationMs = mafiaTiming.durationMs,
+                    nowMs = nowMs
+                ) == 0L
+            ) {
+                val effectiveNow = maxOf(nowMs, mafiaTiming.deadlineMs)
+                val (actionId, cmd) = when (m.phase) {
+                    MafiaPhase.ROLE_REVEAL ->
+                        ActionId("mafia-timeout-reveal-${m.matchId}") to
+                            MafiaCommand.ExpireRoleRevealGrace(effectiveNow)
+                    MafiaPhase.DAY_DISCUSSION ->
+                        ActionId("mafia-timeout-disc-${m.matchId}-d${m.dayRound}") to
+                            MafiaCommand.ExpireDiscussionTimer(m.dayRound, effectiveNow)
+                    MafiaPhase.DAY_VOTING ->
+                        ActionId("mafia-timeout-vote-${m.matchId}-d${m.dayRound}") to
+                            MafiaCommand.FinalizeDayVoting(
+                                dayRound = m.dayRound,
+                                forceOnTimeout = true,
+                                nowLogicalMs = effectiveNow
+                            )
+                    MafiaPhase.DEFENSE -> {
+                        val eligible = m.eligibleAliveActivePlayerIds()
+                        val actor = m.defenseSpeakerPlayerId?.takeIf { it in eligible } ?: eligible.firstOrNull()
+                        if (actor != null) {
+                            ActionId("mafia-timeout-defense-${m.matchId}-d${m.dayRound}") to
+                                MafiaCommand.FinishDefense(
+                                    actorPlayerId = actor,
+                                    dayRound = m.dayRound,
+                                    nowLogicalMs = effectiveNow
+                                )
+                        } else {
+                            null
+                        }
+                    }
+                    MafiaPhase.ELIMINATION_VOTE ->
+                        ActionId("mafia-timeout-elimvote-${m.matchId}-d${m.dayRound}") to
+                            MafiaCommand.FinalizeEliminationVote(
+                                dayRound = m.dayRound,
+                                forceOnTimeout = true,
+                                nowLogicalMs = effectiveNow
+                            )
+                    MafiaPhase.NIGHT_ACTIONS ->
+                        ActionId("mafia-timeout-night-${m.matchId}-n${m.dayRound}") to
+                            MafiaCommand.ExpireNightActionsTimer(m.dayRound, effectiveNow)
+                    MafiaPhase.MORNING_REPORT ->
+                        ActionId("mafia-timeout-morning-${m.matchId}-r${m.dayRound}") to
+                            MafiaCommand.ExpireMorningReportTimer(m.dayRound, effectiveNow)
+                    else -> null
+                } ?: Pair(null, null)
+                if (actionId != null && cmd != null && !isActionPendingOrApplied(actionId)) {
+                    proposeCommand(actionId, MafiaBinaryCodec.encodeToEnvelope(cmd))
+                }
+            }
+        }
+    }
+
+    private data class MafiaPhaseTiming(
+        val instanceKey: String,
+        val startedAtMs: Long,
+        val deadlineMs: Long
+    ) {
+        val durationMs: Long get() = (deadlineMs - startedAtMs).coerceAtLeast(0L)
+    }
+
+    private fun mafiaPhaseTiming(m: MafiaMatchState): MafiaPhaseTiming? = when (m.phase) {
+        MafiaPhase.ROLE_REVEAL -> if (m.roleRevealGraceDeadlineLogicalMs > 0L) {
+            MafiaPhaseTiming(
+                instanceKey = "mafia_reveal:${m.matchId}:${m.roleRevealStartedAtLogicalMs}",
+                startedAtMs = m.roleRevealStartedAtLogicalMs,
+                deadlineMs = m.roleRevealGraceDeadlineLogicalMs
+            )
+        } else null
+        MafiaPhase.DAY_DISCUSSION -> if (m.phaseDeadlineLogicalMs > 0L) {
+            MafiaPhaseTiming(
+                instanceKey = "mafia_disc:${m.matchId}:d${m.dayRound}:${m.phaseStartedAtLogicalMs}",
+                startedAtMs = m.phaseStartedAtLogicalMs,
+                deadlineMs = m.phaseDeadlineLogicalMs
+            )
+        } else null
+        MafiaPhase.DAY_VOTING -> if (m.pendingDayEliminationPlayerId == null && m.phaseDeadlineLogicalMs > 0L) {
+            MafiaPhaseTiming(
+                instanceKey = "mafia_vote:${m.matchId}:d${m.dayRound}:${m.phaseStartedAtLogicalMs}",
+                startedAtMs = m.phaseStartedAtLogicalMs,
+                deadlineMs = m.phaseDeadlineLogicalMs
+            )
+        } else null
+        MafiaPhase.DEFENSE -> if (m.phaseDeadlineLogicalMs > 0L) {
+            MafiaPhaseTiming(
+                instanceKey = "mafia_def:${m.matchId}:d${m.dayRound}:${m.phaseStartedAtLogicalMs}",
+                startedAtMs = m.phaseStartedAtLogicalMs,
+                deadlineMs = m.phaseDeadlineLogicalMs
+            )
+        } else null
+        MafiaPhase.ELIMINATION_VOTE -> if (m.pendingDayEliminationPlayerId == null && m.phaseDeadlineLogicalMs > 0L) {
+            MafiaPhaseTiming(
+                instanceKey = "mafia_elimvote:${m.matchId}:d${m.dayRound}:${m.phaseStartedAtLogicalMs}",
+                startedAtMs = m.phaseStartedAtLogicalMs,
+                deadlineMs = m.phaseDeadlineLogicalMs
+            )
+        } else null
+        MafiaPhase.NIGHT_ACTIONS -> if (m.phaseDeadlineLogicalMs > 0L) {
+            MafiaPhaseTiming(
+                instanceKey = "mafia_night:${m.matchId}:n${m.dayRound}:${m.phaseStartedAtLogicalMs}",
+                startedAtMs = m.phaseStartedAtLogicalMs,
+                deadlineMs = m.phaseDeadlineLogicalMs
+            )
+        } else null
+        MafiaPhase.MORNING_REPORT -> if (m.phaseDeadlineLogicalMs > 0L) {
+            MafiaPhaseTiming(
+                instanceKey = "mafia_morning:${m.matchId}:r${m.dayRound}:${m.phaseStartedAtLogicalMs}",
+                startedAtMs = m.phaseStartedAtLogicalMs,
+                deadlineMs = m.phaseDeadlineLogicalMs
+            )
+        } else null
+        else -> null
     }
 
     fun reset() {
