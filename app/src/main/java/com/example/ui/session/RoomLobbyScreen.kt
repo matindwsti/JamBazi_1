@@ -124,6 +124,7 @@ import com.example.session.LiveSessionPhase
 import com.example.session.LiveSessionUiSnapshot
 import com.example.ui.components.PlayerAvatarBadge
 import com.example.ui.components.RoomInviteQrDialog
+import com.example.ui.components.RoomInviteQrPayload
 import com.example.ui.session.LocalSessionChatAction
 import kotlinx.coroutines.launch
 
@@ -381,7 +382,12 @@ fun RoomLobbyScreen(
                             } else {
                                 null
                             }
-                            val qrPayload = joinCode?.takeIf { it.isNotBlank() } ?: endpointLabel
+                            val inviteQrPayload = RoomInviteQrPayload.resolve(
+                                compactJoinCode = joinCode,
+                                host = endpoint?.advertisedHost,
+                                port = endpoint?.port,
+                                roomId = snapshot.roomId?.value
+                            )
                             if (!joinCode.isNullOrBlank()) {
                                 OutlinedCard(
                                     onClick = {
@@ -444,7 +450,7 @@ fun RoomLobbyScreen(
                                     }
                                 }
                             }
-                            if (!qrPayload.isNullOrBlank()) {
+                            if (inviteQrPayload != null) {
                                 FilledTonalButton(
                                     onClick = { showQrDialog = true },
                                     modifier = Modifier
@@ -1256,15 +1262,30 @@ fun RoomLobbyScreen(
         } else {
             null
         }
-        val qrPayload = snapshot.compactJoinCode?.takeIf { it.isNotBlank() } ?: endpointLabel
-        if (!qrPayload.isNullOrBlank()) {
+        val inviteQrPayload = RoomInviteQrPayload.resolve(
+            compactJoinCode = snapshot.compactJoinCode,
+            host = endpoint?.advertisedHost,
+            port = endpoint?.port,
+            roomId = snapshot.roomId?.value
+        )
+        if (inviteQrPayload != null) {
             RoomInviteQrDialog(
-                joinCode = qrPayload,
+                payload = inviteQrPayload,
                 endpointLabel = endpointLabel,
-                onCopyCode = {
-                    copyToClipboard(context, "کد اتاق جمع‌بازی", qrPayload)
+                onCopyPayload = {
+                    val clipLabel = if (inviteQrPayload is RoomInviteQrPayload.CompactCode) {
+                        "کد اتاق جمع‌بازی"
+                    } else {
+                        "نشانی مستقیم اتاق جمع‌بازی"
+                    }
+                    val snackbarMessage = if (inviteQrPayload is RoomInviteQrPayload.CompactCode) {
+                        "کد پیوستن اتاق کپی شد"
+                    } else {
+                        "نشانی مستقیم اتاق کپی شد"
+                    }
+                    copyToClipboard(context, clipLabel, inviteQrPayload.qrString)
                     uiScope.launch {
-                        snackbarHostState.showSnackbar("کد پیوستن اتاق کپی شد.")
+                        snackbarHostState.showSnackbar(snackbarMessage)
                     }
                 },
                 onDismiss = { showQrDialog = false }

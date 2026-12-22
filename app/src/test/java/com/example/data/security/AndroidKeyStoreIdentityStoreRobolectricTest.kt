@@ -214,4 +214,89 @@ class AndroidKeyStoreIdentityStoreRobolectricTest {
             pool.shutdownNow()
         }
     }
+
+    @Test
+    fun deleteIdentity_flushesSynchronouslyToFreshInstanceAndAllowsFreshRecreation() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val prefsName = "test_jambazi_id_store_sync_delete_id"
+        val provider = testMasterAeadProvider(9005L)
+
+        val store1 = AndroidKeyStoreIdentityStore(
+            context = context,
+            prefsName = prefsName,
+            masterAeadProvider = provider
+        )
+        val first = store1.getOrCreateIdentity("sync_alias", IdentityKeyAlgorithm.ED25519)
+        assertTrue(store1.hasIdentity("sync_alias"))
+
+        store1.deleteIdentity("sync_alias")
+
+        // Verify a brand-new instance immediately sees the deletion (no stale metadata).
+        val storeAfterDelete = AndroidKeyStoreIdentityStore(
+            context = context,
+            prefsName = prefsName,
+            masterAeadProvider = provider
+        )
+        assertFalse(storeAfterDelete.hasIdentity("sync_alias"))
+        assertNull(storeAfterDelete.loadIdentity("sync_alias"))
+        val rawPrefs = context.getSharedPreferences(prefsName, Context.MODE_PRIVATE)
+        assertNull(rawPrefs.getString("id_alg_sync_alias", null))
+        assertNull(rawPrefs.getString("id_wrapped_seed_sync_alias", null))
+        assertNull(rawPrefs.getString("id_pub_sync_alias", null))
+
+        // Recreate under the same alias and confirm fresh metadata persists cleanly.
+        val recreated = storeAfterDelete.getOrCreateIdentity("sync_alias", IdentityKeyAlgorithm.ED25519)
+        assertTrue(storeAfterDelete.hasIdentity("sync_alias"))
+        val storeAfterRecreate = AndroidKeyStoreIdentityStore(
+            context = context,
+            prefsName = prefsName,
+            masterAeadProvider = provider
+        )
+        val reloaded = requireNotNull(storeAfterRecreate.loadIdentity("sync_alias"))
+        assertEquals(recreated.publicIdentity, reloaded.publicIdentity)
+        assertFalse(
+            "Recreated identity must generate fresh key material",
+            MessageDigest.isEqual(first.publicIdentity.publicKeyBytes, reloaded.publicIdentity.publicKeyBytes)
+        )
+    }
+
+    @Test
+    fun deleteHpkeKeyPair_flushesSynchronouslyToFreshInstanceAndAllowsFreshRecreation() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val prefsName = "test_jambazi_id_store_sync_delete_hpke"
+        val provider = testMasterAeadProvider(9006L)
+
+        val store1 = AndroidKeyStoreIdentityStore(
+            context = context,
+            prefsName = prefsName,
+            masterAeadProvider = provider
+        )
+        val firstPub = store1.getOrCreateHpkeKeyPair("sync_hpke").exportPublicKeysetBytes()
+        assertNotNull(store1.loadHpkeKeyPair("sync_hpke"))
+
+        store1.deleteHpkeKeyPair("sync_hpke")
+
+        val storeAfterDelete = AndroidKeyStoreIdentityStore(
+            context = context,
+            prefsName = prefsName,
+            masterAeadProvider = provider
+        )
+        assertNull(storeAfterDelete.loadHpkeKeyPair("sync_hpke"))
+        val rawPrefs = context.getSharedPreferences(prefsName, Context.MODE_PRIVATE)
+        assertNull(rawPrefs.getString("hpke_wrapped_sync_hpke", null))
+        assertNull(rawPrefs.getString("hpke_pub_sync_hpke", null))
+
+        val recreatedPub = storeAfterDelete.getOrCreateHpkeKeyPair("sync_hpke").exportPublicKeysetBytes()
+        val storeAfterRecreate = AndroidKeyStoreIdentityStore(
+            context = context,
+            prefsName = prefsName,
+            masterAeadProvider = provider
+        )
+        val reloadedPub = requireNotNull(storeAfterRecreate.loadHpkeKeyPair("sync_hpke")).exportPublicKeysetBytes()
+        assertTrue(MessageDigest.isEqual(recreatedPub, reloadedPub))
+        assertFalse(
+            "Recreated HPKE keypair must generate fresh key material",
+            MessageDigest.isEqual(firstPub, reloadedPub)
+        )
+    }
 }

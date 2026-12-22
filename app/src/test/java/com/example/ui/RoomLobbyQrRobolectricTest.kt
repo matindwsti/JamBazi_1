@@ -161,4 +161,177 @@ class RoomLobbyQrRobolectricTest {
             composeRule.onAllNodesWithText("تأیید‌شده SAS").fetchSemanticsNodes().size
         )
     }
+
+    @Test
+    @Config(qualifiers = "w360dp-h640dp-mdpi")
+    fun lobbyScreen_withoutCompactCode_usesDirectEndpointLabelAndUri_neverJoinCodeLabel() {
+        val roomId = RoomId("room-direct-01")
+        val localPeer = PeerId("peer-local")
+        val localPlayer = PlayerId("player-local")
+        val roomState = RoomState(
+            roomId = roomId,
+            mode = RoomGovernanceMode.HOSTLESS_READY_LOCK,
+            settings = LobbySettings(selectedGameId = "spy", maxPlayers = 6, minPlayersToStart = 3),
+            participants = mapOf(
+                localPlayer to RoomParticipant(
+                    playerId = localPlayer,
+                    nodeId = RaftNodeId(localPeer.value),
+                    displayName = "علی",
+                    joinOrder = 1L,
+                    status = ParticipantStatus.ACTIVE,
+                    isReady = true
+                )
+            )
+        )
+        val snapshot = LiveSessionUiSnapshot(
+            phase = LiveSessionPhase.ACTIVE,
+            roomId = roomId,
+            localPeerId = localPeer,
+            localPlayerId = localPlayer,
+            roomState = roomState,
+            compactJoinCode = null,
+            listeningEndpoint = ListeningEndpoint(
+                transportKind = TransportKind.TCP_LAN,
+                bindHost = "0.0.0.0",
+                port = 45123,
+                advertisedHost = "192.168.43.10"
+            )
+        )
+
+        composeRule.setContent {
+            JamBaziTheme {
+                RoomLobbyScreen(
+                    snapshot = snapshot,
+                    errorFa = null,
+                    statusMessageFa = null,
+                    onToggleReady = {},
+                    onOpenGameSettings = {},
+                    onStartMatch = {},
+                    onKickPlayer = {},
+                    onTransferHost = {},
+                    onRequestLeaveRoom = {}
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("lobby_show_qr_button")
+            .assertIsDisplayed()
+            .performClick()
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("lobby_qr_payload_label")
+            .performScrollTo()
+            .assertIsDisplayed()
+            .assertTextContains("نشانی مستقیم اتاق (شبکه محلی)")
+        composeRule.onNodeWithTag("lobby_qr_code_text")
+            .performScrollTo()
+            .assertIsDisplayed()
+            .assertTextContains("jambazi://join?host=192.168.43.10&port=45123&room=room-direct-01")
+        composeRule.onNodeWithTag("lobby_qr_copy_button")
+            .performScrollTo()
+            .assertIsDisplayed()
+            .assertTextContains("کپی نشانی مستقیم اتاق")
+        assertEquals(0, composeRule.onAllNodesWithText("کد پیوستن اتاق").fetchSemanticsNodes().size)
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h640dp-mdpi")
+    fun lobbyScreen_withoutJoinCodeOrValidEndpoint_hidesQrButton() {
+        val roomId = RoomId("room-empty-01")
+        val localPeer = PeerId("peer-local")
+        val localPlayer = PlayerId("player-local")
+        val roomState = RoomState(
+            roomId = roomId,
+            mode = RoomGovernanceMode.HOSTLESS_READY_LOCK,
+            settings = LobbySettings(selectedGameId = "spy", maxPlayers = 6, minPlayersToStart = 3),
+            participants = mapOf(
+                localPlayer to RoomParticipant(
+                    playerId = localPlayer,
+                    nodeId = RaftNodeId(localPeer.value),
+                    displayName = "علی",
+                    joinOrder = 1L,
+                    status = ParticipantStatus.ACTIVE,
+                    isReady = true
+                )
+            )
+        )
+        val snapshot = LiveSessionUiSnapshot(
+            phase = LiveSessionPhase.ACTIVE,
+            roomId = roomId,
+            localPeerId = localPeer,
+            localPlayerId = localPlayer,
+            roomState = roomState,
+            compactJoinCode = null,
+            listeningEndpoint = null
+        )
+
+        composeRule.setContent {
+            JamBaziTheme {
+                RoomLobbyScreen(
+                    snapshot = snapshot,
+                    errorFa = null,
+                    statusMessageFa = null,
+                    onToggleReady = {},
+                    onOpenGameSettings = {},
+                    onStartMatch = {},
+                    onKickPlayer = {},
+                    onTransferHost = {},
+                    onRequestLeaveRoom = {}
+                )
+            }
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("lobby_show_qr_button").assertDoesNotExist()
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h640dp-mdpi")
+    fun joinRoomScreen_recognizesCompactCodeAndDirectEndpointQrPayloads() {
+        val validCode = CompactJoinCode.encode("192.168.43.1", 45123, RoomId("join-qr-01")).getOrThrow()
+        val directUri = "jambazi://join?host=192.168.43.1&port=45123&room=join-qr-01"
+
+        val inputState = androidx.compose.runtime.mutableStateOf(validCode)
+        composeRule.setContent {
+            JamBaziTheme {
+                com.example.ui.session.JoinRoomScreen(
+                    uiState = com.example.ui.session.SessionScreenUiState(
+                        displayNameInput = "سارا",
+                        manualJoinInput = inputState.value
+                    ),
+                    onDisplayNameChange = {},
+                    onTransportModeSelected = {},
+                    onPermissionsResult = {},
+                    onRefreshNetwork = {},
+                    onStartDiscovery = {},
+                    onStopDiscovery = {},
+                    onJoinDiscoveredRoom = {},
+                    onManualInputChange = { inputState.value = it },
+                    onJoinManualClick = {},
+                    onNavigateBack = {}
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("join_room_list")
+            .performScrollToNode(androidx.compose.ui.test.hasTestTag("manual_join_card"))
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("manual_join_parsed_hint")
+            .performScrollTo()
+            .assertIsDisplayed()
+            .assertTextContains("کد پیوستن معتبر شناسایی شد.")
+
+        composeRule.runOnIdle { inputState.value = directUri }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("manual_join_parsed_hint")
+            .performScrollTo()
+            .assertIsDisplayed()
+            .assertTextContains("نشانی مستقیم اتاق شناسایی شد: 192.168.43.1:45123")
+
+        composeRule.runOnIdle { inputState.value = "not-a-valid-invite" }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("manual_join_parsed_hint").assertDoesNotExist()
+    }
 }

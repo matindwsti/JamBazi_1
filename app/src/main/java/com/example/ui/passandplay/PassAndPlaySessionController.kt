@@ -17,6 +17,7 @@ import com.example.game.khafashi.KhafashiPhase
 import com.example.game.khafashi.KhafashiStateMachine
 import com.example.game.mafia.MafiaCommand
 import com.example.game.mafia.MafiaConstants
+import com.example.game.mafia.MafiaMatchState
 import com.example.game.mafia.MafiaNightActionPayload
 import com.example.game.mafia.MafiaNightActionType
 import com.example.game.mafia.MafiaPhase
@@ -53,6 +54,7 @@ import com.example.security.PeerId
 import com.example.security.PrivatePayloadSealer
 import com.example.session.LiveSessionPhase
 import com.example.session.LiveSessionUiSnapshot
+import com.example.session.SyncedTimerKeys
 import java.nio.ByteBuffer
 import java.security.SecureRandom
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -83,6 +85,7 @@ class PassAndPlaySessionController {
     private var selectedActivePlayerOverride: PlayerId? = null
     private var unlockedSecretContextKey: String? = null
     private var currentSeed: Long = 0L
+    private val firedTimeoutActionIds = HashSet<ActionId>()
 
     private var menschSm: MenschStateMachine? = null
     private var dotsSm: DotsAndBoxesStateMachine? = null
@@ -216,7 +219,25 @@ class PassAndPlaySessionController {
 
     fun tickLogicalClock(deltaMs: Long) {
         if (deltaMs <= 0L) return
+        val gameId = activeGameId ?: return
+        val initialRouting = computeRouting()
+        if (initialRouting.isMatchFinished || initialRouting.pendingPrivacyPlayerId != null) return
+
         logicalClockMs += deltaMs
+
+        // Process at most MAX_TIMEOUT_STEPS transitions per tick to prevent runaway loops,
+        // and stop immediately if a transition locks the screen behind a privacy handoff curtain.
+        repeat(MAX_TIMEOUT_STEPS) {
+            val routing = computeRouting()
+            if (routing.isMatchFinished || routing.pendingPrivacyPlayerId != null) return@repeat
+            val transitioned = when (gameId) {
+                MafiaConstants.GAME_ID -> expireMafiaTimersIfDue()
+                SpyConstants.GAME_ID -> expireSpyTimersIfDue()
+                else -> false
+            }
+            if (!transitioned) return@repeat
+        }
+
         publishSnapshot()
     }
 
@@ -766,7 +787,8 @@ class PassAndPlaySessionController {
             localSpyRoleCard = localSpyCard,
             activeKhafashiState = khafashiSm?.state,
             activeYogiState = yogiSm?.state,
-            currentMonotonicMs = logicalClockMs
+            currentMonotonicMs = logicalClockMs,
+            syncedTimerRemainingMsByKey = computeSyncedTimerRemainingMs(gameId)
         )
 
         _uiState.value = PassAndPlayUiState(
@@ -873,5 +895,189 @@ class PassAndPlaySessionController {
         unlockedSecretContextKey = null
         selectedActivePlayerOverride = null
         lastErrorFa = null
+        firedTimeoutActionIds.clear()
+    }
+
+    private fun expireMafiaTimersIfDue(): Boolean {
+        val sm = mafiaSm ?: return false
+        val m = sm.state
+        val deadlineMs = mafiaPhaseDeadlineMs(m) ?: return false
+        if (logicalClockMs < deadlineMs) return false
+        val effectiveNow = maxOf(logicalClockMs, deadlineMs)
+
+        val (actionId, cmd) = when (m.phase) {
+            MafiaPhase.ROLE_REVEAL ->
+                ActionId("pnp-mafia-timeout-reveal-${m.matchId}") to
+                    MafiaCommand.ExpireRoleRevealGrace(effectiveNow)
+            MafiaPhase.DAY_DISCUSSION ->
+                ActionId("pnp-mafia-timeout-disc-${m.matchId}-d${m.dayRound}-${m.phaseStartedAtLogicalMs}") to
+                    MafiaCommand.ExpireDiscussionTimer(m.dayRound, effectiveNow)
+            MafiaPhase.DAY_VOTING ->
+                ActionId("pnp-mafia-timeout-vote-${m.matchId}-d${m.dayRound}-${m.phaseStartedAtLogicalMs}") to
+                    MafiaCommand.FinalizeDayVoting(
+                        dayRound = m.dayRound,
+                        forceOnTimeout = true,
+                        nowLogicalMs = effectiveNow
+                    )
+            MafiaPhase.DEFENSE -> {
+                val eligible = m.eligibleAliveActivePlayerIds()
+                val actor = m.defenseSpeakerPlayerId?.takeIf { it in eligible } ?: eligible.firstOrNull()
+                    ?: return false
+                ActionId("pnp-mafia-timeout-defense-${m.matchId}-d${m.dayRound}-${m.phaseStartedAtLogicalMs}") to
+                    MafiaCommand.FinishDefense(
+                        actorPlayerId = actor,
+                        dayRound = m.dayRound,
+                        nowLogicalMs = effectiveNow
+                    )
+            }
+            MafiaPhase.ELIMINATION_VOTE ->
+                ActionId("pnp-mafia-timeout-elimvote-${m.matchId}-d${m.dayRound}-${m.phaseStartedAtLogicalMs}") to
+                    MafiaCommand.FinalizeEliminationVote(
+                        dayRound = m.dayRound,
+                        forceOnTimeout = true,
+                        nowLogicalMs = effectiveNow
+                    )
+            MafiaPhase.NIGHT_ACTIONS ->
+                ActionId("pnp-mafia-timeout-night-${m.matchId}-n${m.dayRound}-${m.phaseStartedAtLogicalMs}") to
+                    MafiaCommand.ExpireNightActionsTimer(m.dayRound, effectiveNow)
+            MafiaPhase.MORNING_REPORT ->
+                ActionId("pnp-mafia-timeout-morning-${m.matchId}-r${m.dayRound}-${m.phaseStartedAtLogicalMs}") to
+                    MafiaCommand.ExpireMorningReportTimer(m.dayRound, effectiveNow)
+            else -> return false
+        }
+
+        if (!firedTimeoutActionIds.add(actionId)) return false
+        val before = sm.state
+        val outcome = sm.applyCommand(nextContext(), actionId, cmd)
+        applyOutcome(outcome)
+        if (outcome is GameTransitionOutcome.Applied) {
+            runMafiaDealerSteps()
+            return sm.state != before
+        }
+        return false
+    }
+
+    private fun expireSpyTimersIfDue(): Boolean {
+        val sm = spySm ?: return false
+        val s = sm.state
+        val round = s.currentRound ?: return false
+
+        val (actionId, cmd, deadlineMs) = when (s.phase) {
+            SpyRoundPhase.ROLE_REVEAL -> {
+                val deadline = round.roleRevealGraceDeadlineLogicalMs
+                if (deadline <= 0L || logicalClockMs < deadline) return false
+                val effectiveNow = maxOf(logicalClockMs, deadline)
+                Triple(
+                    ActionId("pnp-spy-timeout-reveal-${s.matchId}-r${round.roundIndex}"),
+                    SpyCommand.ExpireRoleRevealGrace(round.roundIndex, effectiveNow),
+                    deadline
+                )
+            }
+            SpyRoundPhase.DISCUSSION -> {
+                if (round.awaitingReveal || round.awaitingIndictmentResolution || round.pendingSheriffShot != null) {
+                    return false
+                }
+                val resumedAt = round.discussionResumedAtLogicalMs
+                val deadline = if (resumedAt != null) {
+                    resumedAt + round.discussionRemainingMs
+                } else if (round.discussionRemainingMs <= 0L) {
+                    logicalClockMs
+                } else {
+                    return false
+                }
+                if (logicalClockMs < deadline) return false
+                val effectiveNow = maxOf(logicalClockMs, deadline)
+                Triple(
+                    ActionId("pnp-spy-timeout-disc-${s.matchId}-r${round.roundIndex}-${resumedAt ?: 0L}"),
+                    SpyCommand.ExpireDiscussionTimer(round.roundIndex, effectiveNow),
+                    deadline
+                )
+            }
+            SpyRoundPhase.VOTING,
+            SpyRoundPhase.FINAL_VOTING -> {
+                val activeVote = round.activeVote ?: return false
+                if (round.awaitingIndictmentResolution || round.awaitingReveal) return false
+                val deadline = activeVote.expiresAtLogicalMs
+                if (logicalClockMs < deadline) return false
+                val effectiveNow = maxOf(logicalClockMs, deadline)
+                Triple(
+                    ActionId("pnp-spy-timeout-vote-${s.matchId}-r${round.roundIndex}-v${activeVote.voteSeq}"),
+                    SpyCommand.ExpireVoteTimer(round.roundIndex, activeVote.voteSeq, effectiveNow),
+                    deadline
+                )
+            }
+            SpyRoundPhase.SPY_GUESS -> {
+                if (round.awaitingReveal) return false
+                val deadline = round.spyGuessDeadlineLogicalMs ?: return false
+                if (logicalClockMs < deadline) return false
+                val effectiveNow = maxOf(logicalClockMs, deadline)
+                Triple(
+                    ActionId("pnp-spy-timeout-guess-${s.matchId}-r${round.roundIndex}-$deadline"),
+                    SpyCommand.ExpireSpyGuessTimer(round.roundIndex, effectiveNow),
+                    deadline
+                )
+            }
+            else -> return false
+        }
+
+        if (logicalClockMs < deadlineMs || !firedTimeoutActionIds.add(actionId)) return false
+        val before = sm.state
+        val outcome = sm.applyCommand(nextContext(), actionId, cmd)
+        applyOutcome(outcome)
+        if (outcome is GameTransitionOutcome.Applied) {
+            runSpyDealerSteps()
+            return sm.state != before
+        }
+        return false
+    }
+
+    private fun mafiaPhaseDeadlineMs(m: MafiaMatchState): Long? = when (m.phase) {
+        MafiaPhase.ROLE_REVEAL -> m.roleRevealGraceDeadlineLogicalMs.takeIf { it > 0L }
+        MafiaPhase.DAY_DISCUSSION,
+        MafiaPhase.DEFENSE,
+        MafiaPhase.NIGHT_ACTIONS,
+        MafiaPhase.MORNING_REPORT -> m.phaseDeadlineLogicalMs.takeIf { it > 0L }
+        MafiaPhase.DAY_VOTING,
+        MafiaPhase.ELIMINATION_VOTE ->
+            m.phaseDeadlineLogicalMs.takeIf { m.pendingDayEliminationPlayerId == null && it > 0L }
+        else -> null
+    }
+
+    private fun computeSyncedTimerRemainingMs(gameId: String): Map<String, Long> = when (gameId) {
+        MafiaConstants.GAME_ID -> {
+            val m = mafiaSm?.state
+            val deadline = m?.let(::mafiaPhaseDeadlineMs)
+            if (deadline != null) {
+                mapOf(SyncedTimerKeys.MAFIA_PHASE to (deadline - logicalClockMs).coerceAtLeast(0L))
+            } else emptyMap()
+        }
+        SpyConstants.GAME_ID -> {
+            val s = spySm?.state
+            val round = s?.currentRound
+            if (s != null && round != null) {
+                when (s.phase) {
+                    SpyRoundPhase.DISCUSSION -> if (!round.awaitingReveal) {
+                        mapOf(
+                            SyncedTimerKeys.SPY_DISCUSSION to round.currentDiscussionRemainingMs(logicalClockMs)
+                        )
+                    } else emptyMap()
+                    SpyRoundPhase.VOTING,
+                    SpyRoundPhase.FINAL_VOTING -> {
+                        val vote = round.activeVote
+                        if (vote != null && !round.awaitingIndictmentResolution && !round.awaitingReveal) {
+                            mapOf(
+                                SyncedTimerKeys.SPY_VOTE to (vote.expiresAtLogicalMs - logicalClockMs).coerceAtLeast(0L)
+                            )
+                        } else emptyMap()
+                    }
+                    else -> emptyMap()
+                }
+            } else emptyMap()
+        }
+        else -> emptyMap()
+    }
+
+    private companion object {
+        const val MAX_TIMEOUT_STEPS = 16
     }
 }

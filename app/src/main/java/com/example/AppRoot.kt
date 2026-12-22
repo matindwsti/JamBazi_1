@@ -1,5 +1,9 @@
 package com.example
 
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
@@ -8,7 +12,10 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.core.gameapi.DefaultGameRegistry
@@ -45,7 +52,7 @@ import com.example.ui.home.SoloAiGamePickerDialog
 import com.example.ui.mensch.SoloMenschSetupDialog
 import com.example.ui.navigation.AppDestination
 import com.example.ui.passandplay.PassAndPlayHostScreen
-import com.example.ui.passandplay.PassAndPlaySessionController
+import com.example.ui.passandplay.PassAndPlayViewModel
 import com.example.ui.session.CreateRoomScreen
 import com.example.ui.session.InGamePreferencesUiState
 import com.example.ui.session.InGameQuickSettingsSheet
@@ -67,7 +74,8 @@ fun AppRoot(
     appPreferencesRepository: AppPreferencesRepository? = null,
     homeViewModel: HomeViewModel? = null,
     sessionGateway: SessionGateway? = null,
-    sessionViewModel: SessionViewModel? = null
+    sessionViewModel: SessionViewModel? = null,
+    passAndPlayViewModel: PassAndPlayViewModel? = null
 ) {
     val context = LocalContext.current
     val appContainer = (context.applicationContext as? JamBaziApplication)?.appContainer
@@ -115,8 +123,11 @@ fun AppRoot(
     var showPassAndPlayPicker by remember { mutableStateOf(false) }
     var selectedPassAndPlayGameId by remember { mutableStateOf<String?>(null) }
     var showPassAndPlaySetupQuickSettings by remember { mutableStateOf(false) }
-    val passAndPlayController = remember { PassAndPlaySessionController() }
-    val passAndPlayState by passAndPlayController.uiState.collectAsStateWithLifecycle()
+    val resolvedPassAndPlayViewModel = passAndPlayViewModel ?: viewModel(
+        factory = PassAndPlayViewModel.Factory
+    )
+    val passAndPlayState by resolvedPassAndPlayViewModel.uiState.collectAsStateWithLifecycle()
+    val processDeathNoticeGameId by resolvedPassAndPlayViewModel.processDeathNoticeGameId.collectAsStateWithLifecycle()
 
     val feedbackController = remember(context) { JamBaziFeedbackController(context) }
     LaunchedEffect(homeState.soundEffectsEnabled, homeState.hapticsEnabled) {
@@ -163,8 +174,8 @@ fun AppRoot(
         if (activePassAndPlayState != null) {
             PassAndPlayHostScreen(
                 uiState = activePassAndPlayState,
-                controller = passAndPlayController,
-                onExitToHome = passAndPlayController::exitSession,
+                controller = resolvedPassAndPlayViewModel.controller,
+                onExitToHome = resolvedPassAndPlayViewModel::exitSession,
                 inGamePreferences = inGamePreferences,
                 onAnimationSpeedSelected = resolvedHomeViewModel::onAnimationSpeedSelected,
                 onSoundEffectsToggled = resolvedHomeViewModel::onSoundEffectsToggled,
@@ -597,7 +608,7 @@ fun AppRoot(
                 onStartPassAndPlayMatch = { gameId, playerNames ->
                     selectedPassAndPlayGameId = null
                     showPassAndPlaySetupQuickSettings = false
-                    passAndPlayController.startMatch(
+                    resolvedPassAndPlayViewModel.startMatch(
                         gameId = gameId,
                         playerNames = playerNames
                     )
@@ -621,6 +632,29 @@ fun AppRoot(
                 onCardBackThemeSelected = resolvedHomeViewModel::onCardBackThemeSelected,
                 onLargeCardModeToggled = resolvedHomeViewModel::onLargeCardModeToggled,
                 onDismiss = { showPassAndPlaySetupQuickSettings = false }
+            )
+        }
+
+        if (processDeathNoticeGameId != null) {
+            AlertDialog(
+                onDismissRequest = resolvedPassAndPlayViewModel::dismissProcessDeathNotice,
+                modifier = Modifier.testTag("pnp_process_death_notice"),
+                title = { Text("توقف نشست تک‌گوشی قبلی") },
+                text = {
+                    Text(
+                        "نشست تک‌گوشی قبلی به‌دلیل بسته شدن برنامه توسط سیستم متوقف شد و برای حفظ محرمانگی نقش‌ها قابل بازیابی نیست."
+                    )
+                },
+                confirmButton = {
+                    Button(
+                        onClick = resolvedPassAndPlayViewModel::dismissProcessDeathNotice,
+                        modifier = Modifier
+                            .heightIn(min = 48.dp)
+                            .testTag("pnp_process_death_notice_dismiss_button")
+                    ) {
+                        Text("متوجه شدم")
+                    }
+                }
             )
         }
         }

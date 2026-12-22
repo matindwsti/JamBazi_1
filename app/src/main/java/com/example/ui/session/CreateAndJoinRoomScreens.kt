@@ -74,6 +74,7 @@ import com.example.transport.DiscoveredRoom
 import com.example.transport.PeerEndpointAddress
 import com.example.transport.TransportMode
 import com.example.ui.components.PlayerAvatarPickerCard
+import com.example.ui.components.RoomInviteQrPayload
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -746,7 +747,7 @@ fun JoinRoomScreen(
                                 )
                             }
                             Text(
-                                text = "مناسب برای هات‌اسپات موبایل: کد فشرده (مثلاً JB1-...) را از گوشی سازنده اتاق کپی یا از QR اسکن کنید و اینجا وارد کنید.",
+                                text = "مناسب برای هات‌اسپات موبایل: کد فشرده (JB1-...)، نشانی مستقیم (jambazi://join?...) یا IP:Port را از QR اسکن یا اینجا وارد کنید.",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -755,11 +756,32 @@ fun JoinRoomScreen(
                                 onValueChange = onManualInputChange,
                                 singleLine = true,
                                 textStyle = LocalTextStyle.current.copy(textDirection = TextDirection.Ltr),
-                                label = { Text("کد JB1-... یا 192.168.43.1:45123") },
+                                label = { Text("کد JB1-...، نشانی jambazi://join یا 192.168.43.1:45123") },
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .testTag("manual_join_input")
                             )
+                            val parsedInvite = remember(uiState.manualJoinInput) {
+                                RoomInviteQrPayload.parse(uiState.manualJoinInput)
+                            }
+                            if (parsedInvite != null) {
+                                val parsedHint = when (parsedInvite) {
+                                    is RoomInviteQrPayload.CompactCode ->
+                                        "کد پیوستن معتبر شناسایی شد."
+                                    is RoomInviteQrPayload.DirectEndpoint ->
+                                        if (!parsedInvite.roomId.isNullOrBlank()) {
+                                            "نشانی مستقیم اتاق شناسایی شد: ${parsedInvite.hostPortLabel}"
+                                        } else {
+                                            "نشانی مستقیم شبکه محلی شناسایی شد: ${parsedInvite.hostPortLabel}"
+                                        }
+                                }
+                                Text(
+                                    text = parsedHint,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.testTag("manual_join_parsed_hint")
+                                )
+                            }
                             Button(
                                 onClick = onJoinManualClick,
                                 enabled = !uiState.isBusy,

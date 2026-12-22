@@ -61,12 +61,12 @@
 
 ## وضعیت آزمون‌ها، ساخت و CI
 
-- مجموعه آزمون فعلی مخزن: **۱۱۹ فایل تست واحد/Robolectric** (**۵۰۴** متد `@Test`؛ اجرای **۵۰۴/۵۰۴ موفق** در **۱۱۸ suite XML**، ۰ خطا، ۰ ناموفق، ۰ ردشده) + **۱ فایل `androidTest`** (**۱** متد `@Test`).
-- کامپایل Release (`:app:compileReleaseKotlin`): **۰ خطا، ۰ هشدار**؛ Lint دیباگ (`:app:lintDebug`): **۰ خطا، ۷۴ هشدار غیربحرانی** (کاهش از ۸۱ پس از پاک‌سازی `ApplySharedPref`/`UseKtx`/`RedundantLabel`)؛ خروجی `app-debug.apk`: **۴۸٬۵۹۱٬۲۵۷ بایت**.
+- مجموعه آزمون فعلی مخزن: **۱۲۱ فایل تست واحد/Robolectric** (**۵۲۱** متد `@Test`؛ اجرای **۵۲۱/۵۲۱ موفق** در **۱۲۰ suite XML**، ۰ خطا، ۰ ناموفق، ۰ ردشده) + **۱ فایل `androidTest`** (**۱** متد `@Test`).
+- کامپایل Release (`:app:compileReleaseKotlin`): **۰ خطا، ۰ هشدار**؛ Lint دیباگ (`:app:lintDebug`): **۰ خطا، ۷۴ هشدار غیربحرانی** (`۰` هشدار `ApplySharedPref` — در فاز ۳۳A ذخیره هم‌گام و بررسی‌شده `commit()` در `AndroidKeyStoreIdentityStore` بازگردانده شد)؛ خروجی `app-debug.apk`: **۴۸٬۵۹۱٬۲۵۷ بایت** (بدون تغییر در وابستگی‌ها).
 - پایپ‌لاین GitHub Actions (`.github/workflows/android-ci.yml`) اجرا می‌کند:
   - `./gradlew :app:testDebugUnitTest :app:assembleDebug :app:lintDebug --console=plain`
-  - بررسی ساخت Release (`:app:assembleRelease` در صورت وجود keystore امضا، و در غیر این صورت `:app:compileReleaseKotlin :app:compileReleaseJavaWithJavac :app:mergeDexRelease :app:lintVitalRelease`)
-  - آپلود گزارش‌های Android Lint (`HTML/XML/TXT`) و خروجی `app-debug.apk`.
+  - بررسی بدون امضای Release (`:app:compileReleaseKotlin :app:compileReleaseJavaWithJavac :app:mergeDexRelease :app:lintVitalRelease`) و ساخت امضاشده (`:app:assembleRelease :app:bundleRelease`) تنها هنگام وجود سکرت‌های `KEYSTORE_BASE64`، `STORE_PASSWORD` و `KEY_PASSWORD` (`keyAlias = "upload"`).
+  - آپلود گزارش‌های XML/HTML آزمون‌ها با `if: always()` (در موفقیت و شکست)، گزارش‌های Android Lint (`HTML/XML/TXT`) و خروجی `jambazi-debug-apk` (و `jambazi-release-signed` در صورت تأمین سکرت‌های امضا).
 
 برای ساخت نسخه دیباگ در محیط محلی (در صورت نبود `debug.keystore` در ریشه پروژه، ابتدا کلید دیباگ بسازید):
 

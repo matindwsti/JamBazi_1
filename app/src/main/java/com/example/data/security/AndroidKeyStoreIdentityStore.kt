@@ -1,11 +1,11 @@
 package com.example.data.security
 
+import android.annotation.SuppressLint
 import android.content.Context
 import android.content.SharedPreferences
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import android.util.Base64
-import androidx.core.content.edit
 import com.example.security.DeviceIdentityHandle
 import com.example.security.HpkeKeyStoreBackend
 import com.example.security.IdentityKeyAlgorithm
@@ -110,13 +110,17 @@ class AndroidKeyStoreIdentityStore(
         }
     }
 
+    // Synchronous commit() is required so key deletion metadata is flushed to disk immediately
+    // before returning; async apply() could leave stale entries across abrupt restarts.
+    @SuppressLint("ApplySharedPref")
     @Synchronized
     override fun deleteIdentity(alias: String) {
-        prefs.edit {
-            remove(algKey(alias))
-            remove(wrappedSeedKey(alias))
-            remove(pubKey(alias))
-        }
+        val committed = prefs.edit()
+            .remove(algKey(alias))
+            .remove(wrappedSeedKey(alias))
+            .remove(pubKey(alias))
+            .commit()
+        check(committed) { "Failed to synchronously delete identity metadata for alias '$alias'" }
         try {
             val ks = KeyStore.getInstance(ANDROID_KEYSTORE_PROVIDER).apply { load(null) }
             val ksAlias = keystoreAliasFor(alias)
@@ -163,12 +167,15 @@ class AndroidKeyStoreIdentityStore(
         return parsed
     }
 
+    // Synchronous commit() is required so deleted HPKE key material cannot reappear on restart.
+    @SuppressLint("ApplySharedPref")
     @Synchronized
     override fun deleteHpkeKeyPair(alias: String) {
-        prefs.edit {
-            remove(hpkeWrappedKey(alias))
-            remove(hpkePubKey(alias))
-        }
+        val committed = prefs.edit()
+            .remove(hpkeWrappedKey(alias))
+            .remove(hpkePubKey(alias))
+            .commit()
+        check(committed) { "Failed to synchronously delete HPKE keypair metadata for alias '$alias'" }
     }
 
     private fun createAndWrapEd25519(alias: String): DeviceIdentityHandle {
@@ -223,6 +230,9 @@ class AndroidKeyStoreIdentityStore(
         }
     }
 
+    // Synchronous commit() ensures the newly generated hardware-backed key's metadata matches
+    // the Keystore entry atomically before returning to callers.
+    @SuppressLint("ApplySharedPref")
     private fun createHardwareBackedEcdsaP256(alias: String): DeviceIdentityHandle {
         val ksAlias = keystoreAliasFor(alias)
         val spec = KeyGenParameterSpec.Builder(
@@ -237,10 +247,11 @@ class AndroidKeyStoreIdentityStore(
         kpg.initialize(spec)
         val keyPair = kpg.generateKeyPair()
 
-        prefs.edit {
-            putString(algKey(alias), IdentityKeyAlgorithm.ECDSA_P256.name)
-            putString(pubKey(alias), Base64.encodeToString(keyPair.public.encoded, Base64.NO_WRAP))
-        }
+        val committed = prefs.edit()
+            .putString(algKey(alias), IdentityKeyAlgorithm.ECDSA_P256.name)
+            .putString(pubKey(alias), Base64.encodeToString(keyPair.public.encoded, Base64.NO_WRAP))
+            .commit()
+        check(committed) { "Failed to persist ECDSA P-256 identity metadata for alias '$alias'" }
 
         val publicIdentity = PeerPublicIdentity.fromPublicKey(
             algorithm = IdentityKeyAlgorithm.ECDSA_P256,

@@ -1,5 +1,6 @@
 package com.example.ui.passandplay
 
+import android.os.SystemClock
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.fadeIn
@@ -48,16 +49,22 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.domain.model.CardBackStyle
@@ -262,6 +269,25 @@ fun PassAndPlayHostScreen(
     BackHandler { showExitConfirm = true }
 
     val pendingPlayerId = uiState.pendingPrivacyHandoffForPlayerId
+    val isTimedPassAndPlayGame = uiState.gameId == MafiaConstants.GAME_ID || uiState.gameId == SpyConstants.GAME_ID
+    val isTimerRunning = isTimedPassAndPlayGame && !uiState.isMatchFinished && pendingPlayerId == null
+    val lifecycleOwner = LocalLifecycleOwner.current
+    LaunchedEffect(lifecycleOwner, isTimerRunning, uiState.gameId, controller) {
+        if (!isTimerRunning) return@LaunchedEffect
+        lifecycleOwner.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+            var lastTickMs = SystemClock.elapsedRealtime()
+            while (isActive) {
+                delay(1_000L)
+                val nowMs = SystemClock.elapsedRealtime()
+                val deltaMs = (nowMs - lastTickMs).coerceAtLeast(0L)
+                lastTickMs = nowMs
+                if (deltaMs > 0L) {
+                    controller.tickLogicalClock(deltaMs)
+                }
+            }
+        }
+    }
+
     AnimatedContent(
         targetState = pendingPlayerId != null,
         transitionSpec = { fadeIn() togetherWith fadeOut() },

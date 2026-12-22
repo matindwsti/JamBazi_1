@@ -34,7 +34,7 @@
 
 ---
 
-## ۳. وضعیت بازآرایی `LiveSessionRuntimeController` و فازهای ۲۵ تا ۳۲
+## ۳. وضعیت بازآرایی `LiveSessionRuntimeController` و فازهای ۲۵ تا ۳۳B
 
 طول فعلی `app/src/main/java/com/example/session/LiveSessionRuntimeController.kt`: **۲٬۹۰۰ خط** (کاهش از ~**۶٬۵۰۳ خط**؛ بدون تغییر در پروتکل سیمی Raft، رمزنگاری HPKE/AEAD یا طرح Room). اکنون این کلاس صرفاً به‌عنوان نمای هماهنگ‌کننده (Actor/Transport/Governance Facade) عمل می‌کند.
 
@@ -77,21 +77,30 @@
   - تکمیل قواعد R8/ProGuard در `app/proguard-rules.pro` برای Tink shaded protobuf، `JamBaziDatabase`، `RoomRaftStorage`، `androidx.room.**` و `enum values()/valueOf()` در پکیج‌های `core`/`domain`/`session`/`game`.
   - رفع ایمن ۷ هشدار کد-محور Lint: `RedundantLabel` در `AndroidManifest.xml` و ۳ مورد `ApplySharedPref` + ۳ مورد `UseKtx` در `AndroidKeyStoreIdentityStore.kt` با `androidx.core.content.edit` (بدون تغییر رفتار دوام `commit()` در نوشتن‌های بحرانی کلید).
   - افزودن `clearSecrets()` روی `PassAndPlayMafiaDealer` و `PassAndPlaySpyDealer` و فراخوانی آن در `clearState()` / `clearSession()` برای پاک‌سازی کلیدهای HPKE موقت هنگام خروج از دورهمی تک‌گوشی.
+- **فاز ۳۳A — دوام هم‌گام کلیدها، `PassAndPlayViewModel` و تایمرهای یکنواخت مافیا/جاسوس:**
+  - بازگرداندن `commit()` هم‌گام و بررسی‌شده (همراه با `@SuppressLint("ApplySharedPref")` و توضیح علت) در `deleteIdentity()`، `deleteHpkeKeyPair()` و `createHardwareBackedEcdsaP256()` درون `AndroidKeyStoreIdentityStore.kt` برای جلوگیری از ریسک از دست رفتن حذف/متادیتای کلید با `apply()` غیرهم‌گام در فاز ۳۲.
+  - انتقال `PassAndPlaySessionController` از `remember {}` به `PassAndPlayViewModel` با ذخیره تنها ۲ کلید غیرحساس در `SavedStateHandle` (`pnp_had_active_match`، `pnp_last_game_id`)، اعلان ایمن بازیابی پس از مرگ فرآیند (`pnp_process_death_notice`) بدون نشت راز و پاک‌سازی در `onCleared()`.
+  - افزودن تیکینگ یکنواخت چرخه‌حیات‌محور (`repeatOnLifecycle(RESUMED)` با `SystemClock.elapsedRealtime()`) در `PassAndPlayHostScreen` و اجرای منقضی‌سازی قطعی و بدون تکرار ددلاین‌ها (`MAFIA_PHASE`، `SPY_DISCUSSION`، `SPY_VOTE`) در `PassAndPlaySessionController` با توقف تمیز در زمان قفل حریم خصوصی.
+- **فاز ۳۳B — تفکیک بار QR دعوت، دیکودر مستقل ISO/IEC 18004 و سخت‌سازی CI:**
+  - معرفی `sealed class RoomInviteQrPayload` (`CompactCode` در برابر `DirectEndpoint` با URI استاندارد `jambazi://join?host=...&port=...[&room=...]`) در `RoomInviteQrCode.kt`؛ برچسب و پیام کپی متمایز در `RoomLobbyScreen` و پنهان‌کردن دکمه QR هنگام نبود داده معتبر؛ ترجمه در `SessionViewModel.joinByManualCodeOrAddress` و راهنمای زنده پارس (`manual_join_parsed_hint`) در `CreateAndJoinRoomScreens`.
+  - افزودن دیکودر مرجع کاملاً مستقل و بدون وابستگی خارجی ISO/IEC 18004 (`RoomInviteQrIndependentDecoderTest`) برای رمزگشایی و راستی‌آزمایی تمام نسخه‌های **۱ تا ۱۰** (همراه با آزمون خرابی بیت داده / سندروم RS، وارونه‌سازی بیت فرمت و متن UTF-8 فارسی).
+  - اصلاح `.github/workflows/android-ci.yml`: جداسازی بررسی بدون امضای Release از ساخت امضاشده (گیت‌شده با `KEYSTORE_BASE64`، `STORE_PASSWORD`، `KEY_PASSWORD` و `keyAlias = "upload"`) و آپلود گزارش‌های XML/HTML آزمون‌ها با `if: always()`.
 
 ---
 
 ## ۴. آمار دقیق آزمون‌ها و CI
 
-- **فایل‌های آزمون واحد/Robolectric (`app/src/test/`):** **۱۱۹ فایل `.kt`** — **۵۰۴** متد `@Test` (**۵۰۴/۵۰۴ موفق** در **۱۱۸ suite XML**، ۰ خطا، ۰ ناموفق، ۰ ردشده)
+- **فایل‌های آزمون واحد/Robolectric (`app/src/test/`):** **۱۲۱ فایل `.kt`** — **۵۲۱** متد `@Test` (**۵۲۱/۵۲۱ موفق** در **۱۲۰ suite XML**، ۰ خطا، ۰ ناموفق، ۰ ردشده)
 - **فایل‌های آزمون ابزارمند (`app/src/androidTest/`):** **۱ فایل `.kt`** — **۱** متد `@Test`
-- **کامپایل Release (`:app:compileReleaseKotlin`):** **۰ خطا، ۰ هشدار** (`compileReleaseJavaWithJavac`، `mergeDexRelease`، `lintVitalRelease` و `assembleDebug` همگی موفق)
-- **Android Lint (`:app:lintDebug`):** **۰ خطا، ۷۴ هشدار غیربحرانی** (کاهش از **۸۱ → ۷۴** پس از رفع `ApplySharedPref:3`, `UseKtx:3`, `RedundantLabel:1`؛ باقی‌مانده: `GradleDependency:24, IconLocation:13, UnusedResources:11, NewerVersionAvailable:10, InlinedApi:6, IconLauncherShape:5, AndroidGradlePluginVersion:2, MonochromeLauncherIcon:2, OldTargetApi:1`)
-- **بررسی `rememberInfiniteTransition` در `app/src/main`:** صفر مورد جدید در فازهای ۲۵ تا ۳۲ (تنها مورد پیشین: `SyncedCountdown.kt:124`).
+- **کامپایل Release (`:app:compileReleaseKotlin`):** **۰ خطا، ۰ هشدار** (`:app:assembleDebug` موفق و به‌روز؛ بدون تغییر در وابستگی‌ها)
+- **Android Lint (`:app:lintDebug`):** **۰ خطا، ۷۴ هشدار غیربحرانی** (`۰` هشدار `ApplySharedPref` پس از بازگردانی `commit()` هم‌گام و بررسی‌شده با `@SuppressLint("ApplySharedPref")`)
+- **بررسی `rememberInfiniteTransition` در `app/src/main`:** صفر مورد جدید در فازهای ۲۵ تا ۳۳B (تنها مورد پیشین: `SyncedCountdown.kt:124`).
 - **خروجی APK دیباگ:** `app/build/outputs/apk/debug/app-debug.apk` (**۴۸٬۵۹۱٬۲۵۷ بایت** / ~۴۶٫۳ مگابایت)
 - **CI (`.github/workflows/android-ci.yml`):**
   - اجرا: `:app:testDebugUnitTest :app:assembleDebug :app:lintDebug`
-  - بررسی Release: `:app:assembleRelease` هنگام موجود بودن keystore امضای انتشار، و در غیر این صورت `:app:compileReleaseKotlin :app:compileReleaseJavaWithJavac :app:mergeDexRelease :app:lintVitalRelease` (به دلیل الزام عدم تغییر `signingConfigs.release` در `app/build.gradle.kts`).
-  - آپلود گزارش‌های Android Lint (`HTML`/`XML`/`TXT`) در هر اجرا و آپلود `jambazi-debug-apk`.
+  - بررسی بدون امضای Release: `:app:compileReleaseKotlin :app:compileReleaseJavaWithJavac :app:mergeDexRelease :app:lintVitalRelease`
+  - ساخت امضاشده Release (`:app:assembleRelease :app:bundleRelease`): تنها هنگام تأمین سکرت‌های `KEYSTORE_BASE64`، `STORE_PASSWORD` و `KEY_PASSWORD` (با `umask 077`، حذف خودکار keystore پس از اجرا و `keyAlias = "upload"`).
+  - آپلود گزارش‌های XML و HTML آزمون‌های واحد با `if: always()` (موفقیت و شکست)، گزارش‌های Android Lint (`HTML`/`XML`/`TXT`)، `jambazi-debug-apk` و به‌صورت شرطی `jambazi-release-signed`.
 
 ---
 
@@ -99,7 +108,7 @@
 
 1. **`applicationId` موقت:** هنوز مقدار `com.aistudio.jambazi.kqvmpx` در `app/build.gradle.kts` قرار دارد و باید پیش از انتشار در استورها نهایی شود.
 2. **کوچک‌سازی R8 غیرفعال است:** `isMinifyEnabled = false` در `buildTypes.release`. قوانین هدفمند در `app/proguard-rules.pro` سخت‌سازی شده‌اند، اما یک ساخت Release واقعی با `isMinifyEnabled = true` هنوز باید روی Tink، Compose، Room و کدگذارها راستی‌آزمایی شود.
-3. **امضای Release:** فایل `my-upload-key.jks` در مخزن/CI وجود ندارد؛ بنابراین `:app:packageRelease` نیازمند تأمین keystore واقعی از طریق متغیرهای محیطی `KEYSTORE_PATH`، `STORE_PASSWORD` و `KEY_PASSWORD` است.
+3. **امضای Release:** فایل `my-upload-key.jks` در مخزن وجود ندارد؛ بنابراین ساخت امضاشده (`:app:assembleRelease` / `:app:bundleRelease`) در CI نیازمند تنظیم GitHub Secrets شامل `KEYSTORE_BASE64`، `STORE_PASSWORD` و `KEY_PASSWORD` (همراه با `keyAlias = "upload"` تعریف‌شده در `app/build.gradle.kts`) است.
 4. **هشدارهای غیربحرانی باقی‌مانده Lint:** `:app:lintDebug` با **۰ خطا** و **۷۴ هشدار** (عمدتاً به‌روزرسانی وابستگی‌ها/آیکون‌ها/منابع استفاده نشده) عبور می‌کند.
 5. **نام قالب پیش‌فرض مانیفست:** `Theme.MyApplication` در `AndroidManifest.xml` و `themes.xml` هنوز نام قالب اولیه پروژه است.
 6. **آزمون دستگاه‌های فیزیکی متعدد:** آزمون شبکه واقعی چندگوشی (Wi-Fi/Hotspot/Bluetooth) با ۲ تا ۱۲ دستگاه واقعی خارج از محیط ابری است و باید پیش از انتشار عمومی کامل اجرا شود.

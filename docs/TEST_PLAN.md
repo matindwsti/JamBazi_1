@@ -87,10 +87,16 @@
 - کامپایل بسته دیباگ و اجرای آزمون‌ها (ویندوز): `gradlew.bat :app:assembleDebug :app:testDebugUnitTest :app:lintDebug --console=plain`
 - بررسی Release در CI بدون keystore انتشار: `./gradlew :app:compileReleaseKotlin :app:compileReleaseJavaWithJavac :app:mergeDexRelease :app:lintVitalRelease --console=plain`
 
-### ۲.۱ وضعیت به‌روز مجموعه آزمون مخزن (هم‌گام با `docs/PROJECT_STATUS.md` — فازهای ۲۵ تا ۳۲)
-- شمارش واقعی فایل‌ها و متدها در مخزن: **۱۱۹ فایل تست واحد/Robolectric (`۵۰۴` متد `@Test`؛ ۵۰۴/۵۰۴ موفق در ۱۱۸ suite XML، ۰ خطا، ۰ ناموفق، ۰ ردشده)** + **۱ فایل `androidTest` (`۱` متد `@Test`)**.
-- وضعیت ساخت و Lint: `:app:compileReleaseKotlin` با **۰ خطا و ۰ هشدار**؛ `:app:lintDebug` با **۰ خطا و ۷۴ هشدار غیربحرانی** (کاهش از **۸۱ → ۷۴** پس از رفع `ApplySharedPref:3`, `UseKtx:3`, `RedundantLabel:1`؛ باقی‌مانده: `GradleDependency:24, IconLocation:13, UnusedResources:11, NewerVersionAvailable:10, InlinedApi:6, IconLauncherShape:5, AndroidGradlePluginVersion:2, MonochromeLauncherIcon:2, OldTargetApi:1`)؛ `:app:compileReleaseJavaWithJavac`، `:app:mergeDexRelease`، `:app:lintVitalRelease` و `:app:assembleDebug` (`48,591,257` بایت) همگی موفق.
-- بررسی انیمیشن‌های نامحدود در `app/src/main`: صفر مورد جدید `rememberInfiniteTransition` در فازهای ۲۵ تا ۳۲ (تنها مورد فعال پیشین: `SyncedCountdown.kt:124`).
+### ۲.۱ وضعیت به‌روز مجموعه آزمون مخزن (هم‌گام با `docs/PROJECT_STATUS.md` — فازهای ۲۵ تا ۳۳B)
+- شمارش واقعی فایل‌ها و متدها در مخزن: **۱۲۱ فایل تست واحد/Robolectric (`۵۲۱` متد `@Test`؛ ۵۲۱/۵۲۱ موفق در ۱۲۰ suite XML، ۰ خطا، ۰ ناموفق، ۰ ردشده)** + **۱ فایل `androidTest` (`۱` متد `@Test`)**.
+- وضعیت ساخت و Lint: `:app:compileReleaseKotlin` با **۰ خطا و ۰ هشدار**؛ `:app:lintDebug` با **۰ خطا و ۷۴ هشدار غیربحرانی** (**۰ هشدار `ApplySharedPref`** پس از بازگردانی `commit()` هم‌گام و بررسی‌شده با `@SuppressLint("ApplySharedPref")` در `AndroidKeyStoreIdentityStore.kt`)؛ `:app:assembleDebug` موفق و بدون تغییر در وابستگی‌ها.
+- بررسی انیمیشن‌های نامحدود در `app/src/main`: صفر مورد جدید `rememberInfiniteTransition` در فازهای ۲۵ تا ۳۳B (تنها مورد فعال پیشین: `SyncedCountdown.kt:124`).
+- مجموعه‌های جدید و گسترش‌یافته فاز ۳۳A و ۳۳B:
+  - `AndroidKeyStoreIdentityStoreRobolectricTest` (**۶/۶ موفق**؛ افزودن ۲ آزمون دیدپذیری فوری حذف هم‌گام روی نمونه تازه و بازآفرینی کلید)
+  - `PassAndPlayTimersAndViewModelTest` (**۶/۶ موفق**؛ `PassAndPlayViewModel`، اعلان مرگ فرآیند بدون نشت راز، تیکینگ یکنواخت مافیا/جاسوس و توقف در قفل حریم خصوصی)
+  - `RoomInviteQrIndependentDecoderTest` (**۶/۶ موفق**؛ دیکودر مرجع مستقل ISO/IEC 18004 برای **تمام ۱۰ نسخه ۱ تا ۱۰**، ظرفیت کمینه/بیشینه، فارسی UTF-8، خرابی تک‌بیتی داده با شکست سندروم RS، وارونه‌سازی بیت فرمت و آزمون‌های `RoomInviteQrPayload.parse`/`resolve`)
+  - `RoomInviteQrCodeTest` (**۵/۵ موفق**؛ پوشش انکودر نسخه‌های ۱ تا ۱۰)
+  - `RoomLobbyQrRobolectricTest` (**۴/۴ موفق**؛ افزودن ۳ آزمون تفکیک برچسب `CompactCode` از `DirectEndpoint`، پنهان‌کردن دکمه QR در نبود داده معتبر و راهنمای زنده پارس در `JoinRoomScreen`)
 - مجموعه‌های جدید و کلیدی فازهای ۲۷ تا ۳۲:
   - `BotDifficultyDeterministicTest` (۶ آزمون خالص JVM: قطعیت، قانونمندی و تمایز تاکتیکی `EASY`/`MEDIUM`/`HARD` روی هر ۶ موتور ربات)
   - `CustomizationAndBotDifficultyRobolectricTest` (۵ آزمون Robolectric در نمای `360×640dp`: `InGameQuickSettingsSheet`، حفظ `VICTORY_GOLD` در `TableThemeOverride.resolve`، انتخابگر دشواری `SoloAiGamePickerDialog`، کارت شخصی‌سازی `RoomLobbyScreen` و پایداری تنظیمات در `InMemoryAppPreferencesRepository`)

@@ -44,8 +44,175 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import com.example.transport.CompactJoinCode
+import java.net.URI
+import java.net.URLDecoder
+import java.net.URLEncoder
 import kotlin.math.abs
 import kotlin.math.floor
+
+/**
+ * مدل نوع‌دار بار داده کد QR دعوت اتاق جمع‌بازی:
+ * - [CompactCode]: فقط زمانی که یک کد فشرده معتبر (`JB1-...`) موجود باشد.
+ * - [DirectEndpoint]: نشانی مستقیم شبکه محلی با طرح `jambazi://join?host=...&port=...&room=...`.
+ */
+sealed class RoomInviteQrPayload {
+    abstract val qrString: String
+
+    abstract fun toJoinAddressOrCode(): String
+
+    data class CompactCode(val joinCode: String) : RoomInviteQrPayload() {
+        init {
+            require(joinCode.isNotBlank() && CompactJoinCode.decode(joinCode).isSuccess) {
+                "CompactCode requires a valid JB1-... join code"
+            }
+        }
+
+        override val qrString: String get() = joinCode
+
+        override fun toJoinAddressOrCode(): String = joinCode
+    }
+
+    data class DirectEndpoint(
+        val host: String,
+        val port: Int,
+        val roomId: String? = null
+    ) : RoomInviteQrPayload() {
+        init {
+            require(isValidStrictIpv4(host)) { "DirectEndpoint host must be a valid IPv4 address" }
+            require(port in 1..65_535) { "DirectEndpoint port must be in 1..65535" }
+            if (roomId != null) {
+                require(isValidRoomId(roomId)) { "DirectEndpoint roomId is invalid" }
+            }
+        }
+
+        val hostPortLabel: String get() = "$host:$port"
+
+        override val qrString: String
+            get() = buildString {
+                append(URI_SCHEME)
+                append("://")
+                append(URI_HOST)
+                append("?host=")
+                append(host)
+                append("&port=")
+                append(port)
+                if (!roomId.isNullOrBlank()) {
+                    append("&room=")
+                    append(URLEncoder.encode(roomId, Charsets.UTF_8.name()).replace("+", "%20"))
+                }
+            }
+
+        override fun toJoinAddressOrCode(): String =
+            if (!roomId.isNullOrBlank()) "$host:$port/$roomId" else "$host:$port"
+    }
+
+    companion object {
+        private const val URI_SCHEME = "jambazi"
+        private const val URI_HOST = "join"
+        private const val COMPACT_PREFIX = "JB1-"
+        private const val MAX_ROOM_ID_BYTES = 128
+
+        fun resolve(
+            compactJoinCode: String?,
+            host: String?,
+            port: Int?,
+            roomId: String?
+        ): RoomInviteQrPayload? {
+            val trimmedCode = compactJoinCode?.trim()
+            if (!trimmedCode.isNullOrEmpty() &&
+                trimmedCode.startsWith(COMPACT_PREFIX, ignoreCase = true) &&
+                CompactJoinCode.decode(trimmedCode).isSuccess
+            ) {
+                return CompactCode(trimmedCode)
+            }
+            val cleanHost = host?.trim()
+            val cleanRoom = roomId?.trim()?.takeIf { it.isNotEmpty() && isValidRoomId(it) }
+            if (cleanHost != null && isValidStrictIpv4(cleanHost) && port != null && port in 1..65_535) {
+                return DirectEndpoint(host = cleanHost, port = port, roomId = cleanRoom)
+            }
+            return null
+        }
+
+        fun parse(raw: String): RoomInviteQrPayload? {
+            val trimmed = raw.trim()
+            if (trimmed.isEmpty()) return null
+
+            if (trimmed.startsWith(COMPACT_PREFIX, ignoreCase = true)) {
+                return if (CompactJoinCode.decode(trimmed).isSuccess) {
+                    CompactCode(trimmed)
+                } else {
+                    null
+                }
+            }
+
+            if (trimmed.startsWith("$URI_SCHEME://", ignoreCase = true)) {
+                return parseDirectEndpointUri(trimmed)
+            }
+
+            // Plain IPv4:Port or IPv4:Port/roomId fallback
+            val decoded = CompactJoinCode.decode(trimmed).getOrNull() ?: return null
+            val room = decoded.roomId?.value?.trim()?.takeIf { it.isNotEmpty() }
+            if (room != null && !isValidRoomId(room)) return null
+            return DirectEndpoint(
+                host = decoded.host,
+                port = decoded.port,
+                roomId = room
+            )
+        }
+
+        private fun parseDirectEndpointUri(rawUri: String): DirectEndpoint? {
+            val uri = runCatching { URI(rawUri) }.getOrNull() ?: return null
+            if (!uri.scheme.equals(URI_SCHEME, ignoreCase = true)) return null
+            if (!uri.host.equals(URI_HOST, ignoreCase = true)) return null
+            if (uri.port != -1 || uri.rawUserInfo != null || uri.rawFragment != null) return null
+            if (!uri.rawPath.isNullOrEmpty() && uri.rawPath != "/") return null
+            val query = uri.rawQuery ?: return null
+            if (query.isEmpty()) return null
+
+            val params = LinkedHashMap<String, String>()
+            for (pair in query.split('&')) {
+                val eq = pair.indexOf('=')
+                if (eq <= 0) return null
+                val key = runCatching {
+                    URLDecoder.decode(pair.substring(0, eq), Charsets.UTF_8.name())
+                }.getOrNull() ?: return null
+                val value = runCatching {
+                    URLDecoder.decode(pair.substring(eq + 1), Charsets.UTF_8.name())
+                }.getOrNull() ?: return null
+                if (key in params) return null
+                params[key] = value
+            }
+
+            val host = params["host"]?.trim() ?: return null
+            if (!isValidStrictIpv4(host)) return null
+            val portStr = params["port"]?.trim() ?: return null
+            if (!portStr.all { it in '0'..'9' }) return null
+            val port = portStr.toIntOrNull()?.takeIf { it in 1..65_535 } ?: return null
+            val room = params["room"]?.trim()?.takeIf { it.isNotEmpty() }
+            if (room != null && !isValidRoomId(room)) return null
+
+            return DirectEndpoint(host = host, port = port, roomId = room)
+        }
+
+        internal fun isValidStrictIpv4(host: String): Boolean {
+            val parts = host.split('.')
+            if (parts.size != 4) return false
+            for (part in parts) {
+                if (part.isEmpty() || part.length > 3 || !part.all { it in '0'..'9' }) return false
+                val num = part.toIntOrNull() ?: return false
+                if (num !in 0..255) return false
+            }
+            return true
+        }
+
+        internal fun isValidRoomId(roomId: String): Boolean {
+            if (roomId.isBlank()) return false
+            if (roomId.any { it == '/' || it == '\r' || it == '\n' || it == '\u0000' }) return false
+            return roomId.toByteArray(Charsets.UTF_8).size in 1..MAX_ROOM_ID_BYTES
+        }
+    }
+}
 
 /**
  * ماتریس تولید‌شده کد QR (ISO/IEC 18004، حالت بایت و تصحیح خطای سطح M) بدون هیچ وابستگی خارجی.
@@ -687,15 +854,36 @@ fun RoomInviteQrCodeCanvas(
 }
 
 /**
- * پنجره نمایش کد QR دعوت به اتاق به همراه کد فشرده قابل کپی و نشانی IP:Port محلی.
+ * پنجره نمایش کد QR دعوت به اتاق با تفکیک دقیق بین کد فشرده (`JB1-...`) و نشانی مستقیم محلی.
  */
 @Composable
 fun RoomInviteQrDialog(
-    joinCode: String,
+    payload: RoomInviteQrPayload,
     endpointLabel: String?,
-    onCopyCode: () -> Unit,
+    onCopyPayload: () -> Unit,
     onDismiss: () -> Unit
 ) {
+    val isCompactCode = payload is RoomInviteQrPayload.CompactCode
+    val guidanceText = if (isCompactCode) {
+        "دوستانتان می‌توانند با اسکن این کد، کد پیوستن را کپی و در صفحه «پیوستن به اتاق» وارد کنند."
+    } else {
+        "کد فشرده هنوز آماده نیست؛ با اسکن این نشانی مستقیم روی همان وای‌فای یا هات‌اسپات، می‌توان به اتاق پیوست."
+    }
+    val payloadLabel = if (isCompactCode) {
+        "کد پیوستن اتاق"
+    } else {
+        "نشانی مستقیم اتاق (شبکه محلی)"
+    }
+    val copyButtonLabel = if (isCompactCode) {
+        "کپی کد پیوستن"
+    } else {
+        "کپی نشانی مستقیم اتاق"
+    }
+    val secondaryEndpoint = when (payload) {
+        is RoomInviteQrPayload.CompactCode -> endpointLabel
+        is RoomInviteQrPayload.DirectEndpoint -> payload.hostPortLabel
+    }
+
     AlertDialog(
         onDismissRequest = onDismiss,
         modifier = Modifier.testTag("lobby_qr_dialog"),
@@ -722,7 +910,7 @@ fun RoomInviteQrDialog(
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 Text(
-                    text = "دوستانتان می‌توانند با اسکن این کد، کد پیوستن را کپی و در صفحه «پیوستن به اتاق» وارد کنند.",
+                    text = guidanceText,
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     textAlign = TextAlign.Center
@@ -735,7 +923,7 @@ fun RoomInviteQrDialog(
                     contentAlignment = Alignment.Center
                 ) {
                     RoomInviteQrCodeCanvas(
-                        payload = joinCode,
+                        payload = payload.qrString,
                         modifier = Modifier.fillMaxWidth()
                     )
                 }
@@ -753,14 +941,15 @@ fun RoomInviteQrDialog(
                         verticalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
                         Text(
-                            text = "کد پیوستن اتاق",
+                            text = payloadLabel,
                             style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.testTag("lobby_qr_payload_label")
                         )
                         CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
                             SelectionContainer {
                                 Text(
-                                    text = joinCode,
+                                    text = payload.qrString,
                                     style = MaterialTheme.typography.titleSmall.copy(
                                         fontFamily = FontFamily.Monospace,
                                         fontWeight = FontWeight.Bold
@@ -770,9 +959,9 @@ fun RoomInviteQrDialog(
                                     modifier = Modifier.testTag("lobby_qr_code_text")
                                 )
                             }
-                            if (!endpointLabel.isNullOrBlank()) {
+                            if (!secondaryEndpoint.isNullOrBlank()) {
                                 Text(
-                                    text = endpointLabel,
+                                    text = secondaryEndpoint,
                                     style = MaterialTheme.typography.labelSmall.copy(
                                         fontFamily = FontFamily.Monospace
                                     ),
@@ -784,7 +973,7 @@ fun RoomInviteQrDialog(
                     }
                 }
                 Button(
-                    onClick = onCopyCode,
+                    onClick = onCopyPayload,
                     modifier = Modifier
                         .fillMaxWidth()
                         .heightIn(min = 48.dp)
@@ -796,7 +985,7 @@ fun RoomInviteQrDialog(
                         modifier = Modifier.size(18.dp)
                     )
                     Spacer(modifier = Modifier.width(8.dp))
-                    Text("کپی کد پیوستن")
+                    Text(copyButtonLabel)
                 }
             }
         },

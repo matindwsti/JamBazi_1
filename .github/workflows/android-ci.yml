@@ -46,18 +46,32 @@ jobs:
           set -o pipefail
           ./gradlew :app:testDebugUnitTest :app:assembleDebug :app:lintDebug --console=plain 2>&1 | tee ci-gradle.log
 
-      - name: Verify release build (assembleRelease when signing keystore is available)
+      - name: Verify unsigned release build (compile, dex, lintVital)
         run: |
           set -o pipefail
-          if [ -n "${KEYSTORE_PATH:-}" ] && [ -f "${KEYSTORE_PATH}" ] && [ -n "${STORE_PASSWORD:-}" ] && [ -n "${KEY_PASSWORD:-}" ]; then
-            echo "Release signing keystore detected; running :app:assembleRelease"
-            ./gradlew :app:assembleRelease --console=plain 2>&1 | tee -a ci-gradle.log
-          elif [ -f my-upload-key.jks ] && [ -n "${STORE_PASSWORD:-}" ] && [ -n "${KEY_PASSWORD:-}" ]; then
-            echo "Default my-upload-key.jks detected; running :app:assembleRelease"
-            ./gradlew :app:assembleRelease --console=plain 2>&1 | tee -a ci-gradle.log
+          ./gradlew :app:compileReleaseKotlin :app:compileReleaseJavaWithJavac :app:mergeDexRelease :app:lintVitalRelease --console=plain 2>&1 | tee -a ci-gradle.log
+
+      - name: Build signed release APK/AAB (when signing secrets are configured)
+        id: signed_release
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          set -o pipefail
+          # app/build.gradle.kts signingConfigs.release reads KEYSTORE_PATH, STORE_PASSWORD,
+          # KEY_PASSWORD, and expects keyAlias = "upload" inside the keystore.
+          if [ -n "${KEYSTORE_BASE64}" ] && [ -n "${STORE_PASSWORD}" ] && [ -n "${KEY_PASSWORD}" ]; then
+            export KEYSTORE_PATH="${RUNNER_TEMP}/release-upload-key.jks"
+            trap 'rm -f "${KEYSTORE_PATH}"' EXIT
+            umask 077
+            printf '%s' "${KEYSTORE_BASE64}" | base64 --decode > "${KEYSTORE_PATH}"
+            echo "Release signing secrets detected; building signed APK and AAB."
+            ./gradlew :app:assembleRelease :app:bundleRelease --console=plain 2>&1 | tee -a ci-gradle.log
+            echo "signed_release_built=true" >> "${GITHUB_OUTPUT}"
           else
-            echo "::notice::No release keystore configured; running release compile/dex/lintVital verification (packageRelease requires signingConfigs.release in app/build.gradle.kts)."
-            ./gradlew :app:compileReleaseKotlin :app:compileReleaseJavaWithJavac :app:mergeDexRelease :app:lintVitalRelease --console=plain 2>&1 | tee -a ci-gradle.log
+            echo "::notice::Release signing secrets (KEYSTORE_BASE64, STORE_PASSWORD, KEY_PASSWORD) are not configured; skipped signed assembleRelease/bundleRelease. Unsigned release compile/dex/lintVital verification already ran."
+            echo "signed_release_built=false" >> "${GITHUB_OUTPUT}"
           fi
 
       - name: Print failing build and unit test details
@@ -108,12 +122,15 @@ jobs:
                               emitted += 1
           PY
 
-      - name: Upload unit test report on failure
-        if: failure()
+      - name: Upload unit test reports (XML and HTML)
+        if: always()
         uses: actions/upload-artifact@v4
         with:
           name: jambazi-unit-test-report
-          path: app/build/reports/tests/testDebugUnitTest
+          if-no-files-found: warn
+          path: |
+            app/build/test-results/testDebugUnitTest/
+            app/build/reports/tests/testDebugUnitTest/
 
       - name: Upload Android Lint reports
         if: always()
@@ -131,3 +148,12 @@ jobs:
         with:
           name: jambazi-debug-apk
           path: app/build/outputs/apk/debug/app-debug.apk
+
+      - name: Upload signed release APK and AAB artifacts
+        if: steps.signed_release.outputs.signed_release_built == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: jambazi-release-signed
+          path: |
+            app/build/outputs/apk/release/app-release.apk
+            app/build/outputs/bundle/release/app-release.aab

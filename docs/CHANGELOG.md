@@ -1,5 +1,18 @@
 # تاریخچه تغییرات (CHANGELOG)
 
+## [1.2.0-phase33] — فاز ۳۳ (A و B): دوام هم‌گام کلیدها، `PassAndPlayViewModel`، تفکیک QR دعوت، دیکودر مستقل ISO/IEC 18004 و سخت‌سازی CI
+
+### اصلاح‌شده و افزوده‌شده
+- **فاز ۳۳A — پایداری، امنیت و تایمرهای Pass-and-Play:**
+  - بازگرداندن ذخیره هم‌گام و بررسی‌شده `commit()` (با `@SuppressLint("ApplySharedPref")` و توضیح فنی) در `deleteIdentity()`، `deleteHpkeKeyPair()` و `createHardwareBackedEcdsaP256()` داخل `AndroidKeyStoreIdentityStore.kt` برای تضمین دوام فوری حذف و متادیتای کلید.
+  - انتقال `PassAndPlaySessionController` از Compose `remember {}` به `PassAndPlayViewModel` با ثبت حداقل متادیتای غیرحساس در `SavedStateHandle`، دیالوگ اطلاع‌رسانی پس از مرگ فرآیند (`pnp_process_death_notice`) و پاک‌سازی در `onCleared()`.
+  - افزودن تیکینگ یکنواخت مبتنی بر چرخه‌حیات (`repeatOnLifecycle(RESUMED)` و `SystemClock.elapsedRealtime()`) در `PassAndPlayHostScreen` و اجرای محدود/بدون تکرار انقضای ددلاین‌های مافیا و جاسوس (`MAFIA_PHASE`، `SPY_DISCUSSION`، `SPY_VOTE`) در `PassAndPlaySessionController` با توقف هنگام قفل حریم خصوصی.
+- **فاز ۳۳B — پروتکل QR دعوت، راستی‌آزمایی مستقل و CI:**
+  - تفکیک `RoomInviteQrPayload` به دو نوع `CompactCode` (`JB1-...`) و `DirectEndpoint` (`jambazi://join?host=...&port=...[&room=...]`) در `RoomInviteQrCode.kt`، نمایش برچسب و اسنک‌بار متمایز و پنهان‌کردن دکمه QR در نبود داده معتبر در `RoomLobbyScreen`، ترجمه آدرس در `SessionViewModel.joinByManualCodeOrAddress` و راهنمای زنده پارس (`manual_join_parsed_hint`) در `CreateAndJoinRoomScreens`.
+  - افزودن دیکودر مستقل تمام‌کوتلین و بدون وابستگی خارجی ISO/IEC 18004 (`RoomInviteQrIndependentDecoderTest` — ۶ آزمون) شامل رمزگشایی تمام نسخه‌های **۱ تا ۱۰** (کمینه و بیشینه ظرفیت، فارسی UTF-8، آزمون خرابی داده و وارونه‌سازی فرمت) به‌همراه ۳ آزمون جدید در `RoomLobbyQrRobolectricTest`.
+  - اصلاح `.github/workflows/android-ci.yml`: جداسازی بررسی‌های بدون امضای Release از ساخت امضاشده (`KEYSTORE_BASE64`، `STORE_PASSWORD`، `KEY_PASSWORD` با `keyAlias = "upload"` و حذف امن keystore موقت) و آپلود گزارش‌های XML/HTML آزمون‌ها با `if: always()`.
+- **راستی‌آزمایی:** **۱۲۱ فایل `.kt` آزمون واحد/Robolectric / ۵۲۱ متد `@Test` (۵۲۱/۵۲۱ موفق در ۱۲۰ suite XML، ۰ خطا، ۰ ناموفق، ۰ ردشده)**، `:app:compileReleaseKotlin` (**۰ خطا، ۰ هشدار**)، `:app:lintDebug` (**۰ خطا، ۷۴ هشدار، ۰ `ApplySharedPref`**).
+
 ## [1.2.0-phase27-32] — فازهای ۲۷ تا ۳۲ (اصلاحات دستگاه واقعی، QR آفلاین، Pass-and-Play، Canvas، هوش مصنوعی و سخت‌سازی انتشار)
 
 ### افزوده‌شده و بهبودیافته

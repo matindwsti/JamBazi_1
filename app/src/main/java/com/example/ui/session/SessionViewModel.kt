@@ -59,6 +59,7 @@ import com.example.transport.DiscoveredRoom
 import com.example.transport.LocalNetworkStatus
 import com.example.transport.TransportMode
 import com.example.transport.TransportSelectionResult
+import com.example.ui.components.RoomInviteQrPayload
 import java.util.concurrent.atomic.AtomicLong
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -557,14 +558,20 @@ class SessionViewModel(
         }
         val raw = current.manualJoinInput.trim()
         if (raw.isEmpty()) {
-            _uiState.update { it.copy(localErrorFa = "کد پیوستن (JB1-...) یا نشانی IP:Port را وارد کنید.") }
+            _uiState.update { it.copy(localErrorFa = "کد پیوستن (JB1-...)، نشانی jambazi://join یا IP:Port را وارد کنید.") }
             return
         }
+        val parsedPayload = RoomInviteQrPayload.parse(raw)
+        if (parsedPayload == null) {
+            _uiState.update { it.copy(localErrorFa = "قالب کد پیوستن یا نشانی مستقیم اتاق معتبر نیست.") }
+            return
+        }
+        val normalizedJoinTarget = parsedPayload.toJoinAddressOrCode()
         viewModelScope.launch {
             _uiState.update { it.copy(isBusy = true, localErrorFa = null) }
             val avatarToken = currentAvatarToken()
             persistProfile(name, avatarToken)
-            val result = sessionGateway.joinByAddressOrCode(raw, name, avatarToken = avatarToken)
+            val result = sessionGateway.joinByAddressOrCode(normalizedJoinTarget, name, avatarToken = avatarToken)
             if (result.isSuccess) {
                 _uiState.update { it.copy(isBusy = false, localErrorFa = null) }
                 onEnteredSession()
