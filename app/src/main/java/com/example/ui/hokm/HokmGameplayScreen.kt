@@ -98,6 +98,7 @@ import com.example.ui.carddeck.rotateOpponentsFromLocal
 import com.example.ui.components.CompactGamePhaseTimerPill
 import com.example.ui.components.GameAtmosphereOverlay
 import com.example.ui.components.GameBackdropScaffold
+import com.example.ui.components.LastMoveBadgeChip
 import com.example.ui.components.GameMomentBanner
 import com.example.ui.components.GameTableAtmosphere
 import com.example.ui.components.LocalCardBackStyle
@@ -854,8 +855,11 @@ fun HokmGameplayScreen(
                     // نمایش کارت‌های دور جاری یا انیمیشن جاروی دست تکمیل‌شده به سمت برنده
                     val sweepState = activeTrickAnim as? HokmTrickAnimState.CompletedTrickSweep
                     val flyInState = activeTrickAnim as? HokmTrickAnimState.CardFlyIn
+                    val isHoldResultsShowcase = hokmState.phase == HokmPhase.HAND_RESULTS ||
+                        hokmState.phase == HokmPhase.MATCH_FINISHED
                     val displayedTrickCards: List<HokmPlayedCard> = sweepState?.completedTrick?.cards
-                        ?: hokmState.currentTrick
+                        ?: hokmState.currentTrick.takeIf { it.isNotEmpty() }
+                        ?: if (isHoldResultsShowcase) hokmState.lastCompletedTrick?.cards.orEmpty() else emptyList()
 
                     if (displayedTrickCards.isNotEmpty() || activeTrickAnim != null) {
                         HokmTrickCenterArena(
@@ -912,27 +916,40 @@ fun HokmGameplayScreen(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         if (liveStatusPillText.isNotBlank()) {
+                            val hasLastMove = lastTurnReportFa != null && !isTrumpSelection && !isRemainingPending
                             Surface(
                                 shape = RoundedCornerShape(50),
-                                color = Color(0xBA070B14),
-                                border = BorderStroke(0.8.dp, Color(0x44D9B25F)),
+                                color = if (hasLastMove) Color(0xD90A101E) else Color(0xBA070B14),
+                                border = BorderStroke(
+                                    if (hasLastMove) 1.dp else 0.8.dp,
+                                    if (hasLastMove) SaffronGold.copy(alpha = 0.7f) else Color(0x44D9B25F)
+                                ),
                                 modifier = Modifier
                                     .weight(1f, fill = false)
                                     .widthIn(max = 330.dp)
                                     .testTag("hokm_live_status_pill")
                             ) {
-                                Text(
-                                    text = liveStatusPillText,
-                                    style = MaterialTheme.typography.labelSmall.copy(
-                                        fontSize = if (isCompactViewport) 10.sp else 11.sp
-                                    ),
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = Color(0xFFF3F6FC),
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                    textAlign = TextAlign.Center,
-                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp)
-                                )
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(5.dp)
+                                ) {
+                                    if (hasLastMove) {
+                                        LastMoveBadgeChip(accentColor = SaffronGold)
+                                    }
+                                    Text(
+                                        text = liveStatusPillText,
+                                        style = MaterialTheme.typography.labelSmall.copy(
+                                            fontSize = if (isCompactViewport) 10.sp else 11.sp
+                                        ),
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = Color(0xFFF3F6FC),
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        textAlign = TextAlign.Center,
+                                        modifier = Modifier.weight(1f, fill = false)
+                                    )
+                                }
                             }
                         }
                         TabletopEmoteTriggerButton(
@@ -1446,87 +1463,95 @@ private fun HokmTrickCenterArena(
         }
     }
 
-    BoxWithConstraints(
-        modifier = modifier
-            .size(arenaSize)
-            .testTag("hokm_trick_cards_box")
-    ) {
-        val wPx = with(density) { maxWidth.toPx() }
-        val hPx = with(density) { maxHeight.toPx() }
-        val cardWPx = with(density) { cardWidth.toPx() }
-        val cardHPx = with(density) { cardHeight.toPx() }
-        val halfW = cardWPx * 0.5f
-        val halfH = cardHPx * 0.5f
+    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+        BoxWithConstraints(
+            modifier = modifier
+                .size(arenaSize)
+                .testTag("hokm_trick_cards_box"),
+            contentAlignment = Alignment.TopStart
+        ) {
+            val wPx = with(density) { maxWidth.toPx() }
+            val hPx = with(density) { maxHeight.toPx() }
+            val cardWPx = with(density) { cardWidth.toPx() }
+            val cardHPx = with(density) { cardHeight.toPx() }
+            val halfW = cardWPx * 0.5f
+            val halfH = cardHPx * 0.5f
 
-        val sweepWinner = sweepState?.completedTrick?.winnerPlayerId
-        val sweepFlyInEnd = 0.25f
-        val sweepStart = 0.68f
-        val sweepT = if (sweepState != null && animProgress > sweepStart) {
-            val raw = ((animProgress - sweepStart) / (1f - sweepStart)).coerceIn(0f, 1f)
-            raw * raw * (3f - 2f * raw)
-        } else {
-            0f
-        }
-        val sweepDest = sweepWinner?.let { edgeOrigin(seatEdgeForPlayer(it), wPx, hPx) }
-
-        cards.forEachIndexed { idx, played ->
-            val edge = seatEdgeForPlayer(played.playerId)
-            val restPos = slotTarget(edge, wPx, hPx, cardWPx, cardHPx)
-            val origin = edgeOrigin(edge, wPx, hPx)
-
-            val isLastCardInSweep = sweepState != null && idx == cards.lastIndex
-            val isFlyInCard = flyInState != null &&
-                flyInState.playedCard.slotRef == played.slotRef &&
-                flyInState.playedCard.playerId == played.playerId
-
-            val pos = when {
-                isFlyInCard -> {
-                    val eased = 1f - (1f - animProgress) * (1f - animProgress)
-                    Offset(
-                        x = origin.x + (restPos.x - origin.x) * eased,
-                        y = origin.y + (restPos.y - origin.y) * eased
-                    )
-                }
-                sweepState != null && isLastCardInSweep && animProgress < sweepFlyInEnd -> {
-                    val t = (animProgress / sweepFlyInEnd).coerceIn(0f, 1f)
-                    val eased = 1f - (1f - t) * (1f - t)
-                    Offset(
-                        x = origin.x + (restPos.x - origin.x) * eased,
-                        y = origin.y + (restPos.y - origin.y) * eased
-                    )
-                }
-                sweepState != null && sweepDest != null && animProgress > sweepStart -> {
-                    Offset(
-                        x = restPos.x + (sweepDest.x - restPos.x) * sweepT,
-                        y = restPos.y + (sweepDest.y - restPos.y) * sweepT
-                    )
-                }
-                else -> restPos
-            }
-
-            val isWinningHighlight = sweepState != null &&
-                played.playerId == sweepWinner &&
-                animProgress >= sweepFlyInEnd
-            val cardAlpha = if (sweepState != null && animProgress > sweepStart) {
-                (1f - sweepT * 0.8f).coerceIn(0.2f, 1f)
+            val sweepWinner = sweepState?.completedTrick?.winnerPlayerId
+            val sweepFlyInEnd = 0.25f
+            val sweepStart = 0.68f
+            val sweepT = if (sweepState != null && animProgress > sweepStart) {
+                val raw = ((animProgress - sweepStart) / (1f - sweepStart)).coerceIn(0f, 1f)
+                raw * raw * (3f - 2f * raw)
             } else {
-                1f
+                0f
             }
+            val sweepDest = sweepWinner?.let { edgeOrigin(seatEdgeForPlayer(it), wPx, hPx) }
 
-            StandardPlayingCardFace(
-                card = played.card,
-                cardWidth = cardWidth,
-                cardHeight = cardHeight,
-                isSelected = isWinningHighlight,
-                highlightTint = if (isWinningHighlight) SaffronGold else null,
-                modifier = Modifier
-                    .absoluteOffset {
-                        IntOffset((pos.x - halfW).roundToInt(), (pos.y - halfH).roundToInt())
+            cards.forEachIndexed { idx, played ->
+                val edge = seatEdgeForPlayer(played.playerId)
+                val restPos = slotTarget(edge, wPx, hPx, cardWPx, cardHPx)
+                val origin = edgeOrigin(edge, wPx, hPx)
+
+                val isLastCardInSweep = sweepState != null && idx == cards.lastIndex
+                val isNewestCard = sweepState == null && idx == cards.lastIndex && cards.isNotEmpty()
+                val isFlyInCard = flyInState != null &&
+                    flyInState.playedCard.slotRef == played.slotRef &&
+                    flyInState.playedCard.playerId == played.playerId
+
+                val pos = when {
+                    isFlyInCard -> {
+                        val eased = 1f - (1f - animProgress) * (1f - animProgress)
+                        Offset(
+                            x = origin.x + (restPos.x - origin.x) * eased,
+                            y = origin.y + (restPos.y - origin.y) * eased
+                        )
                     }
-                    .zIndex(idx.toFloat() + if (isWinningHighlight) 10f else 0f)
-                    .graphicsLayer { alpha = cardAlpha }
-                    .testTag("hokm_trick_card_${played.playerId.value}")
-            )
+                    sweepState != null && isLastCardInSweep && animProgress < sweepFlyInEnd -> {
+                        val t = (animProgress / sweepFlyInEnd).coerceIn(0f, 1f)
+                        val eased = 1f - (1f - t) * (1f - t)
+                        Offset(
+                            x = origin.x + (restPos.x - origin.x) * eased,
+                            y = origin.y + (restPos.y - origin.y) * eased
+                        )
+                    }
+                    sweepState != null && sweepDest != null && animProgress > sweepStart -> {
+                        Offset(
+                            x = restPos.x + (sweepDest.x - restPos.x) * sweepT,
+                            y = restPos.y + (sweepDest.y - restPos.y) * sweepT
+                        )
+                    }
+                    else -> restPos
+                }
+
+                val isWinningHighlight = sweepState != null &&
+                    played.playerId == sweepWinner &&
+                    animProgress >= sweepFlyInEnd
+                val cardAlpha = if (sweepState != null && animProgress > sweepStart) {
+                    (1f - sweepT * 0.8f).coerceIn(0.2f, 1f)
+                } else {
+                    1f
+                }
+
+                StandardPlayingCardFace(
+                    card = played.card,
+                    cardWidth = cardWidth,
+                    cardHeight = cardHeight,
+                    isSelected = isWinningHighlight || isNewestCard,
+                    highlightTint = when {
+                        isWinningHighlight -> SaffronGold
+                        isNewestCard -> SaffronGold.copy(alpha = 0.72f)
+                        else -> null
+                    },
+                    modifier = Modifier
+                        .absoluteOffset {
+                            IntOffset((pos.x - halfW).roundToInt(), (pos.y - halfH).roundToInt())
+                        }
+                        .zIndex(idx.toFloat() + if (isWinningHighlight) 10f else 0f)
+                        .graphicsLayer { alpha = cardAlpha }
+                        .testTag("hokm_trick_card_${played.playerId.value}")
+                )
+            }
         }
     }
 }

@@ -146,49 +146,68 @@ class HokmLifecycleDriverTest {
     }
 
     @Test
-    fun hokmBotPacing_preservesExactBasesAndMinimums() {
-        assertEquals(
-            1600L,
-            HokmBotPacing.delayAfterEventMs(
-                speed = GameAnimationSpeed.NORMAL,
-                isTrumpSelection = false,
-                previousMoveCompletedTrick = true
-            )
+    fun hokmBotPacing_preservesDeliberatePhase27TimingsAndOrdering() {
+        val normalTrick = HokmBotPacing.delayAfterEventMs(
+            speed = GameAnimationSpeed.NORMAL,
+            isTrumpSelection = false,
+            previousMoveCompletedTrick = true
         )
-        assertEquals(
-            1100L,
-            HokmBotPacing.delayAfterEventMs(
-                speed = GameAnimationSpeed.NORMAL,
-                isTrumpSelection = true,
-                previousMoveCompletedTrick = false
-            )
+        val normalTrump = HokmBotPacing.delayAfterEventMs(
+            speed = GameAnimationSpeed.NORMAL,
+            isTrumpSelection = true,
+            previousMoveCompletedTrick = false
         )
-        assertEquals(
-            850L,
-            HokmBotPacing.delayAfterEventMs(
-                speed = GameAnimationSpeed.NORMAL,
-                isTrumpSelection = false,
-                previousMoveCompletedTrick = false
-            )
+        val normalPlay = HokmBotPacing.delayAfterEventMs(
+            speed = GameAnimationSpeed.NORMAL,
+            isTrumpSelection = false,
+            previousMoveCompletedTrick = false
         )
-        val minTrick = HokmBotPacing.delayAfterEventMs(
+        assertEquals(2400L, normalTrick)
+        assertEquals(1900L, normalTrump)
+        assertEquals(1550L, normalPlay)
+        assertTrue(normalTrick > normalTrump && normalTrump > normalPlay)
+
+        val fastTrick = HokmBotPacing.delayAfterEventMs(
             speed = GameAnimationSpeed.FAST,
             isTrumpSelection = false,
             previousMoveCompletedTrick = true
         )
-        assertTrue(minTrick >= 380L)
-        val minTrump = HokmBotPacing.delayAfterEventMs(
+        val slowTrick = HokmBotPacing.delayAfterEventMs(
+            speed = GameAnimationSpeed.SLOW,
+            isTrumpSelection = false,
+            previousMoveCompletedTrick = true
+        )
+        assertEquals(1500L, fastTrick)
+        assertEquals(3200L, slowTrick)
+        assertTrue(fastTrick < normalTrick && normalTrick < slowTrick)
+
+        val fastTrump = HokmBotPacing.delayAfterEventMs(
             speed = GameAnimationSpeed.FAST,
             isTrumpSelection = true,
             previousMoveCompletedTrick = false
         )
-        assertTrue(minTrump >= 260L)
-        val minPlay = HokmBotPacing.delayAfterEventMs(
+        val slowTrump = HokmBotPacing.delayAfterEventMs(
+            speed = GameAnimationSpeed.SLOW,
+            isTrumpSelection = true,
+            previousMoveCompletedTrick = false
+        )
+        assertEquals(1250L, fastTrump)
+        assertEquals(2500L, slowTrump)
+        assertTrue(fastTrump < normalTrump && normalTrump < slowTrump)
+
+        val fastPlay = HokmBotPacing.delayAfterEventMs(
             speed = GameAnimationSpeed.FAST,
             isTrumpSelection = false,
             previousMoveCompletedTrick = false
         )
-        assertTrue(minPlay >= 210L)
+        val slowPlay = HokmBotPacing.delayAfterEventMs(
+            speed = GameAnimationSpeed.SLOW,
+            isTrumpSelection = false,
+            previousMoveCompletedTrick = false
+        )
+        assertEquals(950L, fastPlay)
+        assertEquals(2200L, slowPlay)
+        assertTrue(fastPlay < normalPlay && normalPlay < slowPlay)
     }
 
     @Test
@@ -454,7 +473,7 @@ class HokmLifecycleDriverTest {
             onBotEmoteEvent = { key, pid, ids, _ -> emitted += Triple(key, pid, ids) }
         )
         assertTrue(enqueued.isEmpty())
-        assertEquals(11_100L, botCoordinator.scheduledTurnReadyAtMs())
+        assertEquals(11_900L, botCoordinator.scheduledTurnReadyAtMs())
 
         driver.drive(
             roomId = roomId,
@@ -467,7 +486,7 @@ class HokmLifecycleDriverTest {
             securityRandom = DeterministicRandom(953L),
             isLeader = true,
             isLeaderWithCommittedNoOp = true,
-            nowMs = 11_100L,
+            nowMs = 11_900L,
             isActionPendingOrApplied = { false },
             proposeCommand = { id, _ -> ProposalResult.Accepted(2L, 1L, id) },
             enqueueCommand = { id, env -> enqueued += id to env },
@@ -528,7 +547,7 @@ class HokmLifecycleDriverTest {
         assertEquals(botId, emitted.single().second)
         assertEquals(listOf("cool", "wow", "fire"), emitted.single().third)
         assertTrue(enqueued.isEmpty())
-        assertEquals(21_600L, botCoordinator.scheduledTurnReadyAtMs())
+        assertEquals(22_400L, botCoordinator.scheduledTurnReadyAtMs())
 
         // At deadline, bot dispatches PlayCard and does NOT duplicate emote
         driver.drive(
@@ -542,7 +561,7 @@ class HokmLifecycleDriverTest {
             securityRandom = DeterministicRandom(955L),
             isLeader = true,
             isLeaderWithCommittedNoOp = true,
-            nowMs = 21_600L,
+            nowMs = 22_400L,
             isActionPendingOrApplied = { false },
             proposeCommand = { id, _ -> ProposalResult.Accepted(4L, 1L, id) },
             enqueueCommand = { id, env -> enqueued += id to env },

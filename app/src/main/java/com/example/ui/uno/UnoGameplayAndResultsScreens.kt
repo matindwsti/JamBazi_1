@@ -8,6 +8,7 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -113,6 +114,7 @@ import com.example.ui.carddeck.rotateOpponentsFromLocal
 import com.example.ui.components.CompactGamePhaseTimerPill
 import com.example.ui.components.GameAtmosphereOverlay
 import com.example.ui.components.GameBackdropScaffold
+import com.example.ui.components.LastMoveBadgeChip
 import com.example.ui.components.GameTableAtmosphere
 import com.example.ui.components.LocalGameAnimationSpeed
 import com.example.ui.components.LocalTabletopAnimationsEnabled
@@ -908,16 +910,35 @@ fun UnoGameplayScreen(
                             val topCard = unoState.topDiscardCard
                             if (topCard != null) {
                                 val topVisible = dealController.isTableCardRevealed(0)
-                                MattelUnoCardFace(
-                                    card = topCard,
-                                    isPlayable = false,
-                                    cardWidth = centerCardWidth,
-                                    cardHeight = centerCardHeight,
-                                    isDarkFlipSide = isFlipDark,
+                                val highlightTop = !unoState.lastActionBannerFa.isNullOrBlank() ||
+                                    unoState.phase == UnoPhase.ROUND_RESULTS ||
+                                    unoState.phase == UnoPhase.MATCH_FINISHED
+                                Box(
                                     modifier = Modifier
                                         .graphicsLayer { alpha = if (topVisible) 1f else 0f }
-                                        .testTag("uno_discard_pile_card")
-                                )
+                                        .then(
+                                            if (highlightTop) {
+                                                Modifier
+                                                    .border(
+                                                        width = 1.8.dp,
+                                                        color = SaffronGold.copy(alpha = 0.8f),
+                                                        shape = RoundedCornerShape(10.dp)
+                                                    )
+                                                    .padding(2.dp)
+                                            } else {
+                                                Modifier
+                                            }
+                                        )
+                                ) {
+                                    MattelUnoCardFace(
+                                        card = topCard,
+                                        isPlayable = false,
+                                        cardWidth = centerCardWidth,
+                                        cardHeight = centerCardHeight,
+                                        isDarkFlipSide = isFlipDark,
+                                        modifier = Modifier.testTag("uno_discard_pile_card")
+                                    )
+                                }
                             }
                         }
 
@@ -1192,7 +1213,9 @@ fun UnoGameplayScreen(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
-                        if (isSpecialCallout) {
+                        if (hasActionBanner) {
+                            LastMoveBadgeChip(accentColor = if (isSpecialCallout) statusAccent else SaffronGold)
+                        } else if (isSpecialCallout) {
                             Icon(
                                 imageVector = if (statusText.contains("تغییر")) Icons.Filled.SwapHoriz else Icons.Filled.Campaign,
                                 contentDescription = null,

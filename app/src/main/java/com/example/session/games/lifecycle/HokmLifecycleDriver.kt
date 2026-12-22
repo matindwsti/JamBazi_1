@@ -30,18 +30,22 @@ internal object HokmBotPacing {
         speed: GameAnimationSpeed,
         isTrumpSelection: Boolean,
         previousMoveCompletedTrick: Boolean
-    ): Long {
-        val baseMs = when {
-            previousMoveCompletedTrick -> 1600f
-            isTrumpSelection -> 1100f
-            else -> 850f
+    ): Long = when {
+        previousMoveCompletedTrick -> when (speed) {
+            GameAnimationSpeed.SLOW -> 3200L
+            GameAnimationSpeed.NORMAL -> 2400L
+            GameAnimationSpeed.FAST -> 1500L
         }
-        val minMs = when {
-            previousMoveCompletedTrick -> 380L
-            isTrumpSelection -> 260L
-            else -> 210L
+        isTrumpSelection -> when (speed) {
+            GameAnimationSpeed.SLOW -> 2500L
+            GameAnimationSpeed.NORMAL -> 1900L
+            GameAnimationSpeed.FAST -> 1250L
         }
-        return (baseMs * speed.durationMultiplier).toLong().coerceAtLeast(minMs)
+        else -> when (speed) {
+            GameAnimationSpeed.SLOW -> 2200L
+            GameAnimationSpeed.NORMAL -> 1550L
+            GameAnimationSpeed.FAST -> 950L
+        }
     }
 }
 

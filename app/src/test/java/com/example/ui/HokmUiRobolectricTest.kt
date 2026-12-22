@@ -7,6 +7,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
@@ -15,6 +16,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.unit.LayoutDirection
+import kotlin.math.abs
 import com.example.game.bot.BotPlayerCatalog
 import com.example.game.carddeck.DeckSlotRef
 import com.example.game.carddeck.PlayingSuit
@@ -494,5 +496,127 @@ class HokmUiRobolectricTest {
             .performScrollToNode(hasTestTag("hokm_return_home_button"))
         composeRule.onNodeWithTag("hokm_return_home_button").assertIsDisplayed().performClick()
         assertTrue(leaveClicked)
+    }
+
+    @Test
+    fun rtlTrickCenterArena_keepsPlayedCardsCenteredAroundArenaCenter() {
+        val (seats, participants) = make4PParticipants()
+        val p0 = seats[0] // BOTTOM (local)
+        val p1 = seats[1] // RIGHT
+        val p2 = seats[2] // TOP
+        val p3 = seats[3] // LEFT
+
+        val state = HokmMatchState(
+            matchId = "hokm-rtl-center-test",
+            config = HokmConfig(targetMatchPoints = 7),
+            handIndex = 1,
+            phase = HokmPhase.PLAYING,
+            seatOrder = seats,
+            activePlayerIds = seats.toSet(),
+            teamAssignmentsByPlayer = mapOf(
+                p0 to HokmTeamId.TEAM_A,
+                p1 to HokmTeamId.TEAM_B,
+                p2 to HokmTeamId.TEAM_A,
+                p3 to HokmTeamId.TEAM_B
+            ),
+            hakemPlayerId = p0,
+            trumpSuit = PlayingSuit.SPADES,
+            currentEpoch = HokmEpochState(1, emptyList(), byteArrayOf(1), byteArrayOf(2), 52, 52),
+            handCountsByPlayer = seats.associateWith { 12 },
+            currentTrick = listOf(
+                HokmPlayedCard(p0, DeckSlotRef(1, 1), StandardPlayingCard.fromCode("H_2")),
+                HokmPlayedCard(p1, DeckSlotRef(1, 2), StandardPlayingCard.fromCode("H_5")),
+                HokmPlayedCard(p2, DeckSlotRef(1, 3), StandardPlayingCard.fromCode("H_9")),
+                HokmPlayedCard(p3, DeckSlotRef(1, 4), StandardPlayingCard.fromCode("H_K"))
+            ),
+            currentTurnPlayerId = p0,
+            turnCounter = 4
+        )
+        val snapshot = LiveSessionUiSnapshot(
+            phase = LiveSessionPhase.ACTIVE,
+            localPeerId = PeerId("p1"),
+            localPlayerId = p0,
+            localDisplayName = "متین",
+            roomId = RoomId("room-hokm-rtl-center"),
+            transportKind = TransportKind.TCP_LAN,
+            roomState = baseRoomState(RoomPhase.IN_MATCH, seats, participants),
+            activeGameId = HokmConstants.GAME_ID,
+            activeHokmState = state,
+            localHokmHand = emptyList()
+        )
+
+        composeRule.setContent {
+            JamBaziTheme {
+                CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+                    LiveSessionScreen(
+                        uiState = SessionScreenUiState(liveSnapshot = snapshot),
+                        onConfirmPeerSas = {},
+                        onRejectPeerSas = {},
+                        onDismissSecurityAlert = {},
+                        onToggleReady = {},
+                        onOpenEsmFamilSettings = {},
+                        onCloseEsmFamilSettings = {},
+                        onSaveEsmFamilConfig = {},
+                        onStartMatch = {},
+                        onKickPlayer = {},
+                        onTransferHost = {},
+                        onDraftChanged = { _, _ -> },
+                        onPressStop = {},
+                        onSetWordScore = { _, _, _ -> },
+                        onApproveScores = {},
+                        onNextRound = {},
+                        onReturnToLobby = {},
+                        onProposeEarlyTermination = {},
+                        onCastEarlyTerminationVote = {},
+                        onLeaveRoomGracefully = {},
+                        inGamePreferences = InGamePreferencesUiState(
+                            soundEffectsEnabled = false,
+                            hapticsEnabled = false,
+                            tabletopAnimationsEnabled = false
+                        )
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val boxBounds = composeRule.onNodeWithTag("hokm_trick_cards_box").getUnclippedBoundsInRoot()
+        val boxCenterX = ((boxBounds.left + boxBounds.right) / 2f).value
+        val boxCenterY = ((boxBounds.top + boxBounds.bottom) / 2f).value
+
+        val southBounds = composeRule.onNodeWithTag("hokm_trick_card_${p0.value}").getUnclippedBoundsInRoot()
+        val eastBounds = composeRule.onNodeWithTag("hokm_trick_card_${p1.value}").getUnclippedBoundsInRoot()
+        val northBounds = composeRule.onNodeWithTag("hokm_trick_card_${p2.value}").getUnclippedBoundsInRoot()
+        val westBounds = composeRule.onNodeWithTag("hokm_trick_card_${p3.value}").getUnclippedBoundsInRoot()
+
+        val westCenterX = ((westBounds.left + westBounds.right) / 2f).value
+        val eastCenterX = ((eastBounds.left + eastBounds.right) / 2f).value
+        val northCenterY = ((northBounds.top + northBounds.bottom) / 2f).value
+        val southCenterY = ((southBounds.top + southBounds.bottom) / 2f).value
+        val meanCenterX = (southBounds.left.value + southBounds.right.value +
+            eastBounds.left.value + eastBounds.right.value +
+            northBounds.left.value + northBounds.right.value +
+            westBounds.left.value + westBounds.right.value) / 8f
+        val meanCenterY = (southBounds.top.value + southBounds.bottom.value +
+            eastBounds.top.value + eastBounds.bottom.value +
+            northBounds.top.value + northBounds.bottom.value +
+            westBounds.top.value + westBounds.bottom.value) / 8f
+
+        assertTrue(
+            "West card ($westCenterX) must be left of East card ($eastCenterX)",
+            westCenterX < eastCenterX
+        )
+        assertTrue(
+            "North card ($northCenterY) must be above South card ($southCenterY)",
+            northCenterY < southCenterY
+        )
+        assertTrue(
+            "Trick cluster mean X ($meanCenterX) must align with box center X ($boxCenterX)",
+            abs(meanCenterX - boxCenterX) < 6f
+        )
+        assertTrue(
+            "Trick cluster mean Y ($meanCenterY) must align with box center Y ($boxCenterY)",
+            abs(meanCenterY - boxCenterY) < 6f
+        )
     }
 }

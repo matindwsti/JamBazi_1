@@ -4,9 +4,12 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.click
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -15,6 +18,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.LayoutDirection
 import com.example.game.bot.BotPlayerCatalog
 import com.example.game.core.GameParticipantSnapshot
@@ -380,5 +384,110 @@ class MenschUiRobolectricTest {
         assertTrue(replayClicked)
         composeRule.onNodeWithTag("mensch_return_home_button").assertIsDisplayed().performClick()
         assertTrue(homeClicked)
+    }
+
+    @Test
+    fun rtlBoard_redYardPawnRemainsOnVisualLeftAndTapMatchesExactPawn() {
+        val (seats, participants) = make4PParticipants()
+        // Place red pawn 0 in top-left yard and red pawn 1 on visual right side (track index 10 -> near blue yard)
+        val state = sampleMenschState(
+            seats = seats,
+            participants = participants,
+            phase = MenschPhase.AWAITING_MOVE,
+            currentRoll = 6,
+            legalPawnIndices = listOf(0, 1)
+        ).let { base ->
+            val updatedRedPawns = listOf(
+                PawnPosition.HomeBase,
+                PawnPosition.Track(10),
+                PawnPosition.HomeBase,
+                PawnPosition.HomeBase
+            )
+            base.copy(
+                pawnsByPlayer = base.pawnsByPlayer + (seats[0] to updatedRedPawns)
+            )
+        }
+        val snapshot = LiveSessionUiSnapshot(
+            phase = LiveSessionPhase.ACTIVE,
+            localPeerId = PeerId("p1"),
+            localPlayerId = seats[0],
+            localDisplayName = "متین",
+            roomId = RoomId("room-mensch-rtl-coords"),
+            transportKind = TransportKind.TCP_LAN,
+            roomState = baseRoomState(RoomPhase.IN_MATCH, seats, participants),
+            activeGameId = MenschConstants.GAME_ID,
+            activeMenschState = state
+        )
+
+        var movedPawnIndex: Int? = null
+        composeRule.setContent {
+            JamBaziTheme {
+                CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+                    LiveSessionScreen(
+                        uiState = SessionScreenUiState(liveSnapshot = snapshot),
+                        onConfirmPeerSas = {},
+                        onRejectPeerSas = {},
+                        onDismissSecurityAlert = {},
+                        onToggleReady = {},
+                        onOpenEsmFamilSettings = {},
+                        onCloseEsmFamilSettings = {},
+                        onSaveEsmFamilConfig = {},
+                        onStartMatch = {},
+                        onKickPlayer = {},
+                        onTransferHost = {},
+                        onDraftChanged = { _, _ -> },
+                        onPressStop = {},
+                        onSetWordScore = { _, _, _ -> },
+                        onApproveScores = {},
+                        onNextRound = {},
+                        onReturnToLobby = {},
+                        onProposeEarlyTermination = {},
+                        onCastEarlyTerminationVote = {},
+                        onLeaveRoomGracefully = {},
+                        onMoveMenschPawn = { idx -> movedPawnIndex = idx }
+                    )
+                }
+            }
+        }
+
+        val boardBounds = composeRule.onNodeWithTag("mensch_board_canvas").getUnclippedBoundsInRoot()
+        val boardCenterX = (boardBounds.left + boardBounds.right) / 2f
+
+        val redLeftBounds = composeRule.onNodeWithTag("mensch_pawn_red_0").getUnclippedBoundsInRoot()
+        val redLeftCenterX = (redLeftBounds.left + redLeftBounds.right) / 2f
+
+        val blueRightBounds = composeRule.onNodeWithTag("mensch_pawn_blue_0").getUnclippedBoundsInRoot()
+        val blueRightCenterX = (blueRightBounds.left + blueRightBounds.right) / 2f
+
+        val redTrackRightBounds = composeRule.onNodeWithTag("mensch_pawn_red_1").getUnclippedBoundsInRoot()
+        val redTrackRightCenterX = (redTrackRightBounds.left + redTrackRightBounds.right) / 2f
+
+        assertTrue(
+            "Red yard pawn ($redLeftCenterX) must stay on visual LEFT of board center ($boardCenterX)",
+            redLeftCenterX < boardCenterX
+        )
+        assertTrue(
+            "Blue yard pawn ($blueRightCenterX) must stay on visual RIGHT of board center ($boardCenterX)",
+            blueRightCenterX > boardCenterX
+        )
+        assertTrue(
+            "Red pawn on track[10] ($redTrackRightCenterX) must be RIGHT of board center ($boardCenterX)",
+            redTrackRightCenterX > boardCenterX
+        )
+
+        // Tap visual left pawn directly via coordinates -> must fire pawn 0, NOT pawn 1
+        composeRule.onNodeWithTag("mensch_pawn_red_0").performTouchInput {
+            click(Offset(center.x, center.y))
+        }
+        composeRule.waitForIdle()
+        assertEquals(0, movedPawnIndex)
+
+        // Tap visual right pawn directly -> must fire pawn 1, NOT pawn 0
+        movedPawnIndex = null
+        composeRule.onNodeWithTag("mensch_pawn_red_1").performTouchInput {
+            click(Offset(center.x, center.y))
+        }
+        composeRule.waitForIdle()
+        assertEquals(1, movedPawnIndex)
     }
 }

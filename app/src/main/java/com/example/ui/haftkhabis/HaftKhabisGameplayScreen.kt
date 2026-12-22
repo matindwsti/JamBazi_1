@@ -103,6 +103,7 @@ import com.example.ui.carddeck.shortTabletopPlayerName
 import com.example.ui.components.CompactGamePhaseTimerPill
 import com.example.ui.components.GameAtmosphereOverlay
 import com.example.ui.components.GameBackdropScaffold
+import com.example.ui.components.LastMoveBadgeChip
 import com.example.ui.components.GameTableAtmosphere
 import com.example.ui.components.LocalCardBackStyle
 import com.example.ui.components.LocalGameAnimationSpeed
@@ -1021,11 +1022,16 @@ fun HaftKhabisGameplayScreen(
                                     )
 
                                     if (topCard != null) {
+                                        val highlightTop = lastTurnReportFa != null ||
+                                            hkState.phase == HaftKhabisPhase.ROUND_RESULTS ||
+                                            hkState.phase == HaftKhabisPhase.MATCH_FINISHED
                                         StandardPlayingCardFace(
                                             card = topCard,
                                             specialTagFa = HaftKhabisMatchState.specialCardBadgeFa(topCard, hkState.config),
                                             cardWidth = centerCardWidth,
                                             cardHeight = centerCardHeight,
+                                            isSelected = highlightTop,
+                                            highlightTint = if (highlightTop) SaffronGold.copy(alpha = 0.78f) else null,
                                             modifier = Modifier.testTag("hk_top_discard_card")
                                         )
                                     }
@@ -1281,29 +1287,42 @@ fun HaftKhabisGameplayScreen(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             if (liveStatusPillText.isNotBlank()) {
+                                val hasLastMove = lastTurnReportFa != null
                                 Surface(
                                     shape = RoundedCornerShape(50),
-                                    color = Color(0xBA070B14),
-                                    border = BorderStroke(0.8.dp, Color(0x44D9B25F)),
+                                    color = if (hasLastMove) Color(0xD90A101E) else Color(0xBA070B14),
+                                    border = BorderStroke(
+                                        if (hasLastMove) 1.dp else 0.8.dp,
+                                        if (hasLastMove) SaffronGold.copy(alpha = 0.72f) else Color(0x44D9B25F)
+                                    ),
                                     modifier = Modifier
                                         .weight(1f, fill = false)
                                         .widthIn(max = 330.dp)
                                         .testTag("hk_live_status_pill")
                                 ) {
-                                    Text(
-                                        text = liveStatusPillText,
-                                        style = MaterialTheme.typography.labelSmall.copy(
-                                            fontSize = if (isCompactViewport) 9.5.sp else 11.sp
-                                        ),
-                                        fontWeight = FontWeight.SemiBold,
-                                        color = Color(0xFFF3F6FC),
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                        textAlign = TextAlign.Center,
-                                        modifier = Modifier
-                                            .padding(horizontal = 10.dp, vertical = 4.dp)
-                                            .testTag("hk_action_banner")
-                                    )
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(5.dp)
+                                    ) {
+                                        if (hasLastMove) {
+                                            LastMoveBadgeChip(accentColor = SaffronGold)
+                                        }
+                                        Text(
+                                            text = liveStatusPillText,
+                                            style = MaterialTheme.typography.labelSmall.copy(
+                                                fontSize = if (isCompactViewport) 9.5.sp else 11.sp
+                                            ),
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = Color(0xFFF3F6FC),
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                            textAlign = TextAlign.Center,
+                                            modifier = Modifier
+                                                .weight(1f, fill = false)
+                                                .testTag("hk_action_banner")
+                                        )
+                                    }
                                 }
                             }
                             if (showCallSingleFab) {

@@ -103,6 +103,7 @@ import com.example.ui.carddeck.TabletopOpponentsPerimeter
 import com.example.ui.components.CompactGamePhaseTimerPill
 import com.example.ui.components.GameAtmosphereOverlay
 import com.example.ui.components.GameBackdropScaffold
+import com.example.ui.components.LastMoveBadgeChip
 import com.example.ui.components.GameMomentBanner
 import com.example.ui.components.GameTableAtmosphere
 import com.example.ui.components.LocalCardBackStyle
@@ -386,6 +387,9 @@ fun ChaharBargGameplayScreen(
     var hiddenDropSlotRef by remember(cbState.matchId, cbState.handIndex) {
         mutableStateOf<DeckSlotRef?>(null)
     }
+    var lastDroppedSlotRef by remember(cbState.matchId, cbState.handIndex) {
+        mutableStateOf<DeckSlotRef?>(null)
+    }
     val flightProgress = remember { Animatable(1f) }
 
     LaunchedEffect(cbState.turnCounter, cbState.currentWaveIndex, cbState.tableCards, animationsEnabled, animationSpeed) {
@@ -398,6 +402,7 @@ fun ChaharBargGameplayScreen(
             return@LaunchedEffect
         }
         if (cbState.currentWaveIndex != prev.currentWaveIndex) {
+            lastDroppedSlotRef = null
             lastTurnReportFa = "پخش موج ${PersianDigits.format(cbState.currentWaveIndex)} از ${PersianDigits.format(cbState.totalWavesInHand)}"
         }
         if (cbState.turnCounter > prev.turnCounter && cbState.currentWaveIndex == prev.currentWaveIndex) {
@@ -412,6 +417,7 @@ fun ChaharBargGameplayScreen(
             }
 
             if (removedWithIdx.isNotEmpty()) {
+                lastDroppedSlotRef = null
                 val actorKey = prev.scorerKeyFor(actorId)
                 val prevSize = prev.capturedCardsByScorer[actorKey]?.size ?: 0
                 val curPile = cbState.capturedCardsByScorer[actorKey].orEmpty()
@@ -453,6 +459,7 @@ fun ChaharBargGameplayScreen(
                 }
             } else if (cbState.tableCards.size == prev.tableCards.size + 1) {
                 val droppedSlot = cbState.tableCards.last()
+                lastDroppedSlotRef = droppedSlot.slotRef
                 lastTurnReportFa = if (actorIsLocal) {
                     "شما ${droppedSlot.card.displayTitleFa()} را روی زمین انداختید"
                 } else {
@@ -1013,7 +1020,32 @@ fun ChaharBargGameplayScreen(
                             ),
                         contentAlignment = Alignment.Center
                     ) {
-                        if (cbState.tableCards.isEmpty()) {
+                        val isResultsHold = cbState.phase == ChaharBargPhase.HAND_RESULTS ||
+                            cbState.phase == ChaharBargPhase.MATCH_FINISHED
+                        val holdSweptCards = if (isResultsHold && cbState.tableCards.isEmpty()) {
+                            cbState.completedHands.lastOrNull()?.leftoverTableCardsSwept.orEmpty().takeLast(4)
+                        } else {
+                            emptyList()
+                        }
+                        if (cbState.tableCards.isEmpty() && holdSweptCards.isNotEmpty()) {
+                            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                                Row(
+                                    horizontalArrangement = Arrangement.spacedBy(tableGap, Alignment.CenterHorizontally),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    modifier = Modifier.testTag("cb_table_cards_row")
+                                ) {
+                                    holdSweptCards.forEachIndexed { idx, sweptCard ->
+                                        StandardPlayingCardFace(
+                                            card = sweptCard,
+                                            cardWidth = tableCardW,
+                                            cardHeight = tableCardH,
+                                            isSelected = idx == holdSweptCards.lastIndex,
+                                            highlightTint = if (idx == holdSweptCards.lastIndex) SaffronGold else null
+                                        )
+                                    }
+                                }
+                            }
+                        } else if (cbState.tableCards.isEmpty()) {
                             Surface(
                                 shape = RoundedCornerShape(12.dp),
                                 color = Color(0x8A070B14),
@@ -1062,17 +1094,20 @@ fun ChaharBargGameplayScreen(
                                                 } else {
                                                     emptyList()
                                                 }
-                                                val comboTint = if (!isChosen && matchingComboIndices.isNotEmpty()) {
-                                                    ComboHighlightPalette[matchingComboIndices.first() % ComboHighlightPalette.size]
-                                                } else {
-                                                    null
+                                                val isLastDropped = slotCard.slotRef == lastDroppedSlotRef &&
+                                                    !isChosen && !isCandidate
+                                                val comboTint = when {
+                                                    !isChosen && matchingComboIndices.isNotEmpty() ->
+                                                        ComboHighlightPalette[matchingComboIndices.first() % ComboHighlightPalette.size]
+                                                    isLastDropped -> SaffronGold.copy(alpha = 0.78f)
+                                                    else -> null
                                                 }
 
                                                 StandardPlayingCardFace(
                                                     card = slotCard.card,
                                                     cardWidth = tableCardW,
                                                     cardHeight = tableCardH,
-                                                    isSelected = isChosen,
+                                                    isSelected = isChosen || isLastDropped,
                                                     isPlayable = isCandidate && !isChosen,
                                                     isDimmed = selectedHandEntry != null && isMyTurn && !isCandidate,
                                                     highlightTint = comboTint,
@@ -1153,27 +1188,40 @@ fun ChaharBargGameplayScreen(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             if (liveStatusPillText.isNotBlank()) {
+                                val hasLastMove = lastTurnReportFa != null && !isRoubazPhase && !isWavePending
                                 Surface(
                                     shape = RoundedCornerShape(50),
-                                    color = Color(0xBA070B14),
-                                    border = BorderStroke(0.8.dp, Color(0x44D9B25F)),
+                                    color = if (hasLastMove) Color(0xD90A101E) else Color(0xBA070B14),
+                                    border = BorderStroke(
+                                        if (hasLastMove) 1.dp else 0.8.dp,
+                                        if (hasLastMove) SaffronGold.copy(alpha = 0.7f) else Color(0x44D9B25F)
+                                    ),
                                     modifier = Modifier
                                         .weight(1f, fill = false)
                                         .widthIn(max = 330.dp)
                                         .testTag("cb_live_status_pill")
                                 ) {
-                                    Text(
-                                        text = liveStatusPillText,
-                                        style = MaterialTheme.typography.labelSmall.copy(
-                                            fontSize = if (isCompactViewport) 10.sp else 11.sp
-                                        ),
-                                        fontWeight = FontWeight.SemiBold,
-                                        color = Color(0xFFF3F6FC),
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                        textAlign = TextAlign.Center,
-                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp)
-                                    )
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(5.dp)
+                                    ) {
+                                        if (hasLastMove) {
+                                            LastMoveBadgeChip(accentColor = SaffronGold)
+                                        }
+                                        Text(
+                                            text = liveStatusPillText,
+                                            style = MaterialTheme.typography.labelSmall.copy(
+                                                fontSize = if (isCompactViewport) 10.sp else 11.sp
+                                            ),
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = Color(0xFFF3F6FC),
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                            textAlign = TextAlign.Center,
+                                            modifier = Modifier.weight(1f, fill = false)
+                                        )
+                                    }
                                 }
                             }
                             TabletopEmoteTriggerButton(

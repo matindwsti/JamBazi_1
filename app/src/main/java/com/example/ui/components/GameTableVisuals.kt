@@ -42,6 +42,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -63,8 +64,11 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.delay
 
 /**
  * Reusable table atmospheres for JamBazi tabletop and social-deduction games.
@@ -760,3 +764,134 @@ fun Modifier.playableCardLift(
     return this.offset(y = animatedY)
 }
 
+/**
+ * Tiny compact pill label highlighting the latest move inside card-game live status strips.
+ */
+@Composable
+fun LastMoveBadgeChip(
+    modifier: Modifier = Modifier,
+    accentColor: Color = Color(0xFFE0B44A),
+    labelFa: String = "آخرین حرکت",
+) {
+    Surface(
+        modifier = modifier,
+        shape = RoundedCornerShape(6.dp),
+        color = accentColor.copy(alpha = 0.22f),
+        border = BorderStroke(0.6.dp, accentColor.copy(alpha = 0.65f)),
+    ) {
+        Text(
+            text = labelFa,
+            style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp),
+            color = accentColor,
+            fontWeight = FontWeight.Bold,
+            maxLines = 1,
+            modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp),
+        )
+    }
+}
+
+/**
+ * Output state for [rememberPostMatchResultsHold].
+ */
+data class PostMatchResultsHoldState(
+    val showFinalTableHold: Boolean,
+    val skipHold: () -> Unit,
+)
+
+/**
+ * Holds the live final card-table view for [holdDurationMs] after a live transition
+ * from an active round/hand (`isFinished == false`) to a finished/results phase (`isFinished == true`).
+ *
+ * When mounted directly in a finished state (e.g., cold start, session restore, or UI test
+ * rendering results straight away), [PostMatchResultsHoldState.showFinalTableHold] is immediately `false`.
+ */
+@Composable
+fun rememberPostMatchResultsHold(
+    matchKey: String,
+    isFinished: Boolean,
+    holdDurationMs: Long = 2_800L,
+): PostMatchResultsHoldState {
+    var hadActiveMatchInComposition by remember(matchKey) { mutableStateOf(!isFinished) }
+    var holdCompleted by remember(matchKey) { mutableStateOf(false) }
+
+    if (!isFinished) {
+        hadActiveMatchInComposition = true
+        holdCompleted = false
+    }
+
+    val shouldHold = isFinished && hadActiveMatchInComposition && !holdCompleted
+
+    LaunchedEffect(matchKey, shouldHold, holdDurationMs) {
+        if (shouldHold) {
+            delay(holdDurationMs.coerceAtLeast(0L))
+            holdCompleted = true
+        }
+    }
+
+    return PostMatchResultsHoldState(
+        showFinalTableHold = shouldHold,
+        skipHold = { holdCompleted = true },
+    )
+}
+
+/**
+ * Elevated bottom overlay displayed over the frozen final card table while
+ * [rememberPostMatchResultsHold] pauses before transitioning to Results.
+ */
+@Composable
+fun PostMatchFinalCardHoldOverlay(
+    onSkipHold: () -> Unit,
+    modifier: Modifier = Modifier,
+    messageFa: String = "کارت آخر بازی شد — نمایش نتایج...",
+    skipLabelFa: String = "مشاهده نتایج",
+) {
+    val accent = Color(0xFFE0B44A)
+    Surface(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(horizontal = 14.dp, vertical = 12.dp)
+            .testTag("post_match_hold_overlay"),
+        shape = RoundedCornerShape(18.dp),
+        color = Color(0xEB0B111E),
+        border = BorderStroke(1.2.dp, accent.copy(alpha = 0.85f)),
+        shadowElevation = 10.dp,
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 14.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Icon(
+                imageVector = Icons.Rounded.Timer,
+                contentDescription = null,
+                tint = accent,
+                modifier = Modifier.size(18.dp),
+            )
+            Text(
+                text = messageFa,
+                style = MaterialTheme.typography.labelMedium,
+                color = Color(0xFFF6F1E3),
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f),
+            )
+            TextButton(
+                onClick = onSkipHold,
+                modifier = Modifier
+                    .heightIn(min = 48.dp)
+                    .testTag("post_match_skip_hold_button"),
+            ) {
+                Text(
+                    text = skipLabelFa,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = accent,
+                    fontWeight = FontWeight.ExtraBold,
+                    maxLines = 1,
+                )
+            }
+        }
+    }
+}

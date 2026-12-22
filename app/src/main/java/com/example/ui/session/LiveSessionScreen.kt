@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -82,9 +83,12 @@ import com.example.ui.codenames.CodenamesDealingPendingScreen
 import com.example.ui.codenames.CodenamesSettingsSheet
 import com.example.ui.codenames.CodenamesTeamSetupScreen
 import com.example.ui.components.GameConfigPresetsCard
+import com.example.ui.components.LocalGameAnimationSpeed
 import com.example.ui.components.LocalTabletopEmotes
+import com.example.ui.components.PostMatchFinalCardHoldOverlay
 import com.example.ui.components.TabletopEmotesHostState
 import com.example.ui.components.VictoryCelebrationOverlay
+import com.example.ui.components.rememberPostMatchResultsHold
 import com.example.ui.dotsandboxes.DotsAndBoxesGameplayScreen
 import com.example.ui.dotsandboxes.DotsAndBoxesResultsScreen
 import com.example.ui.dotsandboxes.DotsAndBoxesSettingsSheet
@@ -648,31 +652,50 @@ fun LiveSessionScreen(
             }
         }
     } else if (room.phase == RoomPhase.IN_MATCH && hokmState != null) {
-        when (hokmState.phase) {
-            HokmPhase.HAND_DEAL_PENDING -> {
+        val holdDurationMs = when (LocalGameAnimationSpeed.current) {
+            GameAnimationSpeed.SLOW -> 3_600L
+            GameAnimationSpeed.NORMAL -> 2_800L
+            GameAnimationSpeed.FAST -> 2_000L
+        }
+        val isHokmFinished = hokmState.phase == HokmPhase.HAND_RESULTS ||
+            hokmState.phase == HokmPhase.MATCH_FINISHED
+        val hokmHold = rememberPostMatchResultsHold(
+            matchKey = "hokm:${hokmState.matchId}:h${hokmState.handIndex}",
+            isFinished = isHokmFinished,
+            holdDurationMs = holdDurationMs
+        )
+        when {
+            hokmState.phase == HokmPhase.HAND_DEAL_PENDING -> {
                 HokmDealingPendingScreen(
                     hokmState = hokmState,
                     onRequestLeaveRoom = onLeaveRoomGracefully,
                     modifier = modifier
                 )
             }
-            HokmPhase.TRUMP_SELECTION,
-            HokmPhase.REMAINING_DEAL_PENDING,
-            HokmPhase.PLAYING -> {
-                HokmGameplayScreen(
-                    snapshot = snapshot,
-                    hokmState = hokmState,
-                    errorFa = uiState.effectiveErrorFa,
-                    onSelectTrumpSuit = onSelectHokmTrump,
-                    onPlayCard = onPlayHokmCard,
-                    onProposeEarlyTermination = onProposeEarlyTermination,
-                    onCastEarlyTerminationVote = onCastEarlyTerminationVote,
-                    onRequestLeaveRoom = onLeaveRoomGracefully,
-                    modifier = modifier
-                )
+            !isHokmFinished || hokmHold.showFinalTableHold -> {
+                Box(modifier = modifier.fillMaxSize()) {
+                    HokmGameplayScreen(
+                        snapshot = snapshot,
+                        hokmState = hokmState,
+                        errorFa = uiState.effectiveErrorFa,
+                        onSelectTrumpSuit = onSelectHokmTrump,
+                        onPlayCard = onPlayHokmCard,
+                        onProposeEarlyTermination = onProposeEarlyTermination,
+                        onCastEarlyTerminationVote = onCastEarlyTerminationVote,
+                        onRequestLeaveRoom = onLeaveRoomGracefully,
+                        modifier = Modifier.fillMaxSize()
+                    )
+                    if (hokmHold.showFinalTableHold) {
+                        PostMatchFinalCardHoldOverlay(
+                            onSkipHold = hokmHold.skipHold,
+                            modifier = Modifier
+                                .align(Alignment.BottomCenter)
+                                .navigationBarsPadding()
+                        )
+                    }
+                }
             }
-            HokmPhase.HAND_RESULTS,
-            HokmPhase.MATCH_FINISHED -> {
+            else -> {
                 HokmResultsScreen(
                     snapshot = snapshot,
                     hokmState = hokmState,
@@ -686,31 +709,50 @@ fun LiveSessionScreen(
             }
         }
     } else if (room.phase == RoomPhase.IN_MATCH && cbState != null) {
-        when (cbState.phase) {
-            ChaharBargPhase.HAND_DEAL_PENDING -> {
+        val holdDurationMs = when (LocalGameAnimationSpeed.current) {
+            GameAnimationSpeed.SLOW -> 3_600L
+            GameAnimationSpeed.NORMAL -> 2_800L
+            GameAnimationSpeed.FAST -> 2_000L
+        }
+        val isCbFinished = cbState.phase == ChaharBargPhase.HAND_RESULTS ||
+            cbState.phase == ChaharBargPhase.MATCH_FINISHED
+        val cbHold = rememberPostMatchResultsHold(
+            matchKey = "cb:${cbState.matchId}:h${cbState.handIndex}",
+            isFinished = isCbFinished,
+            holdDurationMs = holdDurationMs
+        )
+        when {
+            cbState.phase == ChaharBargPhase.HAND_DEAL_PENDING -> {
                 ChaharBargDealingPendingScreen(
                     cbState = cbState,
                     onRequestLeaveRoom = onLeaveRoomGracefully,
                     modifier = modifier
                 )
             }
-            ChaharBargPhase.WAVE_ROUBAZ_EXPOSE,
-            ChaharBargPhase.PLAYING,
-            ChaharBargPhase.WAVE_DEAL_PENDING -> {
-                ChaharBargGameplayScreen(
-                    snapshot = snapshot,
-                    cbState = cbState,
-                    errorFa = uiState.effectiveErrorFa,
-                    onExposeRoubazCard = onExposeChaharBargRoubazCard,
-                    onPlayCard = onPlayChaharBargCard,
-                    onProposeEarlyTermination = onProposeEarlyTermination,
-                    onCastEarlyTerminationVote = onCastEarlyTerminationVote,
-                    onRequestLeaveRoom = onLeaveRoomGracefully,
-                    modifier = modifier
-                )
+            !isCbFinished || cbHold.showFinalTableHold -> {
+                Box(modifier = modifier.fillMaxSize()) {
+                    ChaharBargGameplayScreen(
+                        snapshot = snapshot,
+                        cbState = cbState,
+                        errorFa = uiState.effectiveErrorFa,
+                        onExposeRoubazCard = onExposeChaharBargRoubazCard,
+                        onPlayCard = onPlayChaharBargCard,
+                        onProposeEarlyTermination = onProposeEarlyTermination,
+                        onCastEarlyTerminationVote = onCastEarlyTerminationVote,
+                        onRequestLeaveRoom = onLeaveRoomGracefully,
+                        modifier = Modifier.fillMaxSize()
+                    )
+                    if (cbHold.showFinalTableHold) {
+                        PostMatchFinalCardHoldOverlay(
+                            onSkipHold = cbHold.skipHold,
+                            modifier = Modifier
+                                .align(Alignment.BottomCenter)
+                                .navigationBarsPadding()
+                        )
+                    }
+                }
             }
-            ChaharBargPhase.HAND_RESULTS,
-            ChaharBargPhase.MATCH_FINISHED -> {
+            else -> {
                 ChaharBargResultsScreen(
                     snapshot = snapshot,
                     cbState = cbState,
@@ -724,37 +766,56 @@ fun LiveSessionScreen(
             }
         }
     } else if (room.phase == RoomPhase.IN_MATCH && hkState != null) {
-        when (hkState.phase) {
-            HaftKhabisPhase.DEALING_PENDING -> {
+        val holdDurationMs = when (LocalGameAnimationSpeed.current) {
+            GameAnimationSpeed.SLOW -> 3_600L
+            GameAnimationSpeed.NORMAL -> 2_800L
+            GameAnimationSpeed.FAST -> 2_000L
+        }
+        val isHkFinished = hkState.phase == HaftKhabisPhase.ROUND_RESULTS ||
+            hkState.phase == HaftKhabisPhase.MATCH_FINISHED
+        val hkHold = rememberPostMatchResultsHold(
+            matchKey = "hk:${hkState.matchId}:r${hkState.roundIndex}",
+            isFinished = isHkFinished,
+            holdDurationMs = holdDurationMs
+        )
+        when {
+            hkState.phase == HaftKhabisPhase.DEALING_PENDING -> {
                 HaftKhabisDealingPendingScreen(
                     hkState = hkState,
                     onRequestLeaveRoom = onLeaveRoomGracefully,
                     modifier = modifier
                 )
             }
-            HaftKhabisPhase.OPENING_SUIT_PICK,
-            HaftKhabisPhase.PLAYING,
-            HaftKhabisPhase.ROUND_REVEAL_PENDING -> {
-                HaftKhabisGameplayScreen(
-                    snapshot = snapshot,
-                    hkState = hkState,
-                    errorFa = uiState.effectiveErrorFa,
-                    onChooseOpeningSuit = onChooseOpeningHaftKhabisSuit,
-                    onPlayCard = onPlayHaftKhabisCard,
-                    onDrawCard = onDrawHaftKhabisCard,
-                    onPlayDrawnCard = onPlayDrawnHaftKhabisCard,
-                    onPassAfterDraw = onPassAfterHaftKhabisDraw,
-                    onAcceptPenalty = onAcceptHaftKhabisPenalty,
-                    onCallSingleCard = onCallHaftKhabisSingleCard,
-                    onCatchForgotSingleCard = onCatchForgotHaftKhabisSingleCard,
-                    onProposeEarlyTermination = onProposeEarlyTermination,
-                    onCastEarlyTerminationVote = onCastEarlyTerminationVote,
-                    onRequestLeaveRoom = onLeaveRoomGracefully,
-                    modifier = modifier
-                )
+            !isHkFinished || hkHold.showFinalTableHold -> {
+                Box(modifier = modifier.fillMaxSize()) {
+                    HaftKhabisGameplayScreen(
+                        snapshot = snapshot,
+                        hkState = hkState,
+                        errorFa = uiState.effectiveErrorFa,
+                        onChooseOpeningSuit = onChooseOpeningHaftKhabisSuit,
+                        onPlayCard = onPlayHaftKhabisCard,
+                        onDrawCard = onDrawHaftKhabisCard,
+                        onPlayDrawnCard = onPlayDrawnHaftKhabisCard,
+                        onPassAfterDraw = onPassAfterHaftKhabisDraw,
+                        onAcceptPenalty = onAcceptHaftKhabisPenalty,
+                        onCallSingleCard = onCallHaftKhabisSingleCard,
+                        onCatchForgotSingleCard = onCatchForgotHaftKhabisSingleCard,
+                        onProposeEarlyTermination = onProposeEarlyTermination,
+                        onCastEarlyTerminationVote = onCastEarlyTerminationVote,
+                        onRequestLeaveRoom = onLeaveRoomGracefully,
+                        modifier = Modifier.fillMaxSize()
+                    )
+                    if (hkHold.showFinalTableHold) {
+                        PostMatchFinalCardHoldOverlay(
+                            onSkipHold = hkHold.skipHold,
+                            modifier = Modifier
+                                .align(Alignment.BottomCenter)
+                                .navigationBarsPadding()
+                        )
+                    }
+                }
             }
-            HaftKhabisPhase.ROUND_RESULTS,
-            HaftKhabisPhase.MATCH_FINISHED -> {
+            else -> {
                 HaftKhabisResultsScreen(
                     snapshot = snapshot,
                     hkState = hkState,
@@ -768,41 +829,60 @@ fun LiveSessionScreen(
             }
         }
     } else if (room.phase == RoomPhase.IN_MATCH && unoState != null) {
-        when (unoState.phase) {
-            UnoPhase.DEALING_PENDING -> {
+        val holdDurationMs = when (LocalGameAnimationSpeed.current) {
+            GameAnimationSpeed.SLOW -> 3_600L
+            GameAnimationSpeed.NORMAL -> 2_800L
+            GameAnimationSpeed.FAST -> 2_000L
+        }
+        val isUnoFinished = unoState.phase == UnoPhase.ROUND_RESULTS ||
+            unoState.phase == UnoPhase.MATCH_FINISHED
+        val unoHold = rememberPostMatchResultsHold(
+            matchKey = "uno:${unoState.matchId}:r${unoState.roundIndex}",
+            isFinished = isUnoFinished,
+            holdDurationMs = holdDurationMs
+        )
+        when {
+            unoState.phase == UnoPhase.DEALING_PENDING -> {
                 UnoDealingPendingScreen(
                     unoState = unoState,
                     onRequestLeaveRoom = onLeaveRoomGracefully,
                     modifier = modifier
                 )
             }
-            UnoPhase.OPENING_WILD_COLOR,
-            UnoPhase.PLAYING,
-            UnoPhase.ROUND_REVEAL_PENDING -> {
-                UnoGameplayScreen(
-                    snapshot = snapshot,
-                    unoState = unoState,
-                    errorFa = uiState.effectiveErrorFa,
-                    onChooseOpeningWildColor = onChooseOpeningUnoWildColor,
-                    onPlayCard = onPlayUnoCard,
-                    onDrawCard = onDrawUnoCard,
-                    onPlayDrawnCard = onPlayDrawnUnoCard,
-                    onPassAfterDraw = onPassAfterUnoDraw,
-                    onAcceptPenalty = onAcceptUnoPenalty,
-                    onCallUno = onCallUno,
-                    onCatchForgotUno = onCatchForgotUno,
-                    onChallengeWildDrawFour = onChallengeWildDrawFour,
-                    onDeclineWildDrawFourChallenge = onDeclineWildDrawFourChallenge,
-                    onProposeEarlyTermination = onProposeEarlyTermination,
-                    onCastEarlyTerminationVote = onCastEarlyTerminationVote,
-                    onRequestLeaveRoom = onLeaveRoomGracefully,
-                    onPlayDiscardAll = onPlayUnoDiscardAll,
-                    onChooseColorRouletteColor = onChooseUnoColorRouletteColor,
-                    modifier = modifier
-                )
+            !isUnoFinished || unoHold.showFinalTableHold -> {
+                Box(modifier = modifier.fillMaxSize()) {
+                    UnoGameplayScreen(
+                        snapshot = snapshot,
+                        unoState = unoState,
+                        errorFa = uiState.effectiveErrorFa,
+                        onChooseOpeningWildColor = onChooseOpeningUnoWildColor,
+                        onPlayCard = onPlayUnoCard,
+                        onDrawCard = onDrawUnoCard,
+                        onPlayDrawnCard = onPlayDrawnUnoCard,
+                        onPassAfterDraw = onPassAfterUnoDraw,
+                        onAcceptPenalty = onAcceptUnoPenalty,
+                        onCallUno = onCallUno,
+                        onCatchForgotUno = onCatchForgotUno,
+                        onChallengeWildDrawFour = onChallengeWildDrawFour,
+                        onDeclineWildDrawFourChallenge = onDeclineWildDrawFourChallenge,
+                        onProposeEarlyTermination = onProposeEarlyTermination,
+                        onCastEarlyTerminationVote = onCastEarlyTerminationVote,
+                        onRequestLeaveRoom = onLeaveRoomGracefully,
+                        onPlayDiscardAll = onPlayUnoDiscardAll,
+                        onChooseColorRouletteColor = onChooseUnoColorRouletteColor,
+                        modifier = Modifier.fillMaxSize()
+                    )
+                    if (unoHold.showFinalTableHold) {
+                        PostMatchFinalCardHoldOverlay(
+                            onSkipHold = unoHold.skipHold,
+                            modifier = Modifier
+                                .align(Alignment.BottomCenter)
+                                .navigationBarsPadding()
+                        )
+                    }
+                }
             }
-            UnoPhase.ROUND_RESULTS,
-            UnoPhase.MATCH_FINISHED -> {
+            else -> {
                 UnoResultsScreen(
                     snapshot = snapshot,
                     unoState = unoState,

@@ -14,14 +14,23 @@ enum class GameAnimationSpeed(
     fun scaleDurationMs(baseMs: Int): Int =
         (baseMs * durationMultiplier).toInt().coerceAtLeast(80)
 
-    fun botDelayAfterDropMs(): Long =
-        (1150f * durationMultiplier).toLong().coerceAtLeast(250L)
+    fun botDelayAfterDropMs(): Long = when (this) {
+        SLOW -> 2300L
+        NORMAL -> 1600L
+        FAST -> 950L
+    }
 
-    fun botDelayAfterCaptureMs(): Long =
-        (1650f * durationMultiplier).toLong().coerceAtLeast(350L)
+    fun botDelayAfterCaptureMs(): Long = when (this) {
+        SLOW -> 3100L
+        NORMAL -> 2300L
+        FAST -> 1450L
+    }
 
-    fun botDelayAfterWaveDealMs(): Long =
-        (1700f * durationMultiplier).toLong().coerceAtLeast(400L)
+    fun botDelayAfterWaveDealMs(): Long = when (this) {
+        SLOW -> 3300L
+        NORMAL -> 2500L
+        FAST -> 1550L
+    }
 
     fun botThinkDelayMs(): Long = botDelayAfterDropMs()
 

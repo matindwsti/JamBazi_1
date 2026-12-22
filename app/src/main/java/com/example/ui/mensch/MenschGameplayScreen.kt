@@ -23,6 +23,7 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.absoluteOffset
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -870,10 +871,14 @@ private fun MenschBoardCanvasWithOverlay(
         rawList.toList()
     }
 
-    BoxWithConstraints(modifier = modifier) {
-        val boardSizePx = with(LocalDensity.current) { minOf(maxWidth, maxHeight).toPx() }
-        val cellPx = boardSizePx / 11f
-        val density = LocalDensity.current
+    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+        BoxWithConstraints(
+            modifier = modifier.testTag("mensch_board_canvas"),
+            contentAlignment = Alignment.TopStart
+        ) {
+            val boardSizePx = with(LocalDensity.current) { minOf(maxWidth, maxHeight).toPx() }
+            val cellPx = boardSizePx / 11f
+            val density = LocalDensity.current
 
         Canvas(modifier = Modifier.fillMaxSize()) {
             val side = minOf(size.width, size.height)
@@ -1098,7 +1103,7 @@ private fun MenschBoardCanvasWithOverlay(
             val pawnRoleLabel = "مهره ${PersianDigits.format(pawn.pawnIndex + 1)} ${pawn.color.titleFa}"
             Box(
                 modifier = Modifier
-                    .offset {
+                    .absoluteOffset {
                         IntOffset(
                             x = (centerX - hitHalfPx).roundToInt(),
                             y = (centerY - hitHalfPx).roundToInt()
@@ -1121,6 +1126,7 @@ private fun MenschBoardCanvasWithOverlay(
                         }
                     )
             )
+        }
         }
     }
 }
