@@ -28,10 +28,18 @@
 -keep class * extends androidx.room.RoomDatabase
 -keep @androidx.room.Entity class * { *; }
 -keep @androidx.room.Dao interface * { *; }
+-keep class androidx.room.** { *; }
+-keep class com.example.data.local.database.JamBaziDatabase { *; }
+-keep class com.example.data.local.raft.RoomRaftStorage { *; }
 -keep class com.example.data.local.** { *; }
 
 # Google Tink 1.16.0 cryptography primitives (AEAD, Ed25519, X25519, HPKE, AndroidKeystoreKmsClient)
+# and shaded Protobuf runtime message classes
 -keep class com.google.crypto.tink.** { *; }
+-keep class com.google.crypto.tink.shaded.protobuf.** { *; }
+-keepclassmembers class * extends com.google.crypto.tink.shaded.protobuf.GeneratedMessageLite {
+    <fields>;
+}
 -dontwarn com.google.crypto.tink.**
 
 # Kotlin Coroutines & MainDispatcher / ExceptionHandler service-loader wiring
@@ -47,3 +55,26 @@
     <fields>;
 }
 -keep class androidx.datastore.preferences.** { *; }
+
+# Public enum & wire-code models relying on values() / valueOf()
+-keepclassmembers enum com.example.core.** {
+    public static **[] values();
+    public static ** valueOf(java.lang.String);
+    <fields>;
+}
+-keepclassmembers enum com.example.domain.** {
+    public static **[] values();
+    public static ** valueOf(java.lang.String);
+    <fields>;
+}
+-keepclassmembers enum com.example.session.** {
+    public static **[] values();
+    public static ** valueOf(java.lang.String);
+    <fields>;
+}
+-keepclassmembers enum com.example.game.** {
+    public static **[] values();
+    public static ** valueOf(java.lang.String);
+    <fields>;
+}
+

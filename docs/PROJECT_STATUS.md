@@ -34,9 +34,9 @@
 
 ---
 
-## ۳. وضعیت بازآرایی `LiveSessionRuntimeController` و فازهای ۲۵ و ۲۶
+## ۳. وضعیت بازآرایی `LiveSessionRuntimeController` و فازهای ۲۵ تا ۳۲
 
-طول فعلی `app/src/main/java/com/example/session/LiveSessionRuntimeController.kt`: **۲٬۸۹۵ خط** (کاهش از ~**۶٬۵۰۳ خط**؛ بدون تغییر در پروتکل سیمی Raft، رمزنگاری HPKE/AEAD یا طرح Room). اکنون این کلاس صرفاً به‌عنوان نمای هماهنگ‌کننده (Actor/Transport/Governance Facade) عمل می‌کند.
+طول فعلی `app/src/main/java/com/example/session/LiveSessionRuntimeController.kt`: **۲٬۹۰۰ خط** (کاهش از ~**۶٬۵۰۳ خط**؛ بدون تغییر در پروتکل سیمی Raft، رمزنگاری HPKE/AEAD یا طرح Room). اکنون این کلاس صرفاً به‌عنوان نمای هماهنگ‌کننده (Actor/Transport/Governance Facade) عمل می‌کند.
 
 ### ماژول‌های استخراج‌شده، مافیا بدون راوی (فاز ۲۵) و ارتقای بصری (فاز ۲۶)
 - `session/snapshot/SessionSnapshotBuilder.kt`: سازنده خالص و بدون اثر جانبی `LiveSessionUiSnapshot`.
@@ -57,15 +57,37 @@
   - رد درخواست‌های بیرونی در `onActor()` بلافاصله پس از `isShutDown == true` با `CancellationException`، سقف FIFO **۲۵۶** برای `seenSocialEventIds` و مدیریت تمیز `CancellationException` در `leaveRoomGracefully()`.
   - رفع هشدار غیرضروری `report != null` در `MafiaPhasePanels.kt:1050` در جریان ممیزی نهایی (`compileReleaseKotlin` اکنون با **۰ هشدار**).
 
+- **فاز ۲۷ — رفع اشکالات گیم‌پلی دستگاه واقعی و ریتم بازی‌های کارتی:**
+  - رفع باگ آینه‌ای شدن لمس RTL در **منچ** با مختصات یکپارچه `LayoutDirection.Ltr` + `Alignment.TopStart` + `.absoluteOffset`.
+  - رفع تراز راست‌چین کارت‌های وسط میز در **حکم** با چیدمان مرکزی LTR.
+  - اصلاح ریتم حرکت ربات‌ها (`SLOW` / `NORMAL` / `FAST`)، برجسته‌سازی «آخرین حرکت» و افزودن نمایش نگهداشت کارت پایانی پیش از رفتن به صفحه نتایج (`rememberPostMatchResultsHold` و `PostMatchFinalCardHoldOverlay`) در حکم، چهاربرگ، اونو و هفت خبیث.
+- **فاز ۲۸ — بازطراحی `HomeScreen`، `RoomLobbyScreen` و QR دعوت آفلاین:**
+  - شبکه ۲×۲ بالایی در `HomeScreen` و کاتالوگ ۲×۲ به ترتیب محبوبیت برای ۱۲ بازی، به‌همراه ارتقای بصری `RoomLobbyScreen`.
+  - مولد و کارت QR دعوت تمام‌کوتلین و بدون وابستگی خارجی مطابق ISO/IEC 18004 (نسخه‌های ۱ تا ۱۰، سطح تصحیح خطای M) در `RoomInviteQrCode`.
+- **فاز ۲۹ — دورهمی تک‌گوشی آفلاین (`بازی روی یک گوشی` / Pass-and-Play):**
+  - پشتیبانی ۱۰۰٪ آفلاین برای ۶ بازی (`mensch`، `dots_and_boxes`، `mafia`، `spy`، `khafashi`، `yogi`) با بازاستفاده مستقیم از `*StateMachine`ها و صفحات واقعی Compose.
+  - استفاده از `PassAndPlaySessionController` و سپر حریم خصوصی (`PassDeviceHandoffOverlay`) با کلیدهای HPKE موقت درون‌حافظه‌ای برای مافیا و جاسوس (بدون هیچ تأثیر بر نشست‌های شبکه‌ای).
+- **فاز ۳۰ (A و B) — بازطراحی بصری تمام‌برداری با `Compose Canvas`:**
+  - **۳۰A:** بازطراحی **اونو** (کارت‌های بیضی مورب کلاسیک و دسته سه‌کارته) و **منچ** (تخته گردویی، مهره‌های براق سه‌بعدی و تاس لبه‌دار سه‌بعدی).
+  - **۳۰B:** بازطراحی **اسم فامیل** (دفتر خط‌دار فارسی و مهر حرف)، **کدنیمز** (کارت‌های پرونده و مهر جاسوسی)، **یوگی** (کارت‌های رومیزی مصور) و **خفاشی** (فضای شبانه مهتابی و قاب‌های دقیق).
+- **فاز ۳۱ — سطح هوش مصنوعی (`BotDifficulty`) و شخصی‌سازی زنده میز بازی:**
+  - افزودن ۳ سطح قطعی و بذرپذیر `EASY` / `MEDIUM` / `HARD` به هر ۶ موتور ربات (`Hokm`، `ChaharBarg`، `Uno`، `HaftKhabis`، `Mensch` و `DotsAndBoxes`) همراه با `SessionBotCoordinator.currentBotDifficulty()`.
+  - گسترش `AppPreferences` و `InGameQuickSettingsSheet` با `botDifficulty`، `tableThemeOverride` (با حفظ `VICTORY_GOLD` در صفحه نتایج)، `cardBackTheme` (`CLASSIC_PERSIAN` پیش‌فرض)، `largeCardMode`، سرعت، صدا و لرزش در گیم‌پلی، Pass-and-Play، `SoloAiGamePickerDialog` و `RoomLobbyScreen`.
+- **فاز ۳۲ — سخت‌سازی انتشار، پاک‌سازی Lint و راستی‌آزمایی نهایی:**
+  - تکمیل قواعد R8/ProGuard در `app/proguard-rules.pro` برای Tink shaded protobuf، `JamBaziDatabase`، `RoomRaftStorage`، `androidx.room.**` و `enum values()/valueOf()` در پکیج‌های `core`/`domain`/`session`/`game`.
+  - رفع ایمن ۷ هشدار کد-محور Lint: `RedundantLabel` در `AndroidManifest.xml` و ۳ مورد `ApplySharedPref` + ۳ مورد `UseKtx` در `AndroidKeyStoreIdentityStore.kt` با `androidx.core.content.edit` (بدون تغییر رفتار دوام `commit()` در نوشتن‌های بحرانی کلید).
+  - افزودن `clearSecrets()` روی `PassAndPlayMafiaDealer` و `PassAndPlaySpyDealer` و فراخوانی آن در `clearState()` / `clearSession()` برای پاک‌سازی کلیدهای HPKE موقت هنگام خروج از دورهمی تک‌گوشی.
+
 ---
 
 ## ۴. آمار دقیق آزمون‌ها و CI
 
-- **فایل‌های آزمون واحد/Robolectric (`app/src/test/`):** **۱۱۲ فایل `.kt`** — **۴۷۰** متد `@Test` (**۴۷۰/۴۷۰ موفق** در **۱۱۱ suite XML**، ۰ خطا، ۰ ناموفق، ۰ ردشده؛ `MafiaUiRobolectricTest` نیز پس از اصلاح `MafiaPhasePanels.kt:1050` مجدداً ۹/۹ تأیید شد)
+- **فایل‌های آزمون واحد/Robolectric (`app/src/test/`):** **۱۱۹ فایل `.kt`** — **۵۰۴** متد `@Test` (**۵۰۴/۵۰۴ موفق** در **۱۱۸ suite XML**، ۰ خطا، ۰ ناموفق، ۰ ردشده)
 - **فایل‌های آزمون ابزارمند (`app/src/androidTest/`):** **۱ فایل `.kt`** — **۱** متد `@Test`
 - **کامپایل Release (`:app:compileReleaseKotlin`):** **۰ خطا، ۰ هشدار** (`compileReleaseJavaWithJavac`، `mergeDexRelease`، `lintVitalRelease` و `assembleDebug` همگی موفق)
-- **Android Lint (`:app:lintDebug`):** **۰ خطا، ۷۷ هشدار غیربحرانی** (`GradleDependency:24, IconLocation:13, NewerVersionAvailable:10, UnusedResources:7, InlinedApi:6, IconLauncherShape:5, ApplySharedPref:3, UseKtx:3, AndroidGradlePluginVersion:2, MonochromeLauncherIcon:2, OldTargetApi:1, RedundantLabel:1`)
-- **خروجی APK دیباگ:** `app/build/outputs/apk/debug/app-debug.apk` (**۴۸٬۱۹۲٬۱۶۶ بایت** / ~۴۶٫۰ مگابایت)
+- **Android Lint (`:app:lintDebug`):** **۰ خطا، ۷۴ هشدار غیربحرانی** (کاهش از **۸۱ → ۷۴** پس از رفع `ApplySharedPref:3`, `UseKtx:3`, `RedundantLabel:1`؛ باقی‌مانده: `GradleDependency:24, IconLocation:13, UnusedResources:11, NewerVersionAvailable:10, InlinedApi:6, IconLauncherShape:5, AndroidGradlePluginVersion:2, MonochromeLauncherIcon:2, OldTargetApi:1`)
+- **بررسی `rememberInfiniteTransition` در `app/src/main`:** صفر مورد جدید در فازهای ۲۵ تا ۳۲ (تنها مورد پیشین: `SyncedCountdown.kt:124`).
+- **خروجی APK دیباگ:** `app/build/outputs/apk/debug/app-debug.apk` (**۴۸٬۵۹۱٬۲۵۷ بایت** / ~۴۶٫۳ مگابایت)
 - **CI (`.github/workflows/android-ci.yml`):**
   - اجرا: `:app:testDebugUnitTest :app:assembleDebug :app:lintDebug`
   - بررسی Release: `:app:assembleRelease` هنگام موجود بودن keystore امضای انتشار، و در غیر این صورت `:app:compileReleaseKotlin :app:compileReleaseJavaWithJavac :app:mergeDexRelease :app:lintVitalRelease` (به دلیل الزام عدم تغییر `signingConfigs.release` در `app/build.gradle.kts`).
@@ -73,11 +95,12 @@
 
 ---
 
-## ۵. شکاف‌های شناخته‌شده و موارد پیش از انتشار عمومی
+## ۵. شکاف‌های شناخته‌شده و چک‌لیست پیش از انتشار عمومی
 
-1. **`applicationId` موقت:** هنوز مقدار `com.aistudio.jambazi.kqvmpx` در `app/build.gradle.kts` قرار دارد و باید پیش از انتشار در استورها تصمیم‌گیری شود.
-2. **کوچک‌سازی R8 غیرفعال است:** `isMinifyEnabled = false` در `buildTypes.release`. قوانین اولیه در `app/proguard-rules.pro` نوشته شده‌اند اما یک ساخت Release با `isMinifyEnabled = true` هنوز روی Tink، Compose، Room و کدگذارها راستی‌آزمایی نشده است.
+1. **`applicationId` موقت:** هنوز مقدار `com.aistudio.jambazi.kqvmpx` در `app/build.gradle.kts` قرار دارد و باید پیش از انتشار در استورها نهایی شود.
+2. **کوچک‌سازی R8 غیرفعال است:** `isMinifyEnabled = false` در `buildTypes.release`. قوانین هدفمند در `app/proguard-rules.pro` سخت‌سازی شده‌اند، اما یک ساخت Release واقعی با `isMinifyEnabled = true` هنوز باید روی Tink، Compose، Room و کدگذارها راستی‌آزمایی شود.
 3. **امضای Release:** فایل `my-upload-key.jks` در مخزن/CI وجود ندارد؛ بنابراین `:app:packageRelease` نیازمند تأمین keystore واقعی از طریق متغیرهای محیطی `KEYSTORE_PATH`، `STORE_PASSWORD` و `KEY_PASSWORD` است.
-4. **هشدارهای غیربحرانی باقی‌مانده Lint:** `:app:lintDebug` با **۰ خطا** و **۷۷ هشدار** عبور می‌کند. کامپایل Release Kotlin (**۰ هشدار**) پاک است.
+4. **هشدارهای غیربحرانی باقی‌مانده Lint:** `:app:lintDebug` با **۰ خطا** و **۷۴ هشدار** (عمدتاً به‌روزرسانی وابستگی‌ها/آیکون‌ها/منابع استفاده نشده) عبور می‌کند.
 5. **نام قالب پیش‌فرض مانیفست:** `Theme.MyApplication` در `AndroidManifest.xml` و `themes.xml` هنوز نام قالب اولیه پروژه است.
-6. **آزمون دستگاه‌های فیزیکی متعدد:** آزمون شبکه واقعی چندگوشی (Wi-Fi/Hotspot/Bluetooth) با بیش از چند دستگاه همچنان خارج از محیط ابری است و باید پیش از انتشار عمومی کامل اجرا شود.
+6. **آزمون دستگاه‌های فیزیکی متعدد:** آزمون شبکه واقعی چندگوشی (Wi-Fi/Hotspot/Bluetooth) با ۲ تا ۱۲ دستگاه واقعی خارج از محیط ابری است و باید پیش از انتشار عمومی کامل اجرا شود.
+

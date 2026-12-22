@@ -5,6 +5,7 @@ import android.content.SharedPreferences
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import android.util.Base64
+import androidx.core.content.edit
 import com.example.security.DeviceIdentityHandle
 import com.example.security.HpkeKeyStoreBackend
 import com.example.security.IdentityKeyAlgorithm
@@ -111,11 +112,11 @@ class AndroidKeyStoreIdentityStore(
 
     @Synchronized
     override fun deleteIdentity(alias: String) {
-        prefs.edit()
-            .remove(algKey(alias))
-            .remove(wrappedSeedKey(alias))
-            .remove(pubKey(alias))
-            .commit()
+        prefs.edit {
+            remove(algKey(alias))
+            remove(wrappedSeedKey(alias))
+            remove(pubKey(alias))
+        }
         try {
             val ks = KeyStore.getInstance(ANDROID_KEYSTORE_PROVIDER).apply { load(null) }
             val ksAlias = keystoreAliasFor(alias)
@@ -164,10 +165,10 @@ class AndroidKeyStoreIdentityStore(
 
     @Synchronized
     override fun deleteHpkeKeyPair(alias: String) {
-        prefs.edit()
-            .remove(hpkeWrappedKey(alias))
-            .remove(hpkePubKey(alias))
-            .commit()
+        prefs.edit {
+            remove(hpkeWrappedKey(alias))
+            remove(hpkePubKey(alias))
+        }
     }
 
     private fun createAndWrapEd25519(alias: String): DeviceIdentityHandle {
@@ -236,10 +237,10 @@ class AndroidKeyStoreIdentityStore(
         kpg.initialize(spec)
         val keyPair = kpg.generateKeyPair()
 
-        prefs.edit()
-            .putString(algKey(alias), IdentityKeyAlgorithm.ECDSA_P256.name)
-            .putString(pubKey(alias), Base64.encodeToString(keyPair.public.encoded, Base64.NO_WRAP))
-            .commit()
+        prefs.edit {
+            putString(algKey(alias), IdentityKeyAlgorithm.ECDSA_P256.name)
+            putString(pubKey(alias), Base64.encodeToString(keyPair.public.encoded, Base64.NO_WRAP))
+        }
 
         val publicIdentity = PeerPublicIdentity.fromPublicKey(
             algorithm = IdentityKeyAlgorithm.ECDSA_P256,

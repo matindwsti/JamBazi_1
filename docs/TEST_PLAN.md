@@ -87,17 +87,22 @@
 - کامپایل بسته دیباگ و اجرای آزمون‌ها (ویندوز): `gradlew.bat :app:assembleDebug :app:testDebugUnitTest :app:lintDebug --console=plain`
 - بررسی Release در CI بدون keystore انتشار: `./gradlew :app:compileReleaseKotlin :app:compileReleaseJavaWithJavac :app:mergeDexRelease :app:lintVitalRelease --console=plain`
 
-### ۲.۱ وضعیت به‌روز مجموعه آزمون مخزن (هم‌گام با `docs/PROJECT_STATUS.md` — فازهای ۲۵ و ۲۶)
-- شمارش واقعی فایل‌ها و متدها در مخزن: **۱۱۲ فایل تست واحد/Robolectric (`۴۷۰` متد `@Test`؛ ۴۷۰/۴۷۰ موفق در ۱۱۱ suite XML، ۰ خطا، ۰ ناموفق، ۰ ردشده)** + **۱ فایل `androidTest` (`۱` متد `@Test`)**.
-- وضعیت ساخت و Lint: `:app:compileReleaseKotlin` با **۰ خطا و ۰ هشدار**؛ `:app:lintDebug` با **۰ خطا و ۷۷ هشدار غیربحرانی** (`GradleDependency:24, IconLocation:13, NewerVersionAvailable:10, UnusedResources:7, InlinedApi:6, IconLauncherShape:5, ApplySharedPref:3, UseKtx:3, AndroidGradlePluginVersion:2, MonochromeLauncherIcon:2, OldTargetApi:1, RedundantLabel:1`)؛ `:app:compileReleaseJavaWithJavac`، `:app:mergeDexRelease`، `:app:lintVitalRelease` و `:app:assembleDebug` (`48,192,166` بایت) همگی موفق.
-- بررسی انیمیشن‌های نامحدود در `app/src/main`: صفر مورد جدید `rememberInfiniteTransition` در فازهای ۲۵ و ۲۶ (تنها مورد فعال پیشین: `SyncedCountdown.kt:124`).
+### ۲.۱ وضعیت به‌روز مجموعه آزمون مخزن (هم‌گام با `docs/PROJECT_STATUS.md` — فازهای ۲۵ تا ۳۲)
+- شمارش واقعی فایل‌ها و متدها در مخزن: **۱۱۹ فایل تست واحد/Robolectric (`۵۰۴` متد `@Test`؛ ۵۰۴/۵۰۴ موفق در ۱۱۸ suite XML، ۰ خطا، ۰ ناموفق، ۰ ردشده)** + **۱ فایل `androidTest` (`۱` متد `@Test`)**.
+- وضعیت ساخت و Lint: `:app:compileReleaseKotlin` با **۰ خطا و ۰ هشدار**؛ `:app:lintDebug` با **۰ خطا و ۷۴ هشدار غیربحرانی** (کاهش از **۸۱ → ۷۴** پس از رفع `ApplySharedPref:3`, `UseKtx:3`, `RedundantLabel:1`؛ باقی‌مانده: `GradleDependency:24, IconLocation:13, UnusedResources:11, NewerVersionAvailable:10, InlinedApi:6, IconLauncherShape:5, AndroidGradlePluginVersion:2, MonochromeLauncherIcon:2, OldTargetApi:1`)؛ `:app:compileReleaseJavaWithJavac`، `:app:mergeDexRelease`، `:app:lintVitalRelease` و `:app:assembleDebug` (`48,591,257` بایت) همگی موفق.
+- بررسی انیمیشن‌های نامحدود در `app/src/main`: صفر مورد جدید `rememberInfiniteTransition` در فازهای ۲۵ تا ۳۲ (تنها مورد فعال پیشین: `SyncedCountdown.kt:124`).
+- مجموعه‌های جدید و کلیدی فازهای ۲۷ تا ۳۲:
+  - `BotDifficultyDeterministicTest` (۶ آزمون خالص JVM: قطعیت، قانونمندی و تمایز تاکتیکی `EASY`/`MEDIUM`/`HARD` روی هر ۶ موتور ربات)
+  - `CustomizationAndBotDifficultyRobolectricTest` (۵ آزمون Robolectric در نمای `360×640dp`: `InGameQuickSettingsSheet`، حفظ `VICTORY_GOLD` در `TableThemeOverride.resolve`، انتخابگر دشواری `SoloAiGamePickerDialog`، کارت شخصی‌سازی `RoomLobbyScreen` و پایداری تنظیمات در `InMemoryAppPreferencesRepository`)
+  - `PassAndPlayUiRobolectricTest` و `PassAndPlaySessionControllerTest` (پوشش دورهمی تک‌گوشی آفلاین ۶ بازی با سپر حریم خصوصی HPKE)
+  - `RoomLobbyQrRobolectricTest` (دکمه و دیالوگ QR دعوت ISO/IEC 18004 و نشان تأیید SAS)
 - مجموعه‌های جدید فاز ۲۵ («مافیا بدون راوی»):
   - `MafiaStateMachineAndConfidentialityTest` (۷ آزمون: قوانین، تعهد، محرمانگی HPKE، اقدامات شبانه هم‌اندازه و گذر مراحل راوی)
   - `MafiaLifecycleDriverTest` (۳ آزمون: چرخه حیات actor-confined در `MafiaLifecycleDriver`)
   - `MafiaSqliteConfidentialityAndRecoveryRobolectricTest` (۲ آزمون: محرمانگی بایت‌به‌بایت SQLite و بازیابی کرش)
   - `MafiaLoopbackTcpIntegrationTest` (۱ آزمون: خوشه ۵ گره‌ای TCP واقعی `127.0.0.1` با Raft و HPKE)
-  - `MafiaUiRobolectricTest` (۹ آزمون: UI فارسی RTL مافیا؛ بازآزمایی مجدد ۹/۹ موفق پس از رفع هشدار `MafiaPhasePanels.kt:1050`)
-- پوشش UI فاز ۲۶ (۱۳ suite / ۶۵ آزمون در `testDebugUnitTest`): `HokmUiRobolectricTest` (۵)، `ChaharBargVisualAndSettingsRobolectricTest` (۸)، `ChaharBargUiRobolectricTest` (۴)، `UnoUiRobolectricTest` (۴)، `UnoVariantsUiRobolectricTest` (۵)، `HaftKhabisUiRobolectricTest` (۳)، `Phase20HaftKhabisAndUnoUiRobolectricTest` (۶)، `MenschUiRobolectricTest` (۴)، `DotsAndBoxesAndGameSwitcherUiRobolectricTest` (۶)، `SpyUiRobolectricTest` (۳)، `SpyVariantsUiRobolectricTest` (۴)، `CodenamesUiRobolectricTest` (۴) و `MafiaUiRobolectricTest` (۹).
+  - `MafiaUiRobolectricTest` (۹ آزمون: UI فارسی RTL مافیا)
+- پوشش UI فاز ۲۶ (۱۳ suite / ۶۵ آزمون در `testDebugUnitTest`): `HokmUiRobolectricTest`، `ChaharBargVisualAndSettingsRobolectricTest`، `ChaharBargUiRobolectricTest`، `UnoUiRobolectricTest`، `UnoVariantsUiRobolectricTest`، `HaftKhabisUiRobolectricTest`، `Phase20HaftKhabisAndUnoUiRobolectricTest`، `MenschUiRobolectricTest`، `DotsAndBoxesAndGameSwitcherUiRobolectricTest`، `SpyUiRobolectricTest`، `SpyVariantsUiRobolectricTest`، `CodenamesUiRobolectricTest` و `MafiaUiRobolectricTest`.
 - مجموعه‌های بازآرایی کنترلر نشست و UX تک‌نفره:
   - `SessionSnapshotBuilderTest`، `SessionSocialManagerTest`، `SessionBotCoordinatorTest`، `SessionGameCommandHandlerTest`، `SessionTimerCoordinatorTest`، `SessionShutdownRaceTest`
   - آزمون‌های واحد ۹ درایور چرخه حیات: `DotsAndBoxesLifecycleDriverTest`، `MenschLifecycleDriverTest`، `UnoLifecycleDriverTest`، `HaftKhabisLifecycleDriverTest`، `ChaharBargLifecycleDriverTest`، `HokmLifecycleDriverTest`، `SpyLifecycleDriverTest`، `CodenamesLifecycleDriverTest` و `MafiaLifecycleDriverTest`

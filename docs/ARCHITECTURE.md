@@ -168,21 +168,25 @@
 - **امنیت محلی (فازهای ۵ و ۹؛ `docs/SECURITY.md`):** کلید هویت و جفت‌کلید HPKE دستگاه در `AndroidKeyStore` (`ECDSA P-256` سخت‌افزاری، `Ed25519` و `HPKE_X25519` پیچیده‌شده با کلید اصلی AEAD)، دست‌دادن X25519 + HKDF-SHA256 + SAS، کانال E2E `AES-256-GCM` (`JBS1`) و بسته‌بندی `HPKE` (`Google Tink 1.16.0` / `JBH1` و `JBCD`).
 - **انتقال آفلاین، چندبازی و کاتالوگ کامل ۹ بازی (فازهای ۷A تا ۱۵):** شبکه واقعی آفلاین، اتصال تولیدی `JamBaziSessionManager`، تغییر بازی درون همان اتاق و هر ۹ بازی کامل با گیم‌پلی زنده فارسی RTL («اسم فامیل»، «نقطه و خط»، «جاسوس»، «کدنیمز»، «اونو» با ۵ حالت، «هفت خبیث»، «چهاربرگ / پاسور»، «خفاشی» و «یوگی») آماده و به‌طور کامل آزمایش شده‌اند.
 
-### ۳.۴ به‌روزرسانی معماری فعلی (کاتالوگ ۱۲ بازی، مافیا بدون راوی، کیت بصری فاز ۲۶ و بازآرایی نشست)
-- **رجیستری فعلی (`DefaultGameRegistry.create()`):** علاوه بر ۹ بازی پیشین، بازی‌های **«حکم» (`hokm`)**، **«منچ» (`mensch`)** و **«مافیا بدون راوی» (`mafia` — فاز ۲۵)** ثبت شده‌اند (مجموع **۱۲ بازی**). **۶ بازی** (`حکم`، `منچ`، `چهاربرگ`، `هفت خبیث`، `اونو` و `نقطه و خط`) دارای هوش مصنوعی آفلاین (تک‌نفره/ربات لابی) و **۶ بازی** دیگر صرفاً چندنفره انسانی هستند.
+### ۳.۴ به‌روزرسانی معماری فعلی (کاتالوگ ۱۲ بازی، مافیا بدون راوی، کیت بصری، Pass-and-Play و سخت‌سازی انتشار — فازهای ۲۵ تا ۳۲)
+- **رجیستری فعلی (`DefaultGameRegistry.create()`):** علاوه بر ۹ بازی پیشین، بازی‌های **«حکم» (`hokm`)**، **«منچ» (`mensch`)** و **«مافیا بدون راوی» (`mafia` — فاز ۲۵)** ثبت شده‌اند (مجموع **۱۲ بازی**). **۶ بازی** (`حکم`، `منچ`، `چهاربرگ`، `هفت خبیث`، `اونو` و `نقطه و خط`) دارای هوش مصنوعی آفلاین (تک‌نفره/ربات لابی با ۳ سطح دشواری قطعی) و **۶ بازی** دیگر صرفاً چندنفره انسانی هستند.
 - **مافیا بدون راوی (`com.example.game.mafia.*`, `session/games/lifecycle/MafiaLifecycleDriver.kt`, `ui/mafia/*`):**
   - پشتیبانی از `۵..۱۲` بازیکن با نقش‌های مهروموم‌شده با **HPKE (RFC 9180)**، اقدامات شبانه هم‌اندازه مهروموم‌شده (جلوگیری از نشت طول/نوع عمل در شبکه یا لاگ Raft)، گزارش‌های محرمانه کارآگاه و گذر خودکار مراحل راوی.
   - متصل به `SyncedTimerKeys.MAFIA_PHASE` در `SessionTimerCoordinator` و ۷ اکشن اختصاصی در `SessionGateway` / `SessionGameCommandHandler`.
-- **انتخابگر تک‌نفره (`SoloAiGamePickerDialog`):** کارت هوش مصنوعی در `HomeScreen` هر ۶ بازی دارای ربات را نمایش می‌دهد و به دیالوگ راه‌اندازی تک‌نفره هر بازی متصل است.
-- **تفکیک ماژولار کنترلر نشست (`com.example.session.*` — کاهش `LiveSessionRuntimeController.kt` از ~۶٬۵۰۳ به ۲٬۸۹۵ خط به‌عنوان نمای Actor/Transport/Governance):**
+- **انتخابگر تک‌نفره (`SoloAiGamePickerDialog`) و دشواری قطعی ربات‌ها (فاز ۳۱):** هر ۶ بازی ربات‌دار از `BotDifficulty` (`EASY`/`MEDIUM`/`HARD`) بذرپذیر از وضعیت دست/نوبت پشتیبانی می‌کنند و تنظیمات `botDifficulty`، `tableThemeOverride`، `cardBackTheme` و `largeCardMode` از طریق `AppPreferences` و `InGameQuickSettingsSheet` به‌صورت زنده اعمال می‌شوند.
+- **تفکیک ماژولار کنترلر نشست (`com.example.session.*` — کاهش `LiveSessionRuntimeController.kt` از ~۶٬۵۰۳ به ۲٬۹۰۰ خط به‌عنوان نمای Actor/Transport/Governance):**
   - `session/snapshot/SessionSnapshotBuilder.kt`: ساخت خالص و بدون اثر جانبی `LiveSessionUiSnapshot`.
   - `session/social/SessionSocialManager.kt`: مدیریت actor-confined چت، واکنش‌ها، کل‌کل‌های رومیزی و انقضای TTL.
-  - `session/games/SessionBotCoordinator.kt`: زمان‌بندی نوبت ربات، کول‌داون ایموت و حذف FIFO کلیدهای تکراری با سقف ۱۲۸.
+  - `session/games/SessionBotCoordinator.kt`: زمان‌بندی نوبت ربات، دشواری زنده ربات (`currentBotDifficulty`)، کول‌داون ایموت و حذف FIFO کلیدهای تکراری با سقف ۱۲۸.
   - `session/games/SessionGameCommandHandler.kt`: اعتبارسنجی، تولید `ActionId` و رمزگذاری باینری فرمان‌های ۱۲ بازی (شامل ۷ فرمان مافیا).
   - `session/runtime/SessionTimerCoordinator.kt`: محاسبه تایمرهای همگام‌شده (از جمله `SyncedTimerKeys.MAFIA_PHASE`) و انقضای تایمرهای منطقی در رهبر.
   - `session/games/lifecycle/CardGameBotPacing.kt` و **۹ درایور چرخه حیات بازی** (`DotsAndBoxes`, `Mensch`, `Uno`, `HaftKhabis`, `ChaharBarg`, `Hokm`, `Spy`, `Codenames`, `Mafia`).
   - سخت‌سازی `shutdown()` / `onActor()`، سقف FIFO ۲۵۶ برای `seenSocialEventIds` و مدیریت ایمن `CancellationException` در `leaveRoomGracefully()`.
-- **کیت بصری مشترک میز بازی (فاز ۲۶ — `ui/components/GameTableVisuals.kt`):**
-  - ارائه `GameTableAtmosphere`، `GameAtmosphericBackdrop`، `GameAtmosphereOverlay`، `GamePhaseTimerPill`، `CompactGamePhaseTimerPill`، `GameMomentBanner`، `HoldToRevealSecretCard`، `MatchVictoryHeader` و `Modifier.playableCardLift` (با ترنزیشن‌های محدود و سازگار با Robolectric، بدون افزودن `rememberInfiniteTransition`).
-  - اعمال‌شده روی **مافیا بدون راوی** و **۸ بازی اصلی** (`حکم`، `چهاربرگ`، `اونو`، `هفت خبیث`، `منچ`، `نقطه و خط`، `جاسوس` و `کدنیمز`).
+- **تجربه تک‌گوشی آفلاین (`com.example.ui.passandplay.*` — فاز ۲۹):** `PassAndPlaySessionController` بدون وابستگی شبکه یا نخ اضافه، ۶ ماشین وضعیت واقعی (`mensch`, `dots_and_boxes`, `mafia`, `spy`, `khafashi`, `yogi`) و صفحات Compose را با سپر حفظ حریم خصوصی (`PassDeviceHandoffOverlay`) و کلیدهای HPKE موقت درون‌حافظه‌ای اجرا می‌کند و در `clearState()` / `clearSession()` کلیدها و کش‌های نقش را پاک می‌کند (`clearSecrets()`).
+- **QR دعوت آفلاین (فاز ۲۸):** پیاده‌سازی خالص Kotlin بدون وابستگی خارجی از ISO/IEC 18004 (نسخه‌های ۱ تا ۱۰، سطح EC-M) در `RoomInviteQrCode` درون `RoomLobbyScreen`.
+- **کیت بصری مشترک و بازطراحی `Compose Canvas` (فازهای ۲۶، ۲۷ و ۳۰):**
+  - `GameTableVisuals.kt`: ارائه `GameTableAtmosphere`، `GameAtmosphericBackdrop`، `GameAtmosphereOverlay`، `GamePhaseTimerPill`، `CompactGamePhaseTimerPill`، `GameMomentBanner`، `HoldToRevealSecretCard`، `MatchVictoryHeader`، `Modifier.playableCardLift` و `LocalJamBaziTableVisualPrefs` (با حفظ `VICTORY_GOLD` در نتایج).
+  - نگهداشت کارت پایانی بازی‌های کارتی (`rememberPostMatchResultsHold` / `PostMatchFinalCardHoldOverlay`)، رفع مختصات RTL منچ و وسط‌چین LTR حکم (فاز ۲۷).
+  - بازطراحی برداری `Compose Canvas` برای اونو، منچ، اسم فامیل، کدنیمز، یوگی و خفاشی بدون افزودن هیچ `rememberInfiniteTransition`.
+- **سخت‌سازی انتشار (فاز ۳۲):** تکمیل قواعد R8/ProGuard در `app/proguard-rules.pro` (Tink shaded protobuf، `JamBaziDatabase`، `RoomRaftStorage`، `enum values()/valueOf()` در پکیج‌های اصلی)، پاک‌سازی ایمن هشدارهای Lint (`AndroidKeyStoreIdentityStore` و `AndroidManifest.xml`).
 - وضعیت جامع و شکاف‌های باقی‌مانده در `docs/PROJECT_STATUS.md` نگهداری می‌شود.

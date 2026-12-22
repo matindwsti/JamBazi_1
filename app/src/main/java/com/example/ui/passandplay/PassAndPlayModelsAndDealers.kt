@@ -113,15 +113,28 @@ internal fun sanitizePassAndPlayPlayerNames(rawNames: List<String>): List<String
 internal class PassAndPlayMafiaDealer(
     private val roomId: RoomId,
     private val dealerPlayerId: PlayerId,
-    private val keyPairsByPlayer: Map<PlayerId, PrivatePayloadSealer.HpkeRecipientKeyPair>,
-    private val publicKeysByPlayer: Map<PlayerId, HpkePublicKey>,
+    keyPairsByPlayer: Map<PlayerId, PrivatePayloadSealer.HpkeRecipientKeyPair>,
+    publicKeysByPlayer: Map<PlayerId, HpkePublicKey>,
     private val random: SecurityRandom,
     private val sealerHook: HiddenStateSealerHook = HpkeHiddenStateSealerHook()
 ) {
+    private val keyPairsByPlayer: MutableMap<PlayerId, PrivatePayloadSealer.HpkeRecipientKeyPair> =
+        keyPairsByPlayer.toMutableMap()
+    private val publicKeysByPlayer: MutableMap<PlayerId, HpkePublicKey> =
+        publicKeysByPlayer.toMutableMap()
     private var secretBundle: MafiaDealerSecretBundle? = null
     private var secretBundleMatchId: String? = null
     private val cachedRoleCards = HashMap<PlayerId, MafiaPrivateRoleCard>()
     private var cachedRoleCardMatchId: String? = null
+
+    fun clearSecrets() {
+        keyPairsByPlayer.clear()
+        publicKeysByPlayer.clear()
+        secretBundle = null
+        secretBundleMatchId = null
+        cachedRoleCards.clear()
+        cachedRoleCardMatchId = null
+    }
 
     fun createInitialDealCommand(
         state: MafiaMatchState,
@@ -344,13 +357,24 @@ internal class PassAndPlayMafiaDealer(
 internal class PassAndPlaySpyDealer(
     private val roomId: RoomId,
     private val dealerPlayerId: PlayerId,
-    private val keyPairsByPlayer: Map<PlayerId, PrivatePayloadSealer.HpkeRecipientKeyPair>,
-    private val publicKeysByPlayer: Map<PlayerId, HpkePublicKey>,
+    keyPairsByPlayer: Map<PlayerId, PrivatePayloadSealer.HpkeRecipientKeyPair>,
+    publicKeysByPlayer: Map<PlayerId, HpkePublicKey>,
     private val random: SecurityRandom,
     private val sealerHook: HiddenStateSealerHook = HpkeHiddenStateSealerHook()
 ) {
+    private val keyPairsByPlayer: MutableMap<PlayerId, PrivatePayloadSealer.HpkeRecipientKeyPair> =
+        keyPairsByPlayer.toMutableMap()
+    private val publicKeysByPlayer: MutableMap<PlayerId, HpkePublicKey> =
+        publicKeysByPlayer.toMutableMap()
     private val dealerBundles = HashMap<String, com.example.game.spy.SpyDealerSecretBundle>()
     private val cachedRoleCards = HashMap<String, SpyPrivateRoleCard>()
+
+    fun clearSecrets() {
+        keyPairsByPlayer.clear()
+        publicKeysByPlayer.clear()
+        dealerBundles.clear()
+        cachedRoleCards.clear()
+    }
 
     fun createRoundDealCommand(
         state: SpyMatchState,

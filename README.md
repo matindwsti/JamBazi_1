@@ -24,10 +24,12 @@
 
 ---
 
-## تجربه تک‌نفره و اصلاحات رابط کاربری
+## تجربه تک‌نفره، دورهمی تک‌گوشی و رابط کاربری (فازهای ۲۷ تا ۳۱)
 
-- کارت «بازی تک‌نفره با هوش مصنوعی» در صفحه اصلی (`HomeScreen`) پنجره **انتخابگر ۶ بازی (`SoloAiGamePickerDialog`)** را باز می‌کند و هر بازی مستقیم به دیالوگ راه‌اندازی تک‌نفره همان بازی متصل است.
-- چیدمان برچسب‌ها و دکمه‌ها در دیالوگ‌های راه‌اندازی تک‌نفره (`SoloChaharBargSetupDialog`، `SoloHokmSetupDialog`، `SoloMenschSetupDialog`، `SoloCardGameSetupDialog`) برای نمایش بدون بریدگی در صفحه‌های باریک گوشی اصلاح شده است.
+- **صفحه اصلی و لابی بازطراحی‌شده (فاز ۲۸):** شبکه ۲×۲ بالای صفحه (`HomeScreen`)، کاتالوگ ۲×۲ به ترتیب محبوبیت ۱۲ بازی، لابی ارتقایافته (`RoomLobbyScreen`) و **کد QR دعوت آفلاین ISO/IEC 18004** (نسخه‌های ۱ تا ۱۰، EC-M) بدون هیچ وابستگی خارجی (`RoomInviteQrCode`).
+- **دورهمی تک‌گوشی آفلاین — Pass-and-Play (فاز ۲۹):** بازی روی یک گوشی برای ۶ بازی (`منچ`، `نقطه و خط`، `مافیا`، `جاسوس`، `خفاشی` و `یوگی`) با بازاستفاده از ماشین‌های وضعیت و صفحات واقعی و سپر حفظ حریم خصوصی مبتنی بر HPKE درون‌حافظه‌ای (با پاک‌سازی کلیدهای موقت هنگام خروج/بازنشانی).
+- **هوش مصنوعی با ۳ سطح دشواری و شخصی‌سازی زنده (فاز ۳۱):** انتخاب قطعی `BotDifficulty` (`آسان` / `متوسط` / `حرفه‌ای`) روی هر ۶ بازی ربات‌دار، همراه با شیت سریع `InGameQuickSettingsSheet` (سرعت، سطح هوش مصنوعی، `TableThemeOverride`، `GlobalCardBackTheme`، `largeCardMode`، صدا و لرزش) در گیم‌پلی، Pass-and-Play، انتخابگر تک‌نفره (`SoloAiGamePickerDialog`) و لابی.
+- **بازطراحی بصری Canvas و بهبود تجربه بازی (فازهای ۲۷ و ۳۰):** رفع تراز لمس RTL در منچ، وسط‌چین LTR کارت‌های میز حکم، ریتم خوانای ربات‌های کارتی و نگهداشت کارت آخر (`PostMatchFinalCardHoldOverlay`)، به همراه طراحی برداری `Compose Canvas` برای اونو، منچ، اسم فامیل، کدنیمز، یوگی و خفاشی.
 
 ---
 
@@ -38,7 +40,7 @@
   - دست‌دادن احرازشده `X25519` + امضای هویت (`Ed25519` / `ECDSA P-256` در `AndroidKeyStore`) + کد تأیید ۶ رقمی SAS
   - کانال `AES-256-GCM` با پنجره لغزان ضدبازپخش (`JBS1`)
   - مهروموم کردن کارت‌ها و نقش‌های مخفی با **HPKE (RFC 9180)** بدون افشای متن ساده در لاگ Raft یا شبکه
-- **ساختار کنترلر نشست (`com.example.session.*` — کاهش `LiveSessionRuntimeController.kt` از ~۶٬۵۰۳ به ۲٬۸۹۵ خط):**
+- **ساختار کنترلر نشست (`com.example.session.*` — کاهش `LiveSessionRuntimeController.kt` از ~۶٬۵۰۳ به ۲٬۹۰۰ خط):**
   - `snapshot/SessionSnapshotBuilder.kt`: ساخت خالص و بدون اثر جانبی `LiveSessionUiSnapshot`
   - `social/SessionSocialManager.kt`: مدیریت actor-confined چت، واکنش‌ها، کل‌کل‌های رومیزی و انقضای TTL
   - `games/SessionBotCoordinator.kt`: زمان‌بندی نوبت ربات، کول‌داون ایموت ربات و حذف قدیمی‌ترین کلیدهای تکراری با سقف FIFO ۱۲۸
@@ -59,8 +61,8 @@
 
 ## وضعیت آزمون‌ها، ساخت و CI
 
-- مجموعه آزمون فعلی مخزن: **۱۱۲ فایل تست واحد/Robolectric** (**۴۷۰** متد `@Test`؛ اجرای **۴۷۰/۴۷۰ موفق** در ۱۱۱ suite XML، ۰ خطا، ۰ ناموفق، ۰ ردشده) + **۱ فایل `androidTest`** (**۱** متد `@Test`).
-- کامپایل Release (`:app:compileReleaseKotlin`): **۰ خطا، ۰ هشدار**؛ Lint دیباگ (`:app:lintDebug`): **۰ خطا، ۷۷ هشدار غیربحرانی**؛ خروجی `app-debug.apk`: **۴۸٬۱۹۲٬۱۶۶ بایت**.
+- مجموعه آزمون فعلی مخزن: **۱۱۹ فایل تست واحد/Robolectric** (**۵۰۴** متد `@Test`؛ اجرای **۵۰۴/۵۰۴ موفق** در **۱۱۸ suite XML**، ۰ خطا، ۰ ناموفق، ۰ ردشده) + **۱ فایل `androidTest`** (**۱** متد `@Test`).
+- کامپایل Release (`:app:compileReleaseKotlin`): **۰ خطا، ۰ هشدار**؛ Lint دیباگ (`:app:lintDebug`): **۰ خطا، ۷۴ هشدار غیربحرانی** (کاهش از ۸۱ پس از پاک‌سازی `ApplySharedPref`/`UseKtx`/`RedundantLabel`)؛ خروجی `app-debug.apk`: **۴۸٬۵۹۱٬۲۵۷ بایت**.
 - پایپ‌لاین GitHub Actions (`.github/workflows/android-ci.yml`) اجرا می‌کند:
   - `./gradlew :app:testDebugUnitTest :app:assembleDebug :app:lintDebug --console=plain`
   - بررسی ساخت Release (`:app:assembleRelease` در صورت وجود keystore امضا، و در غیر این صورت `:app:compileReleaseKotlin :app:compileReleaseJavaWithJavac :app:mergeDexRelease :app:lintVitalRelease`)

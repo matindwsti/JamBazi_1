@@ -210,6 +210,10 @@ class PassAndPlaySessionController {
         _uiState.value = null
     }
 
+    fun clearSession() {
+        exitSession()
+    }
+
     fun tickLogicalClock(deltaMs: Long) {
         if (deltaMs <= 0L) return
         logicalClockMs += deltaMs
@@ -856,6 +860,8 @@ class PassAndPlaySessionController {
     }
 
     private fun clearState() {
+        mafiaDealer?.clearSecrets()
+        spyDealer?.clearSecrets()
         menschSm = null
         dotsSm = null
         mafiaSm = null

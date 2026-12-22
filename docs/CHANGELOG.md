@@ -1,5 +1,28 @@
 # تاریخچه تغییرات (CHANGELOG)
 
+## [1.2.0-phase27-32] — فازهای ۲۷ تا ۳۲ (اصلاحات دستگاه واقعی، QR آفلاین، Pass-and-Play، Canvas، هوش مصنوعی و سخت‌سازی انتشار)
+
+### افزوده‌شده و بهبودیافته
+- **فاز ۲۷ — رفع اشکالات واقعی گیم‌پلی و ریتم بازی‌های کارتی:**
+  - رفع باگ آینه‌ای شدن لمس RTL در **منچ** با مختصات یکپارچه `LayoutDirection.Ltr` + `Alignment.TopStart` + `.absoluteOffset`.
+  - رفع تراز راست‌چین کارت‌های وسط میز در **حکم** با وسط‌چین LTR.
+  - تنظیم ریتم ربات‌های کارتی (`SLOW`/`NORMAL`/`FAST`)، برجسته‌سازی «آخرین حرکت» و افزودن نگهداشت کارت پایانی پیش از صفحه نتایج (`rememberPostMatchResultsHold` و `PostMatchFinalCardHoldOverlay`) در حکم، چهاربرگ، اونو و هفت خبیث.
+- **فاز ۲۸ — بازطراحی `HomeScreen`، `RoomLobbyScreen` و QR دعوت آفلاین:**
+  - چیدمان ۲×۲ بالای `HomeScreen` و کاتالوگ ۲×۲ به ترتیب محبوبیت ۱۲ بازی، ارتقای بصری `RoomLobbyScreen` و افزودن مولد/کارت QR تمام‌کوتلین و بدون وابستگی خارجی مطابق ISO/IEC 18004 (نسخه‌های ۱ تا ۱۰، سطح EC-M) در `RoomInviteQrCode`.
+- **فاز ۲۹ — دورهمی تک‌گوشی آفلاین (`بازی روی یک گوشی` / Pass-and-Play):**
+  - پشتیبانی آفلاین بدون شبکه برای ۶ بازی (`mensch`، `dots_and_boxes`، `mafia`، `spy`، `khafashi`، `yogi`) با بازاستفاده کامل از `*StateMachine`ها و صفحات Compose واقعی به‌همراه سپر حریم خصوصی HPKE درون‌حافظه‌ای (`PassDeviceHandoffOverlay`).
+- **فاز ۳۰ (A و B) — بازطراحی بصری تمام‌برداری با `Compose Canvas`:**
+  - بازطراحی اونو (کارت‌های بیضی مورب و دسته سه‌کارته) و منچ (تخته گردویی، مهره‌های براق سه‌بعدی و تاس لبه‌دار سه‌بعدی) در فاز ۳۰A؛ اسم فامیل (دفتر خط‌دار فارسی و مهر حرف)، کدنیمز (کارت‌های پرونده و مهر جاسوسی)، یوگی (کارت‌های مصور رومیزی) و خفاشی (قاب‌های شبانه مهتابی) در فاز ۳۰B.
+- **فاز ۳۱ — سطح هوش مصنوعی قطعی (`BotDifficulty`) و شخصی‌سازی زنده میز بازی:**
+  - افزودن ۳ سطح `EASY` / `MEDIUM` / `HARD` بذرپذیر روی هر ۶ بازی ربات‌دار (`Hokm`، `ChaharBarg`، `Uno`، `HaftKhabis`، `Mensch` و `DotsAndBoxes`).
+  - گسترش `AppPreferences` و `InGameQuickSettingsSheet` (سرعت، سطح هوش مصنوعی، `TableThemeOverride` با حفظ `VICTORY_GOLD`، `GlobalCardBackTheme`، `largeCardMode`، صدا و لرزش) در گیم‌پلی، Pass-and-Play، `SoloAiGamePickerDialog` و `RoomLobbyScreen`.
+  - افزودن `BotDifficultyDeterministicTest` (۶ آزمون) و `CustomizationAndBotDifficultyRobolectricTest` (۵ آزمون).
+- **فاز ۳۲ — سخت‌سازی انتشار، پاک‌سازی Lint و راستی‌آزمایی نهایی:**
+  - سخت‌سازی `app/proguard-rules.pro` (Tink shaded protobuf، `JamBaziDatabase`، `RoomRaftStorage`، `androidx.room.**` و `enum values()/valueOf()`).
+  - رفع ۷ هشدار ایمن Lint (`RedundantLabel` در `AndroidManifest.xml` و `ApplySharedPref:3` + `UseKtx:3` در `AndroidKeyStoreIdentityStore.kt`) — کاهش هشدارها از **۸۱ → ۷۴** با **۰ خطا**.
+  - پاک‌سازی کلیدهای HPKE موقت و کش نقش‌ها در `PassAndPlayMafiaDealer.clearSecrets()` / `PassAndPlaySpyDealer.clearSecrets()` هنگام خروج/بازنشانی (`clearState()` / `clearSession()`).
+  - راستی‌آزمایی کامل: **۱۱۹ فایل `.kt` آزمون واحد/Robolectric / ۵۰۴ متد `@Test` (۵۰۴/۵۰۴ موفق در ۱۱۸ suite XML)** + **۱ `androidTest` / ۱ متد `@Test`**، `:app:compileReleaseKotlin` با **۰ خطا و ۰ هشدار**، موفقیت `compileReleaseJavaWithJavac`، `mergeDexRelease`، `lintVitalRelease` و `assembleDebug` (`48,591,257` بایت). طول `LiveSessionRuntimeController.kt`: **۲٬۹۰۰ خط**.
+
 ## [1.2.0-phase25-26] — فاز ۲۵ («مافیا بدون راوی») و فاز ۲۶ (کیت بصری مشترک میز بازی)
 
 ### افزوده‌شده و بهبودیافته
