@@ -1,10 +1,13 @@
 package com.example.ui.home
 
 import com.example.core.gameapi.GameMetadata
+import com.example.domain.model.BotDifficulty
 import com.example.domain.model.CardBackStyle
 import com.example.domain.model.ChaharBargTableStyle
 import com.example.domain.model.GameAnimationSpeed
+import com.example.domain.model.GlobalCardBackTheme
 import com.example.domain.model.PartyMatchRecord
+import com.example.domain.model.TableThemeOverride
 import com.example.ui.navigation.AppDestination
 import com.example.ui.theme.AppThemeMode
 
@@ -20,6 +23,10 @@ data class HomeUiState(
     val animationSpeed: GameAnimationSpeed = GameAnimationSpeed.NORMAL,
     val cardBackStyle: CardBackStyle = CardBackStyle.CLASSIC_RED,
     val chaharBargTableStyle: ChaharBargTableStyle = ChaharBargTableStyle.CRIMSON_CARPET,
+    val botDifficulty: BotDifficulty = BotDifficulty.MEDIUM,
+    val tableThemeOverride: TableThemeOverride = TableThemeOverride.AUTO,
+    val cardBackTheme: GlobalCardBackTheme = GlobalCardBackTheme.CLASSIC_PERSIAN,
+    val largeCardMode: Boolean = false,
     val partyMatches: List<PartyMatchRecord> = emptyList(),
     val destination: AppDestination = AppDestination.Home
 )

@@ -44,6 +44,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -73,9 +74,11 @@ import com.example.game.esmfamil.EsmFamilMatchState
 import com.example.game.esmfamil.EsmFamilRoundPhase
 import com.example.session.LiveSessionUiSnapshot
 import com.example.session.SyncedTimerKeys
+import com.example.ui.components.CompactGamePhaseTimerPill
+import com.example.ui.components.GameAtmosphereOverlay
 import com.example.ui.components.GameBackdropScaffold
+import com.example.ui.components.GameTableAtmosphere
 import com.example.ui.components.LocalTabletopAnimationsEnabled
-import com.example.ui.components.SyncedCountdownPill
 import com.example.ui.components.rememberSyncedCountdownRemainingMs
 import com.example.ui.session.LocalSessionChatAction
 
@@ -156,6 +159,10 @@ fun EsmFamilWritingScreen(
         gameId = "esm_famil",
         modifier = modifier
     ) {
+    GameAtmosphereOverlay(
+        atmosphere = GameTableAtmosphere.DAYLIGHT_COUNCIL,
+        overlayAlpha = 0.28f
+    )
     Scaffold(
         modifier = Modifier
             .fillMaxSize()
@@ -184,13 +191,11 @@ fun EsmFamilWritingScreen(
                 actions = {
                     LocalSessionChatAction.current?.invoke()
                     if (liveRemainingMs != null) {
-                        SyncedCountdownPill(
+                        CompactGamePhaseTimerPill(
                             remainingMs = liveRemainingMs,
-                            urgentThresholdSec = 3,
-                            normalContainerColor = MaterialTheme.colorScheme.tertiaryContainer,
-                            normalContentColor = MaterialTheme.colorScheme.onTertiaryContainer,
-                            unitSuffix = " ثانیه",
-                            textStyle = MaterialTheme.typography.labelMedium,
+                            urgentThresholdSec = 5,
+                            warningThresholdSec = 15,
+                            unitSuffix = "ث",
                             testTag = "round_timer_chip",
                             modifier = Modifier.padding(end = 4.dp)
                         )
@@ -306,60 +311,38 @@ fun EsmFamilWritingScreen(
                     )
                 }
 
-                // کارت بزرگ حرف هدف فارسی و پیشرفت استپ (با گردونه الفبای قابل رد کردن)
+                // برگه‌ی دفترچه با مهر قرمز حرف هدف فارسی و پیشرفت استپ (با گردونه الفبای قابل رد کردن)
                 item(key = "letter_header") {
-                    ElevatedCard(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .pointerInput(wheelSpinning) {
-                                if (wheelSpinning) {
-                                    detectTapGestures { wheelSkipped = true }
-                                }
-                            },
-                        shape = MaterialTheme.shapes.extraLarge,
-                        colors = CardDefaults.elevatedCardColors(
-                            containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.94f)
-                        )
+                    EsmFamilNotebookSheetSurface(
+                        showSpiralBinding = true,
+                        showMarginLine = true,
+                        lineSpacingDp = 24.dp,
+                        cornerRadius = 22.dp,
+                        contentPaddingTop = 26.dp,
+                        contentPaddingBottom = 16.dp,
+                        contentPaddingStart = 24.dp,
+                        contentPaddingEnd = 16.dp,
+                        modifier = Modifier.pointerInput(wheelSpinning) {
+                            if (wheelSpinning) {
+                                detectTapGestures { wheelSkipped = true }
+                            }
+                        }
                     ) {
                         Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(16.dp),
+                            modifier = Modifier.fillMaxWidth(),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.SpaceBetween
                         ) {
-                            Surface(
-                                shape = CircleShape,
-                                color = MaterialTheme.colorScheme.primary,
-                                contentColor = MaterialTheme.colorScheme.onPrimary,
-                                border = if (wheelSpinning) {
-                                    BorderStroke(3.dp, MaterialTheme.colorScheme.tertiary)
-                                } else null,
-                                modifier = Modifier
-                                    .size(76.dp)
-                                    .graphicsLayer {
-                                        val s = if (wheelSpinning) 0.96f else badgePopScale.value
-                                        scaleX = s
-                                        scaleY = s
-                                        rotationZ = if (wheelSpinning) (wheelRingRotation - 360f) else 0f
-                                    }
-                            ) {
-                                Box(contentAlignment = Alignment.Center) {
-                                    Text(
-                                        text = round.letter,
-                                        style = MaterialTheme.typography.displaySmall.copy(
-                                            fontSize = 38.sp,
-                                            fontWeight = FontWeight.Bold
-                                        ),
-                                        textAlign = TextAlign.Center,
-                                        modifier = Modifier.testTag("target_letter_badge")
-                                    )
-                                }
-                            }
+                            EsmFamilStampedLetterSeal(
+                                letter = round.letter,
+                                scale = if (wheelSpinning) 0.96f else badgePopScale.value,
+                                rotationDegrees = if (wheelSpinning) (wheelRingRotation - 360f) else -4f,
+                                wheelSpinning = wheelSpinning
+                            )
                             Spacer(modifier = Modifier.width(14.dp))
                             Column(
                                 modifier = Modifier.weight(1f),
-                                verticalArrangement = Arrangement.spacedBy(6.dp)
+                                verticalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
                                 Row(
                                     verticalAlignment = Alignment.CenterVertically,
@@ -368,18 +351,20 @@ fun EsmFamilWritingScreen(
                                     Text(
                                         text = "حرف این راند: «${round.letter}»",
                                         style = MaterialTheme.typography.titleLarge,
-                                        color = MaterialTheme.colorScheme.onPrimaryContainer
+                                        fontWeight = FontWeight.Bold,
+                                        color = EsmFamilNotebookPalette.InkPrimary
                                     )
                                     if (wheelSpinning) {
                                         Surface(
                                             shape = CircleShape,
-                                            color = MaterialTheme.colorScheme.tertiaryContainer
+                                            color = EsmFamilNotebookPalette.PenAmberSoft,
+                                            border = BorderStroke(1.dp, EsmFamilNotebookPalette.PenAmber)
                                         ) {
                                             Text(
                                                 text = wheelSpinLetter,
                                                 style = MaterialTheme.typography.labelMedium,
                                                 fontWeight = FontWeight.Bold,
-                                                color = MaterialTheme.colorScheme.onTertiaryContainer,
+                                                color = EsmFamilNotebookPalette.PenAmber,
                                                 modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
                                             )
                                         }
@@ -387,13 +372,14 @@ fun EsmFamilWritingScreen(
                                 }
                                 Surface(
                                     shape = CircleShape,
-                                    color = MaterialTheme.colorScheme.surface,
-                                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.4f))
+                                    color = EsmFamilNotebookPalette.SealCrimsonFill,
+                                    border = BorderStroke(1.dp, EsmFamilNotebookPalette.SealCrimson.copy(alpha = 0.55f))
                                 ) {
                                     Text(
                                         text = "استپ: ${PersianDigits.format(round.stopVotes.size)} از ${PersianDigits.format(round.effectiveStopThreshold)} نفر",
                                         style = MaterialTheme.typography.labelLarge,
-                                        color = MaterialTheme.colorScheme.primary,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = EsmFamilNotebookPalette.SealCrimson,
                                         modifier = Modifier
                                             .padding(horizontal = 12.dp, vertical = 6.dp)
                                             .testTag("stop_progress_chip")
@@ -481,11 +467,15 @@ fun EsmFamilWritingScreen(
                         }
                     }
 
-                    Surface(
-                        shape = MaterialTheme.shapes.medium,
-                        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.92f),
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)),
-                        modifier = Modifier.fillMaxWidth()
+                    EsmFamilNotebookSheetSurface(
+                        showSpiralBinding = false,
+                        showMarginLine = true,
+                        lineSpacingDp = 26.dp,
+                        cornerRadius = 14.dp,
+                        contentPaddingTop = 8.dp,
+                        contentPaddingBottom = 8.dp,
+                        contentPaddingStart = 24.dp,
+                        contentPaddingEnd = 10.dp
                     ) {
                         OutlinedTextField(
                             value = localFieldValue,
@@ -496,12 +486,40 @@ fun EsmFamilWritingScreen(
                             },
                             enabled = inputsEnabled,
                             singleLine = true,
-                            textStyle = LocalTextStyle.current.copy(textDirection = TextDirection.Rtl),
-                            label = { Text("${PersianDigits.format(index + 1)}. $category") },
-                            placeholder = { Text("واژه‌ای با حرف «${round.letter}»...") },
+                            textStyle = LocalTextStyle.current.copy(
+                                textDirection = TextDirection.Rtl,
+                                color = EsmFamilNotebookPalette.InkPrimary,
+                                fontWeight = FontWeight.Medium
+                            ),
+                            label = {
+                                Text(
+                                    text = "${PersianDigits.format(index + 1)}. $category",
+                                    color = EsmFamilNotebookPalette.SealCrimson,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                            },
+                            placeholder = {
+                                Text(
+                                    text = "واژه‌ای با حرف «${round.letter}»...",
+                                    color = EsmFamilNotebookPalette.InkPlaceholder
+                                )
+                            },
+                            colors = OutlinedTextFieldDefaults.colors(
+                                focusedTextColor = EsmFamilNotebookPalette.InkPrimary,
+                                unfocusedTextColor = EsmFamilNotebookPalette.InkPrimary,
+                                disabledTextColor = EsmFamilNotebookPalette.InkSecondary,
+                                focusedBorderColor = EsmFamilNotebookPalette.SealCrimson,
+                                unfocusedBorderColor = EsmFamilNotebookPalette.RuledLine.copy(alpha = 0.7f),
+                                disabledBorderColor = EsmFamilNotebookPalette.PaperEdge,
+                                cursorColor = EsmFamilNotebookPalette.SealCrimson,
+                                focusedContainerColor = Color.Transparent,
+                                unfocusedContainerColor = Color.Transparent,
+                                disabledContainerColor = Color.Transparent,
+                                focusedLabelColor = EsmFamilNotebookPalette.SealCrimson,
+                                unfocusedLabelColor = EsmFamilNotebookPalette.InkSecondary
+                            ),
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(horizontal = 8.dp, vertical = 4.dp)
                                 .testTag("draft_input_$index")
                         )
                     }

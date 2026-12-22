@@ -32,10 +32,13 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import com.example.core.gameapi.DefaultGameRegistry
 import com.example.core.gameapi.GameMetadata
+import com.example.domain.model.BotDifficulty
 import com.example.domain.model.CardBackStyle
 import com.example.domain.model.ChaharBargTableStyle
 import com.example.domain.model.GameAnimationSpeed
+import com.example.domain.model.GlobalCardBackTheme
 import com.example.domain.model.SavedGameConfigPreset
+import com.example.domain.model.TableThemeOverride
 import com.example.game.codenames.CodenamesConfig
 import com.example.game.codenames.CodenamesPhase
 import com.example.game.codenames.CodenamesTeamRole
@@ -257,6 +260,10 @@ fun LiveSessionScreen(
     onTabletopAnimationsToggled: (Boolean) -> Unit = {},
     onCardBackStyleSelected: (CardBackStyle) -> Unit = {},
     onChaharBargTableStyleSelected: (ChaharBargTableStyle) -> Unit = {},
+    onBotDifficultySelected: (BotDifficulty) -> Unit = {},
+    onTableThemeOverrideSelected: (TableThemeOverride) -> Unit = {},
+    onCardBackThemeSelected: (GlobalCardBackTheme) -> Unit = {},
+    onLargeCardModeToggled: (Boolean) -> Unit = {},
     onDismissError: () -> Unit = {}
 ) {
     val snapshot = uiState.liveSnapshot
@@ -1102,6 +1109,9 @@ fun LiveSessionScreen(
             onOpenPartyStats = onOpenPartyStatsSheet,
             onAddBotPlayer = onAddBotPlayer,
             onRemoveBotPlayer = onRemoveBotPlayer,
+            botDifficulty = inGamePreferences.botDifficulty,
+            onBotDifficultySelected = onBotDifficultySelected,
+            onOpenQuickSettings = { isQuickSettingsOpen = true },
             modifier = modifier
         )
     }
@@ -1147,6 +1157,11 @@ fun LiveSessionScreen(
             onTabletopAnimationsToggled = onTabletopAnimationsToggled,
             onCardBackStyleSelected = onCardBackStyleSelected,
             onChaharBargTableStyleSelected = onChaharBargTableStyleSelected,
+            showBotDifficulty = true,
+            onBotDifficultySelected = onBotDifficultySelected,
+            onTableThemeOverrideSelected = onTableThemeOverrideSelected,
+            onCardBackThemeSelected = onCardBackThemeSelected,
+            onLargeCardModeToggled = onLargeCardModeToggled,
             onDismiss = { isQuickSettingsOpen = false }
         )
     }

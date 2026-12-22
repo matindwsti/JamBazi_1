@@ -5,6 +5,7 @@ import android.content.ClipboardManager
 import android.content.Context
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -38,7 +39,9 @@ import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.LockOpen
 import androidx.compose.material.icons.filled.PersonRemove
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.QrCode2
 import androidx.compose.material.icons.filled.RadioButtonUnchecked
+import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material.icons.filled.SmartToy
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.SwapHoriz
@@ -73,13 +76,19 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.example.core.gameapi.DefaultGameRegistry
 import com.example.core.gameapi.GameMetadata
 import com.example.core.util.PersianDigits
+import com.example.domain.model.BotDifficulty
 import com.example.game.bot.BotPlayerCatalog
 import com.example.game.chaharbarg.ChaharBargConfig
 import com.example.game.chaharbarg.ChaharBargConstants
@@ -114,6 +123,7 @@ import com.example.governance.RoomParticipant
 import com.example.session.LiveSessionPhase
 import com.example.session.LiveSessionUiSnapshot
 import com.example.ui.components.PlayerAvatarBadge
+import com.example.ui.components.RoomInviteQrDialog
 import com.example.ui.session.LocalSessionChatAction
 import kotlinx.coroutines.launch
 
@@ -134,12 +144,19 @@ fun RoomLobbyScreen(
     onSelectGame: (String) -> Unit = {},
     onOpenPartyStats: (() -> Unit)? = null,
     onAddBotPlayer: (() -> Unit)? = null,
-    onRemoveBotPlayer: ((PlayerId) -> Unit)? = null
+    onRemoveBotPlayer: ((PlayerId) -> Unit)? = null,
+    botDifficulty: BotDifficulty = BotDifficulty.MEDIUM,
+    onBotDifficultySelected: (BotDifficulty) -> Unit = {},
+    onOpenQuickSettings: (() -> Unit)? = null
 ) {
     val context = LocalContext.current
     val snackbarHostState = remember { SnackbarHostState() }
     val uiScope = rememberCoroutineScope()
     var showLeaveConfirm by remember { mutableStateOf(false) }
+    var showQrDialog by remember { mutableStateOf(false) }
+    val verifiedPeerIds = remember(snapshot.verifiedPeers) {
+        snapshot.verifiedPeers.mapTo(HashSet()) { it.peerId.value }
+    }
 
     BackHandler { showLeaveConfirm = true }
 
@@ -312,16 +329,27 @@ fun RoomLobbyScreen(
             ) {
                 // کارت هدر و کد پیوستن اتاق
                 item(key = "header_card") {
+                    val headerPrimaryTint = MaterialTheme.colorScheme.primaryContainer
+                    val headerSecondaryTint = MaterialTheme.colorScheme.secondaryContainer
                     ElevatedCard(
                         modifier = Modifier.fillMaxWidth(),
                         shape = MaterialTheme.shapes.extraLarge,
+                        elevation = CardDefaults.elevatedCardElevation(defaultElevation = 4.dp),
                         colors = CardDefaults.elevatedCardColors(
-                            containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f)
+                            containerColor = MaterialTheme.colorScheme.surface
                         )
                     ) {
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
+                                .background(
+                                    Brush.linearGradient(
+                                        colors = listOf(
+                                            headerPrimaryTint.copy(alpha = 0.72f),
+                                            headerSecondaryTint.copy(alpha = 0.42f)
+                                        )
+                                    )
+                                )
                                 .padding(16.dp),
                             verticalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
@@ -348,6 +376,12 @@ fun RoomLobbyScreen(
 
                             val joinCode = snapshot.compactJoinCode
                             val endpoint = snapshot.listeningEndpoint
+                            val endpointLabel = if (endpoint != null && endpoint.port > 0) {
+                                "${endpoint.advertisedHost}:${endpoint.port}"
+                            } else {
+                                null
+                            }
+                            val qrPayload = joinCode?.takeIf { it.isNotBlank() } ?: endpointLabel
                             if (!joinCode.isNullOrBlank()) {
                                 OutlinedCard(
                                     onClick = {
@@ -360,8 +394,9 @@ fun RoomLobbyScreen(
                                         .fillMaxWidth()
                                         .testTag("lobby_join_code_chip"),
                                     shape = MaterialTheme.shapes.medium,
+                                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.28f)),
                                     colors = CardDefaults.outlinedCardColors(
-                                        containerColor = MaterialTheme.colorScheme.surface
+                                        containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.96f)
                                     )
                                 ) {
                                     Row(
@@ -377,17 +412,28 @@ fun RoomLobbyScreen(
                                                 style = MaterialTheme.typography.labelSmall,
                                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                                             )
-                                            Text(
-                                                text = joinCode,
-                                                style = MaterialTheme.typography.titleSmall,
-                                                color = MaterialTheme.colorScheme.primary
-                                            )
-                                            if (endpoint != null && endpoint.port > 0) {
+                                            androidx.compose.runtime.CompositionLocalProvider(
+                                                LocalLayoutDirection provides LayoutDirection.Ltr
+                                            ) {
                                                 Text(
-                                                    text = "IP:Port — ${endpoint.advertisedHost}:${endpoint.port}",
-                                                    style = MaterialTheme.typography.labelSmall,
-                                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                    text = joinCode,
+                                                    style = MaterialTheme.typography.titleSmall.copy(
+                                                        fontFamily = FontFamily.Monospace,
+                                                        fontWeight = FontWeight.Bold
+                                                    ),
+                                                    color = MaterialTheme.colorScheme.primary,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis
                                                 )
+                                                if (endpointLabel != null) {
+                                                    Text(
+                                                        text = "IP:Port — $endpointLabel",
+                                                        style = MaterialTheme.typography.labelSmall.copy(
+                                                            fontFamily = FontFamily.Monospace
+                                                        ),
+                                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                    )
+                                                }
                                             }
                                         }
                                         Icon(
@@ -396,6 +442,30 @@ fun RoomLobbyScreen(
                                             tint = MaterialTheme.colorScheme.primary
                                         )
                                     }
+                                }
+                            }
+                            if (!qrPayload.isNullOrBlank()) {
+                                FilledTonalButton(
+                                    onClick = { showQrDialog = true },
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .heightIn(min = 48.dp)
+                                        .testTag("lobby_show_qr_button"),
+                                    colors = ButtonDefaults.filledTonalButtonColors(
+                                        containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.94f),
+                                        contentColor = MaterialTheme.colorScheme.primary
+                                    )
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Filled.QrCode2,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(20.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(8.dp))
+                                    Text(
+                                        text = "نمایش QR دعوت",
+                                        fontWeight = FontWeight.Bold
+                                    )
                                 }
                             }
                         }
@@ -409,6 +479,7 @@ fun RoomLobbyScreen(
                             .fillMaxWidth()
                             .testTag("lobby_selected_game_card"),
                         shape = MaterialTheme.shapes.large,
+                        elevation = CardDefaults.elevatedCardElevation(defaultElevation = 3.dp),
                         colors = CardDefaults.elevatedCardColors(
                             containerColor = MaterialTheme.colorScheme.surface
                         )
@@ -802,6 +873,84 @@ fun RoomLobbyScreen(
                     }
                 }
 
+                // کارت شخصی‌سازی میز و سطح هوش مصنوعی
+                item(key = "customization_card") {
+                    OutlinedCard(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("lobby_customization_card"),
+                        shape = MaterialTheme.shapes.large,
+                        colors = CardDefaults.outlinedCardColors(
+                            containerColor = MaterialTheme.colorScheme.surface
+                        ),
+                        border = BorderStroke(
+                            width = 1.dp,
+                            color = MaterialTheme.colorScheme.outlineVariant
+                        )
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(12.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                    modifier = Modifier.weight(1f)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Filled.SmartToy,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                    Text(
+                                        text = "شخصی‌سازی میز و هوش مصنوعی",
+                                        style = MaterialTheme.typography.titleSmall,
+                                        fontWeight = FontWeight.SemiBold,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                                if (onOpenQuickSettings != null) {
+                                    Spacer(modifier = Modifier.width(8.dp))
+                                    OutlinedButton(
+                                        onClick = onOpenQuickSettings,
+                                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
+                                        modifier = Modifier
+                                            .heightIn(min = 48.dp)
+                                            .testTag("lobby_quick_settings_button")
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Filled.Tune,
+                                            contentDescription = null,
+                                            modifier = Modifier.size(16.dp)
+                                        )
+                                        Spacer(modifier = Modifier.width(4.dp))
+                                        Text(
+                                            text = "ظاهر میز و سرعت",
+                                            style = MaterialTheme.typography.labelMedium,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                }
+                            }
+                            BotDifficultyPillRow(
+                                selected = botDifficulty,
+                                onSelected = onBotDifficultySelected,
+                                testTagPrefix = "lobby_bot_difficulty_"
+                            )
+                        }
+                    }
+                }
+
                 // کارت وضعیت Ready-Lock
                 item(key = "ready_lock_card") {
                     val isLocked = room.readyLockState == ReadyLockState.LOCKED || allActiveReady
@@ -934,15 +1083,18 @@ fun RoomLobbyScreen(
                         ?: if (participant.playerId == snapshot.localPlayerId) snapshot.localAvatarToken else null
                     val canRemoveBot = isBot && onRemoveBotPlayer != null &&
                         (room.mode == RoomGovernanceMode.HOSTLESS_READY_LOCK || isLocalHumanHost)
+                    val isYou = participant.playerId == snapshot.localPlayerId
+                    val isSasVerified = !isBot && !isYou && participant.nodeId.value in verifiedPeerIds
                     ParticipantRosterRow(
                         participant = participant,
                         avatarToken = resolvedAvatarToken,
-                        isYou = participant.playerId == snapshot.localPlayerId,
+                        isYou = isYou,
                         isBot = isBot,
+                        isSasVerified = isSasVerified,
                         isHumanHost = room.mode == RoomGovernanceMode.PLAYER_HOST &&
                             room.humanHostPlayerId == participant.playerId,
                         isTechnicalLeader = !isBot && snapshot.technicalRaftLeaderId == participant.nodeId,
-                        canManagePlayer = !isBot && isLocalHumanHost && participant.playerId != snapshot.localPlayerId,
+                        canManagePlayer = !isBot && isLocalHumanHost && !isYou,
                         canRemoveBot = canRemoveBot,
                         onKick = { onKickPlayer(participant.playerId) },
                         onTransferHost = { onTransferHost(participant.playerId) },
@@ -1096,6 +1248,29 @@ fun RoomLobbyScreen(
             }
         )
     }
+
+    if (showQrDialog) {
+        val endpoint = snapshot.listeningEndpoint
+        val endpointLabel = if (endpoint != null && endpoint.port > 0) {
+            "${endpoint.advertisedHost}:${endpoint.port}"
+        } else {
+            null
+        }
+        val qrPayload = snapshot.compactJoinCode?.takeIf { it.isNotBlank() } ?: endpointLabel
+        if (!qrPayload.isNullOrBlank()) {
+            RoomInviteQrDialog(
+                joinCode = qrPayload,
+                endpointLabel = endpointLabel,
+                onCopyCode = {
+                    copyToClipboard(context, "کد اتاق جمع‌بازی", qrPayload)
+                    uiScope.launch {
+                        snackbarHostState.showSnackbar("کد پیوستن اتاق کپی شد.")
+                    }
+                },
+                onDismiss = { showQrDialog = false }
+            )
+        }
+    }
 }
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -1105,6 +1280,7 @@ private fun ParticipantRosterRow(
     avatarToken: String?,
     isYou: Boolean,
     isBot: Boolean = false,
+    isSasVerified: Boolean = false,
     isHumanHost: Boolean,
     isTechnicalLeader: Boolean,
     canManagePlayer: Boolean,
@@ -1118,8 +1294,13 @@ private fun ParticipantRosterRow(
             .fillMaxWidth()
             .testTag("participant_row_${participant.playerId.value}"),
         shape = MaterialTheme.shapes.large,
+        elevation = CardDefaults.elevatedCardElevation(defaultElevation = if (isYou || isHumanHost) 3.dp else 1.5.dp),
         colors = CardDefaults.elevatedCardColors(
-            containerColor = MaterialTheme.colorScheme.surface
+            containerColor = if (isYou) {
+                MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.22f)
+            } else {
+                MaterialTheme.colorScheme.surface
+            }
         )
     ) {
         Column(
@@ -1137,12 +1318,16 @@ private fun ParticipantRosterRow(
                     avatarToken = avatarToken,
                     displayName = participant.displayName,
                     fallbackSeed = participant.playerId.value,
-                    size = 42.dp
+                    size = 44.dp,
+                    isTurn = participant.isReady || isHumanHost
                 )
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
                         text = participant.displayName,
-                        style = MaterialTheme.typography.titleMedium
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = if (isYou || isHumanHost) FontWeight.Bold else FontWeight.SemiBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                     val connStatusLabel = when (participant.status) {
                         ParticipantStatus.ACTIVE -> "متصل"
@@ -1167,18 +1352,43 @@ private fun ParticipantRosterRow(
                         MaterialTheme.colorScheme.secondaryContainer
                     } else {
                         MaterialTheme.colorScheme.surfaceVariant
+                    },
+                    border = if (participant.isReady) {
+                        BorderStroke(1.dp, MaterialTheme.colorScheme.secondary.copy(alpha = 0.35f))
+                    } else {
+                        null
                     }
                 ) {
-                    Text(
-                        text = if (participant.isReady) "آماده ✓" else "در انتظار",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = if (participant.isReady) {
-                            MaterialTheme.colorScheme.onSecondaryContainer
-                        } else {
-                            MaterialTheme.colorScheme.onSurfaceVariant
-                        },
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
-                    )
+                    Row(
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Icon(
+                            imageVector = if (participant.isReady) {
+                                Icons.Filled.CheckCircle
+                            } else {
+                                Icons.Filled.RadioButtonUnchecked
+                            },
+                            contentDescription = null,
+                            modifier = Modifier.size(13.dp),
+                            tint = if (participant.isReady) {
+                                MaterialTheme.colorScheme.onSecondaryContainer
+                            } else {
+                                MaterialTheme.colorScheme.onSurfaceVariant
+                            }
+                        )
+                        Text(
+                            text = if (participant.isReady) "آماده ✓" else "در انتظار",
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = if (participant.isReady) FontWeight.SemiBold else FontWeight.Normal,
+                            color = if (participant.isReady) {
+                                MaterialTheme.colorScheme.onSecondaryContainer
+                            } else {
+                                MaterialTheme.colorScheme.onSurfaceVariant
+                            }
+                        )
+                    }
                 }
             }
 
@@ -1197,6 +1407,9 @@ private fun ParticipantRosterRow(
                 }
                 if (isTechnicalLeader) {
                     SmallRoleTag(label = "هماهنگ‌کننده فنی", highlight = false, icon = Icons.Filled.Gavel)
+                }
+                if (isSasVerified) {
+                    SmallRoleTag(label = "تأیید‌شده SAS", highlight = true, icon = Icons.Filled.Shield)
                 }
             }
 

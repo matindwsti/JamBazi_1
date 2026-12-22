@@ -51,9 +51,11 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.core.util.PersianDigits
 import com.example.domain.model.CardBackStyle
+import com.example.domain.model.GlobalCardBackTheme
 import com.example.game.carddeck.PlayingSuit
 import com.example.game.carddeck.StandardPlayingCard
 import com.example.ui.components.LocalCardBackStyle
+import com.example.ui.components.LocalJamBaziTableVisualPrefs
 import com.example.ui.theme.CardSelectionEmerald
 import com.example.ui.theme.CardSelectionGold
 import com.example.ui.theme.PlayingCardBackGoldTrim
@@ -101,12 +103,14 @@ fun StandardPlayingCardFace(
         animationSpec = spring(),
         label = "playingCardLift"
     )
+    val tableVisualPrefs = LocalJamBaziTableVisualPrefs.current
+    val largeCardMode = tableVisualPrefs.largeCardMode
     val borderStroke = when {
-        isSelected -> BorderStroke(2.2.dp, CardSelectionGold)
-        highlightTint != null -> BorderStroke(2.dp, highlightTint)
-        isPlayable -> BorderStroke(1.5.dp, PlayingCardGoldHighlight.copy(alpha = 0.85f))
+        isSelected -> BorderStroke(if (largeCardMode) 2.8.dp else 2.2.dp, CardSelectionGold)
+        highlightTint != null -> BorderStroke(if (largeCardMode) 2.5.dp else 2.dp, highlightTint)
+        isPlayable -> BorderStroke(if (largeCardMode) 2.dp else 1.5.dp, PlayingCardGoldHighlight.copy(alpha = if (largeCardMode) 0.95f else 0.85f))
         isDimmed -> BorderStroke(1.dp, Color(0xFF9C9589))
-        else -> BorderStroke(1.dp, Color(0xFF3E3E3E))
+        else -> BorderStroke(if (largeCardMode) 1.5.dp else 1.dp, if (largeCardMode) Color(0xFF202020) else Color(0xFF3E3E3E))
     }
 
     val context = LocalContext.current
@@ -362,17 +366,35 @@ fun StandardPlayingCardBack(
     backStyle: CardBackStyle = LocalCardBackStyle.current,
     onClick: (() -> Unit)? = null
 ) {
+    val cardBackTheme = LocalJamBaziTableVisualPrefs.current.cardBackTheme
     val labelTextColor = PlayingCardIvoryFace
     val pillScrim = Color(0xCC111827)
     val cardShape = RoundedCornerShape(6.dp)
-    val hairlineRim = BorderStroke(1.dp, Color(0xFF3E3E3E))
+    val hairlineRim = when (cardBackTheme) {
+        GlobalCardBackTheme.CLASSIC_PERSIAN -> BorderStroke(1.dp, Color(0xFF3E3E3E))
+        GlobalCardBackTheme.ROYAL_GOLD -> BorderStroke(1.6.dp, Color(0xFFE0B44A))
+        GlobalCardBackTheme.MIDNIGHT_GEOMETRIC -> BorderStroke(1.4.dp, Color(0xFF6DA4FF))
+        GlobalCardBackTheme.CRIMSON_VELVET -> BorderStroke(1.4.dp, Color(0xFFB3384F))
+    }
+    val outerFrameTint = when (cardBackTheme) {
+        GlobalCardBackTheme.CLASSIC_PERSIAN -> Color.White
+        GlobalCardBackTheme.ROYAL_GOLD -> Color(0xFFFFF3D4)
+        GlobalCardBackTheme.MIDNIGHT_GEOMETRIC -> Color(0xFFE6EEFF)
+        GlobalCardBackTheme.CRIMSON_VELVET -> Color(0xFFFDECEF)
+    }
+    val effectiveBackStyle = when {
+        backStyle != CardBackStyle.CLASSIC_RED -> backStyle
+        cardBackTheme == GlobalCardBackTheme.ROYAL_GOLD -> CardBackStyle.ROYAL_GOLD
+        cardBackTheme == GlobalCardBackTheme.MIDNIGHT_GEOMETRIC -> CardBackStyle.NAVY_SHAMSEH
+        else -> backStyle
+    }
 
     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
         val content: @Composable () -> Unit = {
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .background(Color.White)
+                    .background(outerFrameTint)
                     .padding(2.dp),
                 contentAlignment = Alignment.Center
             ) {
@@ -381,7 +403,14 @@ fun StandardPlayingCardBack(
                         .fillMaxSize()
                         .clip(RoundedCornerShape(4.dp))
                 ) {
-                    CardBackPatternCanvas(style = backStyle, isDimmed = isDimmed)
+                    CardBackPatternCanvas(style = effectiveBackStyle, isDimmed = isDimmed)
+                    if (cardBackTheme == GlobalCardBackTheme.CRIMSON_VELVET) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .background(Color(0x337A1025))
+                        )
+                    }
                     if (badgeText != null || remainingCount != null) {
                         Column(
                             horizontalAlignment = Alignment.CenterHorizontally,

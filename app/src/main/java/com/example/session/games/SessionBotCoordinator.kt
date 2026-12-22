@@ -1,5 +1,6 @@
 package com.example.session.games
 
+import com.example.domain.model.BotDifficulty
 import com.example.domain.model.GameAnimationSpeed
 import com.example.game.bot.BotPlayerCatalog
 import com.example.governance.PlayerId
@@ -27,6 +28,9 @@ internal class SessionBotCoordinator(
     private var animationSpeed: GameAnimationSpeed = GameAnimationSpeed.NORMAL
 
     @Volatile
+    private var botDifficulty: BotDifficulty = BotDifficulty.MEDIUM
+
+    @Volatile
     private var thinkDelayMs: Long = GameAnimationSpeed.NORMAL.botDelayAfterDropMs()
 
     private var scheduledBotTurnKey: String? = null
@@ -39,7 +43,13 @@ internal class SessionBotCoordinator(
         thinkDelayMs = speed.botDelayAfterDropMs()
     }
 
+    fun setBotDifficulty(difficulty: BotDifficulty) {
+        botDifficulty = difficulty
+    }
+
     fun currentAnimationSpeed(): GameAnimationSpeed = animationSpeed
+
+    fun currentBotDifficulty(): BotDifficulty = botDifficulty
 
     fun currentThinkDelayMs(): Long = thinkDelayMs
 

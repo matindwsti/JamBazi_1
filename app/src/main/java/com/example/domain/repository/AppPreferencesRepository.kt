@@ -1,9 +1,12 @@
 package com.example.domain.repository
 
 import com.example.domain.model.AppPreferences
+import com.example.domain.model.BotDifficulty
 import com.example.domain.model.CardBackStyle
 import com.example.domain.model.ChaharBargTableStyle
 import com.example.domain.model.GameAnimationSpeed
+import com.example.domain.model.GlobalCardBackTheme
+import com.example.domain.model.TableThemeOverride
 import com.example.ui.theme.AppThemeMode
 import kotlinx.coroutines.flow.Flow
 
@@ -16,4 +19,8 @@ interface AppPreferencesRepository {
     suspend fun setAnimationSpeed(speed: GameAnimationSpeed) {}
     suspend fun setCardBackStyle(style: CardBackStyle) {}
     suspend fun setChaharBargTableStyle(style: ChaharBargTableStyle) {}
+    suspend fun setBotDifficulty(difficulty: BotDifficulty) {}
+    suspend fun setTableThemeOverride(override: TableThemeOverride) {}
+    suspend fun setCardBackTheme(theme: GlobalCardBackTheme) {}
+    suspend fun setLargeCardMode(enabled: Boolean) {}
 }

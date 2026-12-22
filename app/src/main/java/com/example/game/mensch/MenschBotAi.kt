@@ -1,5 +1,6 @@
 package com.example.game.mensch
 
+import com.example.domain.model.BotDifficulty
 import com.example.governance.PlayerId
 
 /**
@@ -14,7 +15,10 @@ import com.example.governance.PlayerId
  */
 object MenschBotAi {
 
-    fun chooseBestMove(state: MenschMatchState): Int? {
+    fun chooseBestMove(
+        state: MenschMatchState,
+        difficulty: BotDifficulty = BotDifficulty.MEDIUM
+    ): Int? {
         if (state.phase != MenschPhase.AWAITING_MOVE) return null
         val actorId = state.currentTurnPlayerId ?: return null
         val roll = state.currentRoll ?: return null
@@ -26,19 +30,33 @@ object MenschBotAi {
         val actorPawns = state.pawnsByPlayer[actorId] ?: return legal.first()
         val alreadyFinished = MenschRules.finishedCount(actorPawns)
 
-        var bestPawnIndex = legal.first()
-        var bestScore = Int.MIN_VALUE
-
-        for (pawnIndex in legal) {
-            val score = scoreCandidateMove(
+        val scored = legal.map { pawnIndex ->
+            pawnIndex to scoreCandidateMove(
                 state = state,
                 actorId = actorId,
                 actorColor = actorColor,
                 actorPawns = actorPawns,
                 alreadyFinished = alreadyFinished,
                 pawnIndex = pawnIndex,
-                roll = roll
+                roll = roll,
+                difficulty = difficulty
             )
+        }
+
+        if (difficulty == BotDifficulty.EASY && scored.size >= 2) {
+            val seed = state.turnSequenceNumber.toInt() * 73856093 xor
+                (roll * 19349663) xor
+                (actorId.value.hashCode() * 83492791) xor
+                (scored.size * 297121507)
+            if (deterministicBucket(seed) < 45) {
+                val ordered = scored.sortedBy { it.second }
+                return ordered[deterministicHash(seed + 13) % (ordered.size - 1)].first
+            }
+        }
+
+        var bestPawnIndex = legal.first()
+        var bestScore = Int.MIN_VALUE
+        for ((pawnIndex, score) in scored) {
             if (score > bestScore || (score == bestScore && pawnIndex < bestPawnIndex)) {
                 bestScore = score
                 bestPawnIndex = pawnIndex
@@ -54,21 +72,23 @@ object MenschBotAi {
         actorPawns: List<PawnPosition>,
         alreadyFinished: Int,
         pawnIndex: Int,
-        roll: Int
+        roll: Int,
+        difficulty: BotDifficulty = BotDifficulty.MEDIUM
     ): Int {
+        val isHard = difficulty == BotDifficulty.HARD
         val fromPos = actorPawns[pawnIndex]
         val toPos = MenschRules.targetPositionForMove(fromPos, roll) ?: return Int.MIN_VALUE
         var score = 0
 
         // ۱. ورود به خانه پایان
         if (fromPos !is PawnPosition.FinishLane && toPos is PawnPosition.FinishLane) {
-            score += 120
+            score += if (isHard) 160 else 120
             if (alreadyFinished + 1 >= MenschConstants.PAWNS_PER_PLAYER) {
-                score += 1_000
+                score += if (isHard) 1_400 else 1_000
             }
         } else if (fromPos is PawnPosition.FinishLane && toPos is PawnPosition.FinishLane) {
             // آزاد کردن جایگاه‌های ابتدایی خط پایان برای مهره‌های بعدی
-            score += 25 + toPos.slot * 4
+            score += (if (isHard) 35 else 25) + toPos.slot * if (isHard) 6 else 4
         }
 
         // ۲. زدن مهره حریف
@@ -91,16 +111,20 @@ object MenschBotAi {
                 }
             }
             if (bestVictimSteps >= 0) {
-                score += 100 + bestVictimSteps
+                score += if (isHard) 145 + bestVictimSteps * 2 else 100 + bestVictimSteps
             }
         }
 
         // ۳. بیرون آوردن مهره تازه از خانه مبدا یا خالی کردن خانه شروع هنگام تاس ۶
         if (fromPos is PawnPosition.HomeBase && toPos is PawnPosition.Track) {
-            score += 75
+            score += if (isHard) 90 else 75
         } else if (roll == 6 && fromPos is PawnPosition.Track && fromPos.stepsFromEntry == 0) {
             val hasWaitingPawn = actorPawns.any { it is PawnPosition.HomeBase }
-            score += if (hasWaitingPawn) 75 else 30
+            score += if (hasWaitingPawn) {
+                if (isHard) 90 else 75
+            } else {
+                30
+            }
         }
 
         // ۴. فرار از خطر و ارزیابی تهدید پس از حرکت
@@ -112,7 +136,7 @@ object MenschBotAi {
                 targetGlobalIndex = currentGlobal
             )
             if (currentlyThreatened > 0 && !MenschRules.isTrackCellSafeForDefender(fromPos, state.config)) {
-                score += 35 + fromPos.stepsFromEntry / 2
+                score += (if (isHard) 55 else 35) + fromPos.stepsFromEntry / 2
             }
         }
 
@@ -124,15 +148,15 @@ object MenschBotAi {
                 targetGlobalIndex = destGlobal
             )
             if (!MenschRules.isTrackCellSafeForDefender(toPos, state.config)) {
-                score -= threatensAfterMove * 28
+                score -= threatensAfterMove * if (isHard) 45 else 28
             }
             // تشویق ملایم به پیشروی مهره جلویی
-            score += toPos.stepsFromEntry / 3
+            score += if (isHard) toPos.stepsFromEntry / 2 else toPos.stepsFromEntry / 3
         }
 
-        // ۵. پاداش کوچک برای رسیدن به خانه امن در صورت فعال بودن گزینه
+        // ۵. پاداش برای رسیدن به خانه امن در صورت فعال بودن گزینه
         if (toPos is PawnPosition.Track && MenschRules.isTrackCellSafeForDefender(toPos, state.config)) {
-            score += 15
+            score += if (isHard) 30 else 15
         }
 
         return score
@@ -160,5 +184,15 @@ object MenschBotAi {
             }
         }
         return threats
+    }
+
+    private fun deterministicBucket(seed: Int): Int = deterministicHash(seed) % 100
+
+    private fun deterministicHash(seed: Int): Int {
+        var h = seed * -1640531527
+        h = h xor (h ushr 16)
+        h *= 0x7feb352d
+        h = h xor (h ushr 15)
+        return h and 0x7FFFFFFF
     }
 }

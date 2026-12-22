@@ -1,0 +1,871 @@
+package com.example.ui.passandplay
+
+import com.example.game.core.GameParticipantSnapshot
+import com.example.game.core.GameSessionContext
+import com.example.game.core.GameTransitionOutcome
+import com.example.game.dotsandboxes.BoardEdge
+import com.example.game.dotsandboxes.DotsAndBoxesCommand
+import com.example.game.dotsandboxes.DotsAndBoxesConfig
+import com.example.game.dotsandboxes.DotsAndBoxesConstants
+import com.example.game.dotsandboxes.DotsAndBoxesPhase
+import com.example.game.dotsandboxes.DotsAndBoxesStateMachine
+import com.example.game.khafashi.KhafashiCommand
+import com.example.game.khafashi.KhafashiConfig
+import com.example.game.khafashi.KhafashiConstants
+import com.example.game.khafashi.KhafashiMistakeReason
+import com.example.game.khafashi.KhafashiPhase
+import com.example.game.khafashi.KhafashiStateMachine
+import com.example.game.mafia.MafiaCommand
+import com.example.game.mafia.MafiaConstants
+import com.example.game.mafia.MafiaNightActionPayload
+import com.example.game.mafia.MafiaNightActionType
+import com.example.game.mafia.MafiaPhase
+import com.example.game.mafia.MafiaPrivateDetectiveReport
+import com.example.game.mafia.MafiaPrivateRoleCard
+import com.example.game.mafia.MafiaStateMachine
+import com.example.game.mensch.MenschCommand
+import com.example.game.mensch.MenschConfig
+import com.example.game.mensch.MenschConstants
+import com.example.game.mensch.MenschPhase
+import com.example.game.mensch.MenschStateMachine
+import com.example.game.spy.SpyCommand
+import com.example.game.spy.SpyConstants
+import com.example.game.spy.SpyPrivateRoleCard
+import com.example.game.spy.SpyRoundPhase
+import com.example.game.spy.SpyStateMachine
+import com.example.game.yogi.YogiCommand
+import com.example.game.yogi.YogiConfig
+import com.example.game.yogi.YogiConstants
+import com.example.game.yogi.YogiPhase
+import com.example.game.yogi.YogiStateMachine
+import com.example.governance.LobbySettings
+import com.example.governance.ParticipantStatus
+import com.example.governance.PlayerId
+import com.example.governance.RoomGovernanceMode
+import com.example.governance.RoomId
+import com.example.governance.RoomParticipant
+import com.example.governance.RoomPhase
+import com.example.governance.RoomState
+import com.example.raft.model.ActionId
+import com.example.raft.model.RaftNodeId
+import com.example.security.HpkePublicKey
+import com.example.security.PeerId
+import com.example.security.PrivatePayloadSealer
+import com.example.session.LiveSessionPhase
+import com.example.session.LiveSessionUiSnapshot
+import java.nio.ByteBuffer
+import java.security.SecureRandom
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+
+/**
+ * Pure-Kotlin offline single-device Pass-and-Play controller driving the real
+ * game state machines ([MenschStateMachine], [DotsAndBoxesStateMachine],
+ * [MafiaStateMachine], [SpyStateMachine], [KhafashiStateMachine], [YogiStateMachine])
+ * and real in-memory HPKE dealers for Mafia and Spy.
+ *
+ * Introduces zero threads, zero Android dependencies, and zero impact on networked sessions.
+ */
+class PassAndPlaySessionController {
+    private val _uiState = MutableStateFlow<PassAndPlayUiState?>(null)
+    val uiState: StateFlow<PassAndPlayUiState?> = _uiState.asStateFlow()
+
+    private var activeGameId: String? = null
+    private var orderedPlayerIds: List<PlayerId> = emptyList()
+    private var playerNamesById: Map<PlayerId, String> = emptyMap()
+    private var participantSnapshots: Map<PlayerId, GameParticipantSnapshot> = emptyMap()
+    private var roomId: RoomId = RoomId("pnp-local")
+    private var logicalClockMs: Long = 10_000L
+    private var commandSeq: Long = 1L
+    private var lastErrorFa: String? = null
+
+    private var selectedActivePlayerOverride: PlayerId? = null
+    private var unlockedSecretContextKey: String? = null
+    private var currentSeed: Long = 0L
+
+    private var menschSm: MenschStateMachine? = null
+    private var dotsSm: DotsAndBoxesStateMachine? = null
+    private var mafiaSm: MafiaStateMachine? = null
+    private var spySm: SpyStateMachine? = null
+    private var khafashiSm: KhafashiStateMachine? = null
+    private var yogiSm: YogiStateMachine? = null
+
+    private var mafiaDealer: PassAndPlayMafiaDealer? = null
+    private var spyDealer: PassAndPlaySpyDealer? = null
+
+    fun startMatch(
+        gameId: String,
+        playerNames: List<String>,
+        seed: Long = SecureRandom().nextLong()
+    ) {
+        clearState()
+        val cleanNames = sanitizePassAndPlayPlayerNames(playerNames)
+        require(cleanNames.size >= 2) { "Pass-and-Play requires at least 2 players" }
+
+        activeGameId = gameId
+        currentSeed = seed
+        roomId = RoomId("pnp-${gameId.replace('_', '-')}")
+        logicalClockMs = 10_000L
+        commandSeq = 1L
+
+        val ids = cleanNames.indices.map { PlayerId("pnp_$it") }
+        orderedPlayerIds = ids
+        playerNamesById = ids.zip(cleanNames).toMap()
+        val snapshotsList = ids.mapIndexed { idx, pid ->
+            GameParticipantSnapshot(
+                playerId = pid,
+                displayName = cleanNames[idx],
+                joinOrder = (idx + 1).toLong(),
+                status = ParticipantStatus.ACTIVE
+            )
+        }
+        participantSnapshots = snapshotsList.associateBy { it.playerId }
+
+        val matchSeed = ByteBuffer.allocate(8).putLong(seed).array()
+        val rng = SeededSecurityRandom(seed)
+
+        when (gameId) {
+            MenschConstants.GAME_ID -> {
+                menschSm = MenschStateMachine(
+                    config = MenschConfig(turnTimerSeconds = 0),
+                    initialParticipants = snapshotsList,
+                    matchSeed = matchSeed
+                )
+            }
+            DotsAndBoxesConstants.GAME_ID -> {
+                dotsSm = DotsAndBoxesStateMachine(
+                    config = DotsAndBoxesConfig(turnTimeLimitMs = null),
+                    initialParticipants = snapshotsList,
+                    matchSeed = matchSeed
+                )
+            }
+            MafiaConstants.GAME_ID -> {
+                val (keyPairs, pubKeys) = generateEphemeralKeys(ids)
+                val sm = MafiaStateMachine(
+                    config = defaultMafiaPassAndPlayConfig(),
+                    initialParticipants = snapshotsList,
+                    matchSeed = matchSeed
+                )
+                val dealer = PassAndPlayMafiaDealer(
+                    roomId = roomId,
+                    dealerPlayerId = ids.first(),
+                    keyPairsByPlayer = keyPairs,
+                    publicKeysByPlayer = pubKeys,
+                    random = rng
+                )
+                mafiaSm = sm
+                mafiaDealer = dealer
+                dealer.createInitialDealCommand(sm.state, nextLogicalMs())
+                    .onSuccess { cmd -> applyMafia(cmd) }
+                    .onFailure { lastErrorFa = "خطا در توزیع نقش‌های مافیا: ${it.message}" }
+            }
+            SpyConstants.GAME_ID -> {
+                val (keyPairs, pubKeys) = generateEphemeralKeys(ids)
+                val sm = SpyStateMachine(
+                    config = defaultSpyPassAndPlayConfig(),
+                    initialParticipants = snapshotsList,
+                    matchSeed = matchSeed
+                )
+                val dealer = PassAndPlaySpyDealer(
+                    roomId = roomId,
+                    dealerPlayerId = ids.first(),
+                    keyPairsByPlayer = keyPairs,
+                    publicKeysByPlayer = pubKeys,
+                    random = rng
+                )
+                spySm = sm
+                spyDealer = dealer
+                runSpyDealerSteps()
+            }
+            KhafashiConstants.GAME_ID -> {
+                khafashiSm = KhafashiStateMachine(
+                    config = KhafashiConfig(turnTimerSeconds = 0),
+                    initialParticipants = snapshotsList,
+                    matchSeed = matchSeed
+                )
+            }
+            YogiConstants.GAME_ID -> {
+                yogiSm = YogiStateMachine(
+                    config = YogiConfig(poseAdoptTimerSeconds = 0),
+                    initialParticipants = snapshotsList,
+                    matchSeed = matchSeed
+                )
+            }
+            else -> throw IllegalArgumentException("Unsupported Pass-and-Play gameId: $gameId")
+        }
+
+        publishSnapshot()
+    }
+
+    fun rematch() {
+        val gameId = activeGameId ?: return
+        val names = orderedPlayerIds.map { playerNamesById[it] ?: it.value }
+        val nextSeed = currentSeed + 0x9E3779B97F4A7C15UL.toLong()
+        startMatch(gameId = gameId, playerNames = names, seed = nextSeed)
+    }
+
+    fun exitSession() {
+        clearState()
+        _uiState.value = null
+    }
+
+    fun tickLogicalClock(deltaMs: Long) {
+        if (deltaMs <= 0L) return
+        logicalClockMs += deltaMs
+        publishSnapshot()
+    }
+
+    fun clearError() {
+        lastErrorFa = null
+        publishSnapshot()
+    }
+
+    fun confirmPrivacyHandoff() {
+        val pendingContext = computeRouting().secretContextKey ?: return
+        unlockedSecretContextKey = pendingContext
+        lastErrorFa = null
+        publishSnapshot()
+    }
+
+    fun selectActivePlayer(playerId: PlayerId) {
+        if (playerId !in orderedPlayerIds) return
+        val routing = computeRouting()
+        if (!routing.showsQuickPlayerSwitcher) return
+        selectedActivePlayerOverride = playerId
+        lastErrorFa = null
+        publishSnapshot()
+    }
+
+    // ---- Mensch ----
+
+    fun rollMenschDice() {
+        val sm = menschSm ?: return
+        val actor = sm.state.currentTurnPlayerId ?: return
+        applyOutcome(sm.applyCommand(nextContext(), nextActionId("m-roll"), MenschCommand.RollDice(actor, nextLogicalMs())))
+        publishSnapshot()
+    }
+
+    fun moveMenschPawn(pawnIndex: Int) {
+        val sm = menschSm ?: return
+        val actor = sm.state.currentTurnPlayerId ?: return
+        applyOutcome(sm.applyCommand(nextContext(), nextActionId("m-move"), MenschCommand.MovePawn(actor, pawnIndex, nextLogicalMs())))
+        publishSnapshot()
+    }
+
+    // ---- Dots & Boxes ----
+
+    fun claimDotsAndBoxesEdge(edge: BoardEdge) {
+        val sm = dotsSm ?: return
+        val actor = sm.state.currentTurnPlayerId ?: return
+        applyOutcome(sm.applyCommand(nextContext(), nextActionId("db-edge"), DotsAndBoxesCommand.ClaimEdge(actor, edge, nextLogicalMs())))
+        publishSnapshot()
+    }
+
+    // ---- Mafia ----
+
+    fun acknowledgeMafiaRoleSeen() {
+        val sm = mafiaSm ?: return
+        val actor = currentEffectiveActor() ?: return
+        applyMafia(MafiaCommand.AcknowledgeRoleSeen(actor, nextLogicalMs()))
+        unlockedSecretContextKey = null
+        selectedActivePlayerOverride = null
+        publishSnapshot()
+    }
+
+    fun advanceMafiaDiscussion() {
+        val sm = mafiaSm ?: return
+        if (sm.state.phase != MafiaPhase.DAY_DISCUSSION) return
+        val eligible = orderedPlayerIds.filter { it in sm.state.eligibleAliveActivePlayerIds() }
+        for (pid in eligible) {
+            if (sm.state.phase != MafiaPhase.DAY_DISCUSSION) break
+            if (pid !in sm.state.discussionSkipVotes) {
+                applyMafia(MafiaCommand.AdvanceDiscussion(pid, sm.state.dayRound, nextLogicalMs()))
+            }
+        }
+        selectedActivePlayerOverride = null
+        publishSnapshot()
+    }
+
+    fun castMafiaDayVote(targetPlayerId: PlayerId?) {
+        val sm = mafiaSm ?: return
+        val actor = currentEffectiveActor() ?: return
+        applyMafia(MafiaCommand.CastDayVote(actor, sm.state.dayRound, targetPlayerId, nextLogicalMs()))
+        runMafiaDealerSteps()
+        selectedActivePlayerOverride = null
+        publishSnapshot()
+    }
+
+    fun finishMafiaDefense() {
+        val sm = mafiaSm ?: return
+        val actor = sm.state.defenseSpeakerPlayerId ?: currentEffectiveActor() ?: return
+        applyMafia(MafiaCommand.FinishDefense(actor, sm.state.dayRound, nextLogicalMs()))
+        selectedActivePlayerOverride = null
+        publishSnapshot()
+    }
+
+    fun castMafiaEliminationVote(approveElimination: Boolean) {
+        val sm = mafiaSm ?: return
+        val actor = currentEffectiveActor() ?: return
+        applyMafia(MafiaCommand.CastEliminationVote(actor, sm.state.dayRound, approveElimination, nextLogicalMs()))
+        runMafiaDealerSteps()
+        selectedActivePlayerOverride = null
+        publishSnapshot()
+    }
+
+    fun submitMafiaNightAction(actionType: MafiaNightActionType, targetPlayerId: PlayerId?) {
+        val sm = mafiaSm ?: return
+        val dealer = mafiaDealer ?: return
+        val actor = currentEffectiveActor() ?: return
+        val payload = MafiaNightActionPayload(
+            nightRound = sm.state.dayRound,
+            actorPlayerId = actor,
+            actionType = actionType,
+            targetPlayerId = targetPlayerId
+        )
+        val sealed = dealer.sealNightAction(sm.state, actor, payload).getOrElse { err ->
+            lastErrorFa = "خطا در ثبت اقدام مخفی شب: ${err.message}"
+            publishSnapshot()
+            return
+        }
+        applyMafia(MafiaCommand.SubmitSealedNightAction(actor, sm.state.dayRound, sealed, nextLogicalMs()))
+        unlockedSecretContextKey = null
+        runMafiaDealerSteps()
+        selectedActivePlayerOverride = null
+        publishSnapshot()
+    }
+
+    fun advanceMafiaMorningReport() {
+        val sm = mafiaSm ?: return
+        val actor = currentEffectiveActor() ?: return
+        applyMafia(MafiaCommand.AdvanceAfterMorningReport(actor, sm.state.dayRound, nextLogicalMs()))
+        selectedActivePlayerOverride = null
+        publishSnapshot()
+    }
+
+    // ---- Spy ----
+
+    fun acknowledgeSpyRoleSeen() {
+        val sm = spySm ?: return
+        val actor = currentEffectiveActor() ?: return
+        applySpy(SpyCommand.AcknowledgeRoleSeen(actor, sm.state.currentRoundIndex, nextLogicalMs()))
+        unlockedSecretContextKey = null
+        selectedActivePlayerOverride = null
+        publishSnapshot()
+    }
+
+    fun startSpyAccusationVote(accusedPlayerId: PlayerId) {
+        val sm = spySm ?: return
+        val round = sm.state.currentRound ?: return
+        val remaining = round.remainingActivePlayerIds(sm.state.activePlayerIds)
+        val preferred = currentEffectiveActor()?.takeIf { it in remaining && it != accusedPlayerId }
+        val accuser = preferred ?: orderedPlayerIds.firstOrNull { it in remaining && it != accusedPlayerId } ?: return
+        applySpy(SpyCommand.StartAccusationVote(accuser, accusedPlayerId, round.roundIndex, nextLogicalMs()))
+        selectedActivePlayerOverride = null
+        publishSnapshot()
+    }
+
+    fun castSpyVote(suspectPlayerId: PlayerId?) {
+        val sm = spySm ?: return
+        val round = sm.state.currentRound ?: return
+        val vote = round.activeVote ?: return
+        val actor = currentEffectiveActor() ?: return
+        applySpy(SpyCommand.CastVote(actor, round.roundIndex, vote.voteSeq, suspectPlayerId, nextLogicalMs()))
+        runSpyDealerSteps()
+        selectedActivePlayerOverride = null
+        publishSnapshot()
+    }
+
+    fun submitSpyLocationGuess(locationId: String) {
+        val sm = spySm ?: return
+        val round = sm.state.currentRound ?: return
+        val actor = round.caughtSpyPlayerId ?: currentEffectiveActor() ?: return
+        applySpy(SpyCommand.SubmitSpyLocationGuess(actor, round.roundIndex, locationId, nextLogicalMs()))
+        runSpyDealerSteps()
+        selectedActivePlayerOverride = null
+        publishSnapshot()
+    }
+
+    fun submitMrWhiteWordGuess(wordFa: String) {
+        val sm = spySm ?: return
+        val round = sm.state.currentRound ?: return
+        val actor = round.caughtSpyPlayerId ?: currentEffectiveActor() ?: return
+        applySpy(SpyCommand.SubmitMrWhiteWordGuess(actor, round.roundIndex, wordFa, nextLogicalMs()))
+        runSpyDealerSteps()
+        selectedActivePlayerOverride = null
+        publishSnapshot()
+    }
+
+    fun sheriffShootSpy(targetPlayerId: PlayerId) {
+        val sm = spySm ?: return
+        val round = sm.state.currentRound ?: return
+        val actor = currentEffectiveActor() ?: return
+        applySpy(SpyCommand.SheriffShoot(actor, targetPlayerId, round.roundIndex, nextLogicalMs()))
+        runSpyDealerSteps()
+        selectedActivePlayerOverride = null
+        publishSnapshot()
+    }
+
+    fun advanceSpyAfterRoundReveal() {
+        val sm = spySm ?: return
+        val actor = currentEffectiveActor() ?: orderedPlayerIds.firstOrNull() ?: return
+        applySpy(SpyCommand.AdvanceAfterRoundReveal(actor, sm.state.currentRoundIndex, nextLogicalMs()))
+        unlockedSecretContextKey = null
+        runSpyDealerSteps()
+        selectedActivePlayerOverride = null
+        publishSnapshot()
+    }
+
+    // ---- Khafashi ----
+
+    fun startKhafashiCountingRound() {
+        val sm = khafashiSm ?: return
+        val actor = sm.state.currentTurnPlayerId ?: orderedPlayerIds.firstOrNull() ?: return
+        applyOutcome(sm.applyCommand(nextContext(), nextActionId("kh-start"), KhafashiCommand.StartCountingRound(actor, nextLogicalMs())))
+        publishSnapshot()
+    }
+
+    fun completeKhafashiCountStep(expectedStep: Int) {
+        val sm = khafashiSm ?: return
+        val actor = sm.state.currentTurnPlayerId ?: return
+        applyOutcome(sm.applyCommand(nextContext(), nextActionId("kh-step"), KhafashiCommand.CompleteCountStep(actor, expectedStep, nextLogicalMs())))
+        publishSnapshot()
+    }
+
+    fun reportKhafashiMistake(accusedPlayerId: PlayerId?) {
+        val sm = khafashiSm ?: return
+        val reporter = currentEffectiveActor() ?: orderedPlayerIds.firstOrNull() ?: return
+        applyOutcome(
+            sm.applyCommand(
+                nextContext(),
+                nextActionId("kh-report"),
+                KhafashiCommand.ReportMistake(
+                    reporterPlayerId = reporter,
+                    accusedPlayerId = accusedPlayerId,
+                    stepIndex = sm.state.currentStep,
+                    reason = KhafashiMistakeReason.PLAYER_ERROR,
+                    nowLogicalMs = nextLogicalMs()
+                )
+            )
+        )
+        publishSnapshot()
+    }
+
+    fun confirmKhafashiMistake() {
+        val sm = khafashiSm ?: return
+        val actor = orderedPlayerIds.firstOrNull() ?: return
+        applyOutcome(sm.applyCommand(nextContext(), nextActionId("kh-confirm"), KhafashiCommand.ConfirmMistake(actor, sm.state.turnSequenceNumber, nextLogicalMs())))
+        publishSnapshot()
+    }
+
+    fun dismissKhafashiMistake() {
+        val sm = khafashiSm ?: return
+        val actor = orderedPlayerIds.firstOrNull() ?: return
+        applyOutcome(sm.applyCommand(nextContext(), nextActionId("kh-dismiss"), KhafashiCommand.DismissMistake(actor, sm.state.turnSequenceNumber, nextLogicalMs())))
+        publishSnapshot()
+    }
+
+    fun acknowledgeKhafashiNewRule() {
+        val sm = khafashiSm ?: return
+        val actor = orderedPlayerIds.firstOrNull() ?: return
+        applyOutcome(sm.applyCommand(nextContext(), nextActionId("kh-ack"), KhafashiCommand.AcknowledgeNewRule(actor, sm.state.completedRunsCount, nextLogicalMs())))
+        publishSnapshot()
+    }
+
+    // ---- Yogi ----
+
+    fun drawYogiCard() {
+        val sm = yogiSm ?: return
+        val actor = sm.state.currentTurnPlayerId ?: return
+        applyOutcome(sm.applyCommand(nextContext(), nextActionId("yg-draw"), YogiCommand.DrawConstraintCard(actor, sm.state.turnSequenceNumber, nextLogicalMs())))
+        publishSnapshot()
+    }
+
+    fun confirmYogiPoseAdopted() {
+        val sm = yogiSm ?: return
+        val actor = sm.state.currentTurnPlayerId ?: return
+        applyOutcome(sm.applyCommand(nextContext(), nextActionId("yg-adopt"), YogiCommand.ConfirmPoseAdopted(actor, sm.state.turnSequenceNumber, nextLogicalMs())))
+        publishSnapshot()
+    }
+
+    fun forfeitYogiPose() {
+        val sm = yogiSm ?: return
+        val actor = sm.state.currentTurnPlayerId ?: return
+        applyOutcome(sm.applyCommand(nextContext(), nextActionId("yg-forfeit"), YogiCommand.ForfeitPose(actor, sm.state.turnSequenceNumber, nextLogicalMs())))
+        publishSnapshot()
+    }
+
+    fun reportYogiViolation(targetPlayerId: PlayerId) {
+        val sm = yogiSm ?: return
+        val reporter = orderedPlayerIds.firstOrNull { it != targetPlayerId } ?: targetPlayerId
+        applyOutcome(sm.applyCommand(nextContext(), nextActionId("yg-report"), YogiCommand.ReportViolation(reporter, targetPlayerId, nextLogicalMs())))
+        publishSnapshot()
+    }
+
+    fun confirmYogiViolation() {
+        val sm = yogiSm ?: return
+        val actor = orderedPlayerIds.firstOrNull() ?: return
+        applyOutcome(sm.applyCommand(nextContext(), nextActionId("yg-confirm"), YogiCommand.ConfirmViolation(actor, sm.state.turnSequenceNumber, nextLogicalMs())))
+        publishSnapshot()
+    }
+
+    fun dismissYogiViolation() {
+        val sm = yogiSm ?: return
+        val actor = orderedPlayerIds.firstOrNull() ?: return
+        applyOutcome(sm.applyCommand(nextContext(), nextActionId("yg-dismiss"), YogiCommand.DismissViolation(actor, sm.state.turnSequenceNumber, nextLogicalMs())))
+        publishSnapshot()
+    }
+
+    fun declareYogiSharedVictory() {
+        val sm = yogiSm ?: return
+        val actor = orderedPlayerIds.firstOrNull() ?: return
+        applyOutcome(sm.applyCommand(nextContext(), nextActionId("yg-tie"), YogiCommand.DeclareSharedTieVictory(actor, sm.state.turnSequenceNumber, nextLogicalMs())))
+        publishSnapshot()
+    }
+
+    // ---- Internal Helpers ----
+
+    private data class RoutingDecision(
+        val activePlayerId: PlayerId,
+        val pendingPrivacyPlayerId: PlayerId? = null,
+        val secretContextKey: String? = null,
+        val modeLabelFa: String = "نوبت",
+        val showsQuickPlayerSwitcher: Boolean = false,
+        val switchablePlayerIds: List<PlayerId> = emptyList(),
+        val isMatchFinished: Boolean = false
+    )
+
+    private fun computeRouting(): RoutingDecision {
+        val defaultPid = orderedPlayerIds.first()
+        val gameId = activeGameId ?: return RoutingDecision(defaultPid)
+        return when (gameId) {
+            MenschConstants.GAME_ID -> {
+                val st = menschSm?.state
+                RoutingDecision(
+                    activePlayerId = st?.currentTurnPlayerId ?: defaultPid,
+                    modeLabelFa = "نوبت",
+                    isMatchFinished = st?.phase == MenschPhase.MATCH_OVER
+                )
+            }
+            DotsAndBoxesConstants.GAME_ID -> {
+                val st = dotsSm?.state
+                RoutingDecision(
+                    activePlayerId = st?.currentTurnPlayerId ?: defaultPid,
+                    modeLabelFa = "نوبت",
+                    isMatchFinished = st?.phase == DotsAndBoxesPhase.MATCH_FINISHED
+                )
+            }
+            KhafashiConstants.GAME_ID -> {
+                val st = khafashiSm?.state
+                RoutingDecision(
+                    activePlayerId = st?.currentTurnPlayerId ?: defaultPid,
+                    modeLabelFa = "نوبت",
+                    isMatchFinished = st?.phase == KhafashiPhase.MATCH_FINISHED
+                )
+            }
+            YogiConstants.GAME_ID -> {
+                val st = yogiSm?.state
+                RoutingDecision(
+                    activePlayerId = st?.currentTurnPlayerId ?: defaultPid,
+                    modeLabelFa = "نوبت",
+                    isMatchFinished = st?.phase == YogiPhase.MATCH_FINISHED
+                )
+            }
+            MafiaConstants.GAME_ID -> computeMafiaRouting(defaultPid)
+            SpyConstants.GAME_ID -> computeSpyRouting(defaultPid)
+            else -> RoutingDecision(defaultPid)
+        }
+    }
+
+    private fun computeMafiaRouting(defaultPid: PlayerId): RoutingDecision {
+        val st = mafiaSm?.state ?: return RoutingDecision(defaultPid)
+        val aliveOrdered = orderedPlayerIds.filter { it in st.eligibleAliveActivePlayerIds() }
+        return when (st.phase) {
+            MafiaPhase.ROLE_REVEAL -> {
+                val nextPid = orderedPlayerIds.firstOrNull { it !in st.acknowledgedPlayers } ?: defaultPid
+                val ctxKey = "mafia:reveal:${st.matchId}:${nextPid.value}"
+                val locked = unlockedSecretContextKey != ctxKey
+                RoutingDecision(
+                    activePlayerId = nextPid,
+                    pendingPrivacyPlayerId = if (locked) nextPid else null,
+                    secretContextKey = ctxKey,
+                    modeLabelFa = "مشاهده محرمانه نقش"
+                )
+            }
+            MafiaPhase.DAY_VOTING -> {
+                val unvoted = aliveOrdered.filter { it !in st.dayVotesByVoter }
+                val chosen = selectedActivePlayerOverride?.takeIf { it in unvoted }
+                    ?: unvoted.firstOrNull() ?: aliveOrdered.firstOrNull() ?: defaultPid
+                RoutingDecision(
+                    activePlayerId = chosen,
+                    modeLabelFa = "رأی روز",
+                    showsQuickPlayerSwitcher = unvoted.size > 1,
+                    switchablePlayerIds = unvoted
+                )
+            }
+            MafiaPhase.ELIMINATION_VOTE -> {
+                val eligible = aliveOrdered.filter { it != st.nominatedPlayerId }
+                val unvoted = eligible.filter { it !in st.eliminationVotesByVoter }
+                val chosen = selectedActivePlayerOverride?.takeIf { it in unvoted }
+                    ?: unvoted.firstOrNull() ?: eligible.firstOrNull() ?: defaultPid
+                RoutingDecision(
+                    activePlayerId = chosen,
+                    modeLabelFa = "رأی خروج",
+                    showsQuickPlayerSwitcher = unvoted.size > 1,
+                    switchablePlayerIds = unvoted
+                )
+            }
+            MafiaPhase.NIGHT_ACTIONS -> {
+                val nextPid = aliveOrdered.firstOrNull { it !in st.sealedNightActionsByPlayer }
+                    ?: aliveOrdered.firstOrNull() ?: defaultPid
+                val ctxKey = "mafia:night:${st.matchId}:n${st.dayRound}:${nextPid.value}"
+                val locked = unlockedSecretContextKey != ctxKey
+                RoutingDecision(
+                    activePlayerId = nextPid,
+                    pendingPrivacyPlayerId = if (locked) nextPid else null,
+                    secretContextKey = ctxKey,
+                    modeLabelFa = "اقدام مخفی شب"
+                )
+            }
+            MafiaPhase.DEFENSE -> RoutingDecision(
+                activePlayerId = st.defenseSpeakerPlayerId ?: aliveOrdered.firstOrNull() ?: defaultPid,
+                modeLabelFa = "دفاعیه"
+            )
+            MafiaPhase.FINISHED -> RoutingDecision(
+                activePlayerId = defaultPid,
+                modeLabelFa = "پایان بازی",
+                isMatchFinished = true
+            )
+            else -> RoutingDecision(
+                activePlayerId = aliveOrdered.firstOrNull() ?: defaultPid,
+                modeLabelFa = "میز مشترک"
+            )
+        }
+    }
+
+    private fun computeSpyRouting(defaultPid: PlayerId): RoutingDecision {
+        val st = spySm?.state ?: return RoutingDecision(defaultPid)
+        val round = st.currentRound
+        val remaining = round?.remainingActivePlayerIds(st.activePlayerIds).orEmpty()
+        val remainingOrdered = orderedPlayerIds.filter { it in remaining }
+        return when (st.phase) {
+            SpyRoundPhase.ROLE_REVEAL -> {
+                val acked = round?.acknowledgedPlayers.orEmpty()
+                val nextPid = orderedPlayerIds.firstOrNull { it !in acked } ?: defaultPid
+                val ctxKey = "spy:reveal:${st.matchId}:r${st.currentRoundIndex}:${nextPid.value}"
+                val locked = unlockedSecretContextKey != ctxKey
+                RoutingDecision(
+                    activePlayerId = nextPid,
+                    pendingPrivacyPlayerId = if (locked) nextPid else null,
+                    secretContextKey = ctxKey,
+                    modeLabelFa = "مشاهده محرمانه کارت"
+                )
+            }
+            SpyRoundPhase.VOTING, SpyRoundPhase.FINAL_VOTING -> {
+                val votes = round?.activeVote?.votesByVoter.orEmpty()
+                val unvoted = remainingOrdered.filter { it !in votes }
+                val chosen = selectedActivePlayerOverride?.takeIf { it in unvoted }
+                    ?: unvoted.firstOrNull() ?: remainingOrdered.firstOrNull() ?: defaultPid
+                RoutingDecision(
+                    activePlayerId = chosen,
+                    modeLabelFa = "رأی فعلی",
+                    showsQuickPlayerSwitcher = unvoted.size > 1,
+                    switchablePlayerIds = unvoted
+                )
+            }
+            SpyRoundPhase.SPY_GUESS -> {
+                val guesser = round?.caughtSpyPlayerId ?: remainingOrdered.firstOrNull() ?: defaultPid
+                RoutingDecision(
+                    activePlayerId = guesser,
+                    modeLabelFa = "حدس آخر"
+                )
+            }
+            SpyRoundPhase.MATCH_FINISHED -> RoutingDecision(
+                activePlayerId = defaultPid,
+                modeLabelFa = "پایان بازی",
+                isMatchFinished = true
+            )
+            else -> RoutingDecision(
+                activePlayerId = remainingOrdered.firstOrNull() ?: defaultPid,
+                modeLabelFa = "میز مشترک"
+            )
+        }
+    }
+
+    private fun publishSnapshot() {
+        val gameId = activeGameId ?: return
+        val routing = computeRouting()
+        val activeId = routing.activePlayerId
+        val revealSecrets = routing.pendingPrivacyPlayerId == null
+
+        val localMafiaCard: MafiaPrivateRoleCard? =
+            if (revealSecrets && gameId == MafiaConstants.GAME_ID) {
+                val st = mafiaSm?.state
+                if (st != null && (st.phase == MafiaPhase.ROLE_REVEAL || st.phase == MafiaPhase.NIGHT_ACTIONS)) {
+                    mafiaDealer?.openRoleCardFor(st, activeId)
+                } else null
+            } else null
+
+        val localMafiaReports: List<MafiaPrivateDetectiveReport> =
+            if (revealSecrets && gameId == MafiaConstants.GAME_ID) {
+                val st = mafiaSm?.state
+                if (st != null && st.phase == MafiaPhase.NIGHT_ACTIONS) {
+                    mafiaDealer?.openDetectiveReportsFor(st, activeId).orEmpty()
+                } else emptyList()
+            } else emptyList()
+
+        val localSpyCard: SpyPrivateRoleCard? =
+            if (revealSecrets && gameId == SpyConstants.GAME_ID) {
+                val st = spySm?.state
+                if (st != null && st.phase == SpyRoundPhase.ROLE_REVEAL) {
+                    spyDealer?.openRoleCardFor(st, activeId)
+                } else null
+            } else null
+
+        val participantsMap = LinkedHashMap<PlayerId, RoomParticipant>(orderedPlayerIds.size)
+        orderedPlayerIds.forEachIndexed { idx, pid ->
+            participantsMap[pid] = RoomParticipant(
+                playerId = pid,
+                nodeId = RaftNodeId(pid.value),
+                displayName = playerNamesById[pid] ?: pid.value,
+                joinOrder = (idx + 1).toLong(),
+                status = ParticipantStatus.ACTIVE,
+                isReady = true
+            )
+        }
+        val roomState = RoomState(
+            roomId = roomId,
+            mode = RoomGovernanceMode.HOSTLESS_READY_LOCK,
+            phase = RoomPhase.IN_MATCH,
+            settings = LobbySettings(
+                selectedGameId = gameId,
+                maxPlayers = maxOf(orderedPlayerIds.size, 2),
+                minPlayersToStart = 2
+            ),
+            participants = participantsMap
+        )
+
+        val snapshot = LiveSessionUiSnapshot(
+            phase = LiveSessionPhase.ACTIVE,
+            roomId = roomId,
+            localPeerId = PeerId(activeId.value),
+            localPlayerId = activeId,
+            localDisplayName = playerNamesById[activeId] ?: activeId.value,
+            roomState = roomState,
+            activeGameId = gameId,
+            activeMenschState = menschSm?.state,
+            activeDotsAndBoxesState = dotsSm?.state,
+            activeMafiaState = mafiaSm?.state,
+            localMafiaRoleCard = localMafiaCard,
+            localMafiaDetectiveReports = localMafiaReports,
+            activeSpyState = spySm?.state,
+            localSpyRoleCard = localSpyCard,
+            activeKhafashiState = khafashiSm?.state,
+            activeYogiState = yogiSm?.state,
+            currentMonotonicMs = logicalClockMs
+        )
+
+        _uiState.value = PassAndPlayUiState(
+            gameId = gameId,
+            playerIds = orderedPlayerIds,
+            playerNames = playerNamesById,
+            activePlayerId = activeId,
+            pendingPrivacyHandoffForPlayerId = routing.pendingPrivacyPlayerId,
+            modeLabelFa = routing.modeLabelFa,
+            showsQuickPlayerSwitcher = routing.showsQuickPlayerSwitcher,
+            switchablePlayerIds = routing.switchablePlayerIds,
+            snapshot = snapshot,
+            errorFa = lastErrorFa,
+            isMatchFinished = routing.isMatchFinished
+        )
+    }
+
+    private fun runMafiaDealerSteps() {
+        val sm = mafiaSm ?: return
+        val dealer = mafiaDealer ?: return
+        repeat(4) {
+            val dayElim = dealer.buildDayEliminationCommand(sm.state, nextLogicalMs())
+            if (dayElim != null) {
+                applyMafia(dayElim)
+                return@repeat
+            }
+            val nightRes = dealer.buildNightResolutionCommand(sm.state, nextLogicalMs())
+            if (nightRes != null) {
+                applyMafia(nightRes)
+                return@repeat
+            }
+            return
+        }
+    }
+
+    private fun runSpyDealerSteps() {
+        val sm = spySm ?: return
+        val dealer = spyDealer ?: return
+        repeat(6) {
+            val cmd = dealer.nextDealerCommand(sm.state, nextLogicalMs()) ?: return
+            applySpy(cmd)
+        }
+    }
+
+    private fun applyMafia(cmd: MafiaCommand) {
+        val sm = mafiaSm ?: return
+        applyOutcome(sm.applyCommand(nextContext(), nextActionId("mafia"), cmd))
+    }
+
+    private fun applySpy(cmd: SpyCommand) {
+        val sm = spySm ?: return
+        applyOutcome(sm.applyCommand(nextContext(), nextActionId("spy"), cmd))
+    }
+
+    private fun applyOutcome(outcome: GameTransitionOutcome) {
+        lastErrorFa = when (outcome) {
+            is GameTransitionOutcome.Applied -> null
+            is GameTransitionOutcome.Rejected -> outcome.reason
+        }
+    }
+
+    private fun currentEffectiveActor(): PlayerId? = computeRouting().activePlayerId
+
+    private fun nextLogicalMs(): Long {
+        logicalClockMs += 500L
+        return logicalClockMs
+    }
+
+    private fun nextActionId(prefix: String): ActionId = ActionId("pnp-$prefix-${commandSeq++}")
+
+    private fun nextContext(): GameSessionContext = GameSessionContext(
+        roomId = roomId,
+        governanceMode = RoomGovernanceMode.HOSTLESS_READY_LOCK,
+        humanHostPlayerId = null,
+        participants = participantSnapshots,
+        logIndex = commandSeq,
+        logTerm = 1L
+    )
+
+    private fun generateEphemeralKeys(
+        ids: List<PlayerId>
+    ): Pair<Map<PlayerId, PrivatePayloadSealer.HpkeRecipientKeyPair>, Map<PlayerId, HpkePublicKey>> {
+        val keyPairs = LinkedHashMap<PlayerId, PrivatePayloadSealer.HpkeRecipientKeyPair>(ids.size)
+        val pubKeys = LinkedHashMap<PlayerId, HpkePublicKey>(ids.size)
+        for (pid in ids) {
+            val kp = PrivatePayloadSealer.generateRecipientKeyPair()
+            keyPairs[pid] = kp
+            pubKeys[pid] = kp.exportPublicKey()
+        }
+        return keyPairs to pubKeys
+    }
+
+    private fun clearState() {
+        menschSm = null
+        dotsSm = null
+        mafiaSm = null
+        spySm = null
+        khafashiSm = null
+        yogiSm = null
+        mafiaDealer = null
+        spyDealer = null
+        unlockedSecretContextKey = null
+        selectedActivePlayerOverride = null
+        lastErrorFa = null
+    }
+}

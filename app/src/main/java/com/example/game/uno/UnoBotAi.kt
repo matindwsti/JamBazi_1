@@ -1,5 +1,6 @@
 package com.example.game.uno
 
+import com.example.domain.model.BotDifficulty
 import com.example.game.carddeck.DeckSlotRef
 import com.example.governance.PlayerId
 
@@ -35,7 +36,8 @@ object UnoBotAi {
     fun chooseMostAbundantColor(
         hand: List<UnoLocalCardEntry>,
         flipSide: UnoFlipSide,
-        excludingSlot: DeckSlotRef? = null
+        excludingSlot: DeckSlotRef? = null,
+        difficulty: BotDifficulty = BotDifficulty.MEDIUM
     ): UnoCardColor {
         val sideColors = UnoCardColor.colorsForSide(flipSide)
         val counts = LinkedHashMap<UnoCardColor, Int>(sideColors.size)
@@ -49,20 +51,28 @@ object UnoBotAi {
                 counts[c] = (counts[c] ?: 0) + 1
             }
         }
+        if (difficulty == BotDifficulty.EASY && sideColors.size >= 2) {
+            val seed = hand.fold(23) { acc, e -> acc * 31 + e.card.hashCode() }
+            if (deterministicBucket(seed) < 45) {
+                val ordered = counts.entries.sortedBy { it.value }
+                return ordered[deterministicHash(seed + 5) % (ordered.size - 1)].key
+            }
+        }
         return counts.maxByOrNull { it.value }?.key ?: sideColors.first()
     }
 
     fun chooseNextMove(
         state: UnoMatchState,
         botId: PlayerId,
-        botHand: List<UnoLocalCardEntry>
+        botHand: List<UnoLocalCardEntry>,
+        difficulty: BotDifficulty = BotDifficulty.MEDIUM
     ): UnoBotAction? {
         if (botId in state.eliminatedPlayerIds) return null
 
         if (state.phase == UnoPhase.OPENING_WILD_COLOR) {
             if (state.currentTurnPlayerId != botId) return null
             return UnoBotAction.ChooseOpeningWildColor(
-                chooseMostAbundantColor(botHand, state.activeFlipSide)
+                chooseMostAbundantColor(botHand, state.activeFlipSide, difficulty = difficulty)
             )
         }
 
@@ -76,7 +86,7 @@ object UnoBotAi {
         if (state.pendingColorRouletteTargetId != null) {
             if (state.pendingColorRouletteTargetId != botId) return null
             return UnoBotAction.ChooseColorRouletteColor(
-                chooseMostAbundantColor(botHand, state.activeFlipSide)
+                chooseMostAbundantColor(botHand, state.activeFlipSide, difficulty = difficulty)
             )
         }
 
@@ -95,14 +105,20 @@ object UnoBotAi {
                         return UnoBotAction.CallUno
                     }
                     val chosenColor = if (stackPlus4.card.value.requiresWildColorSelection(state.config.mode)) {
-                        chooseMostAbundantColor(botHand, state.activeFlipSide, stackPlus4.slotRef)
+                        chooseMostAbundantColor(botHand, state.activeFlipSide, stackPlus4.slotRef, difficulty = difficulty)
                     } else null
                     return UnoBotAction.PlayCard(stackPlus4, chosenColor, null)
                 }
             }
             val offenderCount = state.handCountsByPlayer[challenge.offenderPlayerId] ?: 0
-            val shouldChallenge = offenderCount >= 2 &&
-                ((state.turnCounter + challenge.challengeSeq + botHand.size) % 3 == 0)
+            val shouldChallenge = when (difficulty) {
+                BotDifficulty.HARD -> offenderCount >= 3 &&
+                    ((state.turnCounter + challenge.challengeSeq) % 2 == 0)
+                BotDifficulty.MEDIUM -> offenderCount >= 2 &&
+                    ((state.turnCounter + challenge.challengeSeq + botHand.size) % 3 == 0)
+                BotDifficulty.EASY -> offenderCount >= 1 &&
+                    ((state.turnCounter + challenge.challengeSeq) % 4 == 0)
+            }
             return if (shouldChallenge) {
                 UnoBotAction.ChallengeWildDrawFour
             } else {
@@ -118,7 +134,7 @@ object UnoBotAi {
             if (drawnChoice.playerId != botId) return null
             val drawnEntry = botHand.firstOrNull { it.slotRef == drawnChoice.drawnSlotRef }
             return if (drawnEntry != null && state.isPlayableCard(drawnEntry.card, forDrawnOnlyCheck = true)) {
-                buildPlayAction(state, botId, botHand, drawnEntry, activeOpponents)
+                buildPlayAction(state, botId, botHand, drawnEntry, activeOpponents, difficulty)
             } else {
                 UnoBotAction.PassAfterDraw
             }
@@ -150,13 +166,13 @@ object UnoBotAi {
             val chosen = stackCandidates.maxByOrNull { candidate ->
                 var score = if (candidate.card.value.isWild) -40 else 30
                 if (nextCount <= 2) {
-                    score += candidate.card.value.drawPenaltyAmount * 12
+                    score += candidate.card.value.drawPenaltyAmount * if (difficulty == BotDifficulty.HARD) 18 else 12
                 } else {
-                    score -= candidate.card.value.drawPenaltyAmount * 5
+                    score -= candidate.card.value.drawPenaltyAmount * if (difficulty == BotDifficulty.HARD) 8 else 5
                 }
                 score
             } ?: stackCandidates.first()
-            return buildPlayAction(state, botId, botHand, chosen, activeOpponents)
+            return buildPlayAction(state, botId, botHand, chosen, activeOpponents, difficulty)
         }
 
         // ۶. نوبت عادی بازی
@@ -175,9 +191,10 @@ object UnoBotAi {
             botHand = botHand,
             legalCards = legalCards,
             activeSeats = activeSeats,
-            activeOpponents = activeOpponents
+            activeOpponents = activeOpponents,
+            difficulty = difficulty
         )
-        return buildPlayAction(state, botId, botHand, chosenEntry, activeOpponents)
+        return buildPlayAction(state, botId, botHand, chosenEntry, activeOpponents, difficulty)
     }
 
     private fun buildPlayAction(
@@ -185,7 +202,8 @@ object UnoBotAi {
         botId: PlayerId,
         botHand: List<UnoLocalCardEntry>,
         entry: UnoLocalCardEntry,
-        activeOpponents: List<PlayerId>
+        activeOpponents: List<PlayerId>,
+        difficulty: BotDifficulty
     ): UnoBotAction {
         if (entry.card.value == UnoCardValue.DISCARD_ALL && state.config.mode == UnoMode.NO_MERCY) {
             val extras = botHand.filter {
@@ -194,7 +212,7 @@ object UnoBotAi {
             return UnoBotAction.PlayDiscardAll(mainEntry = entry, extraMatchingEntries = extras)
         }
         val wildColor = if (entry.card.value.requiresWildColorSelection(state.config.mode)) {
-            chooseMostAbundantColor(botHand, state.activeFlipSide, entry.slotRef)
+            chooseMostAbundantColor(botHand, state.activeFlipSide, entry.slotRef, difficulty = difficulty)
         } else {
             null
         }
@@ -216,8 +234,10 @@ object UnoBotAi {
         botHand: List<UnoLocalCardEntry>,
         legalCards: List<UnoLocalCardEntry>,
         activeSeats: List<PlayerId>,
-        activeOpponents: List<PlayerId>
+        activeOpponents: List<PlayerId>,
+        difficulty: BotDifficulty
     ): UnoLocalCardEntry {
+        val isHard = difficulty == BotDifficulty.HARD
         val colorFreq = HashMap<UnoCardColor, Int>()
         for (item in botHand) {
             if (!item.card.color.isWildPlaceholder) {
@@ -229,7 +249,7 @@ object UnoBotAi {
         val minOppCount = activeOpponents.minOfOrNull { state.handCountsByPlayer[it] ?: 99 } ?: 99
         val remainingAfterPlay = botHand.size - 1
 
-        return legalCards.maxByOrNull { candidate ->
+        val scored = legalCards.map { candidate ->
             val card = candidate.card
             val v = card.value
             var score = 0
@@ -243,7 +263,7 @@ object UnoBotAi {
             // تخلیه هم‌رنگ در No Mercy
             if (v == UnoCardValue.DISCARD_ALL && state.config.mode == UnoMode.NO_MERCY) {
                 val extraCount = botHand.count { it.slotRef != candidate.slotRef && it.card.color == card.color }
-                score += 220 + extraCount * 55
+                score += (if (isHard) 260 else 220) + extraCount * if (isHard) 70 else 55
             }
 
             // حفظ کارت‌های وحشی و +۴/+۶/+۱۰ برای لحظات نیاز
@@ -252,11 +272,11 @@ object UnoBotAi {
                     UnoCardValue.WILD_DRAW_FOUR,
                     UnoCardValue.WILD_DRAW_SIX,
                     UnoCardValue.WILD_DRAW_TEN,
-                    UnoCardValue.WILD_REVERSE_DRAW_FOUR -> 90
-                    else -> 55
+                    UnoCardValue.WILD_REVERSE_DRAW_FOUR -> if (isHard) 140 else 90
+                    else -> if (isHard) 85 else 55
                 }
             } else {
-                score += 40
+                score += if (isHard) 55 else 40
             }
 
             // اولویت حمله وقتی بازیکن بعدی نزدیک برنده شدن است
@@ -279,22 +299,42 @@ object UnoBotAi {
                 ((v == UnoCardValue.REVERSE || v == UnoCardValue.WILD_REVERSE) && activeSeats.size == 2)
 
             if (isOffensiveAction) {
-                score += if (nextOppCount <= 2) 140 else 18
+                score += when {
+                    nextOppCount <= 2 -> if (isHard) 200 else 140
+                    isHard && nextOppCount <= 3 -> 85
+                    else -> 18
+                }
             }
 
             // بررسی سود/زیان تعویض دست (۷ یا تعویض اجباری آل وایلد)
             if (remainingAfterPlay > 0 && (v == UnoCardValue.WILD_FORCED_SWAP ||
                     (v == UnoCardValue.SEVEN && state.config.effectiveSevenZeroRule))
             ) {
-                score += if (minOppCount < remainingAfterPlay) 110 else -65
+                score += if (minOppCount < remainingAfterPlay) {
+                    if (isHard) 150 else 110
+                } else {
+                    if (isHard) -95 else -65
+                }
             }
 
             // آب کردن کارت‌های پر‌امتیاز زودتر و هم‌راستایی با رنگ فراوان دست
-            score += card.pointValue / 2
-            score += (colorFreq[card.color] ?: 0) * 8
+            score += if (isHard) (card.pointValue * 3) / 4 else card.pointValue / 2
+            score += (colorFreq[card.color] ?: 0) * if (isHard) 14 else 8
 
-            score
-        } ?: legalCards.first()
+            candidate to score
+        }
+
+        if (difficulty == BotDifficulty.EASY && scored.size >= 2) {
+            val seed = state.roundIndex * 73856093 xor
+                (state.turnCounter * 19349663) xor
+                (botId.value.hashCode() * 83492791) xor
+                (scored.size * 297121507)
+            if (deterministicBucket(seed) < 45) {
+                val ordered = scored.sortedBy { it.second }
+                return ordered[deterministicHash(seed + 17) % (ordered.size - 1)].first
+            }
+        }
+        return scored.maxByOrNull { it.second }?.first ?: legalCards.first()
     }
 
     private fun pickTargetOpponent(
@@ -325,5 +365,15 @@ object UnoBotAi {
         val n = activeSeats.size
         val targetIdx = ((idx + direction.step * steps) % n + n) % n
         return activeSeats[targetIdx]
+    }
+
+    private fun deterministicBucket(seed: Int): Int = deterministicHash(seed) % 100
+
+    private fun deterministicHash(seed: Int): Int {
+        var h = seed * -1640531527
+        h = h xor (h ushr 16)
+        h *= 0x7feb352d
+        h = h xor (h ushr 15)
+        return h and 0x7FFFFFFF
     }
 }

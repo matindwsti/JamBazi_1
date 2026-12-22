@@ -8,9 +8,12 @@ import com.example.core.gameapi.GameMetadata
 import com.example.core.gameapi.GameRegistry
 import com.example.data.repository.InMemoryAppPreferencesRepository
 import com.example.data.repository.InMemoryPartyStatsRepository
+import com.example.domain.model.BotDifficulty
 import com.example.domain.model.CardBackStyle
 import com.example.domain.model.ChaharBargTableStyle
 import com.example.domain.model.GameAnimationSpeed
+import com.example.domain.model.GlobalCardBackTheme
+import com.example.domain.model.TableThemeOverride
 import com.example.domain.repository.AppPreferencesRepository
 import com.example.domain.repository.PartyStatsRepository
 import com.example.ui.navigation.AppDestination
@@ -49,7 +52,11 @@ class HomeViewModel(
                         tabletopAnimationsEnabled = prefs.tabletopAnimationsEnabled,
                         animationSpeed = prefs.animationSpeed,
                         cardBackStyle = prefs.cardBackStyle,
-                        chaharBargTableStyle = prefs.chaharBargTableStyle
+                        chaharBargTableStyle = prefs.chaharBargTableStyle,
+                        botDifficulty = prefs.botDifficulty,
+                        tableThemeOverride = prefs.tableThemeOverride,
+                        cardBackTheme = prefs.cardBackTheme,
+                        largeCardMode = prefs.largeCardMode
                     )
                 }
             }
@@ -155,6 +162,34 @@ class HomeViewModel(
         _uiState.update { it.copy(chaharBargTableStyle = style) }
         viewModelScope.launch {
             appPreferencesRepository.setChaharBargTableStyle(style)
+        }
+    }
+
+    fun onBotDifficultySelected(difficulty: BotDifficulty) {
+        _uiState.update { it.copy(botDifficulty = difficulty) }
+        viewModelScope.launch {
+            appPreferencesRepository.setBotDifficulty(difficulty)
+        }
+    }
+
+    fun onTableThemeOverrideSelected(override: TableThemeOverride) {
+        _uiState.update { it.copy(tableThemeOverride = override) }
+        viewModelScope.launch {
+            appPreferencesRepository.setTableThemeOverride(override)
+        }
+    }
+
+    fun onCardBackThemeSelected(theme: GlobalCardBackTheme) {
+        _uiState.update { it.copy(cardBackTheme = theme) }
+        viewModelScope.launch {
+            appPreferencesRepository.setCardBackTheme(theme)
+        }
+    }
+
+    fun onLargeCardModeToggled(enabled: Boolean) {
+        _uiState.update { it.copy(largeCardMode = enabled) }
+        viewModelScope.launch {
+            appPreferencesRepository.setLargeCardMode(enabled)
         }
     }
 

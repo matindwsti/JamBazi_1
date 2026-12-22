@@ -43,10 +43,13 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import com.example.domain.model.GlobalCardBackTheme
+import com.example.domain.model.TableThemeOverride
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -126,6 +129,33 @@ enum class GameTableAtmosphere(
 }
 
 /**
+ * Live visual table customization preferences provided at the app root.
+ * Safe defaults preserve per-game artwork and test snapshots when mounted standalone.
+ */
+data class JamBaziTableVisualPrefs(
+    val tableThemeOverride: TableThemeOverride = TableThemeOverride.AUTO,
+    val cardBackTheme: GlobalCardBackTheme = GlobalCardBackTheme.CLASSIC_PERSIAN,
+    val largeCardMode: Boolean = false
+)
+
+val LocalJamBaziTableVisualPrefs = compositionLocalOf { JamBaziTableVisualPrefs() }
+
+/**
+ * Resolves a user's table theme override while always preserving celebratory
+ * [GameTableAtmosphere.VICTORY_GOLD] on results screens.
+ */
+fun TableThemeOverride.resolve(default: GameTableAtmosphere): GameTableAtmosphere {
+    if (default == GameTableAtmosphere.VICTORY_GOLD) return default
+    return when (this) {
+        TableThemeOverride.AUTO -> default
+        TableThemeOverride.EMERALD_FELT -> GameTableAtmosphere.EMERALD_FELT
+        TableThemeOverride.ROYAL_BURGUNDY -> GameTableAtmosphere.ROYAL_BURGUNDY
+        TableThemeOverride.MIDNIGHT_TABLE -> GameTableAtmosphere.MIDNIGHT_TABLE
+        TableThemeOverride.NOCTURNAL_DARK -> GameTableAtmosphere.NOCTURNAL_MAFIA
+    }
+}
+
+/**
  * Full-screen atmospheric tabletop backdrop with subtle vignette and recessed table rim.
  */
 @Composable
@@ -134,28 +164,29 @@ fun GameAtmosphericBackdrop(
     modifier: Modifier = Modifier,
     content: @Composable BoxScope.() -> Unit,
 ) {
+    val effectiveAtmosphere = LocalJamBaziTableVisualPrefs.current.tableThemeOverride.resolve(atmosphere)
     val topColor by animateColorAsState(
-        targetValue = atmosphere.topColor,
+        targetValue = effectiveAtmosphere.topColor,
         animationSpec = tween(durationMillis = 480, easing = FastOutSlowInEasing),
         label = "backdrop_top",
     )
     val midColor by animateColorAsState(
-        targetValue = atmosphere.midColor,
+        targetValue = effectiveAtmosphere.midColor,
         animationSpec = tween(durationMillis = 480, easing = FastOutSlowInEasing),
         label = "backdrop_mid",
     )
     val bottomColor by animateColorAsState(
-        targetValue = atmosphere.bottomColor,
+        targetValue = effectiveAtmosphere.bottomColor,
         animationSpec = tween(durationMillis = 480, easing = FastOutSlowInEasing),
         label = "backdrop_bottom",
     )
     val spotlightColor by animateColorAsState(
-        targetValue = atmosphere.spotlightColor,
+        targetValue = effectiveAtmosphere.spotlightColor,
         animationSpec = tween(durationMillis = 480, easing = FastOutSlowInEasing),
         label = "backdrop_spotlight",
     )
     val rimColor by animateColorAsState(
-        targetValue = atmosphere.rimColor,
+        targetValue = effectiveAtmosphere.rimColor,
         animationSpec = tween(durationMillis = 480, easing = FastOutSlowInEasing),
         label = "backdrop_rim",
     )
@@ -619,29 +650,32 @@ fun GameAtmosphereOverlay(
     overlayAlpha: Float = 0.42f,
     spotlightOverride: Color? = null,
 ) {
-    val alphaClamped = overlayAlpha.coerceIn(0f, 1f)
+    val tablePrefs = LocalJamBaziTableVisualPrefs.current
+    val effectiveAtmosphere = tablePrefs.tableThemeOverride.resolve(atmosphere)
+    val isOverridden = effectiveAtmosphere != atmosphere
+    val alphaClamped = (if (isOverridden) maxOf(overlayAlpha, 0.72f) else overlayAlpha).coerceIn(0f, 1f)
     val topColor by animateColorAsState(
-        targetValue = atmosphere.topColor.copy(alpha = alphaClamped * 0.85f),
+        targetValue = effectiveAtmosphere.topColor.copy(alpha = alphaClamped * 0.85f),
         animationSpec = tween(durationMillis = 420, easing = FastOutSlowInEasing),
         label = "overlay_top",
     )
     val midColor by animateColorAsState(
-        targetValue = atmosphere.midColor.copy(alpha = alphaClamped * 0.55f),
+        targetValue = effectiveAtmosphere.midColor.copy(alpha = alphaClamped * 0.55f),
         animationSpec = tween(durationMillis = 420, easing = FastOutSlowInEasing),
         label = "overlay_mid",
     )
     val bottomColor by animateColorAsState(
-        targetValue = atmosphere.bottomColor.copy(alpha = alphaClamped * 0.90f),
+        targetValue = effectiveAtmosphere.bottomColor.copy(alpha = alphaClamped * 0.90f),
         animationSpec = tween(durationMillis = 420, easing = FastOutSlowInEasing),
         label = "overlay_bottom",
     )
     val spotlightColor by animateColorAsState(
-        targetValue = (spotlightOverride?.copy(alpha = 0.24f) ?: atmosphere.spotlightColor),
+        targetValue = (spotlightOverride?.copy(alpha = 0.24f) ?: effectiveAtmosphere.spotlightColor),
         animationSpec = tween(durationMillis = 360, easing = FastOutSlowInEasing),
         label = "overlay_spotlight",
     )
     val rimColor by animateColorAsState(
-        targetValue = atmosphere.rimColor.copy(alpha = (atmosphere.rimColor.alpha * 1.15f).coerceAtMost(0.55f)),
+        targetValue = effectiveAtmosphere.rimColor.copy(alpha = (effectiveAtmosphere.rimColor.alpha * 1.15f).coerceAtMost(0.55f)),
         animationSpec = tween(durationMillis = 420, easing = FastOutSlowInEasing),
         label = "overlay_rim",
     )

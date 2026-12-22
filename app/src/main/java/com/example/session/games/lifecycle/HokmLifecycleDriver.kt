@@ -432,7 +432,10 @@ internal class HokmLifecycleDriver(
                             val hakemCards = state.handSlotRefsByPlayer[hakemBotId].orEmpty().mapNotNull { ref ->
                                 entriesBySlotRef[ref]?.let { StandardPlayingCard.fromCode(it.cardCode) }
                             }
-                            val chosenSuit = HokmBotAi.chooseTrumpSuit(hakemCards)
+                            val chosenSuit = HokmBotAi.chooseTrumpSuit(
+                                initialHand = hakemCards,
+                                difficulty = botCoordinator.currentBotDifficulty()
+                            )
                             val actionId = ActionId(
                                 "hokm-bot-trump-${state.matchId}-h${state.handIndex}-${hakemBotId.value}"
                             )
@@ -470,7 +473,12 @@ internal class HokmLifecycleDriver(
                             val botEntries = state.handSlotRefsByPlayer[turnBotId].orEmpty().mapNotNull { ref ->
                                 entriesBySlotRef[ref]?.toHokmLocalCardEntry()
                             }
-                            val chosen = HokmBotAi.chooseCard(state, turnBotId, botEntries)
+                            val chosen = HokmBotAi.chooseCard(
+                                matchState = state,
+                                botPlayerId = turnBotId,
+                                handEntries = botEntries,
+                                difficulty = botCoordinator.currentBotDifficulty()
+                            )
                             if (chosen != null) {
                                 val actionId = ActionId(
                                     "hokm-bot-play-${state.matchId}-h${state.handIndex}-t${state.turnCounter}-${turnBotId.value}"

@@ -98,7 +98,10 @@ internal class DotsAndBoxesLifecycleDriver(
             }
         ) return
 
-        val edge = DotsAndBoxesBotAi.chooseNextMove(state) ?: return
+        val edge = DotsAndBoxesBotAi.chooseNextMove(
+            state = state,
+            difficulty = botCoordinator.currentBotDifficulty()
+        ) ?: return
         val eventTime = maxOf(state.lastEventLogicalMs + 1L, nowMs)
         val cmd = DotsAndBoxesCommand.ClaimEdge(
             playerId = actingBotId,

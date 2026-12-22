@@ -90,7 +90,10 @@ import com.example.session.SyncedTimerKeys
 import com.example.ui.components.SyncedCountdownPill
 import com.example.ui.components.SyncedCountdownProgressBar
 import com.example.ui.components.FlipRevealCardBox
+import com.example.ui.components.GameAtmosphereOverlay
 import com.example.ui.components.GameBackdropScaffold
+import com.example.ui.components.GameMomentBanner
+import com.example.ui.components.GameTableAtmosphere
 import com.example.ui.components.LocalTabletopAnimationsEnabled
 import com.example.ui.components.RadialBurstEffectOverlay
 import com.example.ui.components.rememberSyncedCountdownRemainingMs
@@ -176,6 +179,10 @@ fun KhafashiGameplayScreen(
     val mistakeShakePx = rememberTabletopImpactShakePx(triggerKey = mistakeTrigger)
 
     GameBackdropScaffold(gameId = "khafashi") {
+    GameAtmosphereOverlay(
+        atmosphere = GameTableAtmosphere.NOCTURNAL_MAFIA,
+        overlayAlpha = 0.52f
+    )
     Scaffold(
         modifier = modifier
             .fillMaxSize()
@@ -386,18 +393,13 @@ fun KhafashiGameplayScreen(
                 when (khState.phase) {
                     KhafashiPhase.INITIAL_SWAP_PREVIEW -> {
                         item(key = "kh_initial_swap") {
-                            OutlinedCard(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .testTag("kh_initial_swap_card"),
-                                shape = MaterialTheme.shapes.extraLarge,
-                                colors = CardDefaults.outlinedCardColors(containerColor = arenaSurface),
-                                border = BorderStroke(1.5.dp, arenaBorder)
+                            KhafashiCardFrame(
+                                highlighted = true,
+                                accentColor = KhafashiNocturnalPalette.MoonGold,
+                                modifier = Modifier.testTag("kh_initial_swap_card")
                             ) {
                                 Column(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(18.dp),
+                                    modifier = Modifier.fillMaxWidth(),
                                     horizontalAlignment = Alignment.CenterHorizontally,
                                     verticalArrangement = Arrangement.spacedBy(12.dp)
                                 ) {
@@ -408,34 +410,37 @@ fun KhafashiGameplayScreen(
                                         Icon(
                                             imageVector = Icons.Filled.SwapHoriz,
                                             contentDescription = null,
-                                            tint = arenaBorder
+                                            tint = KhafashiNocturnalPalette.MoonGold
                                         )
                                         Text(
                                             text = "جابه‌جایی دائمی اعداد اولیه",
                                             style = MaterialTheme.typography.titleMedium,
-                                            fontWeight = FontWeight.Bold
+                                            fontWeight = FontWeight.Bold,
+                                            color = KhafashiNocturnalPalette.TextPrimary
                                         )
                                     }
                                     Surface(
                                         shape = MaterialTheme.shapes.large,
-                                        color = amberContainer,
-                                        border = BorderStroke(1.dp, KhafashiAmberAccent)
+                                        color = KhafashiNocturnalPalette.MoonGold.copy(alpha = 0.16f),
+                                        border = BorderStroke(1.2.dp, KhafashiNocturnalPalette.MoonGold)
                                     ) {
                                         Text(
                                             text = "${PersianDigits.format(khState.swapNumberA)}  ⇄  ${PersianDigits.format(khState.swapNumberB)}",
                                             style = MaterialTheme.typography.headlineMedium,
                                             fontWeight = FontWeight.ExtraBold,
+                                            color = KhafashiNocturnalPalette.MoonGold,
                                             modifier = Modifier.padding(horizontal = 24.dp, vertical = 12.dp)
                                         )
                                     }
                                     Text(
                                         text = "به یاد بسپارید: از ابتدا تا پایان بازی، به‌جای عدد ${PersianDigits.format(khState.swapNumberA)} باید بگویید «${PersianDigits.format(khState.swapNumberB)}» و به‌جای ${PersianDigits.format(khState.swapNumberB)} بگویید «${PersianDigits.format(khState.swapNumberA)}»!",
-                                        style = MaterialTheme.typography.bodyMedium
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = KhafashiNocturnalPalette.TextMuted
                                     )
                                     Text(
                                         text = "شروع‌کننده دور اول: $turnPlayerName",
                                         style = MaterialTheme.typography.labelLarge,
-                                        color = MaterialTheme.colorScheme.primary
+                                        color = KhafashiNocturnalPalette.MoonCyan
                                     )
                                     Button(
                                         onClick = onStartCountingRound,
@@ -457,41 +462,27 @@ fun KhafashiGameplayScreen(
                         val newestMission = khState.latestVisibleRule
                         item(key = "kh_new_rule_reveal") {
                             FlipRevealCardBox(flipKey = "kh_rule:${newestMission?.targetNumber}:${khState.unlockedMissionsCount}") {
-                            OutlinedCard(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .testTag("kh_new_rule_card"),
-                                shape = MaterialTheme.shapes.extraLarge,
-                                colors = CardDefaults.outlinedCardColors(containerColor = arenaSurface),
-                                border = BorderStroke(1.5.dp, KhafashiAmberAccent)
+                            KhafashiCardFrame(
+                                highlighted = true,
+                                accentColor = KhafashiNocturnalPalette.MoonGold,
+                                modifier = Modifier.testTag("kh_new_rule_card")
                             ) {
                                 Column(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(18.dp),
+                                    modifier = Modifier.fillMaxWidth(),
                                     horizontalAlignment = Alignment.CenterHorizontally,
                                     verticalArrangement = Arrangement.spacedBy(12.dp)
                                 ) {
-                                    Row(
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                                    ) {
-                                        Icon(
-                                            imageVector = Icons.Filled.AutoAwesome,
-                                            contentDescription = null,
-                                            tint = KhafashiAmberAccent
-                                        )
-                                        Text(
-                                            text = "آفرین! یک جنگولک تازه باز شد",
-                                            style = MaterialTheme.typography.titleMedium,
-                                            fontWeight = FontWeight.Bold
-                                        )
-                                    }
+                                    GameMomentBanner(
+                                        titleFa = "آفرین! یک جنگولک تازه باز شد",
+                                        subtitleFa = "قانون جدید را به حافظه بسپارید.",
+                                        icon = Icons.Filled.AutoAwesome,
+                                        accentColor = KhafashiNocturnalPalette.MoonGold
+                                    )
                                     if (newestMission != null) {
                                         Surface(
                                             shape = MaterialTheme.shapes.large,
-                                            color = amberContainer,
-                                            border = BorderStroke(1.dp, KhafashiAmberAccent),
+                                            color = KhafashiNocturnalPalette.MoonGold.copy(alpha = 0.14f),
+                                            border = BorderStroke(1.2.dp, KhafashiNocturnalPalette.MoonGold),
                                             modifier = Modifier.fillMaxWidth()
                                         ) {
                                             Column(
@@ -504,16 +495,18 @@ fun KhafashiGameplayScreen(
                                                 Text(
                                                     text = "روی عدد ${PersianDigits.format(newestMission.targetNumber)}:",
                                                     style = MaterialTheme.typography.labelLarge,
-                                                    color = amberTextAccent
+                                                    color = KhafashiNocturnalPalette.MoonGold
                                                 )
                                                 Text(
                                                     text = newestMission.mission?.titleFa.orEmpty(),
                                                     style = MaterialTheme.typography.headlineSmall,
-                                                    fontWeight = FontWeight.ExtraBold
+                                                    fontWeight = FontWeight.ExtraBold,
+                                                    color = KhafashiNocturnalPalette.TextPrimary
                                                 )
                                                 Text(
                                                     text = newestMission.mission?.instructionFa.orEmpty(),
-                                                    style = MaterialTheme.typography.bodyMedium
+                                                    style = MaterialTheme.typography.bodyMedium,
+                                                    color = KhafashiNocturnalPalette.TextMuted
                                                 )
                                             }
                                         }
@@ -525,7 +518,7 @@ fun KhafashiGameplayScreen(
                                     Text(
                                         text = "شروع‌کننده دور بعدی: $turnPlayerName",
                                         style = MaterialTheme.typography.labelLarge,
-                                        color = MaterialTheme.colorScheme.primary
+                                        color = KhafashiNocturnalPalette.MoonCyan
                                     )
                                     Button(
                                         onClick = onAcknowledgeNewRule,
@@ -548,18 +541,14 @@ fun KhafashiGameplayScreen(
                         item(key = "kh_step_arena") {
                             BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
                                 val compact = maxWidth < 360.dp
-                                OutlinedCard(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .testTag("kh_step_arena_card"),
-                                    shape = MaterialTheme.shapes.extraLarge,
-                                    colors = CardDefaults.outlinedCardColors(containerColor = arenaSurface),
-                                    border = BorderStroke(1.5.dp, arenaBorder)
+                                KhafashiCardFrame(
+                                    highlighted = isMyTurn,
+                                    accentColor = if (isMyTurn) KhafashiNocturnalPalette.MoonGold else KhafashiNocturnalPalette.MoonCyan,
+                                    contentPadding = if (compact) 12.dp else 16.dp,
+                                    modifier = Modifier.testTag("kh_step_arena_card")
                                 ) {
                                     Column(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .padding(if (compact) 12.dp else 16.dp),
+                                        modifier = Modifier.fillMaxWidth(),
                                         horizontalAlignment = Alignment.CenterHorizontally,
                                         verticalArrangement = Arrangement.spacedBy(10.dp)
                                     ) {
@@ -570,18 +559,13 @@ fun KhafashiGameplayScreen(
                                                 "نوبت $turnPlayerName — حواست باشه!"
                                             },
                                             style = MaterialTheme.typography.titleSmall,
-                                            color = if (isMyTurn) amberTextAccent else MaterialTheme.colorScheme.onSurface,
+                                            color = if (isMyTurn) KhafashiNocturnalPalette.MoonGold else KhafashiNocturnalPalette.TextPrimary,
                                             fontWeight = FontWeight.Bold,
                                             modifier = Modifier.testTag("kh_turn_banner")
                                         )
 
-                                        Surface(
-                                            shape = MaterialTheme.shapes.extraLarge,
-                                            color = if (isMyTurn) amberContainer else MaterialTheme.colorScheme.surface,
-                                            border = BorderStroke(
-                                                2.dp,
-                                                if (isMyTurn) KhafashiAmberAccent else arenaBorder
-                                            ),
+                                        KhafashiStepMedallion(
+                                            isMyTurn = isMyTurn,
                                             modifier = Modifier
                                                 .graphicsLayer {
                                                     scaleX = stepPopScale.value
@@ -591,15 +575,15 @@ fun KhafashiGameplayScreen(
                                         ) {
                                             Column(
                                                 modifier = Modifier.padding(
-                                                    horizontal = if (compact) 24.dp else 32.dp,
-                                                    vertical = if (compact) 10.dp else 14.dp
+                                                    horizontal = if (compact) 26.dp else 36.dp,
+                                                    vertical = if (compact) 12.dp else 16.dp
                                                 ),
                                                 horizontalAlignment = Alignment.CenterHorizontally
                                             ) {
                                                 Text(
                                                     text = "شماره فعلی",
                                                     style = MaterialTheme.typography.labelMedium,
-                                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                    color = KhafashiNocturnalPalette.TextMuted
                                                 )
                                                 Text(
                                                     text = "${PersianDigits.format(khState.currentStep)} از ${PersianDigits.format(KhafashiConstants.MAX_COUNT_STEP)}",
@@ -608,6 +592,7 @@ fun KhafashiGameplayScreen(
                                                     } else {
                                                         MaterialTheme.typography.headlineLarge
                                                     },
+                                                    color = if (isMyTurn) KhafashiNocturnalPalette.MoonGold else KhafashiNocturnalPalette.TextPrimary,
                                                     fontWeight = FontWeight.ExtraBold
                                                 )
                                             }
@@ -618,7 +603,7 @@ fun KhafashiGameplayScreen(
                                                 remainingMs = liveRemainingMs,
                                                 totalDurationMs = totalTurnTimerMs,
                                                 urgentThresholdSec = urgentThresholdSec,
-                                                normalColor = KhafashiAmberAccent,
+                                                normalColor = KhafashiNocturnalPalette.MoonGold,
                                                 modifier = Modifier.testTag("kh_timer_progress_bar")
                                             )
                                         }
@@ -672,44 +657,41 @@ fun KhafashiGameplayScreen(
                         // فقط تازه‌ترین قانون/جنگولک آشکار می‌ماند و قوانین قبلی مخفی هستند
                         item(key = "kh_latest_visible_rule") {
                             val latest = khState.latestVisibleRule
-                            ElevatedCard(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .testTag("kh_latest_rule_card"),
-                                shape = MaterialTheme.shapes.large,
-                                colors = CardDefaults.elevatedCardColors(
-                                    containerColor = MaterialTheme.colorScheme.surface
-                                )
+                            KhafashiCardFrame(
+                                highlighted = false,
+                                accentColor = KhafashiNocturnalPalette.MoonCyan,
+                                contentPadding = 14.dp,
+                                modifier = Modifier.testTag("kh_latest_rule_card")
                             ) {
                                 Column(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(14.dp),
+                                    modifier = Modifier.fillMaxWidth(),
                                     verticalArrangement = Arrangement.spacedBy(8.dp)
                                 ) {
                                     Text(
                                         text = "آخرین قانون آشکار (قوانین قبلی پنهان‌اند)",
                                         style = MaterialTheme.typography.labelLarge,
-                                        color = MaterialTheme.colorScheme.primary
+                                        color = KhafashiNocturnalPalette.MoonCyan
                                     )
                                     if (latest != null) {
                                         if (latest.isInitialSwap) {
                                             Text(
                                                 text = "جابه‌جایی دائمی: ${PersianDigits.format(khState.swapNumberA)} ⇄ ${PersianDigits.format(khState.swapNumberB)}",
                                                 style = MaterialTheme.typography.titleMedium,
-                                                fontWeight = FontWeight.Bold
+                                                fontWeight = FontWeight.Bold,
+                                                color = KhafashiNocturnalPalette.TextPrimary
                                             )
                                         } else {
                                             Text(
                                                 text = "عدد ${PersianDigits.format(latest.targetNumber)} → ${latest.mission?.titleFa.orEmpty()}",
                                                 style = MaterialTheme.typography.titleMedium,
-                                                fontWeight = FontWeight.Bold
+                                                fontWeight = FontWeight.Bold,
+                                                color = KhafashiNocturnalPalette.TextPrimary
                                             )
                                             if (!latest.mission?.instructionFa.isNullOrBlank()) {
                                                 Text(
                                                     text = latest.mission.instructionFa,
                                                     style = MaterialTheme.typography.bodySmall,
-                                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                    color = KhafashiNocturnalPalette.TextMuted
                                                 )
                                             }
                                         }
@@ -735,41 +717,28 @@ fun KhafashiGameplayScreen(
                             val step = pending?.stepAtMistake ?: khState.currentStep
                             val expected = khState.expectedRuleForStep(step)
 
-                            OutlinedCard(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .testTag("kh_mistake_review_card"),
-                                shape = MaterialTheme.shapes.extraLarge,
-                                colors = CardDefaults.outlinedCardColors(
-                                    containerColor = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.28f)
-                                ),
-                                border = BorderStroke(2.dp, KhafashiCrimsonMistake)
+                            KhafashiCardFrame(
+                                highlighted = true,
+                                accentColor = KhafashiCrimsonMistake,
+                                secondaryColor = KhafashiNocturnalPalette.MoonGold,
+                                contentPadding = 12.dp,
+                                modifier = Modifier.testTag("kh_mistake_review_card")
                             ) {
                                 Column(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(16.dp),
-                                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                                    modifier = Modifier.fillMaxWidth(),
+                                    verticalArrangement = Arrangement.spacedBy(8.dp)
                                 ) {
-                                    Row(
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                                    ) {
-                                        Icon(
-                                            imageVector = Icons.Filled.Gavel,
-                                            contentDescription = null,
-                                            tint = KhafashiCrimsonMistake
-                                        )
-                                        Text(
-                                            text = "داوری خطا در شماره ${PersianDigits.format(step)}",
-                                            style = MaterialTheme.typography.titleMedium,
-                                            fontWeight = FontWeight.Bold
-                                        )
-                                    }
+                                    GameMomentBanner(
+                                        titleFa = "داوری خطا در شماره ${PersianDigits.format(step)}",
+                                        subtitleFa = "بررسی صحت اجرای قانون",
+                                        icon = Icons.Filled.Gavel,
+                                        accentColor = KhafashiCrimsonMistake
+                                    )
                                     Text(
                                         text = "بازیکن: $accusedName • ${pending?.reason?.titleFa.orEmpty()}" +
                                             if (reporterName != null) " (گزارش: $reporterName)" else "",
                                         style = MaterialTheme.typography.bodyMedium,
+                                        color = KhafashiNocturnalPalette.TextPrimary,
                                         modifier = Modifier.testTag("kh_accused_player_text")
                                     )
 
@@ -778,8 +747,8 @@ fun KhafashiGameplayScreen(
                                             .fillMaxWidth()
                                             .testTag("kh_expected_rule_box"),
                                         shape = MaterialTheme.shapes.large,
-                                        color = MaterialTheme.colorScheme.surface,
-                                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+                                        color = KhafashiNocturnalPalette.SlateBottom.copy(alpha = 0.85f),
+                                        border = BorderStroke(1.dp, KhafashiNocturnalPalette.MoonGold.copy(alpha = 0.45f))
                                     ) {
                                         Column(
                                             modifier = Modifier
@@ -790,7 +759,7 @@ fun KhafashiGameplayScreen(
                                             Text(
                                                 text = "پاسخ دقیق مورد انتظار در شماره ${PersianDigits.format(step)}:",
                                                 style = MaterialTheme.typography.labelMedium,
-                                                color = MaterialTheme.colorScheme.primary
+                                                color = KhafashiNocturnalPalette.MoonGold
                                             )
                                             val expectedText = when (expected) {
                                                 is KhafashiStepExpectation.PlainNumber ->
@@ -803,7 +772,8 @@ fun KhafashiGameplayScreen(
                                             Text(
                                                 text = expectedText,
                                                 style = MaterialTheme.typography.titleSmall,
-                                                fontWeight = FontWeight.Bold
+                                                fontWeight = FontWeight.Bold,
+                                                color = KhafashiNocturnalPalette.TextPrimary
                                             )
                                         }
                                     }
@@ -836,44 +806,48 @@ fun KhafashiGameplayScreen(
                                         ) {
                                             Text(
                                                 text = "• جابه‌جایی دائمی: ${PersianDigits.format(khState.swapNumberA)} ⇄ ${PersianDigits.format(khState.swapNumberB)}",
-                                                style = MaterialTheme.typography.bodySmall
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = KhafashiNocturnalPalette.TextMuted
                                             )
                                             khState.unlockedMissionRules.forEach { rule ->
                                                 Text(
                                                     text = "• عدد ${PersianDigits.format(rule.targetNumber)} → ${rule.mission?.titleFa.orEmpty()}",
-                                                    style = MaterialTheme.typography.bodySmall
+                                                    style = MaterialTheme.typography.bodySmall,
+                                                    color = KhafashiNocturnalPalette.TextMuted
                                                 )
                                             }
                                         }
                                     }
+                                }
+                            }
+                        }
 
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                                    ) {
-                                        Button(
-                                            onClick = onConfirmMistake,
-                                            colors = ButtonDefaults.buttonColors(
-                                                containerColor = KhafashiCrimsonMistake,
-                                                contentColor = Color.White
-                                            ),
-                                            modifier = Modifier
-                                                .weight(1f)
-                                                .heightIn(min = 50.dp)
-                                                .testTag("kh_confirm_mistake_button")
-                                        ) {
-                                            Text("تأیید اشتباه (+۱ خطا)")
-                                        }
-                                        OutlinedButton(
-                                            onClick = onDismissMistake,
-                                            modifier = Modifier
-                                                .weight(1f)
-                                                .heightIn(min = 50.dp)
-                                                .testTag("kh_dismiss_mistake_button")
-                                        ) {
-                                            Text("درست بود! ادامه")
-                                        }
-                                    }
+                        item(key = "kh_mistake_review_actions") {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Button(
+                                    onClick = onConfirmMistake,
+                                    colors = ButtonDefaults.buttonColors(
+                                        containerColor = KhafashiCrimsonMistake,
+                                        contentColor = Color.White
+                                    ),
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .heightIn(min = 50.dp)
+                                        .testTag("kh_confirm_mistake_button")
+                                ) {
+                                    Text("تأیید اشتباه (+۱ خطا)")
+                                }
+                                OutlinedButton(
+                                    onClick = onDismissMistake,
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .heightIn(min = 50.dp)
+                                        .testTag("kh_dismiss_mistake_button")
+                                ) {
+                                    Text("درست بود! ادامه")
                                 }
                             }
                         }
@@ -913,21 +887,26 @@ private fun FaceDownMemoryBadge(
     Surface(
         modifier = modifier.fillMaxWidth(),
         shape = MaterialTheme.shapes.medium,
-        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f)
+        color = KhafashiNocturnalPalette.SlateBottom.copy(alpha = 0.72f),
+        border = BorderStroke(1.dp, KhafashiNocturnalPalette.MoonCyan.copy(alpha = 0.3f))
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 12.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            Icon(
-                imageVector = Icons.Filled.VisibilityOff,
-                contentDescription = null,
-                modifier = Modifier.size(18.dp),
-                tint = MaterialTheme.colorScheme.onSurfaceVariant
-            )
+            if (faceDownCount > 0) {
+                KhafashiFaceDownCardStack(faceDownCount = faceDownCount)
+            } else {
+                Icon(
+                    imageVector = Icons.Filled.VisibilityOff,
+                    contentDescription = null,
+                    modifier = Modifier.size(18.dp),
+                    tint = KhafashiNocturnalPalette.MoonCyan
+                )
+            }
             Text(
                 text = if (faceDownCount > 0) {
                     "${PersianDigits.format(faceDownCount)} قانون قبلی پنهان (رو به پایین) شده‌اند — با حافظه به یاد بیار!"
@@ -935,7 +914,7 @@ private fun FaceDownMemoryBadge(
                     "هنوز قانون پنهانی وجود ندارد — با پیشرفت دورها قوانین قبلی پنهان می‌شوند."
                 },
                 style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
+                color = KhafashiNocturnalPalette.TextMuted
             )
         }
     }

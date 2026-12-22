@@ -1,5 +1,7 @@
 package com.example.game.dotsandboxes
 
+import com.example.domain.model.BotDifficulty
+
 /**
  * هوش مصنوعی قطعی و استراتژیک برای بازی «نقطه و خط» (Dots and Boxes).
  *
@@ -11,7 +13,10 @@ package com.example.game.dotsandboxes
  */
 object DotsAndBoxesBotAi {
 
-    fun chooseNextMove(state: DotsAndBoxesMatchState): BoardEdge? {
+    fun chooseNextMove(
+        state: DotsAndBoxesMatchState,
+        difficulty: BotDifficulty = BotDifficulty.MEDIUM
+    ): BoardEdge? {
         if (state.phase != DotsAndBoxesPhase.PLAYING) return null
         val config = state.config
         val dotsRows = config.dotsRows
@@ -28,6 +33,16 @@ object DotsAndBoxesBotAi {
 
         val undrawn = collectUndrawnEdges(dotsRows, dotsCols, hClaimed, vClaimed)
         if (undrawn.isEmpty()) return null
+
+        // حالت آسان: انتخاب آزاد و قطعی بین یال‌های مجاز (گاهی از بستن فوری یا یال امن چشم‌پوشی می‌کند)
+        if (difficulty == BotDifficulty.EASY && undrawn.size >= 2) {
+            val seed = state.moveCount * 73856093 xor
+                (state.turnSequenceNumber.toInt() * 19349663) xor
+                (undrawn.size * 83492791)
+            if (deterministicBucket(seed) < 45) {
+                return undrawn[deterministicHash(seed + 17) % undrawn.size]
+            }
+        }
 
         // ۱. بستن فوری خانه‌های ۳ ضلعی (با اولویت بستن ۲ خانه هم‌زمان)
         var bestImmediate: BoardEdge? = null
@@ -54,16 +69,32 @@ object DotsAndBoxesBotAi {
             }
         }
         if (safeCandidates.isNotEmpty()) {
-            // اولویت به یال‌هایی که کمترین ضلع قبلی را در خانه‌های مجاور دارند تا زنجیره کمتر شکل بگیرد
+            // در حالت حرفه‌ای: اولویت اکید با یال‌هایی که همه خانه‌های مجاورشان ۰ ضلع دارند تا زنجیره ساخته نشود
             return safeCandidates.minWithOrNull(
-                compareBy<BoardEdge>(
-                    { edge ->
-                        adjacentBoxes(edge, boxRows, boxCols).sumOf { box ->
-                            countDrawnEdges(box.row, box.col, hClaimed, vClaimed)
-                        }
-                    },
-                    { edge -> deterministicEdgeTie(state.moveCount, state.turnSequenceNumber, edge) }
-                )
+                if (difficulty == BotDifficulty.HARD) {
+                    compareBy<BoardEdge>(
+                        { edge ->
+                            adjacentBoxes(edge, boxRows, boxCols).maxOfOrNull { box ->
+                                countDrawnEdges(box.row, box.col, hClaimed, vClaimed)
+                            } ?: 0
+                        },
+                        { edge ->
+                            adjacentBoxes(edge, boxRows, boxCols).sumOf { box ->
+                                countDrawnEdges(box.row, box.col, hClaimed, vClaimed)
+                            }
+                        },
+                        { edge -> deterministicEdgeTie(state.moveCount, state.turnSequenceNumber, edge) }
+                    )
+                } else {
+                    compareBy<BoardEdge>(
+                        { edge ->
+                            adjacentBoxes(edge, boxRows, boxCols).sumOf { box ->
+                                countDrawnEdges(box.row, box.col, hClaimed, vClaimed)
+                            }
+                        },
+                        { edge -> deterministicEdgeTie(state.moveCount, state.turnSequenceNumber, edge) }
+                    )
+                }
             )
         }
 
@@ -285,6 +316,16 @@ object DotsAndBoxesBotAi {
         h = h xor (edge.row * 297121507)
         h = h xor (edge.col * 49979687)
         h = h xor (h ushr 16)
+        return h and 0x7FFFFFFF
+    }
+
+    private fun deterministicBucket(seed: Int): Int = deterministicHash(seed) % 100
+
+    private fun deterministicHash(seed: Int): Int {
+        var h = seed * -1640531527
+        h = h xor (h ushr 16)
+        h *= 0x7feb352d
+        h = h xor (h ushr 15)
         return h and 0x7FFFFFFF
     }
 }

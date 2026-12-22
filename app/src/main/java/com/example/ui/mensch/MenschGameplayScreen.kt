@@ -143,19 +143,7 @@ private val FINISH_LANE_COORDS: Map<MenschColor, List<Pair<Float, Float>>> = map
     MenschColor.YELLOW to listOf(5.5f to 9.5f, 5.5f to 8.5f, 5.5f to 7.5f, 5.5f to 6.5f)
 )
 
-private fun menschColorPrimary(color: MenschColor): Color = when (color) {
-    MenschColor.RED -> Color(0xFFD62839)
-    MenschColor.BLUE -> Color(0xFF2563EB)
-    MenschColor.GREEN -> Color(0xFF16A34A)
-    MenschColor.YELLOW -> Color(0xFFEAB308)
-}
-
-private fun menschColorDark(color: MenschColor): Color = when (color) {
-    MenschColor.RED -> Color(0xFF8C1420)
-    MenschColor.BLUE -> Color(0xFF163D99)
-    MenschColor.GREEN -> Color(0xFF0E6430)
-    MenschColor.YELLOW -> Color(0xFF9C7204)
-}
+private fun menschColorPrimary(color: MenschColor): Color = menschRichPrimary(color)
 
 private fun gridCoordForPosition(
     color: MenschColor,
@@ -298,16 +286,21 @@ fun MenschGameplayScreen(
         }
     }
 
-    // انیمیشن چرخش محدود تاس هنگام ریختن
+    // انیمیشن چرخش و جهش محدود تاس هنگام ریختن
     val diceShakeAnim = remember { Animatable(0f) }
+    val dicePopAnim = remember { Animatable(1f) }
     LaunchedEffect(menschState.rollCounter, animationsEnabled) {
         if (menschState.rollCounter > 0L && animationsEnabled) {
             diceShakeAnim.snapTo(-18f)
+            dicePopAnim.snapTo(0.84f)
+            dicePopAnim.animateTo(1.16f, tween(110, easing = FastOutSlowInEasing))
             diceShakeAnim.animateTo(14f, tween(90))
             diceShakeAnim.animateTo(-8f, tween(80))
+            dicePopAnim.animateTo(1f, tween(110, easing = FastOutSlowInEasing))
             diceShakeAnim.animateTo(0f, tween(90))
         } else {
             diceShakeAnim.snapTo(0f)
+            dicePopAnim.snapTo(1f)
         }
     }
 
@@ -626,6 +619,7 @@ fun MenschGameplayScreen(
                         isLocalTurn = isLocalTurn,
                         isAwaitingMove = canLocalMove,
                         shakeDegrees = diceShakeAnim.value,
+                        popScale = dicePopAnim.value,
                         compact = isCompactViewport,
                         onClick = {
                             haptics.lightTap()
@@ -883,137 +877,13 @@ private fun MenschBoardCanvasWithOverlay(
         Canvas(modifier = Modifier.fillMaxSize()) {
             val side = minOf(size.width, size.height)
             val cell = side / 11f
-            val pad = cell * 0.12f
 
-            // قاب چوبی گرم و صفحه عاجی منچ
-            drawRoundRect(
-                brush = Brush.linearGradient(
-                    colors = listOf(Color(0xFF5D341B), Color(0xFF3E2010))
-                ),
-                topLeft = Offset.Zero,
-                size = Size(side, side),
-                cornerRadius = CornerRadius(cell * 0.65f, cell * 0.65f)
+            drawRealisticMenschBoard(
+                trackCoords = MENSCH_TRACK_COORDS,
+                homeYardSlots = HOME_YARD_SLOTS,
+                finishLaneCoords = FINISH_LANE_COORDS,
+                safeStartSquares = menschState.config.safeStartSquares
             )
-            drawRoundRect(
-                color = Color(0xFFF6EED9),
-                topLeft = Offset(pad, pad),
-                size = Size(side - pad * 2f, side - pad * 2f),
-                cornerRadius = CornerRadius(cell * 0.52f, cell * 0.52f)
-            )
-            drawRoundRect(
-                color = Color(0xFFB8863B),
-                topLeft = Offset(pad, pad),
-                size = Size(side - pad * 2f, side - pad * 2f),
-                cornerRadius = CornerRadius(cell * 0.52f, cell * 0.52f),
-                style = Stroke(width = 2.5f)
-            )
-
-            // چهار خانه مبدا در چهار گوشه
-            drawCornerYard(MenschColor.RED, 0f, 0f, cell)
-            drawCornerYard(MenschColor.BLUE, 7f, 0f, cell)
-            drawCornerYard(MenschColor.GREEN, 7f, 7f, cell)
-            drawCornerYard(MenschColor.YELLOW, 0f, 7f, cell)
-
-            // مسیر اتصال ظریف بین خانه‌های اصلی
-            for (i in 0 until MenschConstants.TRACK_SIZE) {
-                val (ax, ay) = MENSCH_TRACK_COORDS[i]
-                val (bx, by) = MENSCH_TRACK_COORDS[(i + 1) % MenschConstants.TRACK_SIZE]
-                drawLine(
-                    color = Color(0xFFAA926A).copy(alpha = 0.55f),
-                    start = Offset(ax * cell, ay * cell),
-                    end = Offset(bx * cell, by * cell),
-                    strokeWidth = cell * 0.08f
-                )
-            }
-
-            // ۴۰ خانه دایره‌ای مسیر اصلی
-            val entryColors = mapOf(
-                MenschColor.RED.entryTrackIndex to MenschColor.RED,
-                MenschColor.BLUE.entryTrackIndex to MenschColor.BLUE,
-                MenschColor.GREEN.entryTrackIndex to MenschColor.GREEN,
-                MenschColor.YELLOW.entryTrackIndex to MenschColor.YELLOW
-            )
-            MENSCH_TRACK_COORDS.forEachIndexed { idx, (gx, gy) ->
-                val center = Offset(gx * cell, gy * cell)
-                val r = cell * 0.37f
-                val entryColor = entryColors[idx]
-                if (entryColor != null) {
-                    val accent = menschColorPrimary(entryColor)
-                    drawCircle(color = accent, radius = r, center = center)
-                    drawCircle(
-                        color = Color.White.copy(alpha = 0.85f),
-                        radius = r,
-                        center = center,
-                        style = Stroke(width = 2.2f)
-                    )
-                    if (menschState.config.safeStartSquares) {
-                        drawCircle(
-                            color = Color.White.copy(alpha = 0.45f),
-                            radius = r * 0.48f,
-                            center = center,
-                            style = Stroke(width = 1.6f)
-                        )
-                    }
-                    drawEntryArrow(center = center, radius = r * 0.55f, color = entryColor)
-                } else {
-                    drawCircle(color = Color(0xFFFFFDF7), radius = r, center = center)
-                    drawCircle(
-                        color = Color(0xFF8C7355),
-                        radius = r,
-                        center = center,
-                        style = Stroke(width = 1.8f)
-                    )
-                }
-            }
-
-            // ۴ خط پایان رنگی
-            FINISH_LANE_COORDS.forEach { (mColor, coords) ->
-                val accent = menschColorPrimary(mColor)
-                coords.forEachIndexed { slotIdx, (gx, gy) ->
-                    val center = Offset(gx * cell, gy * cell)
-                    val r = cell * 0.34f
-                    drawCircle(color = accent.copy(alpha = 0.24f), radius = r, center = center)
-                    drawCircle(
-                        color = accent,
-                        radius = r,
-                        center = center,
-                        style = Stroke(width = 2.2f)
-                    )
-                    drawCircle(
-                        color = accent.copy(alpha = 0.5f),
-                        radius = r * 0.35f,
-                        center = center
-                    )
-                    if (slotIdx < 3) {
-                        val (nx, ny) = coords[slotIdx + 1]
-                        drawLine(
-                            color = accent.copy(alpha = 0.45f),
-                            start = center,
-                            end = Offset(nx * cell, ny * cell),
-                            strokeWidth = cell * 0.06f
-                        )
-                    }
-                }
-            }
-
-            // نشان زرین مرکز تخته
-            val mid = Offset(5.5f * cell, 5.5f * cell)
-            drawCircle(
-                brush = Brush.radialGradient(
-                    colors = listOf(Color(0xFFF6D97A), Color(0xFFC89B3C)),
-                    center = mid,
-                    radius = cell * 0.7f
-                ),
-                radius = cell * 0.58f,
-                center = mid
-            )
-            drawCircle(
-                color = Color(0xFF6B4812),
-                radius = cell * 0.58f,
-                center = mid,
-                style = Stroke(width = 2.2f)
-            )
-            drawFourPointStar(center = mid, outerR = cell * 0.34f, innerR = cell * 0.14f, color = Color(0xFF5A390B))
 
             // پیش‌نمایش مقصد مهره‌های مجاز هنگام نوبت حرکت
             if (canLocalMove && menschState.currentRoll != null) {
@@ -1041,54 +911,14 @@ private fun MenschBoardCanvasWithOverlay(
                 }
             }
 
-            // رسم مهره‌های بازیکنان با سایه سه‌بعدی و درخشش مهره‌های مجاز
-            renderedPawns.forEach { pawn ->
-                val center = Offset(pawn.gridX * cell, pawn.gridY * cell)
-                val radius = cell * 0.30f
-                val fill = menschColorPrimary(pawn.color)
-                val dark = menschColorDark(pawn.color)
-
-                if (pawn.isLegal) {
-                    drawCircle(
-                        color = SaffronGold.copy(alpha = 0.38f),
-                        radius = radius * 1.42f * legalHaloScale,
-                        center = center
-                    )
-                    drawCircle(
-                        color = Color.White,
-                        radius = radius * 1.24f * legalHaloScale,
-                        center = center,
-                        style = Stroke(width = 2.6f)
-                    )
-                }
-
-                // سایه زیر مهره
-                drawCircle(
-                    color = Color(0x4D000000),
-                    radius = radius * 1.05f,
-                    center = Offset(center.x + cell * 0.04f, center.y + cell * 0.06f)
-                )
-                // بدنه اصلی مهره
-                drawCircle(
-                    brush = Brush.radialGradient(
-                        colors = listOf(fill, dark),
-                        center = Offset(center.x - radius * 0.25f, center.y - radius * 0.25f),
-                        radius = radius * 1.4f
-                    ),
-                    radius = radius,
-                    center = center
-                )
-                drawCircle(
-                    color = Color.White.copy(alpha = 0.92f),
-                    radius = radius,
-                    center = center,
-                    style = Stroke(width = 2.0f)
-                )
-                // برجستگی داخلی
-                drawCircle(
-                    color = Color.White.copy(alpha = 0.32f),
-                    radius = radius * 0.44f,
-                    center = Offset(center.x - radius * 0.14f, center.y - radius * 0.16f)
+            // رسم مهره‌های خراطی‌شده سه‌بعدی با سایه زمین و درخشش مهره‌های مجاز
+            renderedPawns.sortedBy { it.gridY }.forEach { pawn ->
+                drawTurnedTabletopPawn(
+                    center = Offset(pawn.gridX * cell, pawn.gridY * cell),
+                    cell = cell,
+                    color = pawn.color,
+                    isLegal = pawn.isLegal,
+                    legalHaloScale = legalHaloScale
                 )
             }
         }
@@ -1131,86 +961,6 @@ private fun MenschBoardCanvasWithOverlay(
     }
 }
 
-private fun DrawScope.drawCornerYard(
-    color: MenschColor,
-    startCol: Float,
-    startRow: Float,
-    cell: Float
-) {
-    val accent = menschColorPrimary(color)
-    val dark = menschColorDark(color)
-    val inset = cell * 0.18f
-    val topLeft = Offset(startCol * cell + inset, startRow * cell + inset)
-    val boxSize = Size(4f * cell - inset * 2f, 4f * cell - inset * 2f)
-
-    drawRoundRect(
-        brush = Brush.linearGradient(colors = listOf(accent, dark)),
-        topLeft = topLeft,
-        size = boxSize,
-        cornerRadius = CornerRadius(cell * 0.45f, cell * 0.45f)
-    )
-    drawRoundRect(
-        color = Color.White.copy(alpha = 0.72f),
-        topLeft = topLeft,
-        size = boxSize,
-        cornerRadius = CornerRadius(cell * 0.45f, cell * 0.45f),
-        style = Stroke(width = 2.0f)
-    )
-
-    HOME_YARD_SLOTS.getValue(color).forEach { (gx, gy) ->
-        val c = Offset(gx * cell, gy * cell)
-        drawCircle(color = Color(0xFFFDF8EC), radius = cell * 0.42f, center = c)
-        drawCircle(
-            color = dark.copy(alpha = 0.65f),
-            radius = cell * 0.42f,
-            center = c,
-            style = Stroke(width = 1.8f)
-        )
-    }
-}
-
-private fun DrawScope.drawEntryArrow(
-    center: Offset,
-    radius: Float,
-    color: MenschColor
-) {
-    val (dx, dy) = when (color) {
-        MenschColor.RED -> 1f to 0f
-        MenschColor.BLUE -> 0f to 1f
-        MenschColor.GREEN -> -1f to 0f
-        MenschColor.YELLOW -> 0f to -1f
-    }
-    val px = -dy
-    val py = dx
-    val path = Path().apply {
-        moveTo(center.x + dx * radius, center.y + dy * radius)
-        lineTo(center.x - dx * radius * 0.55f + px * radius * 0.6f, center.y - dy * radius * 0.55f + py * radius * 0.6f)
-        lineTo(center.x - dx * radius * 0.55f - px * radius * 0.6f, center.y - dy * radius * 0.55f - py * radius * 0.6f)
-        close()
-    }
-    drawPath(path = path, color = Color.White.copy(alpha = 0.9f))
-}
-
-private fun DrawScope.drawFourPointStar(
-    center: Offset,
-    outerR: Float,
-    innerR: Float,
-    color: Color
-) {
-    val path = Path().apply {
-        moveTo(center.x, center.y - outerR)
-        lineTo(center.x + innerR, center.y - innerR)
-        lineTo(center.x + outerR, center.y)
-        lineTo(center.x + innerR, center.y + innerR)
-        lineTo(center.x, center.y + outerR)
-        lineTo(center.x - innerR, center.y + innerR)
-        lineTo(center.x - outerR, center.y)
-        lineTo(center.x - innerR, center.y - innerR)
-        close()
-    }
-    drawPath(path = path, color = color)
-}
-
 @Composable
 private fun MenschDiceTrayButton(
     rollValue: Int,
@@ -1218,10 +968,11 @@ private fun MenschDiceTrayButton(
     isLocalTurn: Boolean,
     isAwaitingMove: Boolean,
     shakeDegrees: Float,
+    popScale: Float,
     compact: Boolean,
     onClick: () -> Unit
 ) {
-    val dieSize = if (compact) 36.dp else 42.dp
+    val dieSize = if (compact) 38.dp else 44.dp
     val tactileScale by animateFloatAsState(
         targetValue = when {
             enabled -> 1.04f
@@ -1261,43 +1012,16 @@ private fun MenschDiceTrayButton(
             Box(
                 modifier = Modifier
                     .size(dieSize)
-                    .graphicsLayer { rotationZ = shakeDegrees }
-            ) {
-                Canvas(modifier = Modifier.fillMaxSize()) {
-                    val w = size.width
-                    val h = size.height
-                    drawRoundRect(
-                        color = Color(0x33000000),
-                        topLeft = Offset(2f, 3f),
-                        size = Size(w - 2f, h - 2f),
-                        cornerRadius = CornerRadius(w * 0.24f, w * 0.24f)
-                    )
-                    drawRoundRect(
-                        brush = Brush.verticalGradient(
-                            colors = listOf(Color(0xFFFFFFFF), Color(0xFFF3ECE0))
-                        ),
-                        topLeft = Offset.Zero,
-                        size = Size(w - 2f, h - 2f),
-                        cornerRadius = CornerRadius(w * 0.24f, w * 0.24f)
-                    )
-                    drawRoundRect(
-                        color = Color(0xFFC8A65B),
-                        topLeft = Offset.Zero,
-                        size = Size(w - 2f, h - 2f),
-                        cornerRadius = CornerRadius(w * 0.24f, w * 0.24f),
-                        style = Stroke(width = 1.6f)
-                    )
-                    val pipColor = if (rollValue == 6) Color(0xFFC62828) else Color(0xFF1A2233)
-                    val pipR = w * 0.088f
-                    val pips = diePipNormalizedOffsets(rollValue)
-                    pips.forEach { (px, py) ->
-                        drawCircle(
-                            color = pipColor,
-                            radius = pipR,
-                            center = Offset((w - 2f) * px, (h - 2f) * py)
-                        )
+                    .graphicsLayer {
+                        rotationZ = shakeDegrees
+                        scaleX = popScale
+                        scaleY = popScale
                     }
-                }
+            ) {
+                RealisticTabletopDieFace(
+                    value = rollValue,
+                    modifier = Modifier.fillMaxSize()
+                )
             }
 
             Text(
@@ -1313,19 +1037,6 @@ private fun MenschDiceTrayButton(
             )
         }
     }
-}
-
-private fun diePipNormalizedOffsets(value: Int): List<Pair<Float, Float>> = when (value.coerceIn(1, 6)) {
-    1 -> listOf(0.5f to 0.5f)
-    2 -> listOf(0.28f to 0.28f, 0.72f to 0.72f)
-    3 -> listOf(0.26f to 0.26f, 0.5f to 0.5f, 0.74f to 0.74f)
-    4 -> listOf(0.28f to 0.28f, 0.72f to 0.28f, 0.28f to 0.72f, 0.72f to 0.72f)
-    5 -> listOf(0.26f to 0.26f, 0.74f to 0.26f, 0.5f to 0.5f, 0.26f to 0.74f, 0.74f to 0.74f)
-    else -> listOf(
-        0.28f to 0.24f, 0.72f to 0.24f,
-        0.28f to 0.50f, 0.72f to 0.50f,
-        0.28f to 0.76f, 0.72f to 0.76f
-    )
 }
 
 private fun buildLiveMenschStatusText(

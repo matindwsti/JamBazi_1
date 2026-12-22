@@ -1,0 +1,644 @@
+package com.example.ui.home
+
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowForward
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Casino
+import androidx.compose.material.icons.filled.GridOn
+import androidx.compose.material.icons.filled.Groups
+import androidx.compose.material.icons.filled.DarkMode
+import androidx.compose.material.icons.filled.NotificationsActive
+import androidx.compose.material.icons.filled.PhoneAndroid
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Remove
+import androidx.compose.material.icons.filled.SelfImprovement
+import androidx.compose.material.icons.filled.Shield
+import androidx.compose.material.icons.filled.VisibilityOff
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import com.example.core.util.PersianDigits
+import com.example.game.dotsandboxes.DotsAndBoxesConstants
+import com.example.game.khafashi.KhafashiConstants
+import com.example.game.mafia.MafiaConstants
+import com.example.game.mensch.MenschConstants
+import com.example.game.spy.SpyConstants
+import com.example.game.yogi.YogiConstants
+
+/**
+ * نحوه اجرا و نمایش صفحه روی یک گوشی مشترک در حالت آفلاین.
+ */
+enum class PassAndPlayMode(
+    val labelFa: String,
+    val hintFa: String
+) {
+    TABLETOP_TURN_BASED(
+        labelFa = "نوبتی روی میز",
+        hintFa = "گوشی روی میز می‌ماند و همه بازیکنان به نوبت بازی می‌کنند."
+    ),
+    PASS_WITH_ROLE_SHIELD(
+        labelFa = "چرخشی با محافظ نقش",
+        hintFa = "بین هر نوبت پرده حفظ حریم خصوصی نمایش داده می‌شود تا نقش مخفی لو نرود."
+    )
+}
+
+/**
+ * مشخصات یک بازی قابل اجرا روی یک گوشی بدون نیاز به شبکه.
+ */
+data class PassAndPlayGameOption(
+    val gameId: String,
+    val titleFa: String,
+    val minPlayers: Int,
+    val maxPlayers: Int,
+    val defaultPlayers: Int,
+    val mode: PassAndPlayMode,
+    val descriptionFa: String,
+    val icon: ImageVector
+) {
+    val playerCountFa: String
+        get() = "${PersianDigits.format(minPlayers)} تا ${PersianDigits.format(maxPlayers)} نفر"
+}
+
+val PASS_AND_PLAY_GAME_OPTIONS: List<PassAndPlayGameOption> = listOf(
+    PassAndPlayGameOption(
+        gameId = MenschConstants.GAME_ID,
+        titleFa = "منچ",
+        minPlayers = 2,
+        maxPlayers = 4,
+        defaultPlayers = 4,
+        mode = PassAndPlayMode.TABLETOP_TURN_BASED,
+        descriptionFa = "تاس‌ریختن و حرکت مهره‌ها به نوبت روی یک تخته مشترک",
+        icon = Icons.Filled.Casino
+    ),
+    PassAndPlayGameOption(
+        gameId = DotsAndBoxesConstants.GAME_ID,
+        titleFa = "نقطه و خط",
+        minPlayers = 2,
+        maxPlayers = 4,
+        defaultPlayers = 2,
+        mode = PassAndPlayMode.TABLETOP_TURN_BASED,
+        descriptionFa = "کشیدن خط‌ها به نوبت و تصاحب بیشترین مربع‌ها",
+        icon = Icons.Filled.GridOn
+    ),
+    PassAndPlayGameOption(
+        gameId = MafiaConstants.GAME_ID,
+        titleFa = "مافیا",
+        minPlayers = 5,
+        maxPlayers = 12,
+        defaultPlayers = 6,
+        mode = PassAndPlayMode.PASS_WITH_ROLE_SHIELD,
+        descriptionFa = "چرخاندن گوشی با محافظ نقش برای شهروندان و مافیا بدون راوی",
+        icon = Icons.Filled.DarkMode
+    ),
+    PassAndPlayGameOption(
+        gameId = SpyConstants.GAME_ID,
+        titleFa = "جاسوس",
+        minPlayers = 3,
+        maxPlayers = 12,
+        defaultPlayers = 4,
+        mode = PassAndPlayMode.PASS_WITH_ROLE_SHIELD,
+        descriptionFa = "نمایش محرمانه مکان یا کارت جاسوس به هر بازیکن",
+        icon = Icons.Filled.VisibilityOff
+    ),
+    PassAndPlayGameOption(
+        gameId = KhafashiConstants.GAME_ID,
+        titleFa = "خفاشی",
+        minPlayers = 3,
+        maxPlayers = 12,
+        defaultPlayers = 4,
+        mode = PassAndPlayMode.PASS_WITH_ROLE_SHIELD,
+        descriptionFa = "دورهمی سریع و پرخنده با چرخش نوبت و قوانین پنهان",
+        icon = Icons.Filled.NotificationsActive
+    ),
+    PassAndPlayGameOption(
+        gameId = YogiConstants.GAME_ID,
+        titleFa = "یوگی",
+        minPlayers = 2,
+        maxPlayers = 10,
+        defaultPlayers = 3,
+        mode = PassAndPlayMode.PASS_WITH_ROLE_SHIELD,
+        descriptionFa = "کشیدن کارت حرکتی و چالش تعادل با نمایش محرمانه",
+        icon = Icons.Filled.SelfImprovement
+    )
+)
+
+/**
+ * پنجره انتخاب بازی برای حالت «بازی روی یک گوشی» (بدون اتصال شبکه).
+ */
+@Composable
+fun PassAndPlayGamePickerDialog(
+    onGameSelected: (gameId: String) -> Unit,
+    onDismiss: () -> Unit,
+    options: List<PassAndPlayGameOption> = PASS_AND_PLAY_GAME_OPTIONS
+) {
+    val tabletopOptions = options.filter { it.mode == PassAndPlayMode.TABLETOP_TURN_BASED }
+    val passShieldOptions = options.filter { it.mode == PassAndPlayMode.PASS_WITH_ROLE_SHIELD }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        modifier = Modifier.testTag("pass_and_play_picker_dialog"),
+        icon = {
+            Icon(
+                imageVector = Icons.Filled.PhoneAndroid,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.primary
+            )
+        },
+        title = {
+            Text(
+                text = "بازی روی یک گوشی",
+                style = MaterialTheme.typography.titleLarge,
+                fontWeight = FontWeight.Bold
+            )
+        },
+        text = {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(max = 440.dp)
+                    .verticalScroll(rememberScrollState())
+                    .testTag("pass_and_play_picker_list"),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Text(
+                    text = "بدون نیاز به وای‌فای یا هات‌اسپات، با دوستان دور یک گوشی بازی کنید.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+
+                if (tabletopOptions.isNotEmpty()) {
+                    PassAndPlaySectionHeader(
+                        title = PassAndPlayMode.TABLETOP_TURN_BASED.labelFa,
+                        icon = Icons.Filled.Groups
+                    )
+                    tabletopOptions.forEach { option ->
+                        PassAndPlayGamePickerItem(
+                            option = option,
+                            onClick = { onGameSelected(option.gameId) }
+                        )
+                    }
+                }
+
+                if (passShieldOptions.isNotEmpty()) {
+                    PassAndPlaySectionHeader(
+                        title = PassAndPlayMode.PASS_WITH_ROLE_SHIELD.labelFa,
+                        icon = Icons.Filled.Shield
+                    )
+                    passShieldOptions.forEach { option ->
+                        PassAndPlayGamePickerItem(
+                            option = option,
+                            onClick = { onGameSelected(option.gameId) }
+                        )
+                    }
+                }
+            }
+        },
+        confirmButton = {},
+        dismissButton = {
+            TextButton(
+                onClick = onDismiss,
+                modifier = Modifier
+                    .heightIn(min = 48.dp)
+                    .testTag("pass_and_play_picker_dismiss_button")
+            ) {
+                Text("بستن")
+            }
+        }
+    )
+}
+
+@Composable
+private fun PassAndPlaySectionHeader(
+    title: String,
+    icon: ImageVector
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(top = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp)
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.primary,
+            modifier = Modifier.size(16.dp)
+        )
+        Text(
+            text = title,
+            style = MaterialTheme.typography.labelLarge,
+            fontWeight = FontWeight.Bold,
+            color = MaterialTheme.colorScheme.primary
+        )
+    }
+}
+
+@Composable
+private fun PassAndPlayGamePickerItem(
+    option: PassAndPlayGameOption,
+    onClick: () -> Unit
+) {
+    val isShieldMode = option.mode == PassAndPlayMode.PASS_WITH_ROLE_SHIELD
+    Surface(
+        onClick = onClick,
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = 66.dp)
+            .testTag("pass_and_play_picker_item_${option.gameId}"),
+        shape = MaterialTheme.shapes.medium,
+        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
+        contentColor = MaterialTheme.colorScheme.onSurface,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(40.dp)
+                    .clip(CircleShape)
+                    .background(
+                        if (isShieldMode) {
+                            MaterialTheme.colorScheme.tertiaryContainer
+                        } else {
+                            MaterialTheme.colorScheme.primaryContainer
+                        }
+                    ),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = option.icon,
+                    contentDescription = null,
+                    tint = if (isShieldMode) {
+                        MaterialTheme.colorScheme.onTertiaryContainer
+                    } else {
+                        MaterialTheme.colorScheme.onPrimaryContainer
+                    },
+                    modifier = Modifier.size(22.dp)
+                )
+            }
+            Spacer(modifier = Modifier.width(12.dp))
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(2.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = option.titleFa,
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Surface(
+                        shape = CircleShape,
+                        color = MaterialTheme.colorScheme.secondaryContainer,
+                        contentColor = MaterialTheme.colorScheme.onSecondaryContainer
+                    ) {
+                        Text(
+                            text = option.playerCountFa,
+                            style = MaterialTheme.typography.labelSmall,
+                            maxLines = 1,
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
+                        )
+                    }
+                }
+                Text(
+                    text = option.descriptionFa,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+            Spacer(modifier = Modifier.width(8.dp))
+            Icon(
+                imageVector = Icons.AutoMirrored.Filled.ArrowForward,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(18.dp)
+            )
+        }
+    }
+}
+
+/**
+ * برگه آماده‌سازی بازیکنان برای حالت «بازی روی یک گوشی».
+ * این کامپوننت برای اتصال مستقیم به موتور آفلاین تک‌گوشی در فاز بعدی آماده است.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun PassAndPlaySetupSheet(
+    gameId: String,
+    onBackToPicker: () -> Unit,
+    onDismiss: () -> Unit,
+    onStartPassAndPlayMatch: ((gameId: String, playerNames: List<String>) -> Unit)? = null,
+    onOpenQuickSettings: (() -> Unit)? = null
+) {
+    val option = remember(gameId) {
+        PASS_AND_PLAY_GAME_OPTIONS.firstOrNull { it.gameId == gameId }
+            ?: PASS_AND_PLAY_GAME_OPTIONS.first()
+    }
+    var playerCount by remember(option.gameId) { mutableIntStateOf(option.defaultPlayers) }
+    val playerNames = remember(option.gameId) {
+        mutableStateListOf<String>().apply {
+            for (i in 1..option.maxPlayers) {
+                add("بازیکن ${PersianDigits.format(i)}")
+            }
+        }
+    }
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+        modifier = Modifier.testTag("pass_and_play_setup_sheet")
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .navigationBarsPadding()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 20.dp, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(48.dp)
+                        .clip(CircleShape)
+                        .background(MaterialTheme.colorScheme.primaryContainer),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = option.icon,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                        modifier = Modifier.size(26.dp)
+                    )
+                }
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "آماده‌سازی ${option.titleFa} تک‌گوشی",
+                        style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Text(
+                        text = "${option.mode.labelFa} • ${option.playerCountFa}",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+
+            Surface(
+                shape = MaterialTheme.shapes.medium,
+                color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.55f),
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Icon(
+                        imageVector = if (option.mode == PassAndPlayMode.PASS_WITH_ROLE_SHIELD) {
+                            Icons.Filled.Shield
+                        } else {
+                            Icons.Filled.Groups
+                        },
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                        modifier = Modifier.size(20.dp)
+                    )
+                    Text(
+                        text = option.mode.hintFa,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSecondaryContainer
+                    )
+                }
+            }
+
+            // انتخاب تعداد بازیکنان
+            Surface(
+                shape = MaterialTheme.shapes.large,
+                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 14.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Column {
+                        Text(
+                            text = "تعداد بازیکنان",
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Text(
+                            text = "مجاز: ${option.playerCountFa}",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        IconButton(
+                            onClick = { if (playerCount > option.minPlayers) playerCount-- },
+                            enabled = playerCount > option.minPlayers,
+                            modifier = Modifier
+                                .size(48.dp)
+                                .testTag("pass_and_play_count_minus")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.Remove,
+                                contentDescription = "کاهش تعداد بازیکنان"
+                            )
+                        }
+                        Text(
+                            text = PersianDigits.format(playerCount),
+                            style = MaterialTheme.typography.titleLarge,
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier.testTag("pass_and_play_count_value")
+                        )
+                        IconButton(
+                            onClick = { if (playerCount < option.maxPlayers) playerCount++ },
+                            enabled = playerCount < option.maxPlayers,
+                            modifier = Modifier
+                                .size(48.dp)
+                                .testTag("pass_and_play_count_plus")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.Add,
+                                contentDescription = "افزایش تعداد بازیکنان"
+                            )
+                        }
+                    }
+                }
+            }
+
+            // نام بازیکنان
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(
+                    text = "نام بازیکنان حاضر کنار شما",
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.Bold
+                )
+                for (index in 0 until playerCount) {
+                    OutlinedTextField(
+                        value = playerNames[index],
+                        onValueChange = { updated ->
+                            if (updated.length <= 24) {
+                                playerNames[index] = updated
+                            }
+                        },
+                        singleLine = true,
+                        label = { Text("بازیکن ${PersianDigits.format(index + 1)}") },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("pass_and_play_player_name_$index")
+                    )
+                }
+            }
+
+            if (onStartPassAndPlayMatch == null) {
+                Surface(
+                    shape = MaterialTheme.shapes.medium,
+                    color = MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.65f),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.tertiary.copy(alpha = 0.45f))
+                ) {
+                    Text(
+                        text = "پیش‌نمایش آماده‌سازی دورهمی تک‌گوشی آماده است؛ اجرای کامل آفلاین روی یک گوشی در به‌روزرسانی بعدی فعال می‌شود.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onTertiaryContainer,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(12.dp)
+                    )
+                }
+            }
+
+            if (onOpenQuickSettings != null) {
+                OutlinedButton(
+                    onClick = onOpenQuickSettings,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 48.dp)
+                        .testTag("pass_and_play_quick_settings_button")
+                ) {
+                    Text("ظاهر میز و صدا")
+                }
+            }
+
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(bottom = 12.dp),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                OutlinedButton(
+                    onClick = onBackToPicker,
+                    modifier = Modifier
+                        .weight(1f)
+                        .heightIn(min = 48.dp)
+                        .testTag("pass_and_play_setup_change_game")
+                ) {
+                    Text("تغییر بازی")
+                }
+                if (onStartPassAndPlayMatch != null) {
+                    Button(
+                        onClick = {
+                            val sanitizedNames = (0 until playerCount).map { idx ->
+                                playerNames[idx].trim().ifEmpty {
+                                    "بازیکن ${PersianDigits.format(idx + 1)}"
+                                }
+                            }
+                            onStartPassAndPlayMatch(option.gameId, sanitizedNames)
+                        },
+                        modifier = Modifier
+                            .weight(1f)
+                            .heightIn(min = 48.dp)
+                            .testTag("pass_and_play_setup_start_button")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.PlayArrow,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text("شروع دورهمی")
+                    }
+                } else {
+                    Button(
+                        onClick = onDismiss,
+                        modifier = Modifier
+                            .weight(1f)
+                            .heightIn(min = 48.dp)
+                            .testTag("pass_and_play_setup_close_button")
+                    ) {
+                        Text("بستن")
+                    }
+                }
+            }
+        }
+    }
+}

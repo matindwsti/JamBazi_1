@@ -7,6 +7,7 @@ import com.example.core.gameapi.GameRegistry
 import com.example.data.local.raft.RaftLogDatabase
 import com.example.data.local.raft.RoomRaftStorage
 import com.example.data.security.AndroidKeyStoreIdentityStore
+import com.example.domain.model.BotDifficulty
 import com.example.domain.model.GameAnimationSpeed
 import com.example.game.carddeck.DeckSlotRef
 import com.example.game.carddeck.PlayingSuit
@@ -328,6 +329,7 @@ interface SessionGateway {
     suspend fun replaySoloMatch(): Result<Unit> =
         replaySoloChaharBargMatch()
     fun setBotThinkSpeed(speed: GameAnimationSpeed) {}
+    fun setBotDifficulty(difficulty: BotDifficulty) {}
     suspend fun leaveRoomGracefully(): Result<Unit>
 }
 
@@ -378,6 +380,8 @@ class JamBaziSessionManager(
     private var cachedHpkeKeyPair: PrivatePayloadSealer.HpkeRecipientKeyPair? = null
     @Volatile
     private var currentBotAnimationSpeed: GameAnimationSpeed = GameAnimationSpeed.NORMAL
+    @Volatile
+    private var currentBotDifficulty: BotDifficulty = BotDifficulty.MEDIUM
 
     private val _selectedTransportMode = MutableStateFlow(TransportMode.AUTO)
     override val selectedTransportMode: StateFlow<TransportMode> = _selectedTransportMode.asStateFlow()
@@ -1013,6 +1017,11 @@ class JamBaziSessionManager(
         activeController?.setBotThinkSpeed(speed)
     }
 
+    override fun setBotDifficulty(difficulty: BotDifficulty) {
+        currentBotDifficulty = difficulty
+        activeController?.setBotDifficulty(difficulty)
+    }
+
     override suspend fun leaveRoomGracefully(): Result<Unit> = lifecycleMutex.withLock {
         val controller = activeController
         if (controller != null) {
@@ -1103,6 +1112,7 @@ class JamBaziSessionManager(
                 localHpkeKeyPair = hpkeKeyPair
             ).apply {
                 setBotThinkSpeed(currentBotAnimationSpeed)
+                setBotDifficulty(currentBotDifficulty)
             }
             activeOrchestrator = orchestrator
             activeController = controller

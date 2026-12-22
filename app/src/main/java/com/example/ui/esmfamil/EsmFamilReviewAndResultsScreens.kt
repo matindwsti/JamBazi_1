@@ -80,8 +80,11 @@ import com.example.governance.RoomState
 import com.example.governance.VoteResolution
 import com.example.session.LiveSessionUiSnapshot
 import com.example.session.SyncedTimerKeys
+import com.example.ui.components.GameAtmosphereOverlay
 import com.example.ui.components.GameBackdropScaffold
+import com.example.ui.components.GameTableAtmosphere
 import com.example.ui.components.LocalTabletopAnimationsEnabled
+import com.example.ui.components.MatchVictoryHeader
 import com.example.ui.components.SyncedCountdownPill
 import com.example.ui.components.rememberSyncedCountdownRemainingMs
 import com.example.ui.session.LocalSessionChatAction
@@ -133,6 +136,10 @@ fun EsmFamilReviewAndScoringScreen(
         gameId = "esm_famil",
         modifier = modifier
     ) {
+    GameAtmosphereOverlay(
+        atmosphere = GameTableAtmosphere.DAYLIGHT_COUNCIL,
+        overlayAlpha = 0.30f
+    )
     Scaffold(
         modifier = Modifier
             .fillMaxSize()
@@ -290,19 +297,19 @@ fun EsmFamilReviewAndScoringScreen(
                     val suggested = round.suggestedScores[player.playerId]?.get(activeCategory) ?: 0
                     val assigned = round.assignedScores[player.playerId]?.get(activeCategory) ?: suggested
 
-                    ElevatedCard(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("review_word_card_${player.playerId.value}"),
-                        shape = MaterialTheme.shapes.large,
-                        colors = CardDefaults.elevatedCardColors(
-                            containerColor = MaterialTheme.colorScheme.surface
-                        )
+                    EsmFamilNotebookSheetSurface(
+                        showSpiralBinding = false,
+                        showMarginLine = true,
+                        lineSpacingDp = 24.dp,
+                        cornerRadius = 16.dp,
+                        contentPaddingTop = 12.dp,
+                        contentPaddingBottom = 12.dp,
+                        contentPaddingStart = 24.dp,
+                        contentPaddingEnd = 14.dp,
+                        modifier = Modifier.testTag("review_word_card_${player.playerId.value}")
                     ) {
                         Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(14.dp),
+                            modifier = Modifier.fillMaxWidth(),
                             verticalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
                             Row(
@@ -313,28 +320,25 @@ fun EsmFamilReviewAndScoringScreen(
                                 Text(
                                     text = player.displayName,
                                     style = MaterialTheme.typography.titleSmall,
-                                    color = MaterialTheme.colorScheme.primary
+                                    fontWeight = FontWeight.Bold,
+                                    color = EsmFamilNotebookPalette.SealCrimson
                                 )
-                                Surface(
-                                    shape = CircleShape,
-                                    color = MaterialTheme.colorScheme.surfaceVariant
-                                ) {
-                                    Text(
-                                        text = "پیشنهاد خودکار: ${PersianDigits.format(suggested)}",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
-                                    )
-                                }
+                                EsmFamilScoreInkBadge(
+                                    score = suggested,
+                                    labelPrefix = "پیشنهاد خودکار:"
+                                )
                             }
 
                             Text(
                                 text = word.ifEmpty { "— (بدون پاسخ)" },
-                                style = MaterialTheme.typography.titleMedium.copy(textDirection = TextDirection.Rtl),
+                                style = MaterialTheme.typography.titleMedium.copy(
+                                    textDirection = TextDirection.Rtl,
+                                    fontWeight = if (word.isEmpty()) FontWeight.Normal else FontWeight.SemiBold
+                                ),
                                 color = if (word.isEmpty()) {
-                                    MaterialTheme.colorScheme.onSurfaceVariant
+                                    EsmFamilNotebookPalette.InkPlaceholder
                                 } else {
-                                    MaterialTheme.colorScheme.onSurface
+                                    EsmFamilNotebookPalette.InkPrimary
                                 }
                             )
 
@@ -344,6 +348,7 @@ fun EsmFamilReviewAndScoringScreen(
                             ) {
                                 ALLOWED_SCORE_OPTIONS.forEach { scoreOption ->
                                     val isSelected = assigned == scoreOption
+                                    val inkColor = esmFamilScoreInkColor(scoreOption)
                                     val animEnabled = LocalTabletopAnimationsEnabled.current
                                     val stampBounce = remember(player.playerId.value, safeCategoryIndex, scoreOption) {
                                         Animatable(1f)
@@ -375,12 +380,26 @@ fun EsmFamilReviewAndScoringScreen(
                                         label = {
                                             Text(
                                                 text = PersianDigits.format(scoreOption),
-                                                style = MaterialTheme.typography.titleSmall
+                                                style = MaterialTheme.typography.titleSmall,
+                                                fontWeight = FontWeight.Bold
                                             )
                                         },
                                         colors = FilterChipDefaults.filterChipColors(
-                                            selectedContainerColor = MaterialTheme.colorScheme.primary,
-                                            selectedLabelColor = MaterialTheme.colorScheme.onPrimary
+                                            containerColor = Color.Transparent,
+                                            labelColor = EsmFamilNotebookPalette.InkSecondary,
+                                            selectedContainerColor = inkColor,
+                                            selectedLabelColor = Color.White,
+                                            disabledContainerColor = Color.Transparent,
+                                            disabledLabelColor = EsmFamilNotebookPalette.InkSecondary.copy(alpha = 0.6f),
+                                            disabledSelectedContainerColor = inkColor.copy(alpha = 0.85f)
+                                        ),
+                                        border = FilterChipDefaults.filterChipBorder(
+                                            enabled = canEditScores,
+                                            selected = isSelected,
+                                            borderColor = EsmFamilNotebookPalette.PaperEdge,
+                                            selectedBorderColor = inkColor,
+                                            borderWidth = 1.dp,
+                                            selectedBorderWidth = 1.5.dp
                                         ),
                                         modifier = Modifier
                                             .heightIn(min = 48.dp)
@@ -434,6 +453,14 @@ fun EsmFamilScoreboardScreen(
         gameId = "esm_famil",
         modifier = modifier
     ) {
+    GameAtmosphereOverlay(
+        atmosphere = if (isMatchFinished) {
+            GameTableAtmosphere.VICTORY_GOLD
+        } else {
+            GameTableAtmosphere.DAYLIGHT_COUNCIL
+        },
+        overlayAlpha = if (isMatchFinished) 0.56f else 0.34f
+    )
     Scaffold(
         modifier = Modifier
             .fillMaxSize()
@@ -541,42 +568,13 @@ fun EsmFamilScoreboardScreen(
                         val winners = esmState.standings.filter { it.rank == 1 }
                         val winnerNames = winners.mapNotNull { esmState.participants[it.playerId]?.displayName }
                             .joinToString(" و ")
-                        ElevatedCard(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .testTag("match_winner_card"),
-                            shape = MaterialTheme.shapes.extraLarge,
-                            colors = CardDefaults.elevatedCardColors(
-                                containerColor = MaterialTheme.colorScheme.tertiaryContainer
-                            )
-                        ) {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(18.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(12.dp)
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Filled.EmojiEvents,
-                                    contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.onTertiaryContainer,
-                                    modifier = Modifier.size(38.dp)
-                                )
-                                Column {
-                                    Text(
-                                        text = if (winners.size > 1) "برندگان مشترک مسابقه" else "برنده مسابقه",
-                                        style = MaterialTheme.typography.labelLarge,
-                                        color = MaterialTheme.colorScheme.onTertiaryContainer
-                                    )
-                                    Text(
-                                        text = winnerNames.ifBlank { "پایان مسابقه" },
-                                        style = MaterialTheme.typography.headlineSmall,
-                                        color = MaterialTheme.colorScheme.onTertiaryContainer
-                                    )
-                                }
-                            }
-                        }
+                        MatchVictoryHeader(
+                            titleFa = winnerNames.ifBlank { "پایان مسابقه" },
+                            subtitleFa = if (winners.size > 1) "برندگان مشترک مسابقه" else "برنده مسابقه",
+                            accentColor = Color(0xFFF0B849),
+                            icon = Icons.Filled.EmojiEvents,
+                            modifier = Modifier.testTag("match_winner_card")
+                        )
                     }
                 }
 

@@ -1,0 +1,681 @@
+package com.example.ui.passandplay
+
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ExitToApp
+import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.PhoneAndroid
+import androidx.compose.material.icons.filled.Tune
+import androidx.compose.material.icons.filled.Visibility
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.ElevatedCard
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import com.example.domain.model.CardBackStyle
+import com.example.domain.model.ChaharBargTableStyle
+import com.example.domain.model.GameAnimationSpeed
+import com.example.domain.model.GlobalCardBackTheme
+import com.example.domain.model.TableThemeOverride
+import com.example.game.dotsandboxes.DotsAndBoxesConstants
+import com.example.game.dotsandboxes.DotsAndBoxesPhase
+import com.example.game.khafashi.KhafashiConstants
+import com.example.game.khafashi.KhafashiPhase
+import com.example.game.mafia.MafiaConstants
+import com.example.game.mensch.MenschConstants
+import com.example.game.mensch.MenschPhase
+import com.example.game.spy.SpyConstants
+import com.example.game.spy.SpyRoundPhase
+import com.example.game.yogi.YogiConstants
+import com.example.game.yogi.YogiPhase
+import com.example.ui.components.GameAtmosphericBackdrop
+import com.example.ui.components.GameTableAtmosphere
+import com.example.ui.dotsandboxes.DotsAndBoxesGameplayScreen
+import com.example.ui.dotsandboxes.DotsAndBoxesResultsScreen
+import com.example.ui.home.PASS_AND_PLAY_GAME_OPTIONS
+import com.example.ui.khafashi.KhafashiGameplayScreen
+import com.example.ui.khafashi.KhafashiResultsScreen
+import com.example.ui.mafia.MafiaGameplayAndResultsScreen
+import com.example.ui.mensch.MenschGameplayScreen
+import com.example.ui.mensch.MenschResultsScreen
+import com.example.ui.session.InGamePreferencesUiState
+import com.example.ui.session.InGameQuickSettingsSheet
+import com.example.ui.spy.SpyDealingPendingScreen
+import com.example.ui.spy.SpyDiscussionScreen
+import com.example.ui.spy.SpyRoleRevealScreen
+import com.example.ui.spy.SpyRoundRevealAndResultsScreen
+import com.example.ui.spy.SpyVotingAndGuessScreen
+import com.example.ui.yogi.YogiGameplayScreen
+import com.example.ui.yogi.YogiResultsScreen
+
+/**
+ * Full-screen atmospheric privacy curtain shown between turns when a player
+ * holds secret role/action information so onlookers cannot peek.
+ */
+@Composable
+fun PassDeviceHandoffOverlay(
+    targetPlayerName: String,
+    modeLabelFa: String,
+    onConfirm: () -> Unit,
+    onRequestExit: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    GameAtmosphericBackdrop(
+        atmosphere = GameTableAtmosphere.NOCTURNAL_MAFIA,
+        modifier = modifier
+            .fillMaxSize()
+            .testTag("pnp_handoff_overlay")
+    ) {
+        Scaffold(
+            containerColor = Color.Transparent,
+            contentWindowInsets = WindowInsets.safeDrawing
+        ) { innerPadding ->
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(innerPadding)
+                    .padding(24.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                IconButton(
+                    onClick = onRequestExit,
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .size(48.dp)
+                        .testTag("pnp_handoff_exit_button")
+                ) {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Filled.ExitToApp,
+                        contentDescription = "خروج به خانه",
+                        tint = Color.White.copy(alpha = 0.85f)
+                    )
+                }
+
+                ElevatedCard(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .widthIn(max = 440.dp),
+                    shape = RoundedCornerShape(28.dp),
+                    colors = CardDefaults.elevatedCardColors(
+                        containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.94f)
+                    ),
+                    elevation = CardDefaults.elevatedCardElevation(defaultElevation = 8.dp)
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 24.dp, vertical = 28.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(16.dp)
+                    ) {
+                        Surface(
+                            shape = CircleShape,
+                            color = MaterialTheme.colorScheme.primaryContainer,
+                            modifier = Modifier.size(68.dp)
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(
+                                    imageVector = Icons.Filled.Lock,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                                    modifier = Modifier.size(34.dp)
+                                )
+                            }
+                        }
+
+                        Surface(
+                            shape = CircleShape,
+                            color = MaterialTheme.colorScheme.secondaryContainer
+                        ) {
+                            Text(
+                                text = modeLabelFa,
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onSecondaryContainer,
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp)
+                            )
+                        }
+
+                        Text(
+                            text = "گوشی را به $targetPlayerName بدهید",
+                            style = MaterialTheme.typography.headlineSmall,
+                            fontWeight = FontWeight.Bold,
+                            textAlign = TextAlign.Center,
+                            modifier = Modifier.testTag("pnp_handoff_title")
+                        )
+
+                        Text(
+                            text = "مطمئن شوید کسی به صفحه نگاه نمی‌کند",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            textAlign = TextAlign.Center
+                        )
+
+                        Spacer(modifier = Modifier.height(4.dp))
+
+                        Button(
+                            onClick = onConfirm,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = 54.dp)
+                                .testTag("pnp_handoff_confirm_button"),
+                            shape = RoundedCornerShape(16.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.Visibility,
+                                contentDescription = null,
+                                modifier = Modifier.size(20.dp)
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(
+                                text = "من $targetPlayerName هستم — ادامه",
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/**
+ * میزبان اصلی حالت «بازی روی یک گوشی» (Pass-and-Play).
+ * هنگامی که [PassAndPlayUiState.pendingPrivacyHandoffForPlayerId] مقدار دارد،
+ * فقط [PassDeviceHandoffOverlay] رندر می‌شود تا هیچ اطلاعات محرمانه‌ای در درخت Compose قرار نگیرد.
+ */
+@Composable
+fun PassAndPlayHostScreen(
+    uiState: PassAndPlayUiState,
+    controller: PassAndPlaySessionController,
+    onExitToHome: () -> Unit,
+    modifier: Modifier = Modifier,
+    inGamePreferences: InGamePreferencesUiState = InGamePreferencesUiState(),
+    onAnimationSpeedSelected: (GameAnimationSpeed) -> Unit = {},
+    onSoundEffectsToggled: (Boolean) -> Unit = {},
+    onHapticsToggled: (Boolean) -> Unit = {},
+    onTabletopAnimationsToggled: (Boolean) -> Unit = {},
+    onCardBackStyleSelected: (CardBackStyle) -> Unit = {},
+    onChaharBargTableStyleSelected: (ChaharBargTableStyle) -> Unit = {},
+    onTableThemeOverrideSelected: (TableThemeOverride) -> Unit = {},
+    onCardBackThemeSelected: (GlobalCardBackTheme) -> Unit = {},
+    onLargeCardModeToggled: (Boolean) -> Unit = {}
+) {
+    var showExitConfirm by remember { mutableStateOf(false) }
+    var isQuickSettingsOpen by remember { mutableStateOf(false) }
+    val requestExit = { showExitConfirm = true }
+    val gameTitleFa = remember(uiState.gameId) {
+        PASS_AND_PLAY_GAME_OPTIONS.firstOrNull { it.gameId == uiState.gameId }?.titleFa ?: uiState.gameId
+    }
+
+    BackHandler { showExitConfirm = true }
+
+    val pendingPlayerId = uiState.pendingPrivacyHandoffForPlayerId
+    AnimatedContent(
+        targetState = pendingPlayerId != null,
+        transitionSpec = { fadeIn() togetherWith fadeOut() },
+        label = "pnp_privacy_switch",
+        modifier = modifier.fillMaxSize()
+    ) { isPrivacyLocked ->
+        if (isPrivacyLocked) {
+            PassDeviceHandoffOverlay(
+                targetPlayerName = uiState.pendingPrivacyPlayerName ?: uiState.activePlayerName,
+                modeLabelFa = uiState.modeLabelFa,
+                onConfirm = controller::confirmPrivacyHandoff,
+                onRequestExit = requestExit
+            )
+        } else {
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .testTag("pnp_host_screen")
+            ) {
+                PassAndPlayTurnStrip(
+                    gameTitleFa = gameTitleFa,
+                    activePlayerName = uiState.activePlayerName,
+                    modeLabelFa = uiState.modeLabelFa,
+                    showsQuickSwitcher = uiState.showsQuickPlayerSwitcher,
+                    switchablePlayerIds = uiState.switchablePlayerIds,
+                    activePlayerId = uiState.activePlayerId,
+                    playerNames = uiState.playerNames,
+                    onSelectPlayer = controller::selectActivePlayer,
+                    onOpenQuickSettings = { isQuickSettingsOpen = true },
+                    onRequestExit = requestExit
+                )
+
+                Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
+                    PassAndPlayGameContent(
+                        uiState = uiState,
+                        controller = controller,
+                        onExitToHome = onExitToHome,
+                        onRequestExit = requestExit
+                    )
+                }
+            }
+        }
+    }
+
+    if (showExitConfirm) {
+        AlertDialog(
+            onDismissRequest = { showExitConfirm = false },
+            modifier = Modifier.testTag("pnp_exit_dialog"),
+            title = { Text("خروج از دورهمی تک‌گوشی؟") },
+            text = { Text("با خروج، پیشرفت این دست ذخیره نمی‌شود و به صفحه خانه بازمی‌گردید.") },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        showExitConfirm = false
+                        onExitToHome()
+                    },
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = MaterialTheme.colorScheme.error,
+                        contentColor = MaterialTheme.colorScheme.onError
+                    ),
+                    modifier = Modifier
+                        .heightIn(min = 48.dp)
+                        .testTag("pnp_exit_confirm_button")
+                ) {
+                    Text("خروج به خانه")
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = { showExitConfirm = false },
+                    modifier = Modifier.heightIn(min = 48.dp)
+                ) {
+                    Text("ادامه بازی")
+                }
+            }
+        )
+    }
+
+    if (isQuickSettingsOpen) {
+        InGameQuickSettingsSheet(
+            gameId = uiState.gameId,
+            prefs = inGamePreferences,
+            showBotDifficulty = false,
+            onAnimationSpeedSelected = onAnimationSpeedSelected,
+            onSoundEffectsToggled = onSoundEffectsToggled,
+            onHapticsToggled = onHapticsToggled,
+            onTabletopAnimationsToggled = onTabletopAnimationsToggled,
+            onCardBackStyleSelected = onCardBackStyleSelected,
+            onChaharBargTableStyleSelected = onChaharBargTableStyleSelected,
+            onTableThemeOverrideSelected = onTableThemeOverrideSelected,
+            onCardBackThemeSelected = onCardBackThemeSelected,
+            onLargeCardModeToggled = onLargeCardModeToggled,
+            onDismiss = { isQuickSettingsOpen = false }
+        )
+    }
+}
+
+@Composable
+private fun PassAndPlayTurnStrip(
+    gameTitleFa: String,
+    activePlayerName: String,
+    modeLabelFa: String,
+    showsQuickSwitcher: Boolean,
+    switchablePlayerIds: List<com.example.governance.PlayerId>,
+    activePlayerId: com.example.governance.PlayerId,
+    playerNames: Map<com.example.governance.PlayerId, String>,
+    onSelectPlayer: (com.example.governance.PlayerId) -> Unit,
+    onOpenQuickSettings: () -> Unit,
+    onRequestExit: () -> Unit
+) {
+    Surface(
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        tonalElevation = 3.dp,
+        shadowElevation = 2.dp,
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("pnp_turn_strip")
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .statusBarsPadding()
+                .padding(horizontal = 12.dp, vertical = 6.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Surface(
+                        shape = CircleShape,
+                        color = MaterialTheme.colorScheme.primaryContainer
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.PhoneAndroid,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                            modifier = Modifier
+                                .padding(6.dp)
+                                .size(16.dp)
+                        )
+                    }
+                    Text(
+                        text = gameTitleFa,
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Surface(
+                        shape = CircleShape,
+                        color = MaterialTheme.colorScheme.secondaryContainer,
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.secondary.copy(alpha = 0.28f))
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.Person,
+                                contentDescription = null,
+                                modifier = Modifier.size(13.dp),
+                                tint = MaterialTheme.colorScheme.onSecondaryContainer
+                            )
+                            Text(
+                                text = "$modeLabelFa: $activePlayerName",
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onSecondaryContainer,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.testTag("pnp_active_player_chip")
+                            )
+                        }
+                    }
+                }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    IconButton(
+                        onClick = onOpenQuickSettings,
+                        modifier = Modifier
+                            .size(48.dp)
+                            .testTag("in_game_settings_button")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.Tune,
+                            contentDescription = "تنظیمات سریع بازی",
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    IconButton(
+                        onClick = onRequestExit,
+                        modifier = Modifier
+                            .size(48.dp)
+                            .testTag("pnp_exit_button")
+                    ) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.ExitToApp,
+                            contentDescription = "خروج از بازی",
+                            tint = MaterialTheme.colorScheme.error
+                        )
+                    }
+                }
+            }
+
+            if (showsQuickSwitcher && switchablePlayerIds.isNotEmpty()) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    switchablePlayerIds.forEach { pid ->
+                        val label = playerNames[pid] ?: pid.value
+                        FilterChip(
+                            selected = pid == activePlayerId,
+                            onClick = { onSelectPlayer(pid) },
+                            label = {
+                                Text(
+                                    text = label,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    maxLines = 1
+                                )
+                            },
+                            modifier = Modifier
+                                .heightIn(min = 48.dp)
+                                .testTag("pnp_switch_player_${pid.value}")
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun PassAndPlayGameContent(
+    uiState: PassAndPlayUiState,
+    controller: PassAndPlaySessionController,
+    onExitToHome: () -> Unit,
+    onRequestExit: () -> Unit
+) {
+    val snapshot = uiState.snapshot
+    val noopBool: (Boolean) -> Unit = {}
+    val noop: () -> Unit = {}
+
+    when (uiState.gameId) {
+        MenschConstants.GAME_ID -> {
+            val state = snapshot.activeMenschState ?: return
+            if (state.phase == MenschPhase.MATCH_OVER) {
+                MenschResultsScreen(
+                    snapshot = snapshot,
+                    menschState = state,
+                    onReturnToLobby = controller::rematch,
+                    onReplaySoloMatch = controller::rematch,
+                    onRequestLeaveRoom = onExitToHome
+                )
+            } else {
+                MenschGameplayScreen(
+                    snapshot = snapshot,
+                    menschState = state,
+                    onRollDice = controller::rollMenschDice,
+                    onMovePawn = controller::moveMenschPawn,
+                    onProposeEarlyTermination = noop,
+                    onCastEarlyTerminationVote = noopBool,
+                    onRequestLeaveRoom = onRequestExit
+                )
+            }
+        }
+        DotsAndBoxesConstants.GAME_ID -> {
+            val state = snapshot.activeDotsAndBoxesState ?: return
+            if (state.phase == DotsAndBoxesPhase.MATCH_FINISHED) {
+                DotsAndBoxesResultsScreen(
+                    snapshot = snapshot,
+                    dbState = state,
+                    onReturnToLobby = controller::rematch,
+                    onReplaySoloMatch = controller::rematch,
+                    onRequestLeaveRoom = onExitToHome
+                )
+            } else {
+                DotsAndBoxesGameplayScreen(
+                    snapshot = snapshot,
+                    dbState = state,
+                    onClaimEdge = controller::claimDotsAndBoxesEdge,
+                    onProposeEarlyTermination = noop,
+                    onCastEarlyTerminationVote = noopBool,
+                    onRequestLeaveRoom = onRequestExit
+                )
+            }
+        }
+        MafiaConstants.GAME_ID -> {
+            val state = snapshot.activeMafiaState ?: return
+            MafiaGameplayAndResultsScreen(
+                snapshot = snapshot,
+                mafiaState = state,
+                onAcknowledgeRoleSeen = controller::acknowledgeMafiaRoleSeen,
+                onAdvanceDiscussion = controller::advanceMafiaDiscussion,
+                onCastDayVote = controller::castMafiaDayVote,
+                onFinishDefense = controller::finishMafiaDefense,
+                onCastEliminationVote = controller::castMafiaEliminationVote,
+                onSubmitNightAction = controller::submitMafiaNightAction,
+                onAdvanceMorningReport = controller::advanceMafiaMorningReport,
+                onReturnToLobby = controller::rematch,
+                onProposeEarlyTermination = noop,
+                onCastEarlyTerminationVote = noopBool,
+                onRequestLeaveRoom = onRequestExit
+            )
+        }
+        SpyConstants.GAME_ID -> {
+            val state = snapshot.activeSpyState ?: return
+            when (state.phase) {
+                SpyRoundPhase.DEALING_PENDING -> SpyDealingPendingScreen(
+                    snapshot = snapshot,
+                    spyState = state,
+                    onRequestLeaveRoom = onRequestExit
+                )
+                SpyRoundPhase.ROLE_REVEAL -> SpyRoleRevealScreen(
+                    snapshot = snapshot,
+                    spyState = state,
+                    onAcknowledgeRoleSeen = controller::acknowledgeSpyRoleSeen,
+                    onProposeEarlyTermination = noop,
+                    onCastEarlyTerminationVote = noopBool,
+                    onRequestLeaveRoom = onRequestExit
+                )
+                SpyRoundPhase.DISCUSSION -> SpyDiscussionScreen(
+                    snapshot = snapshot,
+                    spyState = state,
+                    onStartAccusationVote = controller::startSpyAccusationVote,
+                    onSubmitVoluntarySpyGuess = controller::submitSpyLocationGuess,
+                    onProposeEarlyTermination = noop,
+                    onCastEarlyTerminationVote = noopBool,
+                    onRequestLeaveRoom = onRequestExit,
+                    onSheriffShoot = controller::sheriffShootSpy
+                )
+                SpyRoundPhase.VOTING, SpyRoundPhase.FINAL_VOTING, SpyRoundPhase.SPY_GUESS -> SpyVotingAndGuessScreen(
+                    snapshot = snapshot,
+                    spyState = state,
+                    onCastVote = controller::castSpyVote,
+                    onSubmitLastChanceGuess = controller::submitSpyLocationGuess,
+                    onProposeEarlyTermination = noop,
+                    onCastEarlyTerminationVote = noopBool,
+                    onRequestLeaveRoom = onRequestExit,
+                    onSubmitMrWhiteWordGuess = controller::submitMrWhiteWordGuess
+                )
+                SpyRoundPhase.ROUND_REVEAL, SpyRoundPhase.MATCH_FINISHED -> SpyRoundRevealAndResultsScreen(
+                    snapshot = snapshot,
+                    spyState = state,
+                    onNextRound = controller::advanceSpyAfterRoundReveal,
+                    onReturnToLobby = controller::rematch,
+                    onCastEarlyTerminationVote = noopBool,
+                    onRequestLeaveRoom = onRequestExit
+                )
+            }
+        }
+        KhafashiConstants.GAME_ID -> {
+            val state = snapshot.activeKhafashiState ?: return
+            if (state.phase == KhafashiPhase.MATCH_FINISHED) {
+                KhafashiResultsScreen(
+                    snapshot = snapshot,
+                    khState = state,
+                    onReturnToLobby = controller::rematch,
+                    onCastEarlyTerminationVote = noopBool,
+                    onRequestLeaveRoom = onExitToHome
+                )
+            } else {
+                KhafashiGameplayScreen(
+                    snapshot = snapshot,
+                    khState = state,
+                    errorFa = uiState.errorFa,
+                    onStartCountingRound = controller::startKhafashiCountingRound,
+                    onCompleteStep = controller::completeKhafashiCountStep,
+                    onReportMistake = controller::reportKhafashiMistake,
+                    onConfirmMistake = controller::confirmKhafashiMistake,
+                    onDismissMistake = controller::dismissKhafashiMistake,
+                    onAcknowledgeNewRule = controller::acknowledgeKhafashiNewRule,
+                    onProposeEarlyTermination = noop,
+                    onCastEarlyTerminationVote = noopBool,
+                    onRequestLeaveRoom = onRequestExit
+                )
+            }
+        }
+        YogiConstants.GAME_ID -> {
+            val state = snapshot.activeYogiState ?: return
+            if (state.phase == YogiPhase.MATCH_FINISHED) {
+                YogiResultsScreen(
+                    snapshot = snapshot,
+                    ygState = state,
+                    onReturnToLobby = controller::rematch,
+                    onCastEarlyTerminationVote = noopBool,
+                    onRequestLeaveRoom = onExitToHome
+                )
+            } else {
+                YogiGameplayScreen(
+                    snapshot = snapshot,
+                    ygState = state,
+                    errorFa = uiState.errorFa,
+                    onDrawCard = controller::drawYogiCard,
+                    onConfirmPoseAdopted = controller::confirmYogiPoseAdopted,
+                    onForfeitPose = controller::forfeitYogiPose,
+                    onReportViolation = controller::reportYogiViolation,
+                    onConfirmViolation = controller::confirmYogiViolation,
+                    onDismissViolation = controller::dismissYogiViolation,
+                    onDeclareSharedVictory = controller::declareYogiSharedVictory,
+                    onProposeEarlyTermination = noop,
+                    onCastEarlyTerminationVote = noopBool,
+                    onRequestLeaveRoom = onRequestExit
+                )
+            }
+        }
+    }
+}

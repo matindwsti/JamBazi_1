@@ -48,13 +48,17 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
+import androidx.compose.foundation.layout.height
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -64,11 +68,14 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import com.example.core.util.PersianDigits
+import com.example.domain.model.GlobalCardBackTheme
 import com.example.game.uno.UnoCard
 import com.example.game.uno.UnoCardColor
+import com.example.game.uno.UnoCardValue
 import com.example.game.uno.UnoWildDrawFourChallengeState
 import com.example.governance.PlayerId
 import com.example.governance.RoomParticipant
+import com.example.ui.components.LocalJamBaziTableVisualPrefs
 import com.example.ui.theme.CardSelectionEmerald
 import com.example.ui.theme.CardSelectionGold
 import com.example.ui.theme.UnoBlueDeep
@@ -242,7 +249,8 @@ internal fun MattelUnoCardFace(
     }
 
     val badgeText = card.value.shortBadge
-    val compactScale = (cardHeight.value / 114f).coerceIn(0.58f, 1.15f)
+    val largeCardMode = LocalJamBaziTableVisualPrefs.current.largeCardMode
+    val compactScale = (cardHeight.value / 114f).coerceIn(0.58f, 1.15f) * if (largeCardMode) 1.12f else 1.0f
     val centerFontSize = (
         when {
             badgeText.length >= 4 -> 13f
@@ -254,6 +262,23 @@ internal fun MattelUnoCardFace(
     val cornerFontSize = ((if (badgeText.length >= 3) 9.5f else 12f) * compactScale).coerceAtLeast(7.5f).sp
     val a11yDescription = card.displayTitleFa()
 
+    val useCanvasGlyph = hasUnoCanvasGlyph(card.value)
+    val needsSixNineUnderline = card.value == UnoCardValue.SIX || card.value == UnoCardValue.NINE
+    val cornerShadow = Shadow(
+        color = if (card.color == UnoCardColor.YELLOW && !isDarkFlipSide) {
+            Color.White.copy(alpha = 0.55f)
+        } else {
+            Color.Black.copy(alpha = 0.48f)
+        },
+        offset = Offset(0.8f, 1.0f),
+        blurRadius = 1.6f
+    )
+    val centerShadow = Shadow(
+        color = Color.Black.copy(alpha = if (isDimmed) 0.16f else 0.30f),
+        offset = Offset(1.4f, 2.0f),
+        blurRadius = 2.6f
+    )
+
     val cardContent: @Composable () -> Unit = {
         CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
             Box(
@@ -262,19 +287,33 @@ internal fun MattelUnoCardFace(
                     .background(outerWhiteFrame)
                     .padding(whiteMargin)
                     .clip(RoundedCornerShape(innerCornerRadius))
-                    .background(cardFill)
-                    .padding(horizontal = 4.dp, vertical = 3.dp)
             ) {
+                // لایه پس‌زمینه گرادیانی + درخشش لمینت + بیضی کج کلاسیک روی Canvas
+                UnoCardLayeredBackdropCanvas(
+                    cardFill = cardFill,
+                    deepBorder = style.deepBorder,
+                    ovalFill = ovalFillColor,
+                    ovalRim = ovalRimColor,
+                    isWild = card.value.isWild,
+                    isDarkFlipSide = isDarkFlipSide || card.color.isDarkColor,
+                    isDimmed = isDimmed,
+                    modifier = Modifier.fillMaxSize()
+                )
+
                 // نشانگر گوشه بالا-چپ (صاف در حالت LTR)
                 Text(
                     text = badgeText,
-                    style = MaterialTheme.typography.labelMedium,
-                    fontSize = cornerFontSize,
-                    lineHeight = cornerFontSize,
-                    fontWeight = FontWeight.Black,
-                    color = cardOnFill,
+                    style = TextStyle(
+                        fontSize = cornerFontSize,
+                        lineHeight = cornerFontSize,
+                        fontWeight = FontWeight.Black,
+                        color = cardOnFill,
+                        shadow = cornerShadow
+                    ),
                     maxLines = 1,
-                    modifier = Modifier.align(Alignment.TopStart)
+                    modifier = Modifier
+                        .align(Alignment.TopStart)
+                        .padding(start = 4.dp, top = 3.dp)
                 )
 
                 // نشان تیک واضح در صورت انتخاب کارت
@@ -286,6 +325,7 @@ internal fun MattelUnoCardFace(
                         shadowElevation = 2.dp,
                         modifier = Modifier
                             .align(if (oppositeSideCard != null) Alignment.BottomStart else Alignment.TopEnd)
+                            .padding(3.dp)
                             .size(16.dp)
                     ) {
                         Box(contentAlignment = Alignment.Center) {
@@ -308,7 +348,9 @@ internal fun MattelUnoCardFace(
                         shape = RoundedCornerShape(4.dp),
                         color = oppFill,
                         border = BorderStroke(1.dp, outerWhiteFrame),
-                        modifier = Modifier.align(Alignment.TopEnd)
+                        modifier = Modifier
+                            .align(Alignment.TopEnd)
+                            .padding(top = 3.dp, end = 3.dp)
                     ) {
                         Text(
                             text = oppositeSideCard.value.shortBadge,
@@ -321,84 +363,149 @@ internal fun MattelUnoCardFace(
                     }
                 }
 
-                // بیضی کلاسیک کج مرکزی (سفید درخشان روی کارت رنگی / چهاررنگ روی وحشی)
+                // نماد برداری یا عدد کلاسیک در مرکز بیضی
                 Box(
-                    modifier = Modifier
-                        .align(Alignment.Center)
-                        .size(width = cardWidth * 0.68f, height = cardHeight * 0.52f)
-                        .rotate(-22f)
-                        .clip(RoundedCornerShape(50))
-                        .background(ovalFillColor)
-                        .border(
-                            width = if (cardWidth < 60.dp) 1.dp else 1.5.dp,
-                            color = ovalRimColor,
-                            shape = RoundedCornerShape(50)
-                        ),
+                    modifier = Modifier.align(Alignment.Center),
                     contentAlignment = Alignment.Center
                 ) {
-                    if (card.value.isWild) {
-                        UnoWildQuadrantsMiniBadge(
-                            isDarkSide = isDarkFlipSide || card.color.isDarkColor,
-                            isMuted = isDimmed,
-                            modifier = Modifier.fillMaxSize()
-                        )
-                    }
-                    Box(
-                        modifier = Modifier
-                            .rotate(22f)
-                            .then(
-                                if (card.value.isWild) {
-                                    Modifier
-                                        .clip(RoundedCornerShape(8.dp))
-                                        .background(if (isDimmed) Color(0xFF282B36) else Color(0xFF14161D))
-                                        .border(1.dp, Color.White, RoundedCornerShape(8.dp))
-                                        .padding(horizontal = 5.dp, vertical = 2.dp)
-                                } else {
-                                    Modifier.padding(horizontal = 4.dp, vertical = 2.dp)
-                                }
-                            ),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Column(
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.Center
-                        ) {
-                            Text(
-                                text = badgeText,
-                                fontSize = if (card.value.isWild) (centerFontSize.value * 0.84f).coerceAtLeast(9.5f).sp else centerFontSize,
-                                lineHeight = centerFontSize,
-                                fontWeight = FontWeight.Black,
-                                color = centerInkColor,
-                                textAlign = TextAlign.Center,
-                                maxLines = 1
+                    if (useCanvasGlyph) {
+                        UnoCardCenterVectorGlyph(
+                            value = card.value,
+                            inkColor = centerInkColor,
+                            cardColor = card.color,
+                            isDarkFlipSide = isDarkFlipSide || card.color.isDarkColor,
+                            isDimmed = isDimmed,
+                            modifier = Modifier.size(
+                                width = cardWidth * 0.66f,
+                                height = cardHeight * 0.46f
                             )
-                            if (card.value.isActionOrWild && cardHeight >= 92.dp && !card.value.isWild) {
+                        )
+                        // برچسب کوتاه زیر/روی گلیف برای کارت‌های کشیدنی و ویژه (+۲، +۴، +۶، +۱۰ و...)
+                        val overlayTag = when (card.value) {
+                            UnoCardValue.DRAW_ONE,
+                            UnoCardValue.DRAW_TWO,
+                            UnoCardValue.DRAW_FOUR,
+                            UnoCardValue.DRAW_FIVE,
+                            UnoCardValue.WILD_DRAW_TWO,
+                            UnoCardValue.WILD_DRAW_FOUR,
+                            UnoCardValue.WILD_DRAW_SIX,
+                            UnoCardValue.WILD_DRAW_TEN,
+                            UnoCardValue.WILD_REVERSE_DRAW_FOUR,
+                            UnoCardValue.WILD_TARGETED_DRAW_TWO,
+                            UnoCardValue.WILD_DRAW_COLOR,
+                            UnoCardValue.WILD_COLOR_ROULETTE -> badgeText
+                            else -> null
+                        }
+                        if (overlayTag != null) {
+                            Box(
+                                modifier = Modifier
+                                    .align(Alignment.Center)
+                                    .clip(RoundedCornerShape(6.dp))
+                                    .background(
+                                        if (card.value.isWild) Color(0xDD11151F)
+                                        else Color.White.copy(alpha = 0.88f)
+                                    )
+                                    .border(
+                                        width = 0.9.dp,
+                                        color = if (card.value.isWild) Color.White.copy(alpha = 0.85f) else style.deepBorder,
+                                        shape = RoundedCornerShape(6.dp)
+                                    )
+                                    .padding(horizontal = 4.dp, vertical = 1.dp)
+                            ) {
                                 Text(
-                                    text = card.value.titleFa,
-                                    style = MaterialTheme.typography.labelSmall,
-                                    fontSize = 7.5.sp,
-                                    lineHeight = 9.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = centerInkColor,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
+                                    text = overlayTag,
+                                    style = TextStyle(
+                                        fontSize = ((if (overlayTag.length >= 3) 10.5f else 12.5f) * compactScale).coerceAtLeast(8.5f).sp,
+                                        lineHeight = ((if (overlayTag.length >= 3) 11.5f else 13.5f) * compactScale).coerceAtLeast(9.5f).sp,
+                                        fontWeight = FontWeight.Black,
+                                        color = if (card.value.isWild) Color.White else centerInkColor
+                                    ),
+                                    maxLines = 1
                                 )
                             }
                         }
+                    } else {
+                        Box(
+                            modifier = Modifier
+                                .then(
+                                    if (card.value.isWild) {
+                                        Modifier
+                                            .clip(RoundedCornerShape(8.dp))
+                                            .background(if (isDimmed) Color(0xCC282B36) else Color(0xE614161D))
+                                            .border(1.1.dp, Color.White, RoundedCornerShape(8.dp))
+                                            .padding(horizontal = 6.dp, vertical = 2.dp)
+                                    } else {
+                                        Modifier.padding(horizontal = 4.dp, vertical = 1.dp)
+                                    }
+                                ),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Column(
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.Center
+                            ) {
+                                Text(
+                                    text = badgeText,
+                                    style = TextStyle(
+                                        fontSize = if (card.value.isWild) {
+                                            (centerFontSize.value * 0.86f).coerceAtLeast(10f).sp
+                                        } else {
+                                            (centerFontSize.value * 1.18f).coerceAtLeast(12f).sp
+                                        },
+                                        lineHeight = (centerFontSize.value * 1.18f).coerceAtLeast(12f).sp,
+                                        fontWeight = FontWeight.Black,
+                                        color = centerInkColor,
+                                        textAlign = TextAlign.Center,
+                                        shadow = centerShadow
+                                    ),
+                                    maxLines = 1
+                                )
+                                if (needsSixNineUnderline) {
+                                    Box(
+                                        modifier = Modifier
+                                            .padding(top = 1.dp)
+                                            .width(cardWidth * 0.24f)
+                                            .height(if (cardHeight < 80.dp) 1.8.dp else 2.6.dp)
+                                            .clip(RoundedCornerShape(2.dp))
+                                            .background(centerInkColor)
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    if (card.value.isActionOrWild && cardHeight >= 96.dp && !card.value.isWild) {
+                        Text(
+                            text = card.value.titleFa,
+                            style = MaterialTheme.typography.labelSmall.copy(
+                                fontSize = 7.5.sp,
+                                lineHeight = 9.sp,
+                                fontWeight = FontWeight.Bold
+                            ),
+                            color = centerInkColor,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier
+                                .align(Alignment.BottomCenter)
+                                .offset(y = cardHeight * 0.22f)
+                        )
                     }
                 }
 
                 // نشانگر گوشه پایین-راست (معکوس ۱۸۰ درجه مشابه کارت واقعی اونو)
                 Text(
                     text = badgeText,
-                    style = MaterialTheme.typography.labelMedium,
-                    fontSize = cornerFontSize,
-                    lineHeight = cornerFontSize,
-                    fontWeight = FontWeight.Black,
-                    color = cardOnFill,
+                    style = TextStyle(
+                        fontSize = cornerFontSize,
+                        lineHeight = cornerFontSize,
+                        fontWeight = FontWeight.Black,
+                        color = cardOnFill,
+                        shadow = cornerShadow
+                    ),
                     maxLines = 1,
                     modifier = Modifier
                         .align(Alignment.BottomEnd)
+                        .padding(end = 4.dp, bottom = 3.dp)
                         .rotate(180f)
                 )
             }
@@ -451,25 +558,76 @@ internal fun MattelUnoCardBack(
     cardHeight: Dp = 136.dp,
     isDarkFlipSide: Boolean = false
 ) {
-    val outerWhiteFrame = if (isDarkFlipSide) Color(0xFFDDE2EC) else Color.White
-    val backBg = if (isDarkFlipSide) UnoFlipDarkArenaBack else Color(0xFF14161D)
-    val ovalBg = if (isDarkFlipSide) UnoPurpleVivid else UnoRedVivid
-    val ovalBorder = if (isDarkFlipSide) UnoTealVivid else UnoYellowVivid
+    val globalBackTheme = LocalJamBaziTableVisualPrefs.current.cardBackTheme
+    val outerWhiteFrame = when {
+        isDarkFlipSide -> Color(0xFFDDE2EC)
+        globalBackTheme == GlobalCardBackTheme.ROYAL_GOLD -> Color(0xFFFFF3D4)
+        globalBackTheme == GlobalCardBackTheme.MIDNIGHT_GEOMETRIC -> Color(0xFFE6EEFF)
+        globalBackTheme == GlobalCardBackTheme.CRIMSON_VELVET -> Color(0xFFFDECEF)
+        else -> Color.White
+    }
+    val backBg = when {
+        isDarkFlipSide -> UnoFlipDarkArenaBack
+        globalBackTheme == GlobalCardBackTheme.ROYAL_GOLD -> Color(0xFF1D1810)
+        globalBackTheme == GlobalCardBackTheme.MIDNIGHT_GEOMETRIC -> Color(0xFF0E1730)
+        globalBackTheme == GlobalCardBackTheme.CRIMSON_VELVET -> Color(0xFF2B0B17)
+        else -> Color(0xFF14161D)
+    }
+    val ovalBg = when {
+        isDarkFlipSide -> UnoPurpleVivid
+        globalBackTheme == GlobalCardBackTheme.ROYAL_GOLD -> Color(0xFF8C6214)
+        globalBackTheme == GlobalCardBackTheme.MIDNIGHT_GEOMETRIC -> Color(0xFF1E3E7A)
+        globalBackTheme == GlobalCardBackTheme.CRIMSON_VELVET -> Color(0xFF8F162E)
+        else -> UnoRedVivid
+    }
+    val ovalBorder = when {
+        isDarkFlipSide -> UnoTealVivid
+        globalBackTheme == GlobalCardBackTheme.ROYAL_GOLD -> Color(0xFFFFD873)
+        globalBackTheme == GlobalCardBackTheme.MIDNIGHT_GEOMETRIC -> Color(0xFF8EB8FF)
+        globalBackTheme == GlobalCardBackTheme.CRIMSON_VELVET -> Color(0xFFE6B767)
+        else -> UnoYellowVivid
+    }
     val cornerRadius = if (cardHeight < 76.dp) 6.dp else 8.dp
     val innerCornerRadius = if (cardHeight < 76.dp) 4.dp else 6.dp
     val whiteMargin = if (cardWidth < 60.dp) 2.dp else 3.dp
-    Box(modifier = Modifier.size(width = cardWidth, height = cardHeight)) {
+    val stackLayers = when {
+        remainingSlots >= 12 -> 2
+        remainingSlots >= 3 -> 1
+        else -> 0
+    }
+    Box(modifier = Modifier.size(width = cardWidth + (stackLayers * 3).dp, height = cardHeight + (stackLayers * 3).dp)) {
+        // لایه‌های پشت‌سرهم دسته کارت برای حس واقعی پشته فیزیکی
+        for (layer in stackLayers downTo 1) {
+            Surface(
+                shape = RoundedCornerShape(cornerRadius),
+                color = outerWhiteFrame.copy(alpha = if (layer == 2) 0.78f else 0.90f),
+                border = BorderStroke(0.8.dp, Color(0xFF282B36)),
+                shadowElevation = 2.dp,
+                modifier = Modifier
+                    .size(width = cardWidth, height = cardHeight)
+                    .offset(x = (layer * 3).dp, y = (layer * 2.5f).dp)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(whiteMargin)
+                        .clip(RoundedCornerShape(innerCornerRadius))
+                        .background(backBg.copy(alpha = if (layer == 2) 0.78f else 0.88f))
+                )
+            }
+        }
+
         Surface(
             onClick = onClick,
             enabled = enabled,
             shape = RoundedCornerShape(cornerRadius),
             color = outerWhiteFrame,
             border = BorderStroke(
-                width = if (enabled) 1.5.dp else 1.dp,
+                width = if (enabled) 1.6.dp else 1.dp,
                 color = if (enabled) ovalBorder else Color(0xFF282B36)
             ),
-            shadowElevation = if (enabled) 6.dp else 2.dp,
-            modifier = modifier.fillMaxSize()
+            shadowElevation = if (enabled) 8.dp else 3.dp,
+            modifier = modifier.size(width = cardWidth, height = cardHeight)
         ) {
             CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
                 Box(
@@ -478,31 +636,33 @@ internal fun MattelUnoCardBack(
                         .background(outerWhiteFrame)
                         .padding(whiteMargin)
                         .clip(RoundedCornerShape(innerCornerRadius))
-                        .background(backBg)
-                        .padding(4.dp)
                 ) {
-                    Box(
+                    UnoCardBackCanvas(
+                        backBg = backBg,
+                        ovalBg = ovalBg,
+                        ovalBorder = ovalBorder,
+                        isDarkFlipSide = isDarkFlipSide,
+                        modifier = Modifier.fillMaxSize()
+                    )
+
+                    Text(
+                        text = if (isDarkFlipSide) "FLIP" else "UNO",
+                        style = TextStyle(
+                            fontSize = if (cardHeight < 104.dp) 13.sp else 18.sp,
+                            fontWeight = FontWeight.Black,
+                            letterSpacing = 1.sp,
+                            color = if (isDarkFlipSide) UnoCardOnColor else UnoYellowVivid,
+                            shadow = Shadow(
+                                color = Color.Black.copy(alpha = 0.65f),
+                                offset = Offset(1.5f, 1.8f),
+                                blurRadius = 2.4f
+                            )
+                        ),
                         modifier = Modifier
                             .align(Alignment.Center)
-                            .size(width = cardWidth * 0.72f, height = cardHeight * 0.36f)
-                            .rotate(-20f)
-                            .clip(RoundedCornerShape(50))
-                            .background(ovalBg)
-                            .border(1.5.dp, ovalBorder, RoundedCornerShape(50)),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text(
-                            text = if (isDarkFlipSide) "تاریک" else "اونو",
-                            style = if (cardHeight < 104.dp) {
-                                MaterialTheme.typography.titleSmall
-                            } else {
-                                MaterialTheme.typography.titleMedium
-                            },
-                            fontWeight = FontWeight.Black,
-                            color = if (isDarkFlipSide) UnoCardOnColor else UnoYellowVivid,
-                            modifier = Modifier.rotate(20f)
-                        )
-                    }
+                            .offset(y = (-cardHeight * 0.02f))
+                            .rotate(-22f)
+                    )
 
                     if (pendingDrawCount <= 0 && pendingSkipPassActive) {
                         Surface(
@@ -510,7 +670,7 @@ internal fun MattelUnoCardBack(
                             color = UnoYellowVivid,
                             modifier = Modifier
                                 .align(Alignment.TopEnd)
-                                .padding(2.dp)
+                                .padding(3.dp)
                         ) {
                             Text(
                                 text = "پرش ⊘",
@@ -529,12 +689,12 @@ internal fun MattelUnoCardBack(
                             "${PersianDigits.format(remainingSlots)} کارت"
                         },
                         style = MaterialTheme.typography.labelSmall,
-                        fontSize = if (cardHeight < 96.dp) 9.sp else 11.sp,
+                        fontSize = if (cardHeight < 96.dp) 8.5.sp else 10.5.sp,
                         color = UnoCardIvoryRim,
                         maxLines = 1,
                         modifier = Modifier
                             .align(Alignment.BottomCenter)
-                            .padding(bottom = 3.dp)
+                            .padding(bottom = 4.dp)
                     )
                 }
             }
@@ -547,7 +707,7 @@ internal fun MattelUnoCardBack(
                 border = BorderStroke(1.5.dp, Color.White),
                 modifier = Modifier
                     .align(Alignment.TopEnd)
-                    .padding(4.dp)
+                    .padding(2.dp)
                     .testTag("uno_pending_penalty_badge")
             ) {
                 Text(

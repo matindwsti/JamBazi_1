@@ -26,9 +26,11 @@ import com.example.game.uno.UnoConstants
 import com.example.session.JamBaziSessionManager
 import com.example.session.SessionGateway
 import com.example.ui.chaharbarg.SoloChaharBargSetupDialog
+import com.example.ui.components.JamBaziTableVisualPrefs
 import com.example.ui.components.LocalCardBackStyle
 import com.example.ui.components.LocalChaharBargTableStyle
 import com.example.ui.components.LocalGameAnimationSpeed
+import com.example.ui.components.LocalJamBaziTableVisualPrefs
 import com.example.ui.components.LocalTabletopAnimationsEnabled
 import com.example.ui.feedback.JamBaziFeedbackController
 import com.example.ui.feedback.LocalJamBaziFeedback
@@ -37,11 +39,16 @@ import com.example.ui.gamedetail.SoloCardGameSetupDialog
 import com.example.ui.hokm.SoloHokmSetupDialog
 import com.example.ui.home.HomeScreen
 import com.example.ui.home.HomeViewModel
+import com.example.ui.home.PassAndPlayGamePickerDialog
+import com.example.ui.home.PassAndPlaySetupSheet
 import com.example.ui.home.SoloAiGamePickerDialog
 import com.example.ui.mensch.SoloMenschSetupDialog
 import com.example.ui.navigation.AppDestination
+import com.example.ui.passandplay.PassAndPlayHostScreen
+import com.example.ui.passandplay.PassAndPlaySessionController
 import com.example.ui.session.CreateRoomScreen
 import com.example.ui.session.InGamePreferencesUiState
+import com.example.ui.session.InGameQuickSettingsSheet
 import com.example.ui.session.JoinRoomScreen
 import com.example.ui.session.LiveSessionScreen
 import com.example.ui.session.SessionViewModel
@@ -105,6 +112,11 @@ fun AppRoot(
     val sessionState by resolvedSessionViewModel.uiState.collectAsStateWithLifecycle()
     var showSoloAiPicker by remember { mutableStateOf(false) }
     var selectedSoloGameId by remember { mutableStateOf<String?>(null) }
+    var showPassAndPlayPicker by remember { mutableStateOf(false) }
+    var selectedPassAndPlayGameId by remember { mutableStateOf<String?>(null) }
+    var showPassAndPlaySetupQuickSettings by remember { mutableStateOf(false) }
+    val passAndPlayController = remember { PassAndPlaySessionController() }
+    val passAndPlayState by passAndPlayController.uiState.collectAsStateWithLifecycle()
 
     val feedbackController = remember(context) { JamBaziFeedbackController(context) }
     LaunchedEffect(homeState.soundEffectsEnabled, homeState.hapticsEnabled) {
@@ -114,18 +126,57 @@ fun AppRoot(
     LaunchedEffect(homeState.animationSpeed) {
         resolvedSessionViewModel.onAnimationSpeedUpdated(homeState.animationSpeed)
     }
+    LaunchedEffect(homeState.botDifficulty) {
+        resolvedSessionViewModel.onBotDifficultyUpdated(homeState.botDifficulty)
+    }
     DisposableEffect(feedbackController) {
         onDispose { feedbackController.release() }
     }
+
+    val inGamePreferences = InGamePreferencesUiState(
+        animationSpeed = homeState.animationSpeed,
+        soundEffectsEnabled = homeState.soundEffectsEnabled,
+        hapticsEnabled = homeState.hapticsEnabled,
+        tabletopAnimationsEnabled = homeState.tabletopAnimationsEnabled,
+        cardBackStyle = homeState.cardBackStyle,
+        chaharBargTableStyle = homeState.chaharBargTableStyle,
+        botDifficulty = homeState.botDifficulty,
+        tableThemeOverride = homeState.tableThemeOverride,
+        cardBackTheme = homeState.cardBackTheme,
+        largeCardMode = homeState.largeCardMode
+    )
 
     CompositionLocalProvider(
         LocalJamBaziFeedback provides feedbackController,
         LocalTabletopAnimationsEnabled provides homeState.tabletopAnimationsEnabled,
         LocalGameAnimationSpeed provides homeState.animationSpeed,
         LocalCardBackStyle provides homeState.cardBackStyle,
-        LocalChaharBargTableStyle provides homeState.chaharBargTableStyle
+        LocalChaharBargTableStyle provides homeState.chaharBargTableStyle,
+        LocalJamBaziTableVisualPrefs provides JamBaziTableVisualPrefs(
+            tableThemeOverride = homeState.tableThemeOverride,
+            cardBackTheme = homeState.cardBackTheme,
+            largeCardMode = homeState.largeCardMode
+        )
     ) {
     JamBaziTheme(themeMode = homeState.themeMode) {
+        val activePassAndPlayState = passAndPlayState
+        if (activePassAndPlayState != null) {
+            PassAndPlayHostScreen(
+                uiState = activePassAndPlayState,
+                controller = passAndPlayController,
+                onExitToHome = passAndPlayController::exitSession,
+                inGamePreferences = inGamePreferences,
+                onAnimationSpeedSelected = resolvedHomeViewModel::onAnimationSpeedSelected,
+                onSoundEffectsToggled = resolvedHomeViewModel::onSoundEffectsToggled,
+                onHapticsToggled = resolvedHomeViewModel::onHapticsToggled,
+                onTabletopAnimationsToggled = resolvedHomeViewModel::onTabletopAnimationsToggled,
+                onCardBackStyleSelected = resolvedHomeViewModel::onCardBackStyleSelected,
+                onChaharBargTableStyleSelected = resolvedHomeViewModel::onChaharBargTableStyleSelected,
+                onTableThemeOverrideSelected = resolvedHomeViewModel::onTableThemeOverrideSelected,
+                onCardBackThemeSelected = resolvedHomeViewModel::onCardBackThemeSelected,
+                onLargeCardModeToggled = resolvedHomeViewModel::onLargeCardModeToggled
+            )
+        } else {
         when (val destination = homeState.destination) {
             AppDestination.Home -> {
                 HomeScreen(
@@ -135,7 +186,8 @@ fun AppRoot(
                     onOpenSettings = resolvedHomeViewModel::onOpenSettings,
                     onGameClick = resolvedHomeViewModel::onOpenGameDetail,
                     onOpenPartyStats = resolvedHomeViewModel::onOpenPartyStats,
-                    onOpenSoloAiPicker = { showSoloAiPicker = true }
+                    onOpenSoloAiPicker = { showSoloAiPicker = true },
+                    onOpenPassAndPlayPicker = { showPassAndPlayPicker = true }
                 )
             }
             AppDestination.PartyStats -> {
@@ -231,7 +283,8 @@ fun AppRoot(
                         onOpenSettings = resolvedHomeViewModel::onOpenSettings,
                         onGameClick = resolvedHomeViewModel::onOpenGameDetail,
                         onOpenPartyStats = resolvedHomeViewModel::onOpenPartyStats,
-                        onOpenSoloAiPicker = { showSoloAiPicker = true }
+                        onOpenSoloAiPicker = { showSoloAiPicker = true },
+                        onOpenPassAndPlayPicker = { showPassAndPlayPicker = true }
                     )
                 }
             }
@@ -406,20 +459,17 @@ fun AppRoot(
                     onAddBotPlayer = resolvedSessionViewModel::addLobbyBotPlayer,
                     onRemoveBotPlayer = resolvedSessionViewModel::removeLobbyBotPlayer,
                     onSendEmote = resolvedSessionViewModel::sendTabletopEmote,
-                    inGamePreferences = InGamePreferencesUiState(
-                        animationSpeed = homeState.animationSpeed,
-                        soundEffectsEnabled = homeState.soundEffectsEnabled,
-                        hapticsEnabled = homeState.hapticsEnabled,
-                        tabletopAnimationsEnabled = homeState.tabletopAnimationsEnabled,
-                        cardBackStyle = homeState.cardBackStyle,
-                        chaharBargTableStyle = homeState.chaharBargTableStyle
-                    ),
+                    inGamePreferences = inGamePreferences,
                     onAnimationSpeedSelected = resolvedHomeViewModel::onAnimationSpeedSelected,
                     onSoundEffectsToggled = resolvedHomeViewModel::onSoundEffectsToggled,
                     onHapticsToggled = resolvedHomeViewModel::onHapticsToggled,
                     onTabletopAnimationsToggled = resolvedHomeViewModel::onTabletopAnimationsToggled,
                     onCardBackStyleSelected = resolvedHomeViewModel::onCardBackStyleSelected,
                     onChaharBargTableStyleSelected = resolvedHomeViewModel::onChaharBargTableStyleSelected,
+                    onBotDifficultySelected = resolvedHomeViewModel::onBotDifficultySelected,
+                    onTableThemeOverrideSelected = resolvedHomeViewModel::onTableThemeOverrideSelected,
+                    onCardBackThemeSelected = resolvedHomeViewModel::onCardBackThemeSelected,
+                    onLargeCardModeToggled = resolvedHomeViewModel::onLargeCardModeToggled,
                     onDismissError = resolvedSessionViewModel::clearLocalError
                 )
             }
@@ -431,7 +481,9 @@ fun AppRoot(
                     showSoloAiPicker = false
                     selectedSoloGameId = gameId
                 },
-                onDismiss = { showSoloAiPicker = false }
+                onDismiss = { showSoloAiPicker = false },
+                botDifficulty = homeState.botDifficulty,
+                onBotDifficultySelected = resolvedHomeViewModel::onBotDifficultySelected
             )
         }
 
@@ -523,6 +575,54 @@ fun AppRoot(
                     onDismiss = { selectedSoloGameId = null }
                 )
             }
+        }
+        if (showPassAndPlayPicker) {
+            PassAndPlayGamePickerDialog(
+                onGameSelected = { gameId ->
+                    showPassAndPlayPicker = false
+                    selectedPassAndPlayGameId = gameId
+                },
+                onDismiss = { showPassAndPlayPicker = false }
+            )
+        }
+
+        selectedPassAndPlayGameId?.let { passAndPlayGameId ->
+            PassAndPlaySetupSheet(
+                gameId = passAndPlayGameId,
+                onBackToPicker = {
+                    selectedPassAndPlayGameId = null
+                    showPassAndPlayPicker = true
+                },
+                onDismiss = { selectedPassAndPlayGameId = null },
+                onStartPassAndPlayMatch = { gameId, playerNames ->
+                    selectedPassAndPlayGameId = null
+                    showPassAndPlaySetupQuickSettings = false
+                    passAndPlayController.startMatch(
+                        gameId = gameId,
+                        playerNames = playerNames
+                    )
+                },
+                onOpenQuickSettings = { showPassAndPlaySetupQuickSettings = true }
+            )
+        }
+
+        if (showPassAndPlaySetupQuickSettings) {
+            InGameQuickSettingsSheet(
+                gameId = selectedPassAndPlayGameId.orEmpty(),
+                prefs = inGamePreferences,
+                showBotDifficulty = false,
+                onAnimationSpeedSelected = resolvedHomeViewModel::onAnimationSpeedSelected,
+                onSoundEffectsToggled = resolvedHomeViewModel::onSoundEffectsToggled,
+                onHapticsToggled = resolvedHomeViewModel::onHapticsToggled,
+                onTabletopAnimationsToggled = resolvedHomeViewModel::onTabletopAnimationsToggled,
+                onCardBackStyleSelected = resolvedHomeViewModel::onCardBackStyleSelected,
+                onChaharBargTableStyleSelected = resolvedHomeViewModel::onChaharBargTableStyleSelected,
+                onTableThemeOverrideSelected = resolvedHomeViewModel::onTableThemeOverrideSelected,
+                onCardBackThemeSelected = resolvedHomeViewModel::onCardBackThemeSelected,
+                onLargeCardModeToggled = resolvedHomeViewModel::onLargeCardModeToggled,
+                onDismiss = { showPassAndPlaySetupQuickSettings = false }
+            )
+        }
         }
     }
     }

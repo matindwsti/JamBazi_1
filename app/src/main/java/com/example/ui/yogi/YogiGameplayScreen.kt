@@ -74,7 +74,10 @@ import com.example.governance.PlayerId
 import com.example.session.LiveSessionUiSnapshot
 import com.example.session.SyncedTimerKeys
 import com.example.ui.components.FlipRevealCardBox
+import com.example.ui.components.GameAtmosphereOverlay
 import com.example.ui.components.GameBackdropScaffold
+import com.example.ui.components.GameMomentBanner
+import com.example.ui.components.GameTableAtmosphere
 import com.example.ui.components.LocalTabletopAnimationsEnabled
 import com.example.ui.components.PlayerAvatarBadge
 import com.example.ui.components.SyncedCountdownPill
@@ -146,6 +149,10 @@ fun YogiGameplayScreen(
     }
 
     GameBackdropScaffold(gameId = "yogi") {
+    GameAtmosphereOverlay(
+        atmosphere = GameTableAtmosphere.MIDNIGHT_TABLE,
+        overlayAlpha = 0.44f
+    )
     Scaffold(
         modifier = modifier
             .fillMaxSize()
@@ -332,15 +339,23 @@ fun YogiGameplayScreen(
                                         }
                                     }
 
-                                    Text(
-                                        text = if (isMyTurn) {
-                                            "با کشیدن کارت (${PersianDigits.format(ygState.config.mode.cardsPerTurn)} کارت)، باید هم‌زمان تمام محدودیت‌های قبلی‌تان را هم حفظ کنید!"
-                                        } else {
-                                            "$turnPlayerName در حال کشیدن کارت حرکتی جدید است. مراقب وضعیت بازیکنان باشید!"
-                                        },
-                                        style = MaterialTheme.typography.bodyMedium,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                                    ) {
+                                        YogiDeckStackCard(remainingCount = ygState.deckRemaining.size)
+                                        Text(
+                                            text = if (isMyTurn) {
+                                                "با کشیدن کارت (${PersianDigits.format(ygState.config.mode.cardsPerTurn)} کارت)، باید هم‌زمان تمام محدودیت‌های قبلی‌تان را هم حفظ کنید!"
+                                            } else {
+                                                "$turnPlayerName در حال کشیدن کارت حرکتی جدید است. مراقب وضعیت بازیکنان باشید!"
+                                            },
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            modifier = Modifier.weight(1f)
+                                        )
+                                    }
 
                                     if (isMyTurn) {
                                         Button(
@@ -369,39 +384,30 @@ fun YogiGameplayScreen(
 
                     YogiPhase.POSE_ADOPT -> {
                         item(key = "yg_pose_adopt_header") {
-                            ElevatedCard(
+                            Column(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .testTag("yg_pose_adopt_card"),
-                                shape = MaterialTheme.shapes.extraLarge,
-                                colors = CardDefaults.elevatedCardColors(
-                                    containerColor = MaterialTheme.colorScheme.surface
-                                )
+                                verticalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
-                                Column(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(14.dp),
-                                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                                ) {
-                                    Text(
-                                        text = if (isMyTurn) {
-                                            "حرکت جدید را انجام بده و همه قبلی‌ها را نگه دار!"
-                                        } else {
-                                            "$turnPlayerName باید این کارت${if (ygState.pendingDrawnCards.size > 1) "‌ها" else ""} را اجرا کند:"
-                                        },
-                                        style = MaterialTheme.typography.titleMedium,
-                                        fontWeight = FontWeight.Bold
+                                GameMomentBanner(
+                                    titleFa = if (isMyTurn) {
+                                        "حرکت جدید را انجام بده و همه قبلی‌ها را نگه دار!"
+                                    } else {
+                                        "$turnPlayerName باید این کارت${if (ygState.pendingDrawnCards.size > 1) "‌ها" else ""} را اجرا کند:"
+                                    },
+                                    subtitleFa = if (isMyTurn) "پس از اجرای حرکت، دکمه «انجام دادم!» را لمس کنید." else "در صورت شکستن حرکت، گزارش خطا دهید.",
+                                    icon = Icons.Filled.Style,
+                                    accentColor = if (isMyTurn) YogiGreenVivid else YogiOrangeVivid
+                                )
+                                if (liveRemainingMs != null && totalTimerMs != null && totalTimerMs > 0L) {
+                                    SyncedCountdownProgressBar(
+                                        remainingMs = liveRemainingMs,
+                                        totalDurationMs = totalTimerMs,
+                                        urgentThresholdSec = 3,
+                                        normalColor = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.testTag("yg_pose_timer_progress_bar")
                                     )
-                                    if (liveRemainingMs != null && totalTimerMs != null && totalTimerMs > 0L) {
-                                        SyncedCountdownProgressBar(
-                                            remainingMs = liveRemainingMs,
-                                            totalDurationMs = totalTimerMs,
-                                            urgentThresholdSec = 3,
-                                            normalColor = MaterialTheme.colorScheme.primary,
-                                            modifier = Modifier.testTag("yg_pose_timer_progress_bar")
-                                        )
-                                    }
                                 }
                             }
                         }
@@ -493,50 +499,25 @@ fun YogiGameplayScreen(
                         val allCardsToInspect = targetConstraints + pendingCardsForTarget
 
                         item(key = "yg_violation_review_header") {
-                            OutlinedCard(
+                            Column(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .testTag("yg_violation_review_card"),
-                                shape = MaterialTheme.shapes.extraLarge,
-                                colors = CardDefaults.outlinedCardColors(
-                                    containerColor = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.28f)
-                                ),
-                                border = BorderStroke(2.dp, YogiViolationCrimson)
+                                verticalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
-                                Column(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(14.dp),
-                                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                                ) {
-                                    Row(
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                                    ) {
-                                        Icon(
-                                            imageVector = Icons.Filled.Gavel,
-                                            contentDescription = null,
-                                            tint = YogiViolationCrimson
-                                        )
-                                        Text(
-                                            text = "داوری وضعیت $targetName",
-                                            style = MaterialTheme.typography.titleMedium,
-                                            fontWeight = FontWeight.Bold
-                                        )
-                                    }
-
-                                    Text(
-                                        text = "علت: ${pending?.reason?.titleFa ?: "شکستن وضعیت حرکتی"}",
-                                        style = MaterialTheme.typography.bodyMedium,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-
-                                    Text(
-                                        text = "تمام محدودیت‌های فعلی $targetName (${PersianDigits.format(allCardsToInspect.size)} کارت):",
-                                        style = MaterialTheme.typography.labelLarge,
-                                        fontWeight = FontWeight.Bold
-                                    )
-                                }
+                                GameMomentBanner(
+                                    titleFa = "داوری وضعیت $targetName",
+                                    subtitleFa = "علت: ${pending?.reason?.titleFa ?: "شکستن وضعیت حرکتی"}",
+                                    icon = Icons.Filled.Gavel,
+                                    accentColor = YogiViolationCrimson
+                                )
+                                Text(
+                                    text = "تمام محدودیت‌های فعلی $targetName (${PersianDigits.format(allCardsToInspect.size)} کارت):",
+                                    style = MaterialTheme.typography.labelLarge,
+                                    fontWeight = FontWeight.Bold,
+                                    color = androidx.compose.ui.graphics.Color(0xFFF6F1E6),
+                                    modifier = Modifier.padding(horizontal = 4.dp)
+                                )
                             }
                         }
 

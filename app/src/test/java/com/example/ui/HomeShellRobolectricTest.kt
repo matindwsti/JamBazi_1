@@ -4,6 +4,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertTextContains
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -13,6 +14,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.dp
 import com.example.AppRoot
 import com.example.core.gameapi.DefaultGameRegistry
 import com.example.core.gameapi.GameRegistry
@@ -22,12 +24,17 @@ import com.example.game.chaharbarg.ChaharBargConstants
 import com.example.game.dotsandboxes.DotsAndBoxesConstants
 import com.example.game.haftkhabis.HaftKhabisConstants
 import com.example.game.hokm.HokmConstants
+import com.example.game.khafashi.KhafashiConstants
+import com.example.game.mafia.MafiaConstants
 import com.example.game.mensch.MenschConstants
+import com.example.game.spy.SpyConstants
 import com.example.game.uno.UnoConstants
+import com.example.game.yogi.YogiConstants
 import com.example.ui.home.HomeViewModel
 import com.example.ui.theme.JamBaziTheme
 import java.util.Locale
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -233,7 +240,7 @@ class HomeShellRobolectricTest {
             .performScrollToNode(hasTestTag("solo_chahar_barg_button"))
         composeRule.onNodeWithTag("solo_chahar_barg_button")
             .assertIsDisplayed()
-            .assertTextContains("حکم، منچ، چهاربرگ، هفت خبیث، اونو و نقطه و خط", substring = true)
+            .assertTextContains("رقابت با هوش مصنوعی", substring = true)
             .performClick()
         composeRule.waitForIdle()
 
@@ -297,5 +304,89 @@ class HomeShellRobolectricTest {
         composeRule.onNodeWithTag("solo_chahar_barg_dialog").assertIsDisplayed()
         composeRule.onNodeWithTag("solo_cb_4p_chip").assertIsDisplayed().performClick()
         composeRule.onNodeWithTag("solo_cb_target_64").assertIsDisplayed().performClick()
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h640dp-mdpi")
+    fun homeActionGrid_enforcesExactRtl2x2Placement_andPopularityOrdersCatalogTop4() {
+        val registry = DefaultGameRegistry.create()
+        val viewModel = HomeViewModel(registry)
+
+        composeRule.setContent {
+            AppRoot(gameRegistry = registry, homeViewModel = viewModel)
+        }
+        composeRule.waitForIdle()
+
+        val createBounds = composeRule.onNodeWithTag("create_room_button").getUnclippedBoundsInRoot()
+        val joinBounds = composeRule.onNodeWithTag("join_room_button").getUnclippedBoundsInRoot()
+        val soloBounds = composeRule.onNodeWithTag("solo_chahar_barg_button").getUnclippedBoundsInRoot()
+        val passPlayBounds = composeRule.onNodeWithTag("home_pass_and_play_button").getUnclippedBoundsInRoot()
+
+        // RTL Row 1: Join is to the LEFT of Create; both stay within 360dp width
+        assertTrue("Expected join left of create: join=$joinBounds create=$createBounds", joinBounds.right <= createBounds.left)
+        assertTrue("Expected right edge within 360dp: create=$createBounds", createBounds.right <= 360.dp)
+        assertTrue("Expected left edge >= 0dp: join=$joinBounds", joinBounds.left >= 0.dp)
+
+        // RTL Row 2: Solo is directly below Create; Pass & Play is directly below Join
+        assertTrue("Expected solo below create: solo=$soloBounds create=$createBounds", soloBounds.top >= createBounds.bottom)
+        assertTrue("Expected pass&play below join: passPlay=$passPlayBounds join=$joinBounds", passPlayBounds.top >= joinBounds.bottom)
+        assertTrue("Expected pass&play left of solo: passPlay=$passPlayBounds solo=$soloBounds", passPlayBounds.right <= soloBounds.left)
+
+        // Popularity-ordered 2x2 catalog grid top 4: Hokm, Mafia, ChaharBarg, Mensch
+        composeRule.onNodeWithTag("home_list").performScrollToNode(hasTestTag("game_card_${HokmConstants.GAME_ID}"))
+        val hokmBounds = composeRule.onNodeWithTag("game_card_${HokmConstants.GAME_ID}").getUnclippedBoundsInRoot()
+        composeRule.onNodeWithTag("home_list").performScrollToNode(hasTestTag("game_card_${MafiaConstants.GAME_ID}"))
+        val mafiaBounds = composeRule.onNodeWithTag("game_card_${MafiaConstants.GAME_ID}").getUnclippedBoundsInRoot()
+        assertTrue("Mafia should sit beside Hokm on the left in RTL", mafiaBounds.right <= hokmBounds.left)
+
+        composeRule.onNodeWithTag("home_list").performScrollToNode(hasTestTag("game_card_${ChaharBargConstants.GAME_ID}"))
+        val cbBounds = composeRule.onNodeWithTag("game_card_${ChaharBargConstants.GAME_ID}").getUnclippedBoundsInRoot()
+        composeRule.onNodeWithTag("home_list").performScrollToNode(hasTestTag("game_card_${MenschConstants.GAME_ID}"))
+        val menschBounds = composeRule.onNodeWithTag("game_card_${MenschConstants.GAME_ID}").getUnclippedBoundsInRoot()
+        assertTrue("Mensch should sit beside ChaharBarg on the left in RTL", menschBounds.right <= cbBounds.left)
+        assertTrue("ChaharBarg row should sit below Hokm row", cbBounds.top >= hokmBounds.bottom)
+    }
+
+    @Test
+    fun homePassAndPlayTile_opensSixGamePicker_andOpensSetupSheet() {
+        val registry = DefaultGameRegistry.create()
+        val viewModel = HomeViewModel(registry)
+
+        composeRule.setContent {
+            AppRoot(gameRegistry = registry, homeViewModel = viewModel)
+        }
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("home_list")
+            .performScrollToNode(hasTestTag("home_pass_and_play_button"))
+        composeRule.onNodeWithTag("home_pass_and_play_button")
+            .assertIsDisplayed()
+            .assertTextContains("دورهمی بدون نیاز به اتصال", substring = true)
+            .performClick()
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("pass_and_play_picker_dialog").assertIsDisplayed()
+        listOf(
+            MenschConstants.GAME_ID,
+            DotsAndBoxesConstants.GAME_ID,
+            MafiaConstants.GAME_ID,
+            SpyConstants.GAME_ID,
+            KhafashiConstants.GAME_ID,
+            YogiConstants.GAME_ID
+        ).forEach { gameId ->
+            composeRule.onNodeWithTag("pass_and_play_picker_item_$gameId")
+                .performScrollTo()
+                .assertIsDisplayed()
+        }
+
+        // Selecting Mafia opens PassAndPlaySetupSheet
+        composeRule.onNodeWithTag("pass_and_play_picker_item_${MafiaConstants.GAME_ID}")
+            .performScrollTo()
+            .performClick()
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("pass_and_play_picker_dialog").assertDoesNotExist()
+        composeRule.onNodeWithTag("pass_and_play_setup_sheet").assertIsDisplayed()
+        composeRule.onNodeWithTag("pass_and_play_count_value").assertIsDisplayed()
     }
 }

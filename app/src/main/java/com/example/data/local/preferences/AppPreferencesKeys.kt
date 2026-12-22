@@ -15,4 +15,8 @@ object AppPreferencesKeys {
     val GAME_ANIMATION_SPEED = stringPreferencesKey("game_animation_speed")
     val CARD_BACK_STYLE = stringPreferencesKey("card_back_style")
     val CHAHAR_BARG_TABLE_STYLE = stringPreferencesKey("chahar_barg_table_style")
+    val BOT_DIFFICULTY = stringPreferencesKey("bot_difficulty")
+    val TABLE_THEME_OVERRIDE = stringPreferencesKey("table_theme_override")
+    val CARD_BACK_THEME = stringPreferencesKey("card_back_theme")
+    val LARGE_CARD_MODE = booleanPreferencesKey("large_card_mode")
 }

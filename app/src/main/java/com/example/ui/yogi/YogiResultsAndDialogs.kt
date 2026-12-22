@@ -56,7 +56,10 @@ import com.example.game.yogi.YogiMatchState
 import com.example.governance.RoomGovernanceMode
 import com.example.session.LiveSessionUiSnapshot
 import com.example.session.SyncedTimerKeys
+import com.example.ui.components.GameAtmosphereOverlay
 import com.example.ui.components.GameBackdropScaffold
+import com.example.ui.components.GameTableAtmosphere
+import com.example.ui.components.MatchVictoryHeader
 import com.example.ui.esmfamil.EarlyTerminationVoteBanner
 import com.example.ui.theme.YogiCardOnVivid
 import com.example.ui.theme.YogiGreenVivid
@@ -80,6 +83,10 @@ fun YogiResultsScreen(
     val canReturnLobby = room.mode != RoomGovernanceMode.PLAYER_HOST || isHumanHost
 
     GameBackdropScaffold(gameId = "yogi") {
+    GameAtmosphereOverlay(
+        atmosphere = GameTableAtmosphere.VICTORY_GOLD,
+        overlayAlpha = 0.56f
+    )
     Scaffold(
         modifier = modifier
             .fillMaxSize()
@@ -144,48 +151,17 @@ fun YogiResultsScreen(
                         .filter { it.rank == 1 }
                         .map { st -> ygState.participants[st.playerId]?.displayName ?: st.playerId.value }
 
-                    ElevatedCard(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("yg_winner_banner"),
-                        shape = MaterialTheme.shapes.extraLarge,
-                        colors = CardDefaults.elevatedCardColors(
-                            containerColor = MaterialTheme.colorScheme.primaryContainer
-                        )
-                    ) {
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(18.dp),
-                            verticalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(10.dp)
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Filled.EmojiEvents,
-                                    contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.primary,
-                                    modifier = Modifier.size(30.dp)
-                                )
-                                Text(
-                                    text = if (winnerNames.isNotEmpty()) {
-                                        "قهرمان یوگی: ${winnerNames.joinToString("، ")}"
-                                    } else {
-                                        "پایان مسابقه یوگی"
-                                    },
-                                    style = MaterialTheme.typography.titleLarge,
-                                    fontWeight = FontWeight.Bold
-                                )
-                            }
-                            Text(
-                                text = ygState.finishReason?.titleFa ?: "مسابقه یوگی به پایان رسید.",
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onPrimaryContainer
-                            )
-                        }
-                    }
+                    MatchVictoryHeader(
+                        titleFa = if (winnerNames.isNotEmpty()) {
+                            "قهرمان یوگی: ${winnerNames.joinToString("، ")}"
+                        } else {
+                            "پایان مسابقه یوگی"
+                        },
+                        subtitleFa = ygState.finishReason?.titleFa ?: "مسابقه یوگی به پایان رسید.",
+                        accentColor = Color(0xFFF0B849),
+                        icon = Icons.Filled.EmojiEvents,
+                        modifier = Modifier.testTag("yg_winner_banner")
+                    )
                 }
 
                 item(key = "yg_standings_card") {

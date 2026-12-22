@@ -6,9 +6,12 @@ import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.emptyPreferences
 import com.example.data.local.preferences.AppPreferencesKeys
 import com.example.domain.model.AppPreferences
+import com.example.domain.model.BotDifficulty
 import com.example.domain.model.CardBackStyle
 import com.example.domain.model.ChaharBargTableStyle
 import com.example.domain.model.GameAnimationSpeed
+import com.example.domain.model.GlobalCardBackTheme
+import com.example.domain.model.TableThemeOverride
 import com.example.domain.repository.AppPreferencesRepository
 import com.example.ui.theme.AppThemeMode
 import java.io.IOException
@@ -40,7 +43,11 @@ class DataStoreAppPreferencesRepository(
                 tabletopAnimationsEnabled = prefs[AppPreferencesKeys.TABLETOP_ANIMATIONS_ENABLED] ?: true,
                 animationSpeed = GameAnimationSpeed.fromWireCode(prefs[AppPreferencesKeys.GAME_ANIMATION_SPEED]),
                 cardBackStyle = CardBackStyle.fromWireCode(prefs[AppPreferencesKeys.CARD_BACK_STYLE]),
-                chaharBargTableStyle = ChaharBargTableStyle.fromWireCode(prefs[AppPreferencesKeys.CHAHAR_BARG_TABLE_STYLE])
+                chaharBargTableStyle = ChaharBargTableStyle.fromWireCode(prefs[AppPreferencesKeys.CHAHAR_BARG_TABLE_STYLE]),
+                botDifficulty = BotDifficulty.fromWireCode(prefs[AppPreferencesKeys.BOT_DIFFICULTY]),
+                tableThemeOverride = TableThemeOverride.fromWireCode(prefs[AppPreferencesKeys.TABLE_THEME_OVERRIDE]),
+                cardBackTheme = GlobalCardBackTheme.fromWireCode(prefs[AppPreferencesKeys.CARD_BACK_THEME]),
+                largeCardMode = prefs[AppPreferencesKeys.LARGE_CARD_MODE] ?: false
             )
         }
 
@@ -83,6 +90,30 @@ class DataStoreAppPreferencesRepository(
     override suspend fun setChaharBargTableStyle(style: ChaharBargTableStyle) {
         dataStore.edit { prefs ->
             prefs[AppPreferencesKeys.CHAHAR_BARG_TABLE_STYLE] = style.wireCode
+        }
+    }
+
+    override suspend fun setBotDifficulty(difficulty: BotDifficulty) {
+        dataStore.edit { prefs ->
+            prefs[AppPreferencesKeys.BOT_DIFFICULTY] = difficulty.wireCode
+        }
+    }
+
+    override suspend fun setTableThemeOverride(override: TableThemeOverride) {
+        dataStore.edit { prefs ->
+            prefs[AppPreferencesKeys.TABLE_THEME_OVERRIDE] = override.wireCode
+        }
+    }
+
+    override suspend fun setCardBackTheme(theme: GlobalCardBackTheme) {
+        dataStore.edit { prefs ->
+            prefs[AppPreferencesKeys.CARD_BACK_THEME] = theme.wireCode
+        }
+    }
+
+    override suspend fun setLargeCardMode(enabled: Boolean) {
+        dataStore.edit { prefs ->
+            prefs[AppPreferencesKeys.LARGE_CARD_MODE] = enabled
         }
     }
 

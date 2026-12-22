@@ -1,9 +1,12 @@
 package com.example.data.repository
 
 import com.example.domain.model.AppPreferences
+import com.example.domain.model.BotDifficulty
 import com.example.domain.model.CardBackStyle
 import com.example.domain.model.ChaharBargTableStyle
 import com.example.domain.model.GameAnimationSpeed
+import com.example.domain.model.GlobalCardBackTheme
+import com.example.domain.model.TableThemeOverride
 import com.example.domain.repository.AppPreferencesRepository
 import com.example.ui.theme.AppThemeMode
 import kotlinx.coroutines.flow.Flow
@@ -47,5 +50,21 @@ class InMemoryAppPreferencesRepository(
 
     override suspend fun setChaharBargTableStyle(style: ChaharBargTableStyle) {
         state.update { it.copy(chaharBargTableStyle = style) }
+    }
+
+    override suspend fun setBotDifficulty(difficulty: BotDifficulty) {
+        state.update { it.copy(botDifficulty = difficulty) }
+    }
+
+    override suspend fun setTableThemeOverride(override: TableThemeOverride) {
+        state.update { it.copy(tableThemeOverride = override) }
+    }
+
+    override suspend fun setCardBackTheme(theme: GlobalCardBackTheme) {
+        state.update { it.copy(cardBackTheme = theme) }
+    }
+
+    override suspend fun setLargeCardMode(enabled: Boolean) {
+        state.update { it.copy(largeCardMode = enabled) }
     }
 }

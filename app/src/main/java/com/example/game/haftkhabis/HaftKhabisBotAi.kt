@@ -1,5 +1,6 @@
 package com.example.game.haftkhabis
 
+import com.example.domain.model.BotDifficulty
 import com.example.game.carddeck.PlayingRank
 import com.example.game.carddeck.PlayingSuit
 import com.example.governance.PlayerId
@@ -29,11 +30,21 @@ object HaftKhabisBotAi {
         data class CatchSingleCard(val targetPlayerId: PlayerId) : BotDecision
     }
 
-    fun chooseOpeningSuit(handEntries: List<HaftKhabisLocalCardEntry>): PlayingSuit {
+    fun chooseOpeningSuit(
+        handEntries: List<HaftKhabisLocalCardEntry>,
+        difficulty: BotDifficulty = BotDifficulty.MEDIUM
+    ): PlayingSuit {
         val nonJack = handEntries.filter { it.card.rank != PlayingRank.JACK }
         val pool = nonJack.ifEmpty { handEntries }
-        return pool.groupingBy { it.card.suit }
-            .eachCount()
+        val counts = pool.groupingBy { it.card.suit }.eachCount()
+        if (difficulty == BotDifficulty.EASY && counts.size >= 2) {
+            val seed = handEntries.fold(41) { acc, e -> acc * 31 + e.card.toCode().hashCode() }
+            if (deterministicBucket(seed) < 45) {
+                val ordered = counts.entries.sortedBy { it.value }
+                return ordered[deterministicHash(seed + 9) % (ordered.size - 1)].key
+            }
+        }
+        return counts
             .maxWithOrNull(compareBy<Map.Entry<PlayingSuit, Int>> { it.value }.thenBy { it.key.ordinal })
             ?.key ?: PlayingSuit.HEARTS
     }
@@ -41,7 +52,8 @@ object HaftKhabisBotAi {
     fun chooseNextMove(
         state: HaftKhabisMatchState,
         botId: PlayerId,
-        handEntries: List<HaftKhabisLocalCardEntry>
+        handEntries: List<HaftKhabisLocalCardEntry>,
+        difficulty: BotDifficulty = BotDifficulty.MEDIUM
     ): BotDecision? {
         if (state.pendingDrawRequest != null || state.dealerUnavailable) return null
 
@@ -61,9 +73,9 @@ object HaftKhabisBotAi {
 
         return when (state.phase) {
             HaftKhabisPhase.OPENING_SUIT_PICK -> {
-                BotDecision.ChooseOpeningSuit(chooseOpeningSuit(handEntries))
+                BotDecision.ChooseOpeningSuit(chooseOpeningSuit(handEntries, difficulty))
             }
-            HaftKhabisPhase.PLAYING -> choosePlayingMove(state, botId, handEntries)
+            HaftKhabisPhase.PLAYING -> choosePlayingMove(state, botId, handEntries, difficulty)
             HaftKhabisPhase.DEALING_PENDING,
             HaftKhabisPhase.ROUND_REVEAL_PENDING,
             HaftKhabisPhase.ROUND_RESULTS,
@@ -74,14 +86,15 @@ object HaftKhabisBotAi {
     private fun choosePlayingMove(
         state: HaftKhabisMatchState,
         botId: PlayerId,
-        handEntries: List<HaftKhabisLocalCardEntry>
+        handEntries: List<HaftKhabisLocalCardEntry>,
+        difficulty: BotDifficulty
     ): BotDecision {
         // ۱. تصمیم اجباری برای کارت تازه کشیده‌شده از دسته
         val drawn = state.drawnPlayableChoice
         if (drawn != null && drawn.playerId == botId) {
             val drawnEntry = handEntries.firstOrNull { it.slotRef == drawn.drawnSlotRef }
             if (drawnEntry != null && state.isCardPlayable(drawnEntry.card)) {
-                return buildPlayDecision(state, botId, drawnEntry, handEntries)
+                return buildPlayDecision(state, botId, drawnEntry, handEntries, difficulty)
             }
             return BotDecision.PassAfterDraw
         }
@@ -92,7 +105,7 @@ object HaftKhabisBotAi {
                 .filter { state.isCardPlayable(it.card) }
                 .maxByOrNull { scoreSuitSupport(it, handEntries) }
             return if (stackSeven != null) {
-                buildPlayDecision(state, botId, stackSeven, handEntries)
+                buildPlayDecision(state, botId, stackSeven, handEntries, difficulty)
             } else {
                 BotDecision.AcceptPendingPenalty
             }
@@ -104,7 +117,7 @@ object HaftKhabisBotAi {
             return BotDecision.DrawFromPile
         }
 
-        val bestEntry = if (handEntries.size == 1) {
+        val bestEntry = if (handEntries.size == 1 || legalPlays.size == 1) {
             legalPlays.first()
         } else {
             val minOpponentCount = state.activePlayerIds
@@ -112,30 +125,47 @@ object HaftKhabisBotAi {
                 .minOfOrNull { state.handCountsByPlayer[it] ?: 7 } ?: 7
             val nextOpponentCount = nextSeatCount(state, botId)
 
-            legalPlays.maxByOrNull { entry ->
-                scorePlayableCard(
+            val scored = legalPlays.map { entry ->
+                entry to scorePlayableCard(
                     entry = entry,
                     handEntries = handEntries,
                     config = state.config,
                     minOpponentCount = minOpponentCount,
-                    nextOpponentCount = nextOpponentCount
+                    nextOpponentCount = nextOpponentCount,
+                    difficulty = difficulty
                 )
-            } ?: legalPlays.first()
+            }
+
+            if (difficulty == BotDifficulty.EASY) {
+                val seed = state.roundIndex * 73856093 xor
+                    (state.turnCounter * 19349663) xor
+                    (botId.value.hashCode() * 83492791) xor
+                    (scored.size * 297121507)
+                if (deterministicBucket(seed) < 45) {
+                    val ordered = scored.sortedBy { it.second }
+                    ordered[deterministicHash(seed + 11) % (ordered.size - 1)].first
+                } else {
+                    scored.maxByOrNull { it.second }?.first ?: legalPlays.first()
+                }
+            } else {
+                scored.maxByOrNull { it.second }?.first ?: legalPlays.first()
+            }
         }
 
-        return buildPlayDecision(state, botId, bestEntry, handEntries)
+        return buildPlayDecision(state, botId, bestEntry, handEntries, difficulty)
     }
 
     private fun buildPlayDecision(
         state: HaftKhabisMatchState,
         botId: PlayerId,
         chosenEntry: HaftKhabisLocalCardEntry,
-        handEntries: List<HaftKhabisLocalCardEntry>
+        handEntries: List<HaftKhabisLocalCardEntry>,
+        difficulty: BotDifficulty
     ): BotDecision.PlayCard {
         val isWinningLastCard = handEntries.size <= 1
         val wildSuit = if (!isWinningLastCard && chosenEntry.card.rank == PlayingRank.JACK) {
             val remaining = handEntries.filter { it.slotRef != chosenEntry.slotRef }
-            chooseOpeningSuit(remaining)
+            chooseOpeningSuit(remaining, difficulty)
         } else {
             null
         }
@@ -164,24 +194,30 @@ object HaftKhabisBotAi {
         handEntries: List<HaftKhabisLocalCardEntry>,
         config: HaftKhabisConfig,
         minOpponentCount: Int,
-        nextOpponentCount: Int
+        nextOpponentCount: Int,
+        difficulty: BotDifficulty
     ): Int {
+        val isHard = difficulty == BotDifficulty.HARD
         val card = entry.card
         var score = 0
         val remaining = handEntries.filter { it.slotRef != entry.slotRef }
 
         // همیشه کارت‌های عادی را بر سرباز (تغییر خال) اولویت بده تا سرباز برای نجات یا ۲× ذخیره بماند
         if (card.rank == PlayingRank.JACK) {
-            score -= 60
+            score -= if (isHard) 95 else 60
         } else {
-            score += 40
+            score += if (isHard) 50 else 40
         }
 
         // خال‌هایی که در بقیه دست بیشتر تکرار شده‌اند را تقویت کن تا کنترل دست حفظ شود
-        score += scoreSuitSupport(entry, remaining) * 14
+        score += scoreSuitSupport(entry, remaining) * if (isHard) 20 else 14
 
         // در حالت امتیاز منفی، رها شدن از کارت‌های پرارزش با امتیاز منفی زیاد مهم‌تر است
-        val penaltyWeight = if (config.mode == HaftKhabisMode.NEGATIVE_POINTS) 2 else 1
+        val penaltyWeight = when {
+            config.mode == HaftKhabisMode.NEGATIVE_POINTS && isHard -> 3
+            config.mode == HaftKhabisMode.NEGATIVE_POINTS -> 2
+            else -> 1
+        }
         score += HaftKhabisMatchState.cardPenaltyPoints(card) * penaltyWeight
 
         // کارت‌های کنترلی وقتی حریف نزدیک برد است اولویت بالاتری می‌گیرند
@@ -190,18 +226,30 @@ object HaftKhabisBotAi {
         when (card.rank) {
             PlayingRank.EIGHT -> {
                 if (config.enableEightExtraTurn && remaining.any { it.card.suit == card.suit || it.card.rank == PlayingRank.EIGHT }) {
-                    score += 34
+                    score += if (isHard) 50 else 34
                 }
             }
             PlayingRank.SEVEN -> {
-                score += if (threatNext) 38 else 16
+                score += if (threatNext) {
+                    if (isHard) 54 else 38
+                } else {
+                    if (isHard) -12 else 16
+                }
             }
             PlayingRank.ACE -> {
-                score += if (threatNext) 34 else 14
+                score += if (threatNext) {
+                    if (isHard) 46 else 34
+                } else {
+                    14
+                }
             }
             PlayingRank.TWO -> {
                 if (config.enableTwoTargetPenalty) {
-                    score += if (threatAny) 30 else 12
+                    score += if (threatAny) {
+                        if (isHard) 42 else 30
+                    } else {
+                        12
+                    }
                 }
             }
             PlayingRank.TEN -> {
@@ -226,5 +274,15 @@ object HaftKhabisBotAi {
         val nextIdx = ((idx + state.playDirection.step) % n + n) % n
         val nextId = seats[nextIdx]
         return state.handCountsByPlayer[nextId] ?: 7
+    }
+
+    private fun deterministicBucket(seed: Int): Int = deterministicHash(seed) % 100
+
+    private fun deterministicHash(seed: Int): Int {
+        var h = seed * -1640531527
+        h = h xor (h ushr 16)
+        h *= 0x7feb352d
+        h = h xor (h ushr 15)
+        return h and 0x7FFFFFFF
     }
 }

@@ -382,7 +382,10 @@ internal class ChaharBargLifecycleDriver(
                             val botEntries = state.handSlotRefsByPlayer[pendingBotId].orEmpty().mapNotNull { slotRef ->
                                 entriesBySlotRef[slotRef]?.toChaharBargLocalCardEntry()
                             }
-                            val chosen = ChaharBargBotAi.chooseRoubazSlot(botEntries)
+                            val chosen = ChaharBargBotAi.chooseRoubazSlot(
+                                handEntries = botEntries,
+                                difficulty = botCoordinator.currentBotDifficulty()
+                            )
                             if (chosen != null) {
                                 val actionId = ActionId(
                                     "cb-bot-roubaz-${state.matchId}-h${state.handIndex}-w${state.currentWaveIndex}-${pendingBotId.value}"
@@ -421,7 +424,11 @@ internal class ChaharBargLifecycleDriver(
                             val botEntries = state.handSlotRefsByPlayer[turnBotId].orEmpty().mapNotNull { slotRef ->
                                 entriesBySlotRef[slotRef]?.toChaharBargLocalCardEntry()
                             }
-                            val decision = ChaharBargBotAi.choosePlayMove(state, botEntries)
+                            val decision = ChaharBargBotAi.choosePlayMove(
+                                matchState = state,
+                                handEntries = botEntries,
+                                difficulty = botCoordinator.currentBotDifficulty()
+                            )
                             if (decision != null) {
                                 val actionId = ActionId(
                                     "cb-bot-play-${state.matchId}-h${state.handIndex}-w${state.currentWaveIndex}-t${state.turnCounter}-${turnBotId.value}"

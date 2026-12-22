@@ -20,9 +20,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
+import com.example.domain.model.BotDifficulty
 import com.example.domain.model.CardBackStyle
 import com.example.domain.model.ChaharBargTableStyle
 import com.example.domain.model.GameAnimationSpeed
+import com.example.domain.model.GlobalCardBackTheme
+import com.example.domain.model.TableThemeOverride
 
 data class InGamePreferencesUiState(
     val soundEffectsEnabled: Boolean = true,
@@ -30,7 +33,11 @@ data class InGamePreferencesUiState(
     val tabletopAnimationsEnabled: Boolean = true,
     val animationSpeed: GameAnimationSpeed = GameAnimationSpeed.NORMAL,
     val cardBackStyle: CardBackStyle = CardBackStyle.CLASSIC_RED,
-    val chaharBargTableStyle: ChaharBargTableStyle = ChaharBargTableStyle.CRIMSON_CARPET
+    val chaharBargTableStyle: ChaharBargTableStyle = ChaharBargTableStyle.CRIMSON_CARPET,
+    val botDifficulty: BotDifficulty = BotDifficulty.MEDIUM,
+    val tableThemeOverride: TableThemeOverride = TableThemeOverride.AUTO,
+    val cardBackTheme: GlobalCardBackTheme = GlobalCardBackTheme.CLASSIC_PERSIAN,
+    val largeCardMode: Boolean = false
 )
 
 val LocalInGameUtilityHudActions = compositionLocalOf<(@Composable () -> Unit)?> { null }

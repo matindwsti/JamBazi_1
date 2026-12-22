@@ -1,6 +1,7 @@
 package com.example.session
 
 import com.example.core.gameapi.GameRegistry
+import com.example.domain.model.BotDifficulty
 import com.example.domain.model.GameAnimationSpeed
 import com.example.game.bot.BotPlayerCatalog
 import com.example.game.codenames.CodenamesMatchState
@@ -441,6 +442,10 @@ class LiveSessionRuntimeController(
 
     fun setBotThinkSpeed(speed: GameAnimationSpeed) {
         botCoordinator.setAnimationSpeed(speed)
+    }
+
+    fun setBotDifficulty(difficulty: BotDifficulty) {
+        botCoordinator.setBotDifficulty(difficulty)
     }
 
     suspend fun replaySoloChaharBargMatch(): Result<ActionId> = replaySoloMatch()

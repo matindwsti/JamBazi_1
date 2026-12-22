@@ -1059,132 +1059,87 @@ private fun CodenamesBoardCard(
         }
     }
 
-    val (bgColor, textColor, borderStroke) = when {
-        revealedEffective == CodenamesCardColor.RED -> Triple(
-            palette.redFill,
-            palette.redOnFill,
-            BorderStroke(1.5.dp, palette.redFill)
-        )
-        revealedEffective == CodenamesCardColor.BLUE -> Triple(
-            palette.blueFill,
-            palette.blueOnFill,
-            BorderStroke(1.5.dp, palette.blueFill)
-        )
-        revealedEffective == CodenamesCardColor.GREEN_AGENT -> Triple(
-            palette.greenFill,
-            palette.greenOnFill,
-            BorderStroke(1.5.dp, palette.greenFill)
-        )
-        revealedEffective == CodenamesCardColor.NEUTRAL -> Triple(
-            palette.neutralFill,
-            palette.neutralOnFill,
-            BorderStroke(1.5.dp, palette.neutralFill)
-        )
-        revealedEffective == CodenamesCardColor.ASSASSIN -> Triple(
-            palette.assassinFill,
-            palette.assassinOnFill,
-            BorderStroke(2.dp, MaterialTheme.colorScheme.error)
-        )
-        keycardHintColor != null -> {
-            val (tint, borderColor) = when (keycardHintColor) {
-                CodenamesCardColor.RED -> palette.redTint to palette.redFill
-                CodenamesCardColor.BLUE -> palette.blueTint to palette.blueFill
-                CodenamesCardColor.GREEN_AGENT -> palette.greenTint to palette.greenFill
-                CodenamesCardColor.NEUTRAL -> palette.neutralTint to palette.neutralFill
-                CodenamesCardColor.ASSASSIN -> palette.assassinTint to palette.assassinFill
-            }
-            Triple(
-                tint,
-                MaterialTheme.colorScheme.onSurface,
-                BorderStroke(2.dp, borderColor)
-            )
-        }
-        isSelected -> Triple(
-            MaterialTheme.colorScheme.primaryContainer,
-            MaterialTheme.colorScheme.onPrimaryContainer,
-            BorderStroke(2.5.dp, MaterialTheme.colorScheme.primary)
-        )
-        else -> Triple(
-            MaterialTheme.colorScheme.surface,
-            MaterialTheme.colorScheme.onSurface,
-            BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
-        )
+    val textColor = when (revealedEffective) {
+        CodenamesCardColor.RED,
+        CodenamesCardColor.BLUE,
+        CodenamesCardColor.GREEN_AGENT -> Color(0xFFFFFCF7)
+        CodenamesCardColor.NEUTRAL -> CodenamesDossierColors.NeutralInk
+        CodenamesCardColor.ASSASSIN -> Color(0xFFFFECEC)
+        null -> CodenamesDossierColors.ParchmentInk
     }
 
     FlipRevealCardBox(
         flipKey = revealedEffective,
         modifier = modifier
     ) {
-        OutlinedCard(
-            onClick = onTap,
-            enabled = canTap,
-            modifier = Modifier
-                .fillMaxWidth()
-                .heightIn(min = 60.dp)
-                .testTag("cn_card_${card.index}"),
-            shape = MaterialTheme.shapes.medium,
-            colors = CardDefaults.outlinedCardColors(
-                containerColor = bgColor,
-                contentColor = textColor,
-                disabledContainerColor = bgColor,
-                disabledContentColor = textColor
-            ),
-            border = borderStroke
+        CodenamesDossierTileSurface(
+            cardIndex = card.index,
+            revealedEffective = revealedEffective,
+            keycardHintColor = if (revealedEffective == null) keycardHintColor else null,
+            isSelected = isSelected,
+            canTap = canTap,
+            palette = palette,
+            onTap = onTap
         ) {
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .heightIn(min = 60.dp)
-                .padding(horizontal = 4.dp, vertical = 6.dp)
-        ) {
-            Column(
-                modifier = Modifier.align(Alignment.Center),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(2.dp)
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 60.dp)
+                    .padding(horizontal = 4.dp, vertical = 6.dp)
             ) {
-                Text(
-                    text = card.wordFa,
-                    style = MaterialTheme.typography.labelLarge,
-                    fontWeight = if (isSelected || revealedEffective != null) FontWeight.Bold else FontWeight.Medium,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                    textAlign = TextAlign.Center
-                )
-                if (isPendingReveal) {
-                    Text(
-                        text = "...",
-                        style = MaterialTheme.typography.labelSmall
-                    )
-                } else if (revealedEffective == CodenamesCardColor.ASSASSIN) {
-                    Text(
-                        text = "قاتل",
-                        style = MaterialTheme.typography.labelSmall
-                    )
-                } else if (keycardHintColor == CodenamesCardColor.ASSASSIN && revealedEffective == null) {
-                    Text(
-                        text = "☠ قاتل",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = palette.redAccent
-                    )
-                }
-            }
-
-            if (card.suggestedByPlayerIds.isNotEmpty() && revealedEffective == null) {
-                Surface(
-                    shape = CircleShape,
-                    color = MaterialTheme.colorScheme.tertiary,
-                    modifier = Modifier
-                        .align(Alignment.TopEnd)
-                        .testTag("cn_card_suggest_badge_${card.index}")
+                Column(
+                    modifier = Modifier.align(Alignment.Center),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(2.dp)
                 ) {
                     Text(
-                        text = PersianDigits.format(card.suggestedByPlayerIds.size),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onTertiary,
-                        modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp)
+                        text = card.wordFa,
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = if (isSelected || revealedEffective != null) FontWeight.Bold else FontWeight.SemiBold,
+                        color = textColor,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                        textAlign = TextAlign.Center
                     )
+                    if (isPendingReveal) {
+                        Text(
+                            text = "...",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = textColor.copy(alpha = 0.85f)
+                        )
+                    } else if (revealedEffective == CodenamesCardColor.ASSASSIN) {
+                        Text(
+                            text = "قاتل",
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = CodenamesDossierColors.AssassinCrimson
+                        )
+                    } else if (keycardHintColor == CodenamesCardColor.ASSASSIN && revealedEffective == null) {
+                        Text(
+                            text = "☠ قاتل",
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = CodenamesDossierColors.AssassinCrimson
+                        )
+                    }
                 }
-            }
+
+                if (card.suggestedByPlayerIds.isNotEmpty() && revealedEffective == null) {
+                    Surface(
+                        shape = CircleShape,
+                        color = MaterialTheme.colorScheme.tertiary,
+                        modifier = Modifier
+                            .align(Alignment.TopEnd)
+                            .testTag("cn_card_suggest_badge_${card.index}")
+                    ) {
+                        Text(
+                            text = PersianDigits.format(card.suggestedByPlayerIds.size),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onTertiary,
+                            modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp)
+                        )
+                    }
+                }
 
             // در حالت دوئت، نشانگر کوچک شهروند بررسی‌شده برای سمت الف یا ب
             if (mode == CodenamesMode.DUET_COOP &&

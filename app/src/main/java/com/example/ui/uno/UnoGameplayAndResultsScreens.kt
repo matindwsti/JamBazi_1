@@ -910,26 +910,53 @@ fun UnoGameplayScreen(
                             val topCard = unoState.topDiscardCard
                             if (topCard != null) {
                                 val topVisible = dealController.isTableCardRevealed(0)
+                                val hasUnderCard = unoState.discardPileSlots.size > 1
                                 val highlightTop = !unoState.lastActionBannerFa.isNullOrBlank() ||
                                     unoState.phase == UnoPhase.ROUND_RESULTS ||
                                     unoState.phase == UnoPhase.MATCH_FINISHED
                                 Box(
+                                    contentAlignment = Alignment.Center,
                                     modifier = Modifier
                                         .graphicsLayer { alpha = if (topVisible) 1f else 0f }
-                                        .then(
-                                            if (highlightTop) {
-                                                Modifier
-                                                    .border(
-                                                        width = 1.8.dp,
-                                                        color = SaffronGold.copy(alpha = 0.8f),
-                                                        shape = RoundedCornerShape(10.dp)
-                                                    )
-                                                    .padding(2.dp)
-                                            } else {
-                                                Modifier
-                                            }
-                                        )
                                 ) {
+                                    // هاله رنگی ملایم مطابق رنگ فعال میز
+                                    Box(
+                                        modifier = Modifier
+                                            .size(
+                                                width = centerCardWidth + 14.dp,
+                                                height = centerCardHeight + 14.dp
+                                            )
+                                            .border(
+                                                width = 2.dp,
+                                                color = animatedRingColor.copy(alpha = if (isFlipDark) 0.72f else 0.62f),
+                                                shape = RoundedCornerShape(14.dp)
+                                            )
+                                            .padding(3.dp)
+                                            .then(
+                                                if (highlightTop) {
+                                                    Modifier.border(
+                                                        width = 1.4.dp,
+                                                        color = SaffronGold.copy(alpha = 0.72f),
+                                                        shape = RoundedCornerShape(11.dp)
+                                                    )
+                                                } else {
+                                                    Modifier
+                                                }
+                                            )
+                                    )
+                                    // لبه کارت قبلی کج‌شده زیر کارت رویی برای حس پشته واقعی روی میز
+                                    if (hasUnderCard) {
+                                        Surface(
+                                            shape = RoundedCornerShape(if (centerCardHeight < 76.dp) 6.dp else 8.dp),
+                                            color = Color(0xFFEAE4D8),
+                                            border = BorderStroke(0.9.dp, Color(0xFF282B36)),
+                                            shadowElevation = 2.dp,
+                                            modifier = Modifier
+                                                .size(width = centerCardWidth, height = centerCardHeight)
+                                                .offset(x = (-4).dp, y = 3.dp)
+                                                .graphicsLayer { rotationZ = -8f }
+                                        ) {}
+                                    }
                                     MattelUnoCardFace(
                                         card = topCard,
                                         isPlayable = false,

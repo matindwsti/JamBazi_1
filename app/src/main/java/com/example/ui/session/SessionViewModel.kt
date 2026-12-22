@@ -7,6 +7,7 @@ import com.example.core.gameapi.DefaultGameRegistry
 import com.example.core.gameapi.GameRegistry
 import com.example.core.profile.PlayerAvatarCatalog
 import com.example.core.profile.PlayerAvatarSpec
+import com.example.domain.model.BotDifficulty
 import com.example.domain.model.GameAnimationSpeed
 import com.example.domain.model.PartyMatchRecord
 import com.example.domain.model.SavedGameConfigPreset
@@ -307,6 +308,10 @@ class SessionViewModel(
 
     fun onAnimationSpeedUpdated(speed: GameAnimationSpeed) {
         sessionGateway.setBotThinkSpeed(speed)
+    }
+
+    fun onBotDifficultyUpdated(difficulty: BotDifficulty) {
+        sessionGateway.setBotDifficulty(difficulty)
     }
 
     fun createSoloChaharBargRoom(

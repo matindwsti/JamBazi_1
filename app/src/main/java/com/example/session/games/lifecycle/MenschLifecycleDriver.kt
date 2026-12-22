@@ -133,7 +133,10 @@ internal class MenschLifecycleDriver(
                         MenschBotPacing.delayBeforeMoveMs(botCoordinator.currentAnimationSpeed())
                     }
                 ) return
-                val pawnIndex = MenschBotAi.chooseBestMove(state) ?: return
+                val pawnIndex = MenschBotAi.chooseBestMove(
+                    state = state,
+                    difficulty = botCoordinator.currentBotDifficulty()
+                ) ?: return
                 val eventTime = maxOf(state.lastEventLogicalMs + 1L, nowMs)
                 val cmd = MenschCommand.MovePawn(
                     playerId = actingBotId,

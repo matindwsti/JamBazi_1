@@ -39,12 +39,14 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.example.domain.model.BotDifficulty
 import com.example.game.chaharbarg.ChaharBargConstants
 import com.example.game.dotsandboxes.DotsAndBoxesConstants
 import com.example.game.haftkhabis.HaftKhabisConstants
 import com.example.game.hokm.HokmConstants
 import com.example.game.mensch.MenschConstants
 import com.example.game.uno.UnoConstants
+import com.example.ui.session.BotDifficultyPillRow
 
 /**
  * مشخصات یک بازی دارای هوش مصنوعی در پنجره انتخاب بازی تک‌نفره.
@@ -109,7 +111,9 @@ val SOLO_AI_GAME_OPTIONS: List<SoloAiGameOption> = listOf(
 fun SoloAiGamePickerDialog(
     onGameSelected: (gameId: String) -> Unit,
     onDismiss: () -> Unit,
-    options: List<SoloAiGameOption> = SOLO_AI_GAME_OPTIONS
+    options: List<SoloAiGameOption> = SOLO_AI_GAME_OPTIONS,
+    botDifficulty: BotDifficulty = BotDifficulty.MEDIUM,
+    onBotDifficultySelected: (BotDifficulty) -> Unit = {}
 ) {
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -142,6 +146,34 @@ fun SoloAiGamePickerDialog(
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
+
+                Surface(
+                    shape = MaterialTheme.shapes.medium,
+                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("solo_bot_difficulty_selector")
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 10.dp, vertical = 8.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Text(
+                            text = "سطح هوش مصنوعی",
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                        BotDifficultyPillRow(
+                            selected = botDifficulty,
+                            onSelected = onBotDifficultySelected,
+                            testTagPrefix = "solo_bot_difficulty_"
+                        )
+                    }
+                }
 
                 options.forEach { option ->
                     SoloAiGamePickerItem(

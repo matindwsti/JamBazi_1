@@ -59,7 +59,10 @@ import com.example.game.khafashi.KhafashiScoringMode
 import com.example.governance.RoomGovernanceMode
 import com.example.session.LiveSessionUiSnapshot
 import com.example.session.SyncedTimerKeys
+import com.example.ui.components.GameAtmosphereOverlay
 import com.example.ui.components.GameBackdropScaffold
+import com.example.ui.components.GameTableAtmosphere
+import com.example.ui.components.MatchVictoryHeader
 import com.example.ui.esmfamil.EarlyTerminationVoteBanner
 import com.example.ui.theme.KhafashiCrimsonMistake
 
@@ -82,6 +85,10 @@ fun KhafashiResultsScreen(
     val canReturnLobby = room.mode != RoomGovernanceMode.PLAYER_HOST || isHumanHost
 
     GameBackdropScaffold(gameId = "khafashi") {
+    GameAtmosphereOverlay(
+        atmosphere = GameTableAtmosphere.VICTORY_GOLD,
+        overlayAlpha = 0.56f
+    )
     Scaffold(
         modifier = modifier
             .fillMaxSize()
@@ -158,47 +165,14 @@ fun KhafashiResultsScreen(
                         else -> "پایان مسابقه خفاشی"
                     }
 
-                    ElevatedCard(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("kh_winner_banner"),
-                        shape = MaterialTheme.shapes.extraLarge,
-                        colors = CardDefaults.elevatedCardColors(
-                            containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.6f)
-                        )
-                    ) {
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(16.dp),
-                            verticalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Filled.EmojiEvents,
-                                    contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.primary
-                                )
-                                Text(
-                                    text = headlineText,
-                                    style = MaterialTheme.typography.headlineSmall,
-                                    fontWeight = FontWeight.Bold
-                                )
-                            }
-                            Text(
-                                text = khState.finishReason?.titleFa ?: "مسابقه به پایان رسید.",
-                                style = MaterialTheme.typography.bodyMedium
-                            )
-                            Text(
-                                text = "دورهای کامل‌شده: ${PersianDigits.format(khState.completedRunsCount)} • مأموریت‌های بازشده: ${PersianDigits.format(khState.unlockedMissionsCount)} از ${PersianDigits.format(khState.config.difficulty.missionCount)}",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                    }
+                    MatchVictoryHeader(
+                        titleFa = headlineText,
+                        subtitleFa = (khState.finishReason?.titleFa ?: "مسابقه به پایان رسید.") +
+                            "\nدورهای کامل‌شده: ${PersianDigits.format(khState.completedRunsCount)} • مأموریت‌های بازشده: ${PersianDigits.format(khState.unlockedMissionsCount)} از ${PersianDigits.format(khState.config.difficulty.missionCount)}",
+                        accentColor = Color(0xFFF0B849),
+                        icon = Icons.Filled.EmojiEvents,
+                        modifier = Modifier.testTag("kh_winner_banner")
+                    )
                 }
 
                 item(key = "kh_scoreboard_header") {

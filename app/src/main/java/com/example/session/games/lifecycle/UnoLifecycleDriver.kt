@@ -532,7 +532,12 @@ internal class UnoLifecycleDriver(
             }
         }
 
-        val decision = UnoBotAi.chooseNextMove(uno, actingBotId, botEntries) ?: return
+        val decision = UnoBotAi.chooseNextMove(
+            state = uno,
+            botId = actingBotId,
+            botHand = botEntries,
+            difficulty = botCoordinator.currentBotDifficulty()
+        ) ?: return
         val eventTime = maxOf(uno.lastEventLogicalMs + 1L, nowMs)
         val cmd: UnoCommand = when (decision) {
             is UnoBotAction.ChooseOpeningWildColor ->

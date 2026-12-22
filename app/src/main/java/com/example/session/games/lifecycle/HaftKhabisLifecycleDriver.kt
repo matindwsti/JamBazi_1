@@ -470,7 +470,12 @@ internal class HaftKhabisLifecycleDriver(
             }
         }
 
-        val decision = HaftKhabisBotAi.chooseNextMove(hk, actingBotId, botEntries) ?: return
+        val decision = HaftKhabisBotAi.chooseNextMove(
+            state = hk,
+            botId = actingBotId,
+            handEntries = botEntries,
+            difficulty = botCoordinator.currentBotDifficulty()
+        ) ?: return
         val eventTime = maxOf(hk.lastEventLogicalMs + 1L, nowMs)
 
         // اگر ربات ۲ کارت دارد و باید «تک کارت!» اعلام کند، ابتدا اعلام را ثبت می‌کنیم

@@ -746,7 +746,7 @@ fun JoinRoomScreen(
                                 )
                             }
                             Text(
-                                text = "مناسب برای هات‌اسپات موبایل: کد فشرده (مثلاً JB1-...) را از گوشی سازنده اتاق کپی و اینجا وارد کنید.",
+                                text = "مناسب برای هات‌اسپات موبایل: کد فشرده (مثلاً JB1-...) را از گوشی سازنده اتاق کپی یا از QR اسکن کنید و اینجا وارد کنید.",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
