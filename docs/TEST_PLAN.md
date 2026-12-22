@@ -87,17 +87,20 @@
 - کامپایل بسته دیباگ و اجرای آزمون‌ها (ویندوز): `gradlew.bat :app:assembleDebug :app:testDebugUnitTest :app:lintDebug --console=plain`
 - بررسی Release در CI بدون keystore انتشار: `./gradlew :app:compileReleaseKotlin :app:compileReleaseJavaWithJavac :app:mergeDexRelease :app:lintVitalRelease --console=plain`
 
-### ۲.۱ وضعیت به‌روز مجموعه آزمون مخزن (هم‌گام با `docs/PROJECT_STATUS.md`)
-- شمارش واقعی فایل‌ها و متدها در مخزن: **۱۰۷ فایل تست واحد/Robolectric (`۴۴۶` متد `@Test`؛ ۴۴۶/۴۴۶ موفق در ۱۰۶ suite XML)** + **۱ فایل `androidTest` (`۱` متد `@Test`)**.
-- وضعیت ساخت و Lint: `:app:compileReleaseKotlin` با **۰ خطا و ۰ هشدار**؛ `:app:lintDebug` با **۰ خطا و ۷۶ هشدار غیربحرانی**؛ `:app:compileReleaseJavaWithJavac`، `:app:mergeDexRelease`، `:app:lintVitalRelease` و `:app:assembleDebug` موفق.
-- مجموعه‌های جدید اضافه‌شده در چرخه بازآرایی و UX تک‌نفره:
-  - `SessionSnapshotBuilderTest` (خلوص اسنپ‌شات و انقضای واکنش/ایموت روی تیک دوره‌ای)
-  - `SessionSocialManagerTest` (سقف‌های FIFO، جایگزینی ایموت یک فرستنده، TTL، کپی محافظتی و پاک‌سازی)
-  - `SessionBotCoordinatorTest` (حذف FIFO سقف ۱۲۸ برای `triggeredBotEmoteKeys`، کول‌داون ربات، زمان‌بندی نوبت و `clearForRematch`/`clearAll`)
-  - `SessionGameCommandHandlerTest` (اعتبارسنجی، پیام‌های خطا، رمزگذاری باینری و تخلیه پیش‌نویس اسم فامیل برای ۱۱ بازی)
-  - `SessionTimerCoordinatorTest` (محاسبه تایمرهای همگام‌شده و انقضای تایمرهای منطقی در رهبر)
-  - آزمون‌های واحد ۸ درایور چرخه حیات: `DotsAndBoxesLifecycleDriverTest`، `MenschLifecycleDriverTest`، `UnoLifecycleDriverTest`، `HaftKhabisLifecycleDriverTest`، `ChaharBargLifecycleDriverTest`، `HokmLifecycleDriverTest`، `SpyLifecycleDriverTest`، `CodenamesLifecycleDriverTest`
-  - `SessionShutdownRaceTest` (رد درخواست‌ها پس از `shutdown()`، ایمنی `shutdown()` تکراری/هم‌زمان و رقابت `leaveRoomGracefully()` با `shutdown()`)
+### ۲.۱ وضعیت به‌روز مجموعه آزمون مخزن (هم‌گام با `docs/PROJECT_STATUS.md` — فازهای ۲۵ و ۲۶)
+- شمارش واقعی فایل‌ها و متدها در مخزن: **۱۱۲ فایل تست واحد/Robolectric (`۴۷۰` متد `@Test`؛ ۴۷۰/۴۷۰ موفق در ۱۱۱ suite XML، ۰ خطا، ۰ ناموفق، ۰ ردشده)** + **۱ فایل `androidTest` (`۱` متد `@Test`)**.
+- وضعیت ساخت و Lint: `:app:compileReleaseKotlin` با **۰ خطا و ۰ هشدار**؛ `:app:lintDebug` با **۰ خطا و ۷۷ هشدار غیربحرانی** (`GradleDependency:24, IconLocation:13, NewerVersionAvailable:10, UnusedResources:7, InlinedApi:6, IconLauncherShape:5, ApplySharedPref:3, UseKtx:3, AndroidGradlePluginVersion:2, MonochromeLauncherIcon:2, OldTargetApi:1, RedundantLabel:1`)؛ `:app:compileReleaseJavaWithJavac`، `:app:mergeDexRelease`، `:app:lintVitalRelease` و `:app:assembleDebug` (`48,192,166` بایت) همگی موفق.
+- بررسی انیمیشن‌های نامحدود در `app/src/main`: صفر مورد جدید `rememberInfiniteTransition` در فازهای ۲۵ و ۲۶ (تنها مورد فعال پیشین: `SyncedCountdown.kt:124`).
+- مجموعه‌های جدید فاز ۲۵ («مافیا بدون راوی»):
+  - `MafiaStateMachineAndConfidentialityTest` (۷ آزمون: قوانین، تعهد، محرمانگی HPKE، اقدامات شبانه هم‌اندازه و گذر مراحل راوی)
+  - `MafiaLifecycleDriverTest` (۳ آزمون: چرخه حیات actor-confined در `MafiaLifecycleDriver`)
+  - `MafiaSqliteConfidentialityAndRecoveryRobolectricTest` (۲ آزمون: محرمانگی بایت‌به‌بایت SQLite و بازیابی کرش)
+  - `MafiaLoopbackTcpIntegrationTest` (۱ آزمون: خوشه ۵ گره‌ای TCP واقعی `127.0.0.1` با Raft و HPKE)
+  - `MafiaUiRobolectricTest` (۹ آزمون: UI فارسی RTL مافیا؛ بازآزمایی مجدد ۹/۹ موفق پس از رفع هشدار `MafiaPhasePanels.kt:1050`)
+- پوشش UI فاز ۲۶ (۱۳ suite / ۶۵ آزمون در `testDebugUnitTest`): `HokmUiRobolectricTest` (۵)، `ChaharBargVisualAndSettingsRobolectricTest` (۸)، `ChaharBargUiRobolectricTest` (۴)، `UnoUiRobolectricTest` (۴)، `UnoVariantsUiRobolectricTest` (۵)، `HaftKhabisUiRobolectricTest` (۳)، `Phase20HaftKhabisAndUnoUiRobolectricTest` (۶)، `MenschUiRobolectricTest` (۴)، `DotsAndBoxesAndGameSwitcherUiRobolectricTest` (۶)، `SpyUiRobolectricTest` (۳)، `SpyVariantsUiRobolectricTest` (۴)، `CodenamesUiRobolectricTest` (۴) و `MafiaUiRobolectricTest` (۹).
+- مجموعه‌های بازآرایی کنترلر نشست و UX تک‌نفره:
+  - `SessionSnapshotBuilderTest`، `SessionSocialManagerTest`، `SessionBotCoordinatorTest`، `SessionGameCommandHandlerTest`، `SessionTimerCoordinatorTest`، `SessionShutdownRaceTest`
+  - آزمون‌های واحد ۹ درایور چرخه حیات: `DotsAndBoxesLifecycleDriverTest`، `MenschLifecycleDriverTest`، `UnoLifecycleDriverTest`، `HaftKhabisLifecycleDriverTest`، `ChaharBargLifecycleDriverTest`، `HokmLifecycleDriverTest`، `SpyLifecycleDriverTest`، `CodenamesLifecycleDriverTest` و `MafiaLifecycleDriverTest`
   - پوشش انتخابگر ۶ بازی هوش مصنوعی در `HomeShellRobolectricTest`
 
 ## ۳. آزمون‌های خارج از محیط فعلی (نیازمند دستگاه فیزیکی یا شبیه‌ساز)

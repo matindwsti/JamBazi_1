@@ -1047,7 +1047,7 @@ internal fun MafiaMorningReportPanel(
             modifier = Modifier.testTag("mafia_morning_banner"),
         )
 
-        if (!isQuiet && report != null) {
+        if (!isQuiet) {
             MafiaGlassCard {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     report.eliminatedPlayerIds.forEach { eliminatedId ->

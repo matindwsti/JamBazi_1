@@ -4,7 +4,7 @@
 
 ---
 
-## کاتالوگ ۱۱ بازی ثبت‌شده (`DefaultGameRegistry`)
+## کاتالوگ ۱۲ بازی ثبت‌شده (`DefaultGameRegistry`)
 
 ### بازی‌های دارای هوش مصنوعی آفلاین (تک‌نفره و ربات لابی — ۶ بازی)
 1. **حکم** (`hokm`) — ۲ تا ۴ نفره (تیمی یا تک‌نفره، انتخاب حکم و ربات هوشمند)
@@ -14,12 +14,13 @@
 5. **اونو** (`uno`) — ۲ تا ۱۰ نفره (تک‌نفره ۲ تا ۴ نفره با ربات، ۵ حالت کلاسیک، پارتی، Flip، No Mercy و All Wild)
 6. **نقطه و خط** (`dots_and_boxes`) — ۲ تا ۶ نفره (تک‌نفره ۲ تا ۴ نفره با ربات، صفحات ۴×۴ تا ۸×۸ و جایزه بستن خانه)
 
-### بازی‌های چندنفره انسانی (فعلاً بدون ربات — ۵ بازی)
+### بازی‌های چندنفره انسانی (فعلاً بدون ربات — ۶ بازی)
 7. **اسم فامیل** (`esm_famil`) — ستون‌های سفارشی، دکمه استاپ هم‌زمان، تایمر منطقی و داوری امتیاز
 8. **جاسوس** (`spy`) — ۳۲ مکان فارسی + حالت‌های کلاسیک، کلانتر، جاسوس کور و مستر وایت
 9. **کدنیمز** (`codenames`) — حالت تیمی کلاسیک و همکاری دوئت با بیش از ۲۲۰ واژه فارسی
 10. **خفاشی / Biss 20** (`khafashi`) — بازی حافظه و تمرکز با قوانین انباشته‌شونده
 11. **یوگی** (`yogi`) — ۵۴ کارت حرکتی مصور با طراحی برداری اختصاصی و داوری خطا
+12. **مافیا بدون راوی** (`mafia`) — ۵ تا ۱۲ نفره با نقش‌ها و اقدامات شبانه هم‌اندازه مهروموم‌شده با HPKE، گزارش‌های محرمانه کارآگاه و اجرای خودکار مراحل راوی
 
 ---
 
@@ -37,14 +38,16 @@
   - دست‌دادن احرازشده `X25519` + امضای هویت (`Ed25519` / `ECDSA P-256` در `AndroidKeyStore`) + کد تأیید ۶ رقمی SAS
   - کانال `AES-256-GCM` با پنجره لغزان ضدبازپخش (`JBS1`)
   - مهروموم کردن کارت‌ها و نقش‌های مخفی با **HPKE (RFC 9180)** بدون افشای متن ساده در لاگ Raft یا شبکه
-- **ساختار کنترلر نشست (`com.example.session.*` — کاهش `LiveSessionRuntimeController.kt` از ~۶٬۵۰۳ به ۲٬۸۱۰ خط):**
+- **ساختار کنترلر نشست (`com.example.session.*` — کاهش `LiveSessionRuntimeController.kt` از ~۶٬۵۰۳ به ۲٬۸۹۵ خط):**
   - `snapshot/SessionSnapshotBuilder.kt`: ساخت خالص و بدون اثر جانبی `LiveSessionUiSnapshot`
   - `social/SessionSocialManager.kt`: مدیریت actor-confined چت، واکنش‌ها، کل‌کل‌های رومیزی و انقضای TTL
   - `games/SessionBotCoordinator.kt`: زمان‌بندی نوبت ربات، کول‌داون ایموت ربات و حذف قدیمی‌ترین کلیدهای تکراری با سقف FIFO ۱۲۸
-  - `games/SessionGameCommandHandler.kt`: اعتبارسنجی، تولید `ActionId` و رمزگذاری باینری ۴۹ فرمان بازی‌ها
-  - `runtime/SessionTimerCoordinator.kt`: محاسبه تایمرهای همگام‌شده و انقضای تایمرهای منطقی رهبر
-  - `games/lifecycle/CardGameBotPacing.kt` و ۸ درایور چرخه حیات بازی (`DotsAndBoxes`, `Mensch`, `Uno`, `HaftKhabis`, `ChaharBarg`, `Hokm`, `Spy`, `Codenames`)
+  - `games/SessionGameCommandHandler.kt`: اعتبارسنجی، تولید `ActionId` و رمزگذاری باینری فرمان‌های ۱۲ بازی (شامل ۷ فرمان اختصاصی «مافیا بدون راوی»)
+  - `runtime/SessionTimerCoordinator.kt`: محاسبه تایمرهای همگام‌شده (از جمله `SyncedTimerKeys.MAFIA_PHASE`) و انقضای تایمرهای منطقی رهبر
+  - `games/lifecycle/CardGameBotPacing.kt` و **۹ درایور چرخه حیات بازی** (`DotsAndBoxes`, `Mensch`, `Uno`, `HaftKhabis`, `ChaharBarg`, `Hokm`, `Spy`, `Codenames`, `Mafia`)
   - سخت‌سازی هم‌زمانی `shutdown()` / `onActor()`، سقف FIFO ۲۵۶ برای `seenSocialEventIds` و مدیریت ایمن `CancellationException` در `leaveRoomGracefully()`
+- **ارتقای بصری مشترک میز بازی (فاز ۲۶ — `ui/components/GameTableVisuals.kt`):**
+  - اجزای مشترک `GameTableAtmosphere`، `GameAtmosphericBackdrop`، `GameAtmosphereOverlay`، `GamePhaseTimerPill`، `CompactGamePhaseTimerPill`، `GameMomentBanner`، `HoldToRevealSecretCard`، `MatchVictoryHeader` و `Modifier.playableCardLift` روی **مافیا بدون راوی** و **۸ بازی اصلی** (`حکم`، `چهاربرگ`، `اونو`، `هفت خبیث`، `منچ`، `نقطه و خط`، `جاسوس` و `کدنیمز`) بدون استفاده از `rememberInfiniteTransition`.
 - **امکانات اجتماعی و دورهمی (v1.2.0):**
   - آواتارهای برداری و قاب پروفایل قابل انتخاب و همگام‌سازی در اتاق
   - چت فشرده، واکنش‌های ایموجی و کل‌کل‌های رومیزی لحظه‌ای با Rate-Limit روی کانال امن `JBS1`
@@ -56,8 +59,8 @@
 
 ## وضعیت آزمون‌ها، ساخت و CI
 
-- مجموعه آزمون فعلی مخزن: **۱۰۷ فایل تست واحد/Robolectric** (**۴۴۶** متد `@Test`؛ اجرای **۴۴۶/۴۴۶ موفق** در ۱۰۶ suite XML) + **۱ فایل `androidTest`** (**۱** متد `@Test`).
-- کامپایل Release (`:app:compileReleaseKotlin`): **۰ خطا، ۰ هشدار**؛ Lint دیباگ (`:app:lintDebug`): **۰ خطا، ۷۶ هشدار غیربحرانی**.
+- مجموعه آزمون فعلی مخزن: **۱۱۲ فایل تست واحد/Robolectric** (**۴۷۰** متد `@Test`؛ اجرای **۴۷۰/۴۷۰ موفق** در ۱۱۱ suite XML، ۰ خطا، ۰ ناموفق، ۰ ردشده) + **۱ فایل `androidTest`** (**۱** متد `@Test`).
+- کامپایل Release (`:app:compileReleaseKotlin`): **۰ خطا، ۰ هشدار**؛ Lint دیباگ (`:app:lintDebug`): **۰ خطا، ۷۷ هشدار غیربحرانی**؛ خروجی `app-debug.apk`: **۴۸٬۱۹۲٬۱۶۶ بایت**.
 - پایپ‌لاین GitHub Actions (`.github/workflows/android-ci.yml`) اجرا می‌کند:
   - `./gradlew :app:testDebugUnitTest :app:assembleDebug :app:lintDebug --console=plain`
   - بررسی ساخت Release (`:app:assembleRelease` در صورت وجود keystore امضا، و در غیر این صورت `:app:compileReleaseKotlin :app:compileReleaseJavaWithJavac :app:mergeDexRelease :app:lintVitalRelease`)

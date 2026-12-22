@@ -1,5 +1,21 @@
 # تاریخچه تغییرات (CHANGELOG)
 
+## [1.2.0-phase25-26] — فاز ۲۵ («مافیا بدون راوی») و فاز ۲۶ (کیت بصری مشترک میز بازی)
+
+### افزوده‌شده و بهبودیافته
+- **فاز ۲۵ — بازی دوازدهم «مافیا بدون راوی» (`com.example.game.mafia.*`, `MafiaLifecycleDriver.kt`, `com.example.ui.mafia.*`):**
+  - ثبت `MafiaGamePlugin` در `DefaultGameRegistry.create()` (مجموع **۱۲ بازی**: ۶ بازی ربات‌دار + ۶ بازی چندنفره انسانی) برای **۵ تا ۱۲ بازیکن**.
+  - پیاده‌سازی موتور قطعی، کدگذار باینری و تولید قرعه با نقش‌های مهروموم‌شده با **HPKE**، اقدامات شبانه هم‌اندازه مهروموم‌شده، گزارش‌های محرمانه کارآگاه و گذر خودکار مراحل راوی.
+  - اتصال به نشست زنده: `MafiaLifecycleDriver` (نهمین درایور چرخه حیات)، `SyncedTimerKeys.MAFIA_PHASE` در `SessionTimerCoordinator`، **۷ اکشن جدید** در `SessionGateway`/`SessionGameCommandHandler` (`acknowledgeMafiaRoleSeen`، `advanceMafiaDiscussion`، `castMafiaDayVote`، `finishMafiaDefense`، `castMafiaEliminationVote`، `submitMafiaNightAction`، `advanceMafiaMorningReport`) — طول `LiveSessionRuntimeController.kt`: **۲٬۸۹۵ خط**.
+  - افزودن ۵ مجموعه آزمون جامع مافیا: `MafiaStateMachineAndConfidentialityTest` (۷)، `MafiaLifecycleDriverTest` (۳)، `MafiaSqliteConfidentialityAndRecoveryRobolectricTest` (۲)، `MafiaLoopbackTcpIntegrationTest` (۱ — خوشه ۵ گره‌ای TCP) و `MafiaUiRobolectricTest` (۹).
+- **فاز ۲۶ — کیت بصری مشترک میز بازی (`app/src/main/java/com/example/ui/components/GameTableVisuals.kt`):**
+  - افزودن و یکپارچه‌سازی `GameTableAtmosphere`، `GameAtmosphericBackdrop`، `GameAtmosphereOverlay`، `GamePhaseTimerPill`، `CompactGamePhaseTimerPill`، `GameMomentBanner`، `HoldToRevealSecretCard`، `MatchVictoryHeader` و `Modifier.playableCardLift` (همگی با انیمیشن‌های محدود؛ صفر مورد جدید `rememberInfiniteTransition`).
+  - **فاز ۲۶A:** ارتقای بصری ۴ بازی کارتی اصلی (`حکم`، `چهاربرگ`، `اونو` و `هفت خبیث`).
+  - **فاز ۲۶B:** ارتقای بصری ۴ بازی تخته‌ای و دورهمی (`منچ`، `نقطه و خط`، `جاسوس` و `کدنیمز`) و بهینه‌سازی ارتفاع `MatchVictoryHeader` و کارت خلاصه افشای `جاسوس` برای صفحه‌های فشرده.
+- **ممیزی و راستی‌آزمایی نهایی:**
+  - رفع هشدار اضافه `&& report != null` در `MafiaPhasePanels.kt:1050` — اکنون `:app:compileReleaseKotlin` با **۰ خطا و ۰ هشدار**.
+  - راستی‌آزمایی کامل مخزن: **۱۱۲ فایل `.kt` آزمون واحد/Robolectric / ۴۷۰ متد `@Test` (۴۷۰/۴۷۰ موفق در ۱۱۱ suite XML)** + **۱ `androidTest` / ۱ متد `@Test`**، `:app:lintDebug` با **۰ خطا و ۷۷ هشدار غیربحرانی**، و ساخت موفق `compileReleaseJavaWithJavac`، `mergeDexRelease`، `lintVitalRelease` و `assembleDebug` (`48,192,166` بایت).
+
 ## [1.2.0-maintenance] — بازآرایی کنترلر نشست، انتخابگر ۶ بازی هوش مصنوعی، سخت‌سازی CI و هم‌گام‌سازی مستندات
 
 ### افزوده‌شده و بهبودیافته
