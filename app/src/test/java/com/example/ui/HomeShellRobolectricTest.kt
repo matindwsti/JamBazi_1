@@ -21,6 +21,7 @@ import com.example.core.gameapi.GameRegistry
 import com.example.core.gameapi.PluginReleaseStatus
 import com.example.core.gameapi.TestOnlySampleGamePlugin
 import com.example.game.chaharbarg.ChaharBargConstants
+import com.example.game.codenames.CodenamesConstants
 import com.example.game.dotsandboxes.DotsAndBoxesConstants
 import com.example.game.haftkhabis.HaftKhabisConstants
 import com.example.game.hokm.HokmConstants
@@ -372,7 +373,11 @@ class HomeShellRobolectricTest {
             MafiaConstants.GAME_ID,
             SpyConstants.GAME_ID,
             KhafashiConstants.GAME_ID,
-            YogiConstants.GAME_ID
+            YogiConstants.GAME_ID,
+            CodenamesConstants.GAME_ID,
+            UnoConstants.GAME_ID,
+            HaftKhabisConstants.GAME_ID,
+            ChaharBargConstants.GAME_ID
         ).forEach { gameId ->
             composeRule.onNodeWithTag("pass_and_play_picker_item_$gameId")
                 .performScrollTo()

@@ -27,7 +27,7 @@
 ## تجربه تک‌نفره، دورهمی تک‌گوشی و رابط کاربری (فازهای ۲۷ تا ۳۱)
 
 - **صفحه اصلی و لابی بازطراحی‌شده (فاز ۲۸):** شبکه ۲×۲ بالای صفحه (`HomeScreen`)، کاتالوگ ۲×۲ به ترتیب محبوبیت ۱۲ بازی، لابی ارتقایافته (`RoomLobbyScreen`) و **کد QR دعوت آفلاین ISO/IEC 18004** (نسخه‌های ۱ تا ۱۰، EC-M) بدون هیچ وابستگی خارجی (`RoomInviteQrCode`).
-- **دورهمی تک‌گوشی آفلاین — Pass-and-Play (فاز ۲۹):** بازی روی یک گوشی برای ۶ بازی (`منچ`، `نقطه و خط`، `مافیا`، `جاسوس`، `خفاشی` و `یوگی`) با بازاستفاده از ماشین‌های وضعیت و صفحات واقعی و سپر حفظ حریم خصوصی مبتنی بر HPKE درون‌حافظه‌ای (با پاک‌سازی کلیدهای موقت هنگام خروج/بازنشانی).
+- **دورهمی تک‌گوشی آفلاین — Pass-and-Play (فازهای ۲۹ و ۳۷C):** بازی روی یک گوشی برای **۱۰ بازی** (`منچ`، `نقطه و خط`، `مافیا`، `جاسوس`، `خفاشی`، `یوگی`، `کدنیمز`، `اونو`، `هفت خبیث` و `چهاربرگ`) با بازاستفاده از ماشین‌های وضعیت و صفحات واقعی، سپر حفظ حریم خصوصی فوری مبتنی بر HPKE درون‌حافظه‌ای (پاک‌سازی کلید/نمک هنگام خروج) و محدودیت دقیق ۲ یا ۴ نفره برای چهاربرگ.
 - **هوش مصنوعی با ۳ سطح دشواری و شخصی‌سازی زنده (فاز ۳۱):** انتخاب قطعی `BotDifficulty` (`آسان` / `متوسط` / `حرفه‌ای`) روی هر ۶ بازی ربات‌دار، همراه با شیت سریع `InGameQuickSettingsSheet` (سرعت، سطح هوش مصنوعی، `TableThemeOverride`، `GlobalCardBackTheme`، `largeCardMode`، صدا و لرزش) در گیم‌پلی، Pass-and-Play، انتخابگر تک‌نفره (`SoloAiGamePickerDialog`) و لابی.
 - **بازطراحی بصری Canvas و بهبود تجربه بازی (فازهای ۲۷ و ۳۰):** رفع تراز لمس RTL در منچ، وسط‌چین LTR کارت‌های میز حکم، ریتم خوانای ربات‌های کارتی و نگهداشت کارت آخر (`PostMatchFinalCardHoldOverlay`)، به همراه طراحی برداری `Compose Canvas` برای اونو، منچ، اسم فامیل، کدنیمز، یوگی و خفاشی.
 
@@ -38,6 +38,7 @@
 - **ممیزی امنیت، ضدنشت و سخت‌سازی فریم‌بندی شبکه (فاز ۳۶A):** اعتبارسنجی دقیق کلیدهای بسته‌بندی نقش و پاکت خالی در مافیا و جاسوس، صفرسازی بایت‌های `salt` پس از پاک‌سازی رازها، قفل فوری سپر حریم خصوصی در Pass-and-Play و گاردهای طول/UTF-8 سخت‌گیرانه روی کدگذارهای `RaftRpcBinaryCodec`، `TransportWirePacketCodec`، `SecureFrameCodec`، `EncryptedSessionMessageCodec`، `LanDiscoveryPacketCodec`، `CompactJoinCode`، `RoomInviteQrPayload` و `GameBinaryReader`.
 - **راستی‌آزمایی واقعی R8 با پرچم اختیاری (فاز ۳۶B):** افزودن `-Pjambazi.enableMinify=true` (پیش‌فرض `false`) در `app/build.gradle.kts`، حذف `-dontwarn com.google.crypto.tink.**` غیرضروری و تکمیل قواعد `enum` (شامل `RaftLogEntryType`) در `app/proguard-rules.pro` با اجرای موفق `:app:minifyReleaseWithR8` (بدون `missing_rules.txt`).
 - **اصلاحات بصری و تجربی دستگاه واقعی (فاز ۳۷A و ۳۷B):** رفع کدر شدن رنگ کارت‌ها و بازطراحی کلاسیک متل در **اونو** (بیضی مورب ۲۶- درجه، میز شعاعی بدون کادر، بادبزن تک‌ردیفه با `key(slotRef)` و اصلاح نمایش RTL)، انتقال **هفت خبیث** به فرش قرمز ایرانی، جایگزینی اسکرول افقی **حکم** با بادبزن تک‌ردیفه بدون هم‌پوشانی مرکز لمس کارت‌ها و فرش قرمز در حالت خودکار، رفع پرش عمودی تخته **منچ** با بنر شناور `zIndex(8f)`، اصلاح BiDi/سور/تضاد دکمه/رنگ «آخرین حرکت» **چهاربرگ**، رفع برخورد هلال ماه **خفاشی**، افزودن `navigationBarsPadding()` به `InGameQuickSettingsSheet` و دکمه مستقیم **«بازی روی یک گوشی»** در `GameDetailScreen`.
+- **گسترش Pass-and-Play به ۱۰ بازی (فاز ۳۷C):** افزودن **کدنیمز** (۴ تا ۱۰ نفر، قفل نقشه فقط در فاز سرگروه و `null` کامل در فاز حدس)، **اونو** (۲ تا ۸ نفر)، **هفت خبیث** (۲ تا ۶ نفر) و **چهاربرگ** (دقیقاً ۲ یا ۴ نفر) از طریق رانرهای ماژولار `PassAndPlayCardAndCodenamesRunners.kt` و اتصال مستقیم به صفحات واقعی فاز ۳۷A/37B، پرده حریم خصوصی آنی و ثبت خودکار آمار مسابقه.
 
 ---
 
@@ -69,8 +70,8 @@
 
 ## وضعیت آزمون‌ها، ساخت و CI
 
-- مجموعه آزمون فعلی مخزن: **۱۳۰ فایل تست واحد/Robolectric** (**۵۶۰** متد `@Test`؛ اجرای کامل **۵۶۰/۵۶۰ موفق** در **۱۲۹ suite XML**، ۰ خطا، ۰ ناموفق، ۰ ردشده) + **۱ فایل `androidTest`** (**۱** متد `@Test`).
-- کامپایل Release (`:app:compileReleaseKotlin`): **۰ خطا، ۰ هشدار**؛ Lint دیباگ (`:app:lintDebug`): **۰ خطا، ۷۴ هشدار غیربحرانی**؛ خروجی `app-debug.apk`: **۴۹٬۳۴۸٬۸۷۱ بایت**؛ اجرای اختیاری R8 (`-Pjambazi.enableMinify=true`): **موفق** (تک‌DEX `classes.dex` = **۸٬۷۰۲٬۷۹۲ بایت**، `mapping.prt` = **۹٬۵۹۱٬۹۹۸ بایت**، بدون `missing_rules.txt`).
+- مجموعه آزمون فعلی مخزن: **۱۳۱ فایل `.kt` تست واحد/Robolectric** (**۵۷۰** متد `@Test`؛ اجرای کامل **۵۷۰/۵۷۰ موفق** در **۱۳۰ suite XML**، ۰ خطا، ۰ ناموفق، ۰ ردشده) + **۱ فایل `androidTest`** (**۱** متد `@Test`).
+- کامپایل Release (`:app:compileReleaseKotlin`): **۰ خطا، ۰ هشدار**؛ Lint دیباگ (`:app:lintDebug`): **۰ خطا، ۷۴ هشدار غیربحرانی**؛ خروجی `app-debug.apk`: **۴۹٬۳۵۲٬۲۵۱ بایت**؛ اجرای اختیاری R8 (`-Pjambazi.enableMinify=true`): **موفق** (تک‌DEX `classes.dex` = **۸٬۷۰۲٬۷۹۲ بایت**، `mapping.prt` = **۹٬۵۹۱٬۹۹۸ بایت**، بدون `missing_rules.txt`).
 - پایپ‌لاین GitHub Actions (`.github/workflows/android-ci.yml`) اجرا می‌کند:
   - `./gradlew :app:testDebugUnitTest :app:assembleDebug :app:lintDebug --console=plain`
   - بررسی بدون امضای Release (`:app:compileReleaseKotlin :app:compileReleaseJavaWithJavac :app:mergeDexRelease :app:lintVitalRelease`) و ساخت امضاشده (`:app:assembleRelease :app:bundleRelease`) تنها هنگام وجود سکرت‌های `KEYSTORE_BASE64`، `STORE_PASSWORD` و `KEY_PASSWORD` (`keyAlias = "upload"`).

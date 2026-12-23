@@ -74,8 +74,14 @@ import com.example.domain.model.ChaharBargTableStyle
 import com.example.domain.model.GameAnimationSpeed
 import com.example.domain.model.GlobalCardBackTheme
 import com.example.domain.model.TableThemeOverride
+import com.example.game.chaharbarg.ChaharBargConstants
+import com.example.game.chaharbarg.ChaharBargPhase
+import com.example.game.codenames.CodenamesConstants
+import com.example.game.codenames.CodenamesPhase
 import com.example.game.dotsandboxes.DotsAndBoxesConstants
 import com.example.game.dotsandboxes.DotsAndBoxesPhase
+import com.example.game.haftkhabis.HaftKhabisConstants
+import com.example.game.haftkhabis.HaftKhabisPhase
 import com.example.game.khafashi.KhafashiConstants
 import com.example.game.khafashi.KhafashiPhase
 import com.example.game.mafia.MafiaConstants
@@ -83,13 +89,24 @@ import com.example.game.mensch.MenschConstants
 import com.example.game.mensch.MenschPhase
 import com.example.game.spy.SpyConstants
 import com.example.game.spy.SpyRoundPhase
+import com.example.game.uno.UnoConstants
+import com.example.game.uno.UnoPhase
 import com.example.game.yogi.YogiConstants
 import com.example.game.yogi.YogiPhase
+import com.example.ui.chaharbarg.ChaharBargDealingPendingScreen
+import com.example.ui.chaharbarg.ChaharBargGameplayScreen
+import com.example.ui.chaharbarg.ChaharBargResultsScreen
+import com.example.ui.codenames.CodenamesBoardScreen
+import com.example.ui.codenames.CodenamesDealingPendingScreen
+import com.example.ui.codenames.CodenamesTeamSetupScreen
 import com.example.ui.components.GameAtmosphericBackdrop
 import com.example.ui.components.GameQuickGuideSheet
 import com.example.ui.components.GameTableAtmosphere
 import com.example.ui.dotsandboxes.DotsAndBoxesGameplayScreen
 import com.example.ui.dotsandboxes.DotsAndBoxesResultsScreen
+import com.example.ui.haftkhabis.HaftKhabisDealingPendingScreen
+import com.example.ui.haftkhabis.HaftKhabisGameplayScreen
+import com.example.ui.haftkhabis.HaftKhabisResultsScreen
 import com.example.ui.home.PASS_AND_PLAY_GAME_OPTIONS
 import com.example.ui.khafashi.KhafashiGameplayScreen
 import com.example.ui.khafashi.KhafashiResultsScreen
@@ -103,6 +120,9 @@ import com.example.ui.spy.SpyDiscussionScreen
 import com.example.ui.spy.SpyRoleRevealScreen
 import com.example.ui.spy.SpyRoundRevealAndResultsScreen
 import com.example.ui.spy.SpyVotingAndGuessScreen
+import com.example.ui.uno.UnoDealingPendingScreen
+import com.example.ui.uno.UnoGameplayScreen
+import com.example.ui.uno.UnoResultsScreen
 import com.example.ui.yogi.YogiGameplayScreen
 import com.example.ui.yogi.YogiResultsScreen
 
@@ -718,6 +738,151 @@ private fun PassAndPlayGameContent(
                     onConfirmViolation = controller::confirmYogiViolation,
                     onDismissViolation = controller::dismissYogiViolation,
                     onDeclareSharedVictory = controller::declareYogiSharedVictory,
+                    onProposeEarlyTermination = noop,
+                    onCastEarlyTerminationVote = noopBool,
+                    onRequestLeaveRoom = onRequestExit
+                )
+            }
+        }
+        CodenamesConstants.GAME_ID -> {
+            val state = snapshot.activeCodenamesState ?: return
+            when (state.phase) {
+                CodenamesPhase.TEAM_SETUP -> CodenamesTeamSetupScreen(
+                    snapshot = snapshot,
+                    cnState = state,
+                    errorFa = uiState.errorFa,
+                    onAssignRole = controller::assignCodenamesRole,
+                    onAutoAssignTeams = controller::autoAssignCodenamesTeams,
+                    onLockTeamsAndDeal = controller::lockCodenamesTeamsAndDeal,
+                    onProposeEarlyTermination = noop,
+                    onCastEarlyTerminationVote = noopBool,
+                    onRequestLeaveRoom = onRequestExit
+                )
+                CodenamesPhase.DEALING_PENDING -> CodenamesDealingPendingScreen(
+                    snapshot = snapshot,
+                    cnState = state,
+                    onRequestLeaveRoom = onRequestExit
+                )
+                CodenamesPhase.SPYMASTER_CLUE,
+                CodenamesPhase.OPERATIVE_GUESS,
+                CodenamesPhase.MATCH_FINISHED -> CodenamesBoardScreen(
+                    snapshot = snapshot,
+                    cnState = state,
+                    errorFa = uiState.errorFa,
+                    onSubmitClue = controller::submitCodenamesClue,
+                    onToggleSuggestion = controller::toggleCodenamesSuggestion,
+                    onConfirmGuess = controller::confirmCodenamesGuess,
+                    onEndGuessTurn = controller::endCodenamesGuessTurn,
+                    onReturnToLobby = controller::rematch,
+                    onProposeEarlyTermination = noop,
+                    onCastEarlyTerminationVote = noopBool,
+                    onRequestLeaveRoom = if (state.phase == CodenamesPhase.MATCH_FINISHED) onExitToHome else onRequestExit
+                )
+            }
+        }
+        UnoConstants.GAME_ID -> {
+            val state = snapshot.activeUnoState ?: return
+            when (state.phase) {
+                UnoPhase.DEALING_PENDING -> UnoDealingPendingScreen(
+                    unoState = state,
+                    onRequestLeaveRoom = onRequestExit
+                )
+                UnoPhase.ROUND_REVEAL_PENDING,
+                UnoPhase.ROUND_RESULTS,
+                UnoPhase.MATCH_FINISHED -> UnoResultsScreen(
+                    snapshot = snapshot,
+                    unoState = state,
+                    onAdvanceNextRound = controller::advanceUnoNextRound,
+                    onReturnToLobby = controller::rematch,
+                    onReplaySoloMatch = controller::rematch,
+                    onCastEarlyTerminationVote = noopBool,
+                    onRequestLeaveRoom = onExitToHome
+                )
+                UnoPhase.OPENING_WILD_COLOR,
+                UnoPhase.PLAYING -> UnoGameplayScreen(
+                    snapshot = snapshot,
+                    unoState = state,
+                    errorFa = uiState.errorFa,
+                    onChooseOpeningWildColor = controller::chooseUnoOpeningWildColor,
+                    onPlayCard = controller::playUnoCard,
+                    onDrawCard = controller::drawUnoCard,
+                    onPlayDrawnCard = controller::playUnoDrawnCard,
+                    onPassAfterDraw = controller::passUnoAfterDraw,
+                    onAcceptPenalty = controller::acceptUnoPenalty,
+                    onCallUno = controller::callUno,
+                    onCatchForgotUno = controller::catchUnoForgot,
+                    onChallengeWildDrawFour = controller::challengeUnoWildDrawFour,
+                    onDeclineWildDrawFourChallenge = controller::declineUnoWildDrawFourChallenge,
+                    onPlayDiscardAll = controller::playUnoDiscardAll,
+                    onChooseColorRouletteColor = controller::chooseUnoColorRouletteColor,
+                    onProposeEarlyTermination = noop,
+                    onCastEarlyTerminationVote = noopBool,
+                    onRequestLeaveRoom = onRequestExit
+                )
+            }
+        }
+        HaftKhabisConstants.GAME_ID -> {
+            val state = snapshot.activeHaftKhabisState ?: return
+            when (state.phase) {
+                HaftKhabisPhase.DEALING_PENDING -> HaftKhabisDealingPendingScreen(
+                    hkState = state,
+                    onRequestLeaveRoom = onRequestExit
+                )
+                HaftKhabisPhase.ROUND_REVEAL_PENDING,
+                HaftKhabisPhase.ROUND_RESULTS,
+                HaftKhabisPhase.MATCH_FINISHED -> HaftKhabisResultsScreen(
+                    snapshot = snapshot,
+                    hkState = state,
+                    onAdvanceNextRound = controller::advanceHaftKhabisNextRound,
+                    onReturnToLobby = controller::rematch,
+                    onReplaySoloMatch = controller::rematch,
+                    onCastEarlyTerminationVote = noopBool,
+                    onRequestLeaveRoom = onExitToHome
+                )
+                HaftKhabisPhase.OPENING_SUIT_PICK,
+                HaftKhabisPhase.PLAYING -> HaftKhabisGameplayScreen(
+                    snapshot = snapshot,
+                    hkState = state,
+                    errorFa = uiState.errorFa,
+                    onChooseOpeningSuit = controller::chooseHaftKhabisOpeningSuit,
+                    onPlayCard = controller::playHaftKhabisCard,
+                    onDrawCard = controller::drawHaftKhabisCard,
+                    onPlayDrawnCard = controller::playHaftKhabisDrawnCard,
+                    onPassAfterDraw = controller::passHaftKhabisAfterDraw,
+                    onAcceptPenalty = controller::acceptHaftKhabisPenalty,
+                    onCallSingleCard = controller::callHaftKhabisSingleCard,
+                    onCatchForgotSingleCard = controller::catchHaftKhabisForgotSingleCard,
+                    onProposeEarlyTermination = noop,
+                    onCastEarlyTerminationVote = noopBool,
+                    onRequestLeaveRoom = onRequestExit
+                )
+            }
+        }
+        ChaharBargConstants.GAME_ID -> {
+            val state = snapshot.activeChaharBargState ?: return
+            when (state.phase) {
+                ChaharBargPhase.HAND_DEAL_PENDING -> ChaharBargDealingPendingScreen(
+                    cbState = state,
+                    onRequestLeaveRoom = onRequestExit
+                )
+                ChaharBargPhase.HAND_RESULTS,
+                ChaharBargPhase.MATCH_FINISHED -> ChaharBargResultsScreen(
+                    snapshot = snapshot,
+                    cbState = state,
+                    onAdvanceNextHand = controller::advanceChaharBargNextHand,
+                    onReturnToLobby = controller::rematch,
+                    onCastEarlyTerminationVote = noopBool,
+                    onRequestLeaveRoom = onExitToHome,
+                    onReplaySoloMatch = controller::rematch
+                )
+                ChaharBargPhase.WAVE_DEAL_PENDING,
+                ChaharBargPhase.WAVE_ROUBAZ_EXPOSE,
+                ChaharBargPhase.PLAYING -> ChaharBargGameplayScreen(
+                    snapshot = snapshot,
+                    cbState = state,
+                    errorFa = uiState.errorFa,
+                    onExposeRoubazCard = controller::exposeChaharBargRoubazCard,
+                    onPlayCard = controller::playChaharBargCard,
                     onProposeEarlyTermination = noop,
                     onCastEarlyTerminationVote = noopBool,
                     onRequestLeaveRoom = onRequestExit

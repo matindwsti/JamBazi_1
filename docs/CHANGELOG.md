@@ -1,5 +1,15 @@
 # تاریخچه تغییرات (CHANGELOG)
 
+## [1.2.0-phase37c] — فاز ۳۷C: گسترش Pass-and-Play آفلاین از ۶ به ۱۰ بازی (کدنیمز، اونو، هفت خبیث و چهاربرگ)
+
+### افزوده‌شده و اصلاح‌شده
+- **رانرهای ماژولار (`PassAndPlayCardAndCodenamesRunners.kt`) و اتصال به میزبان (`PassAndPlaySessionController.kt`, `PassAndPlayHostScreen.kt`, `PassAndPlayGamePickerDialog.kt`):**
+  - افزودن **کدنیمز** (`۴..۱۰` نفر؛ قفل حریم خصوصی فقط در `SPYMASTER_CLUE` و مقدار سخت‌گیرانه `localCodenamesKeycard = null` در `OPERATIVE_GUESS`)، **اونو** (`۲..۸` نفر)، **هفت خبیث** (`۲..۶` نفر) و **چهاربرگ** (**دقیقاً ۲ یا ۴ نفر** با `allowedPlayerCounts = listOf(2, 4)` و رد صریح هر تعداد دیگر با `IllegalArgumentException`).
+  - بازاستفاده کامل از ماشین‌های وضعیت، مهروموم‌کننده HPKE و صفحات واقعی فاز ۳۷A/37B، همراه با `SeatHandoffTracker` یکنواخت، دست‌های کاملاً خالی هنگام قفل و صفرسازی `salt` در `clearSecrets()`.
+  - رفع ۲ هشدار smart-cast در `PassAndPlayCardAndCodenamesRunners.kt` (خطوط ۳۳۰ و ۶۰۳) و ۱ هشدار در `PassAndPlayExpandedGamesTest.kt:130`؛ تأیید پشتیبانی پیشین ثبت آمار هر ۴ بازی در `PassAndPlayViewModel` و `CompletedMatchRecordExtractor`.
+- **آزمون‌ها:** افزودن `PassAndPlayExpandedGamesTest` (**۶/۶**) و گسترش `PassAndPlayUiRobolectricTest` (**۷/۷**) و `HomeShellRobolectricTest` (**۱۱/۱۱**).
+- **راستی‌آزمایی:** **۱۳۱ فایل `.kt` آزمون واحد/Robolectric / ۵۷۰ متد `@Test` (۵۷۰/۵۷۰ موفق در ۱۳۰ suite XML، ۰ خطا، ۰ ناموفق، ۰ ردشده)**، `:app:compileReleaseKotlin` (**۰ خطا، ۰ هشدار**)، `:app:lintDebug` (**۰ خطا، ۷۴ هشدار**)، `:app:compileReleaseJavaWithJavac` / `:app:mergeDexRelease` / `:app:lintVitalRelease` / `:app:assembleDebug` (**موفق**)، `app-debug.apk` (**۴۹٬۳۵۲٬۲۵۱ بایت**).
+
 ## [1.2.0-phase37] — فاز ۳۷ (A و B): اصلاحات واقعی دستگاه در اونو، هفت خبیث، حکم، چهاربرگ، منچ، خفاشی، تنظیمات سریع و جزئیات بازی
 
 ### اصلاح‌شده و بهبودیافته

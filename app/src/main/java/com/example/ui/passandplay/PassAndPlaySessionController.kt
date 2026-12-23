@@ -1,5 +1,10 @@
 package com.example.ui.passandplay
 
+import com.example.game.carddeck.DeckSlotRef
+import com.example.game.carddeck.PlayingSuit
+import com.example.game.chaharbarg.ChaharBargConstants
+import com.example.game.codenames.CodenamesConstants
+import com.example.game.codenames.CodenamesTeamRole
 import com.example.game.core.GameParticipantSnapshot
 import com.example.game.core.GameSessionContext
 import com.example.game.core.GameTransitionOutcome
@@ -7,6 +12,7 @@ import com.example.game.dotsandboxes.BoardEdge
 import com.example.game.dotsandboxes.DotsAndBoxesCommand
 import com.example.game.dotsandboxes.DotsAndBoxesConfig
 import com.example.game.dotsandboxes.DotsAndBoxesConstants
+import com.example.game.haftkhabis.HaftKhabisConstants
 import com.example.game.dotsandboxes.DotsAndBoxesPhase
 import com.example.game.dotsandboxes.DotsAndBoxesStateMachine
 import com.example.game.khafashi.KhafashiCommand
@@ -34,6 +40,8 @@ import com.example.game.spy.SpyConstants
 import com.example.game.spy.SpyPrivateRoleCard
 import com.example.game.spy.SpyRoundPhase
 import com.example.game.spy.SpyStateMachine
+import com.example.game.uno.UnoCardColor
+import com.example.game.uno.UnoConstants
 import com.example.game.yogi.YogiCommand
 import com.example.game.yogi.YogiConfig
 import com.example.game.yogi.YogiConstants
@@ -49,9 +57,7 @@ import com.example.governance.RoomPhase
 import com.example.governance.RoomState
 import com.example.raft.model.ActionId
 import com.example.raft.model.RaftNodeId
-import com.example.security.HpkePublicKey
 import com.example.security.PeerId
-import com.example.security.PrivatePayloadSealer
 import com.example.session.LiveSessionPhase
 import com.example.session.LiveSessionUiSnapshot
 import com.example.session.SyncedTimerKeys
@@ -63,9 +69,9 @@ import kotlinx.coroutines.flow.asStateFlow
 
 /**
  * Pure-Kotlin offline single-device Pass-and-Play controller driving the real
- * game state machines ([MenschStateMachine], [DotsAndBoxesStateMachine],
- * [MafiaStateMachine], [SpyStateMachine], [KhafashiStateMachine], [YogiStateMachine])
- * and real in-memory HPKE dealers for Mafia and Spy.
+ * game state machines across all 10 supported Pass-and-Play games: Mensch,
+ * Dots & Boxes, Mafia, Spy, Khafashi, Yogi, Codenames, Uno, Haft Khabis, and ChaharBarg,
+ * using real in-memory HPKE dealers for hidden-information titles.
  *
  * Introduces zero threads, zero Android dependencies, and zero impact on networked sessions.
  */
@@ -96,6 +102,10 @@ class PassAndPlaySessionController {
 
     private var mafiaDealer: PassAndPlayMafiaDealer? = null
     private var spyDealer: PassAndPlaySpyDealer? = null
+    private var codenamesRunner: PassAndPlayCodenamesRunner? = null
+    private var unoRunner: PassAndPlayUnoRunner? = null
+    private var haftKhabisRunner: PassAndPlayHaftKhabisRunner? = null
+    private var chaharBargRunner: PassAndPlayChaharBargRunner? = null
 
     fun startMatch(
         gameId: String,
@@ -144,7 +154,7 @@ class PassAndPlaySessionController {
                 )
             }
             MafiaConstants.GAME_ID -> {
-                val (keyPairs, pubKeys) = generateEphemeralKeys(ids)
+                val (keyPairs, pubKeys) = generateEphemeralPassAndPlayKeys(ids)
                 val sm = MafiaStateMachine(
                     config = defaultMafiaPassAndPlayConfig(),
                     initialParticipants = snapshotsList,
@@ -164,7 +174,7 @@ class PassAndPlaySessionController {
                     .onFailure { lastErrorFa = "خطا در توزیع نقش‌های مافیا: ${it.message}" }
             }
             SpyConstants.GAME_ID -> {
-                val (keyPairs, pubKeys) = generateEphemeralKeys(ids)
+                val (keyPairs, pubKeys) = generateEphemeralPassAndPlayKeys(ids)
                 val sm = SpyStateMachine(
                     config = defaultSpyPassAndPlayConfig(),
                     initialParticipants = snapshotsList,
@@ -193,6 +203,77 @@ class PassAndPlaySessionController {
                     config = YogiConfig(poseAdoptTimerSeconds = 0),
                     initialParticipants = snapshotsList,
                     matchSeed = matchSeed
+                )
+            }
+            CodenamesConstants.GAME_ID -> {
+                val (keyPairs, pubKeys) = generateEphemeralPassAndPlayKeys(ids)
+                codenamesRunner = PassAndPlayCodenamesRunner(
+                    roomId = roomId,
+                    orderedPlayerIds = ids,
+                    participantsList = snapshotsList,
+                    matchSeed = matchSeed,
+                    keyPairsByPlayer = keyPairs,
+                    publicKeysByPlayer = pubKeys,
+                    random = rng,
+                    nextContext = ::nextContext,
+                    nextActionId = ::nextActionId,
+                    nextLogicalMs = ::nextLogicalMs,
+                    onOutcome = ::applyOutcome,
+                    onErrorFa = { lastErrorFa = it }
+                )
+            }
+            UnoConstants.GAME_ID -> {
+                val (keyPairs, pubKeys) = generateEphemeralPassAndPlayKeys(ids)
+                unoRunner = PassAndPlayUnoRunner(
+                    roomId = roomId,
+                    orderedPlayerIds = ids,
+                    participantsList = snapshotsList,
+                    matchSeed = matchSeed,
+                    keyPairsByPlayer = keyPairs,
+                    publicKeysByPlayer = pubKeys,
+                    random = rng,
+                    nextContext = ::nextContext,
+                    nextActionId = ::nextActionId,
+                    nextLogicalMs = ::nextLogicalMs,
+                    onOutcome = ::applyOutcome,
+                    onErrorFa = { lastErrorFa = it }
+                )
+            }
+            HaftKhabisConstants.GAME_ID -> {
+                val (keyPairs, pubKeys) = generateEphemeralPassAndPlayKeys(ids)
+                haftKhabisRunner = PassAndPlayHaftKhabisRunner(
+                    roomId = roomId,
+                    orderedPlayerIds = ids,
+                    participantsList = snapshotsList,
+                    matchSeed = matchSeed,
+                    keyPairsByPlayer = keyPairs,
+                    publicKeysByPlayer = pubKeys,
+                    random = rng,
+                    nextContext = ::nextContext,
+                    nextActionId = ::nextActionId,
+                    nextLogicalMs = ::nextLogicalMs,
+                    onOutcome = ::applyOutcome,
+                    onErrorFa = { lastErrorFa = it }
+                )
+            }
+            ChaharBargConstants.GAME_ID -> {
+                require(cleanNames.size == 2 || cleanNames.size == 4) {
+                    "چهاربرگ تک‌گوشی فقط برای ۲ یا ۴ بازیکن مجاز است."
+                }
+                val (keyPairs, pubKeys) = generateEphemeralPassAndPlayKeys(ids)
+                chaharBargRunner = PassAndPlayChaharBargRunner(
+                    roomId = roomId,
+                    orderedPlayerIds = ids,
+                    participantsList = snapshotsList,
+                    matchSeed = matchSeed,
+                    keyPairsByPlayer = keyPairs,
+                    publicKeysByPlayer = pubKeys,
+                    random = rng,
+                    nextContext = ::nextContext,
+                    nextActionId = ::nextActionId,
+                    nextLogicalMs = ::nextLogicalMs,
+                    onOutcome = ::applyOutcome,
+                    onErrorFa = { lastErrorFa = it }
                 )
             }
             else -> throw IllegalArgumentException("Unsupported Pass-and-Play gameId: $gameId")
@@ -548,6 +629,189 @@ class PassAndPlaySessionController {
         publishSnapshot()
     }
 
+    // ---- Codenames ----
+
+    fun assignCodenamesRole(targetPlayerId: PlayerId, role: CodenamesTeamRole) {
+        codenamesRunner?.assignRole(targetPlayerId, role) ?: return
+        publishSnapshot()
+    }
+
+    fun autoAssignCodenamesTeams() {
+        codenamesRunner?.autoAssignTeams() ?: return
+        publishSnapshot()
+    }
+
+    fun lockCodenamesTeamsAndDeal() {
+        codenamesRunner?.lockTeamsAndDeal() ?: return
+        unlockedSecretContextKey = null
+        publishSnapshot()
+    }
+
+    fun submitCodenamesClue(clueWordFa: String, count: Int) {
+        val runner = codenamesRunner ?: return
+        val submitted = runner.submitClue(clueWordFa, count, unlockedSecretContextKey)
+        if (submitted) {
+            unlockedSecretContextKey = null
+        }
+        publishSnapshot()
+    }
+
+    fun toggleCodenamesSuggestion(cardIndex: Int) {
+        codenamesRunner?.toggleSuggestion(cardIndex) ?: return
+        publishSnapshot()
+    }
+
+    fun confirmCodenamesGuess(cardIndex: Int) {
+        codenamesRunner?.confirmGuess(cardIndex) ?: return
+        publishSnapshot()
+    }
+
+    fun endCodenamesGuessTurn() {
+        codenamesRunner?.endGuessTurn() ?: return
+        publishSnapshot()
+    }
+
+    // ---- Uno ----
+
+    fun chooseUnoOpeningWildColor(chosenColor: UnoCardColor) {
+        unoRunner?.chooseOpeningWildColor(chosenColor) ?: return
+        publishSnapshot()
+    }
+
+    fun chooseUnoColorRouletteColor(chosenColor: UnoCardColor) {
+        unoRunner?.chooseColorRouletteColor(chosenColor) ?: return
+        publishSnapshot()
+    }
+
+    fun playUnoCard(slotRef: DeckSlotRef, chosenWildColor: UnoCardColor? = null, swapTargetPlayerId: PlayerId? = null) {
+        unoRunner?.playCard(slotRef, chosenWildColor, swapTargetPlayerId) ?: return
+        publishSnapshot()
+    }
+
+    fun playUnoDrawnCard(chosenWildColor: UnoCardColor? = null, swapTargetPlayerId: PlayerId? = null) {
+        unoRunner?.playDrawnCard(chosenWildColor, swapTargetPlayerId) ?: return
+        publishSnapshot()
+    }
+
+    fun playUnoDiscardAll(slotRef: DeckSlotRef) {
+        unoRunner?.playDiscardAll(slotRef) ?: return
+        publishSnapshot()
+    }
+
+    fun drawUnoCard() {
+        unoRunner?.drawCard() ?: return
+        publishSnapshot()
+    }
+
+    fun passUnoAfterDraw() {
+        unoRunner?.passAfterDraw() ?: return
+        publishSnapshot()
+    }
+
+    fun acceptUnoPenalty() {
+        unoRunner?.acceptPenalty() ?: return
+        publishSnapshot()
+    }
+
+    fun callUno() {
+        unoRunner?.callUno() ?: return
+        publishSnapshot()
+    }
+
+    fun catchUnoForgot(targetPlayerId: PlayerId) {
+        unoRunner?.catchForgotUno(targetPlayerId) ?: return
+        publishSnapshot()
+    }
+
+    fun challengeUnoWildDrawFour() {
+        unoRunner?.challengeWildDrawFour() ?: return
+        publishSnapshot()
+    }
+
+    fun declineUnoWildDrawFourChallenge() {
+        unoRunner?.declineWildDrawFourChallenge() ?: return
+        publishSnapshot()
+    }
+
+    fun advanceUnoNextRound() {
+        unoRunner?.advanceNextRound() ?: return
+        unlockedSecretContextKey = null
+        publishSnapshot()
+    }
+
+    // ---- Haft Khabis ----
+
+    fun chooseHaftKhabisOpeningSuit(suit: PlayingSuit) {
+        haftKhabisRunner?.chooseOpeningSuit(suit) ?: return
+        publishSnapshot()
+    }
+
+    fun playHaftKhabisCard(
+        slotRef: DeckSlotRef,
+        chosenWildSuit: PlayingSuit? = null,
+        penaltyTargetPlayerId: PlayerId? = null
+    ) {
+        haftKhabisRunner?.playCard(slotRef, chosenWildSuit, penaltyTargetPlayerId) ?: return
+        publishSnapshot()
+    }
+
+    fun playHaftKhabisDrawnCard(
+        chosenWildSuit: PlayingSuit? = null,
+        penaltyTargetPlayerId: PlayerId? = null
+    ) {
+        haftKhabisRunner?.playDrawnCard(chosenWildSuit, penaltyTargetPlayerId) ?: return
+        publishSnapshot()
+    }
+
+    fun drawHaftKhabisCard() {
+        haftKhabisRunner?.drawCard() ?: return
+        publishSnapshot()
+    }
+
+    fun passHaftKhabisAfterDraw() {
+        haftKhabisRunner?.passAfterDraw() ?: return
+        publishSnapshot()
+    }
+
+    fun acceptHaftKhabisPenalty() {
+        haftKhabisRunner?.acceptPenalty() ?: return
+        publishSnapshot()
+    }
+
+    fun callHaftKhabisSingleCard() {
+        haftKhabisRunner?.callSingleCard() ?: return
+        publishSnapshot()
+    }
+
+    fun catchHaftKhabisForgotSingleCard(targetPlayerId: PlayerId) {
+        haftKhabisRunner?.catchForgotSingleCard(targetPlayerId) ?: return
+        publishSnapshot()
+    }
+
+    fun advanceHaftKhabisNextRound() {
+        haftKhabisRunner?.advanceNextRound() ?: return
+        unlockedSecretContextKey = null
+        publishSnapshot()
+    }
+
+    // ---- ChaharBarg ----
+
+    fun exposeChaharBargRoubazCard(slotRef: DeckSlotRef) {
+        chaharBargRunner?.exposeRoubazCard(slotRef) ?: return
+        publishSnapshot()
+    }
+
+    fun playChaharBargCard(slotRef: DeckSlotRef, capturedTableSlotRefs: List<DeckSlotRef>) {
+        chaharBargRunner?.playCard(slotRef, capturedTableSlotRefs) ?: return
+        publishSnapshot()
+    }
+
+    fun advanceChaharBargNextHand() {
+        chaharBargRunner?.advanceNextHand() ?: return
+        unlockedSecretContextKey = null
+        publishSnapshot()
+    }
+
     // ---- Internal Helpers ----
 
     private data class RoutingDecision(
@@ -598,9 +862,25 @@ class PassAndPlaySessionController {
             }
             MafiaConstants.GAME_ID -> computeMafiaRouting(defaultPid)
             SpyConstants.GAME_ID -> computeSpyRouting(defaultPid)
+            CodenamesConstants.GAME_ID -> codenamesRunner?.computeRouting(unlockedSecretContextKey)?.toDecision()
+                ?: RoutingDecision(defaultPid)
+            UnoConstants.GAME_ID -> unoRunner?.computeRouting(unlockedSecretContextKey)?.toDecision()
+                ?: RoutingDecision(defaultPid)
+            HaftKhabisConstants.GAME_ID -> haftKhabisRunner?.computeRouting(unlockedSecretContextKey)?.toDecision()
+                ?: RoutingDecision(defaultPid)
+            ChaharBargConstants.GAME_ID -> chaharBargRunner?.computeRouting(unlockedSecretContextKey)?.toDecision()
+                ?: RoutingDecision(defaultPid)
             else -> RoutingDecision(defaultPid)
         }
     }
+
+    private fun PassAndPlayRunnerRouting.toDecision(): RoutingDecision = RoutingDecision(
+        activePlayerId = activePlayerId,
+        pendingPrivacyPlayerId = pendingPrivacyPlayerId,
+        secretContextKey = secretContextKey,
+        modeLabelFa = modeLabelFa,
+        isMatchFinished = isMatchFinished
+    )
 
     private fun computeMafiaRouting(defaultPid: PlayerId): RoutingDecision {
         val st = mafiaSm?.state ?: return RoutingDecision(defaultPid)
@@ -747,6 +1027,26 @@ class PassAndPlaySessionController {
                 } else null
             } else null
 
+        val runnerRouting = PassAndPlayRunnerRouting(
+            activePlayerId = activeId,
+            pendingPrivacyPlayerId = routing.pendingPrivacyPlayerId,
+            secretContextKey = routing.secretContextKey,
+            modeLabelFa = routing.modeLabelFa,
+            isMatchFinished = routing.isMatchFinished
+        )
+        val localCodenamesKeycard = if (gameId == CodenamesConstants.GAME_ID) {
+            codenamesRunner?.openKeycardIfAllowed(runnerRouting)
+        } else null
+        val localUnoHand = if (gameId == UnoConstants.GAME_ID) {
+            unoRunner?.openHandIfAllowed(runnerRouting).orEmpty()
+        } else emptyList()
+        val localHaftKhabisHand = if (gameId == HaftKhabisConstants.GAME_ID) {
+            haftKhabisRunner?.openHandIfAllowed(runnerRouting).orEmpty()
+        } else emptyList()
+        val localChaharBargHand = if (gameId == ChaharBargConstants.GAME_ID) {
+            chaharBargRunner?.openHandIfAllowed(runnerRouting).orEmpty()
+        } else emptyList()
+
         val participantsMap = LinkedHashMap<PlayerId, RoomParticipant>(orderedPlayerIds.size)
         orderedPlayerIds.forEachIndexed { idx, pid ->
             participantsMap[pid] = RoomParticipant(
@@ -787,6 +1087,14 @@ class PassAndPlaySessionController {
             localSpyRoleCard = localSpyCard,
             activeKhafashiState = khafashiSm?.state,
             activeYogiState = yogiSm?.state,
+            activeCodenamesState = codenamesRunner?.state,
+            localCodenamesKeycard = localCodenamesKeycard,
+            activeUnoState = unoRunner?.state,
+            localUnoHand = localUnoHand,
+            activeHaftKhabisState = haftKhabisRunner?.state,
+            localHaftKhabisHand = localHaftKhabisHand,
+            activeChaharBargState = chaharBargRunner?.state,
+            localChaharBargHand = localChaharBargHand,
             currentMonotonicMs = logicalClockMs,
             syncedTimerRemainingMsByKey = computeSyncedTimerRemainingMs(gameId)
         )
@@ -868,22 +1176,13 @@ class PassAndPlaySessionController {
         logTerm = 1L
     )
 
-    private fun generateEphemeralKeys(
-        ids: List<PlayerId>
-    ): Pair<Map<PlayerId, PrivatePayloadSealer.HpkeRecipientKeyPair>, Map<PlayerId, HpkePublicKey>> {
-        val keyPairs = LinkedHashMap<PlayerId, PrivatePayloadSealer.HpkeRecipientKeyPair>(ids.size)
-        val pubKeys = LinkedHashMap<PlayerId, HpkePublicKey>(ids.size)
-        for (pid in ids) {
-            val kp = PrivatePayloadSealer.generateRecipientKeyPair()
-            keyPairs[pid] = kp
-            pubKeys[pid] = kp.exportPublicKey()
-        }
-        return keyPairs to pubKeys
-    }
-
     private fun clearState() {
         mafiaDealer?.clearSecrets()
         spyDealer?.clearSecrets()
+        codenamesRunner?.clearSecrets()
+        unoRunner?.clearSecrets()
+        haftKhabisRunner?.clearSecrets()
+        chaharBargRunner?.clearSecrets()
         menschSm = null
         dotsSm = null
         mafiaSm = null
@@ -892,6 +1191,10 @@ class PassAndPlaySessionController {
         yogiSm = null
         mafiaDealer = null
         spyDealer = null
+        codenamesRunner = null
+        unoRunner = null
+        haftKhabisRunner = null
+        chaharBargRunner = null
         unlockedSecretContextKey = null
         selectedActivePlayerOverride = null
         lastErrorFa = null

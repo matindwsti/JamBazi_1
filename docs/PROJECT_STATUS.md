@@ -34,7 +34,7 @@
 
 ---
 
-## ۳. وضعیت بازآرایی `LiveSessionRuntimeController` و فازهای ۲۵ تا ۳۷B
+## ۳. وضعیت بازآرایی `LiveSessionRuntimeController` و فازهای ۲۵ تا ۳۷C
 
 طول فعلی `app/src/main/java/com/example/session/LiveSessionRuntimeController.kt`: **۲٬۹۰۰ خط** (کاهش از ~**۶٬۵۰۳ خط**؛ بدون تغییر در پروتکل سیمی Raft، رمزنگاری HPKE/AEAD یا طرح Room). اکنون این کلاس صرفاً به‌عنوان نمای هماهنگ‌کننده (Actor/Transport/Governance Facade) عمل می‌کند.
 
@@ -65,8 +65,8 @@
   - شبکه ۲×۲ بالایی در `HomeScreen` و کاتالوگ ۲×۲ به ترتیب محبوبیت برای ۱۲ بازی، به‌همراه ارتقای بصری `RoomLobbyScreen`.
   - مولد و کارت QR دعوت تمام‌کوتلین و بدون وابستگی خارجی مطابق ISO/IEC 18004 (نسخه‌های ۱ تا ۱۰، سطح تصحیح خطای M) در `RoomInviteQrCode`.
 - **فاز ۲۹ — دورهمی تک‌گوشی آفلاین (`بازی روی یک گوشی` / Pass-and-Play):**
-  - پشتیبانی ۱۰۰٪ آفلاین برای ۶ بازی (`mensch`، `dots_and_boxes`، `mafia`، `spy`، `khafashi`، `yogi`) با بازاستفاده مستقیم از `*StateMachine`ها و صفحات واقعی Compose.
-  - استفاده از `PassAndPlaySessionController` و سپر حریم خصوصی (`PassDeviceHandoffOverlay`) با کلیدهای HPKE موقت درون‌حافظه‌ای برای مافیا و جاسوس (بدون هیچ تأثیر بر نشست‌های شبکه‌ای).
+  - پشتیبانی اولیه آفلاین برای ۶ بازی (`mensch`، `dots_and_boxes`، `mafia`، `spy`، `khafashi`، `yogi`) — گسترش‌یافته به **۱۰ بازی** در فاز ۳۷C — با بازاستفاده مستقیم از `*StateMachine`ها و صفحات واقعی Compose.
+  - استفاده از `PassAndPlaySessionController` و سپر حریم خصوصی (`PassDeviceHandoffOverlay`) با کلیدهای HPKE موقت درون‌حافظه‌ای (بدون هیچ تأثیر بر نشست‌های شبکه‌ای).
 - **فاز ۳۰ (A و B) — بازطراحی بصری تمام‌برداری با `Compose Canvas`:**
   - **۳۰A:** بازطراحی **اونو** (کارت‌های بیضی مورب کلاسیک و دسته سه‌کارته) و **منچ** (تخته گردویی، مهره‌های براق سه‌بعدی و تاس لبه‌دار سه‌بعدی).
   - **۳۰B:** بازطراحی **اسم فامیل** (دفتر خط‌دار فارسی و مهر حرف)، **کدنیمز** (کارت‌های پرونده و مهر جاسوسی)، **یوگی** (کارت‌های رومیزی مصور) و **خفاشی** (فضای شبانه مهتابی و قاب‌های دقیق).
@@ -119,19 +119,22 @@
   - **چهاربرگ (`ChaharBargGameplayScreen.kt`):** حذف برش کارت‌های بالا، تفکیک `cb_wave_badge` به `دور ۱/۲` • `دست X` (رفع BiDi)، افزایش فاصله نشان سور از کارت امتیاز، کنتراست واضح برای دکمه غیرفعال «جمع (۰)» و تفکیک هایلایت آبی-فیروزه‌ای (`0xFF38BDF8`) «آخرین حرکت» از کادر طلایی انتخاب/جمع ۱۱.
   - **منچ (`MenschGameplayScreen.kt`):** انتقال `momentBannerInfo` به لایه شناور `zIndex(8f)` داخل باکس تخته برای حذف کامل پرش عمودی هنگام آوردن ۶ یا زدن مهره، با حفظ کامل مختصات لمس LTR.
   - **خفاشی (`KhafashiVisuals.kt`, `KhafashiGameplayScreen.kt`):** افزودن حاشیه بالای محتوا و کوچک/بالاتر بردن هلال ماه و بال برای عدم برخورد با حروف فارسی RTL، شفاف‌سازی متن «مأموریت بازشده: X از Y» و وسط‌چین‌سازی نوار بازیکنان.
-  - **تنظیمات سریع و جزئیات بازی (`InGameQuickSettingsSheet.kt`, `GameDetailScreen.kt`, `AppRoot.kt`):** افزودن `navigationBarsPadding()` و فاصله انتهایی برای جلوگیری از برش ردیف آخر رنگ میز، و افزودن دکمه «بازی روی یک گوشی («نام بازی»)» (`game_detail_pass_and_play_button`) متصل به `PassAndPlaySetupSheet` برای هر ۶ بازی Pass-and-Play.
+  - **تنظیمات سریع و جزئیات بازی (`InGameQuickSettingsSheet.kt`, `GameDetailScreen.kt`, `AppRoot.kt`):** افزودن `navigationBarsPadding()` و فاصله انتهایی برای جلوگیری از برش ردیف آخر رنگ میز، و افزودن دکمه «بازی روی یک گوشی («نام بازی»)» (`game_detail_pass_and_play_button`) متصل به `PassAndPlaySetupSheet`.
+- **فاز ۳۷C — گسترش Pass-and-Play آفلاین از ۶ به ۱۰ بازی:**
+  - پیاده‌سازی رانرهای ماژولار `PassAndPlayCardAndCodenamesRunners.kt` (`SeatHandoffTracker` یکنواخت + `generateEphemeralPassAndPlayKeys`) با بازاستفاده از ماشین‌های وضعیت و صفحات واقعی فاز ۳۷A/37B: **کدنیمز** (`۴..۱۰` نفر، نمایش کلید سرگروه فقط در `SPYMASTER_CLUE` پس از بازگشایی و `null` سخت‌گیرانه در `OPERATIVE_GUESS`)، **اونو** (`۲..۸` نفر)، **هفت خبیث** (`۲..۶` نفر) و **چهاربرگ** (**دقیقاً ۲ یا ۴ نفر** با `allowedPlayerCounts = listOf(2, 4)` و اعتبارسنجی `IllegalArgumentException`).
+  - حفظ کامل پرده حریم خصوصی آنی، صفرسازی `salt` در `clearSecrets()` و تأیید ثبت خودکار آمار مسابقه برای هر ۴ بازی در `PassAndPlayViewModel` و `CompletedMatchRecordExtractor` (بدون تغییر کد آمار).
 
 ---
 
 ## ۴. آمار دقیق آزمون‌ها و CI
 
-- **فایل‌های آزمون واحد/Robolectric (`app/src/test/`):** **۱۳۰ فایل `.kt`** — **۵۶۰** متد `@Test` (**۵۶۰/۵۶۰ موفق** در **۱۲۹ suite XML**، ۰ خطا، ۰ ناموفق، ۰ ردشده)
+- **فایل‌های آزمون واحد/Robolectric (`app/src/test/`):** **۱۳۱ فایل `.kt`** — **۵۷۰** متد `@Test` (**۵۷۰/۵۷۰ موفق** در **۱۳۰ suite XML**، ۰ خطا، ۰ ناموفق، ۰ ردشده)
 - **فایل‌های آزمون ابزارمند (`app/src/androidTest/`):** **۱ فایل `.kt`** — **۱** متد `@Test`
 - **کامپایل Release (`:app:compileReleaseKotlin`):** **۰ خطا، ۰ هشدار** (`:app:compileReleaseJavaWithJavac`، `:app:mergeDexRelease`، `:app:lintVitalRelease` و `:app:assembleDebug` موفق؛ بدون تغییر در وابستگی‌ها)
 - **اجرای اختیاری R8 (`:app:minifyReleaseWithR8 -Pjambazi.enableMinify=true`):** **موفق** — `mapping.prt` (**۹٬۵۹۱٬۹۹۸ بایت**)، تک‌DEX `classes.dex` (**۸٬۷۰۲٬۷۹۲ بایت**)، `missing_rules.txt` ناموجود.
 - **Android Lint (`:app:lintDebug`):** **۰ خطا، ۰ خطای بحرانی، ۷۴ هشدار غیربحرانی**
-- **بررسی `rememberInfiniteTransition` در `app/src/main`:** صفر مورد جدید در فازهای ۲۵ تا ۳۷B (تنها مورد پیشین: `SyncedCountdown.kt:124`).
-- **خروجی APK دیباگ:** `app/build/outputs/apk/debug/app-debug.apk` (**۴۹٬۳۴۸٬۸۷۱ بایت**)
+- **بررسی `rememberInfiniteTransition` در `app/src/main`:** صفر مورد جدید در فازهای ۲۵ تا ۳۷C (تنها مورد پیشین: `SyncedCountdown.kt:124`).
+- **خروجی APK دیباگ:** `app/build/outputs/apk/debug/app-debug.apk` (**۴۹٬۳۵۲٬۲۵۱ بایت**)
 - **CI (`.github/workflows/android-ci.yml`):**
   - اجرا: `:app:testDebugUnitTest :app:assembleDebug :app:lintDebug`
   - بررسی بدون امضای Release: `:app:compileReleaseKotlin :app:compileReleaseJavaWithJavac :app:mergeDexRelease :app:lintVitalRelease`

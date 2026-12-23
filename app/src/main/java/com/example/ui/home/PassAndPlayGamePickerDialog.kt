@@ -27,6 +27,8 @@ import androidx.compose.material.icons.filled.Casino
 import androidx.compose.material.icons.filled.GridOn
 import androidx.compose.material.icons.filled.Groups
 import androidx.compose.material.icons.filled.DarkMode
+import androidx.compose.material.icons.filled.GridView
+import androidx.compose.material.icons.filled.Layers
 import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material.icons.filled.PhoneAndroid
 import androidx.compose.material.icons.filled.PlayArrow
@@ -34,6 +36,8 @@ import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material.icons.filled.SelfImprovement
 import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material.icons.filled.Shuffle
+import androidx.compose.material.icons.filled.Style
+import androidx.compose.material.icons.filled.ViewCarousel
 import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -68,11 +72,15 @@ import androidx.compose.ui.unit.dp
 import com.example.core.util.PersianDigits
 import com.example.domain.model.PartyShuffleEngine
 import com.example.domain.model.SavedPartyRoster
+import com.example.game.chaharbarg.ChaharBargConstants
+import com.example.game.codenames.CodenamesConstants
 import com.example.game.dotsandboxes.DotsAndBoxesConstants
+import com.example.game.haftkhabis.HaftKhabisConstants
 import com.example.game.khafashi.KhafashiConstants
 import com.example.game.mafia.MafiaConstants
 import com.example.game.mensch.MenschConstants
 import com.example.game.spy.SpyConstants
+import com.example.game.uno.UnoConstants
 import com.example.game.yogi.YogiConstants
 import com.example.ui.components.GameQuickGuideSheet
 import com.example.ui.components.SavePartyRosterDialog
@@ -105,10 +113,22 @@ data class PassAndPlayGameOption(
     val defaultPlayers: Int,
     val mode: PassAndPlayMode,
     val descriptionFa: String,
-    val icon: ImageVector
+    val icon: ImageVector,
+    val allowedPlayerCounts: List<Int>? = null
 ) {
     val playerCountFa: String
-        get() = "${PersianDigits.format(minPlayers)} تا ${PersianDigits.format(maxPlayers)} نفر"
+        get() = if (!allowedPlayerCounts.isNullOrEmpty()) {
+            when (allowedPlayerCounts.size) {
+                1 -> "${PersianDigits.format(allowedPlayerCounts.first())} نفر"
+                2 -> "${PersianDigits.format(allowedPlayerCounts[0])} یا ${PersianDigits.format(allowedPlayerCounts[1])} نفر"
+                else -> allowedCountsLabel(allowedPlayerCounts)
+            }
+        } else {
+            "${PersianDigits.format(minPlayers)} تا ${PersianDigits.format(maxPlayers)} نفر"
+        }
+
+    private fun allowedCountsLabel(counts: List<Int>): String =
+        counts.joinToString("، ") { PersianDigits.format(it) } + " نفر"
 }
 
 val PASS_AND_PLAY_GAME_OPTIONS: List<PassAndPlayGameOption> = listOf(
@@ -171,6 +191,47 @@ val PASS_AND_PLAY_GAME_OPTIONS: List<PassAndPlayGameOption> = listOf(
         mode = PassAndPlayMode.PASS_WITH_ROLE_SHIELD,
         descriptionFa = "کشیدن کارت حرکتی و چالش تعادل با نمایش محرمانه",
         icon = Icons.Filled.SelfImprovement
+    ),
+    PassAndPlayGameOption(
+        gameId = CodenamesConstants.GAME_ID,
+        titleFa = "کدنیمز",
+        minPlayers = 4,
+        maxPlayers = 10,
+        defaultPlayers = 4,
+        mode = PassAndPlayMode.PASS_WITH_ROLE_SHIELD,
+        descriptionFa = "نمایش محرمانه نقشه برای سرگروه و تابلوی مشترک حدس برای تیم‌ها",
+        icon = Icons.Filled.GridView
+    ),
+    PassAndPlayGameOption(
+        gameId = UnoConstants.GAME_ID,
+        titleFa = "اونو",
+        minPlayers = 2,
+        maxPlayers = 8,
+        defaultPlayers = 4,
+        mode = PassAndPlayMode.PASS_WITH_ROLE_SHIELD,
+        descriptionFa = "چرخش گوشی با پرده حریم خصوصی برای نمایش دست هر بازیکن",
+        icon = Icons.Filled.Style
+    ),
+    PassAndPlayGameOption(
+        gameId = HaftKhabisConstants.GAME_ID,
+        titleFa = "هفت خبیث",
+        minPlayers = 2,
+        maxPlayers = 6,
+        defaultPlayers = 4,
+        mode = PassAndPlayMode.PASS_WITH_ROLE_SHIELD,
+        descriptionFa = "بازی کارتی سریع با نمایش محرمانه دست در هر نوبت",
+        icon = Icons.Filled.Layers
+    ),
+    PassAndPlayGameOption(
+        gameId = ChaharBargConstants.GAME_ID,
+        titleFa = "چهاربرگ",
+        minPlayers = 2,
+        maxPlayers = 4,
+        defaultPlayers = 4,
+        mode = PassAndPlayMode.PASS_WITH_ROLE_SHIELD,
+        descriptionFa = "پاسور کلاسیک ایرانی با محافظت از دست هر بازیکن (۲ یا ۴ نفر)",
+        icon = Icons.Filled.ViewCarousel,
+        allowedPlayerCounts = listOf(2, 4)
     )
 )
 
@@ -519,9 +580,20 @@ fun PassAndPlaySetupSheet(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
+                        val allowedCounts = option.allowedPlayerCounts?.sorted()
+                        val prevCount = if (allowedCounts != null) {
+                            allowedCounts.lastOrNull { it < playerCount }
+                        } else {
+                            (playerCount - 1).takeIf { it >= option.minPlayers }
+                        }
+                        val nextCount = if (allowedCounts != null) {
+                            allowedCounts.firstOrNull { it > playerCount }
+                        } else {
+                            (playerCount + 1).takeIf { it <= option.maxPlayers }
+                        }
                         IconButton(
-                            onClick = { if (playerCount > option.minPlayers) playerCount-- },
-                            enabled = playerCount > option.minPlayers,
+                            onClick = { if (prevCount != null) playerCount = prevCount },
+                            enabled = prevCount != null,
                             modifier = Modifier
                                 .size(48.dp)
                                 .testTag("pass_and_play_count_minus")
@@ -538,8 +610,8 @@ fun PassAndPlaySetupSheet(
                             modifier = Modifier.testTag("pass_and_play_count_value")
                         )
                         IconButton(
-                            onClick = { if (playerCount < option.maxPlayers) playerCount++ },
-                            enabled = playerCount < option.maxPlayers,
+                            onClick = { if (nextCount != null) playerCount = nextCount },
+                            enabled = nextCount != null,
                             modifier = Modifier
                                 .size(48.dp)
                                 .testTag("pass_and_play_count_plus")
@@ -569,7 +641,13 @@ fun PassAndPlaySetupSheet(
                         savedRosters.forEach { roster ->
                             Surface(
                                 onClick = {
-                                    val targetCount = roster.playerNames.size.coerceIn(option.minPlayers, option.maxPlayers)
+                                    val allowedCounts = option.allowedPlayerCounts?.sorted()
+                                    val targetCount = if (allowedCounts != null) {
+                                        allowedCounts.lastOrNull { it <= roster.playerNames.size }
+                                            ?: allowedCounts.first()
+                                    } else {
+                                        roster.playerNames.size.coerceIn(option.minPlayers, option.maxPlayers)
+                                    }
                                     playerCount = targetCount
                                     for (idx in 0 until targetCount) {
                                         playerNames[idx] = roster.playerNames.getOrNull(idx)
