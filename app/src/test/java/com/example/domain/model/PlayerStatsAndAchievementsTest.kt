@@ -186,6 +186,83 @@ class PlayerStatsAndAchievementsTest {
     }
 
     @Test
+    fun archiveRetention_preservesWinStreakAcross200RecordEvictionBoundary() {
+        var archive = PlayerStatsArchive()
+        // #3..#10 are 8 consecutive wins: after 205 records, #1..#5 are evicted (trailingWinStreak = 3)
+        // and #6..#205 are retained (leading 5 wins merge with evicted tail -> bestWinStreak = 8).
+        for (i in 1..205) {
+            val isWin = i in 3..10
+            archive = archive.record(
+                PlayerMatchRecord(
+                    matchId = "boundary_$i",
+                    gameId = "hokm",
+                    mode = MatchPlayMode.SOLO_AI,
+                    didLocalPlayerWin = isWin,
+                    winnerDisplayName = "بازیکن",
+                    playerCount = 4,
+                    botDifficulty = BotDifficulty.MEDIUM,
+                    completedAtEpochMs = i.toLong()
+                )
+            ).first
+        }
+        val midStats = PlayerStatsArchiveJsonCodec.decode(PlayerStatsArchiveJsonCodec.encode(archive)).computeStats()
+        assertEquals(200, archive.records.size)
+        assertEquals(3, archive.lifetimeCounters.evictedTrailingWinStreak)
+        assertEquals(8, midStats.bestWinStreak)
+        assertEquals(0, midStats.currentWinStreak)
+
+        // Second check: active win streak starting at #198 and continuing through #400 (203 wins).
+        var streakArchive = PlayerStatsArchive()
+        for (i in 1..205) {
+            streakArchive = streakArchive.record(
+                PlayerMatchRecord(
+                    matchId = "allwin_$i",
+                    gameId = "dots_and_boxes",
+                    mode = MatchPlayMode.SOLO_AI,
+                    didLocalPlayerWin = i >= 198 || i <= 5,
+                    winnerDisplayName = "بازیکن",
+                    playerCount = 2,
+                    botDifficulty = BotDifficulty.HARD,
+                    completedAtEpochMs = i.toLong()
+                )
+            ).first
+        }
+        // Evicted: #1..#5 (all wins -> trailingWinStreak = 5, best = 5).
+        // Retained: #6..#197 (losses -> resets current streak), #198..#205 (8 wins).
+        val afterFirst = streakArchive.computeStats()
+        assertEquals(5, streakArchive.lifetimeCounters.evictedTrailingWinStreak)
+        assertEquals(8, afterFirst.currentWinStreak)
+        assertEquals(8, afterFirst.bestWinStreak)
+
+        // Now record #206..#400 as wins (195 more wins -> #198..#400 is a 203-win streak crossing eviction!).
+        for (i in 206..400) {
+            streakArchive = streakArchive.record(
+                PlayerMatchRecord(
+                    matchId = "allwin_$i",
+                    gameId = "dots_and_boxes",
+                    mode = MatchPlayMode.SOLO_AI,
+                    didLocalPlayerWin = true,
+                    winnerDisplayName = "بازیکن",
+                    playerCount = 2,
+                    botDifficulty = BotDifficulty.HARD,
+                    completedAtEpochMs = i.toLong()
+                )
+            ).first
+        }
+        val decoded = PlayerStatsArchiveJsonCodec.decode(PlayerStatsArchiveJsonCodec.encode(streakArchive))
+        assertEquals(3, decoded.lifetimeCounters.evictedTrailingWinStreak) // #198, #199, #200 evicted!
+        val finalStats = decoded.computeStats()
+        assertEquals(203, finalStats.currentWinStreak)
+        assertEquals(203, finalStats.bestWinStreak)
+
+        // Backward-compatibility check: legacy JSON missing "ts" decodes cleanly with trailingWinStreak = 0
+        val legacyJson = """{"v":1,"c":{"m":5,"w":5,"bs":5,"pp":0,"ln":0,"hw":0,"cw":0,"sd":0,"gp":{"hokm":5},"gw":{"hokm":5},"ug":["hokm"]},"r":[]}"""
+        val legacyDecoded = PlayerStatsArchiveJsonCodec.decode(legacyJson)
+        assertEquals(0, legacyDecoded.lifetimeCounters.evictedTrailingWinStreak)
+        assertEquals(5, legacyDecoded.computeStats().bestWinStreak)
+    }
+
+    @Test
     fun inMemoryPreferencesRepository_recordsDeduplicatesAndClearsArchive() = runBlocking {
         val repo = InMemoryAppPreferencesRepository()
         val rec = PlayerMatchRecord(

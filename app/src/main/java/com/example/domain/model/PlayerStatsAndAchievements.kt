@@ -52,6 +52,7 @@ data class PlayerLifetimeCounters(
     val evictedMatches: Int = 0,
     val evictedWins: Int = 0,
     val evictedBestWinStreak: Int = 0,
+    val evictedTrailingWinStreak: Int = 0,
     val evictedPassAndPlayMatches: Int = 0,
     val evictedLocalNetworkMatches: Int = 0,
     val evictedHardBotWins: Int = 0,
@@ -132,7 +133,7 @@ data class PlayerStatsArchive(
             var hardBotWins = base.evictedHardBotWins
             var cardWins = base.evictedCardGameWins
             var socialMatches = base.evictedSocialDetectiveMatches
-            var runningStreak = 0
+            var runningStreak = base.evictedTrailingWinStreak
             var bestStreak = base.evictedBestWinStreak
 
             val chronological = evicted.sortedWith(
@@ -165,6 +166,7 @@ data class PlayerStatsArchive(
                 evictedMatches = total,
                 evictedWins = wins,
                 evictedBestWinStreak = bestStreak,
+                evictedTrailingWinStreak = runningStreak,
                 evictedPassAndPlayMatches = passAndPlay,
                 evictedLocalNetworkMatches = localNetwork,
                 evictedHardBotWins = hardBotWins,
@@ -287,7 +289,7 @@ object PlayerStatsEngine {
         var cardWins = counters.evictedCardGameWins
         var socialMatches = counters.evictedSocialDetectiveMatches
         var bestStreak = counters.evictedBestWinStreak
-        var runningStreak = 0
+        var runningStreak = counters.evictedTrailingWinStreak
 
         val chronological = archive.records.sortedWith(
             compareBy<PlayerMatchRecord> { it.completedAtEpochMs }.thenBy { it.matchId }
@@ -441,6 +443,7 @@ object PlayerStatsArchiveJsonCodec {
         append("\"m\":").append(c.evictedMatches)
         append(",\"w\":").append(c.evictedWins)
         append(",\"bs\":").append(c.evictedBestWinStreak)
+        append(",\"ts\":").append(c.evictedTrailingWinStreak)
         append(",\"pp\":").append(c.evictedPassAndPlayMatches)
         append(",\"ln\":").append(c.evictedLocalNetworkMatches)
         append(",\"hw\":").append(c.evictedHardBotWins)
@@ -480,6 +483,7 @@ object PlayerStatsArchiveJsonCodec {
                     evictedMatches = countersMap.intOrZero("m"),
                     evictedWins = countersMap.intOrZero("w"),
                     evictedBestWinStreak = countersMap.intOrZero("bs"),
+                    evictedTrailingWinStreak = countersMap.intOrZero("ts"),
                     evictedPassAndPlayMatches = countersMap.intOrZero("pp"),
                     evictedLocalNetworkMatches = countersMap.intOrZero("ln"),
                     evictedHardBotWins = countersMap.intOrZero("hw"),

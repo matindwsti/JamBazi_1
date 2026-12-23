@@ -52,7 +52,9 @@ object UnoBotAi {
             }
         }
         if (difficulty == BotDifficulty.EASY && sideColors.size >= 2) {
-            val seed = hand.fold(23) { acc, e -> acc * 31 + e.card.hashCode() }
+            val seed = hand.fold(23) { acc, e ->
+                acc * 31 + (e.card.color.ordinal * 41 + e.card.value.ordinal)
+            }
             if (deterministicBucket(seed) < 45) {
                 val ordered = counts.entries.sortedBy { it.value }
                 return ordered[deterministicHash(seed + 5) % (ordered.size - 1)].key
@@ -332,6 +334,15 @@ object UnoBotAi {
             if (deterministicBucket(seed) < 45) {
                 val ordered = scored.sortedBy { it.second }
                 return ordered[deterministicHash(seed + 17) % (ordered.size - 1)].first
+            }
+        } else if (difficulty == BotDifficulty.MEDIUM && remainingAfterPlay > 0 && state.turnCounter > 0 && scored.size >= 2) {
+            val seed = state.roundIndex * 73856093 xor
+                (state.turnCounter * 19349663) xor
+                (botId.value.hashCode() * 83492791) xor
+                (scored.size * 297121507)
+            if (deterministicBucket(seed) < 18) {
+                val ordered = scored.sortedBy { it.second }
+                return ordered[deterministicHash(seed + 37) % (ordered.size - 1)].first
             }
         }
         return scored.maxByOrNull { it.second }?.first ?: legalCards.first()

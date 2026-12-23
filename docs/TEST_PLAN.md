@@ -87,10 +87,20 @@
 - کامپایل بسته دیباگ و اجرای آزمون‌ها (ویندوز): `gradlew.bat :app:assembleDebug :app:testDebugUnitTest :app:lintDebug --console=plain`
 - بررسی Release در CI بدون keystore انتشار: `./gradlew :app:compileReleaseKotlin :app:compileReleaseJavaWithJavac :app:mergeDexRelease :app:lintVitalRelease --console=plain`
 
-### ۲.۱ وضعیت به‌روز مجموعه آزمون مخزن (هم‌گام با `docs/PROJECT_STATUS.md` — فازهای ۲۵ تا ۳۳B)
-- شمارش واقعی فایل‌ها و متدها در مخزن: **۱۲۱ فایل تست واحد/Robolectric (`۵۲۱` متد `@Test`؛ ۵۲۱/۵۲۱ موفق در ۱۲۰ suite XML، ۰ خطا، ۰ ناموفق، ۰ ردشده)** + **۱ فایل `androidTest` (`۱` متد `@Test`)**.
-- وضعیت ساخت و Lint: `:app:compileReleaseKotlin` با **۰ خطا و ۰ هشدار**؛ `:app:lintDebug` با **۰ خطا و ۷۴ هشدار غیربحرانی** (**۰ هشدار `ApplySharedPref`** پس از بازگردانی `commit()` هم‌گام و بررسی‌شده با `@SuppressLint("ApplySharedPref")` در `AndroidKeyStoreIdentityStore.kt`)؛ `:app:assembleDebug` موفق و بدون تغییر در وابستگی‌ها.
-- بررسی انیمیشن‌های نامحدود در `app/src/main`: صفر مورد جدید `rememberInfiniteTransition` در فازهای ۲۵ تا ۳۳B (تنها مورد فعال پیشین: `SyncedCountdown.kt:124`).
+### ۲.۱ وضعیت به‌روز مجموعه آزمون مخزن (هم‌گام با `docs/PROJECT_STATUS.md` — فازهای ۲۵ تا ۳۴B)
+- شمارش واقعی فایل‌ها و متدها در مخزن: **۱۲۴ فایل تست واحد/Robolectric (`۵۳۳` متد `@Test`؛ ۵۳۳/۵۳۳ موفق در ۱۲۳ suite XML، ۰ خطا، ۰ ناموفق، ۰ ردشده؛ راستی‌آزمایی هدفمند پس از پاک‌سازی خط ۱۲۹ `CompletedMatchRecordExtractor.kt` نیز موفق)** + **۱ فایل `androidTest` (`۱` متد `@Test`)**.
+- وضعیت ساخت و Lint: `:app:compileReleaseKotlin` با **۰ خطا و ۰ هشدار**؛ `:app:lintDebug` با **۰ خطا، ۰ بحرانی و ۷۴ هشدار غیربحرانی**؛ `:app:assembleDebug` موفق (`۴۸٬۹۶۹٬۳۱۳` بایت) و بدون تغییر در وابستگی‌ها.
+- بررسی انیمیشن‌های نامحدود در `app/src/main`: صفر مورد جدید `rememberInfiniteTransition` در فازهای ۲۵ تا ۳۴B (تنها مورد فعال پیشین: `SyncedCountdown.kt:124`).
+- مجموعه‌های جدید و گسترش‌یافته فاز ۳۴A و ۳۴B:
+  - `PlayerStatsAndAchievementsTest` (شامل آزمون مرزی `archiveRetention_preservesWinStreakAcross200RecordEvictionBoundary` برای حفظ زنجیره برد در مرز حذف رکورد ۲۰۰ام و سازگاری عقب‌رو با JSON قدیمی بدون `"ts"`)
+  - `PlayerProfileAndStatsRobolectricTest` (صفحه پروفایل، آمار، فیلتر تاریخچه یکپارچه و دستاوردها در نمای فارسی RTL)
+  - `BotDifficultyStatisticalBenchmarkTest` (**۶ بازی × ۳ جفت سطح × ۱۲۰ مسابقه جابه‌جایی صندلی = ۲٬۱۶۰ مسابقه واقعی** با ماشین‌های وضعیت، تولیدکننده قرعه و بررسی تعهد `CardDeckCommitment.verifySlotCommitment`؛ **۰ حرکت غیرقانونی**؛ زمان اجرا **۴٫۹۷ ثانیه** مستقل / **۶٫۸۹۶ ثانیه** درون اجرای کامل):
+    - `dots_and_boxes` (۵×۵): `HARD vs EASY = 100.0%` | `MEDIUM vs EASY = 100.0%` | `HARD vs MEDIUM = 100.0%`
+    - `hokm` (۴ نفره ۲×۲ تا ۳ دست): `80.8%` | `75.0%` | `61.7%`
+    - `chahar_barg` (۲ نفره کلاسیک ۶۲): `84.2%` | `80.0%` | `65.0%`
+    - `uno` (۲ نفره کلاسیک تا ۱۵۰): `79.2%` | `72.5%` | `57.5%`
+    - `haft_khabis` (۲ نفره استاندارد ایران، سقف ۶۰): `70.0%` | `61.7%` | `56.7%`
+    - `mensch` (۲ نفره): `68.3%` | `63.3%` | `67.5%`
 - مجموعه‌های جدید و گسترش‌یافته فاز ۳۳A و ۳۳B:
   - `AndroidKeyStoreIdentityStoreRobolectricTest` (**۶/۶ موفق**؛ افزودن ۲ آزمون دیدپذیری فوری حذف هم‌گام روی نمونه تازه و بازآفرینی کلید)
   - `PassAndPlayTimersAndViewModelTest` (**۶/۶ موفق**؛ `PassAndPlayViewModel`، اعلان مرگ فرآیند بدون نشت راز، تیکینگ یکنواخت مافیا/جاسوس و توقف در قفل حریم خصوصی)

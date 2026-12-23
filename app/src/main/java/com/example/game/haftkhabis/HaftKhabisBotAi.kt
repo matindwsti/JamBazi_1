@@ -147,6 +147,17 @@ object HaftKhabisBotAi {
                 } else {
                     scored.maxByOrNull { it.second }?.first ?: legalPlays.first()
                 }
+            } else if (difficulty == BotDifficulty.MEDIUM && state.turnCounter > 0 && scored.size >= 2) {
+                val seed = state.roundIndex * 73856093 xor
+                    (state.turnCounter * 19349663) xor
+                    (botId.value.hashCode() * 83492791) xor
+                    (scored.size * 297121507)
+                if (deterministicBucket(seed) < 18) {
+                    val ordered = scored.sortedBy { it.second }
+                    ordered[deterministicHash(seed + 29) % (ordered.size - 1)].first
+                } else {
+                    scored.maxByOrNull { it.second }?.first ?: legalPlays.first()
+                }
             } else {
                 scored.maxByOrNull { it.second }?.first ?: legalPlays.first()
             }
@@ -202,20 +213,27 @@ object HaftKhabisBotAi {
         var score = 0
         val remaining = handEntries.filter { it.slotRef != entry.slotRef }
 
-        // همیشه کارت‌های عادی را بر سرباز (تغییر خال) اولویت بده تا سرباز برای نجات یا ۲× ذخیره بماند
+        // همیشه کارت‌های عادی را بر سرباز (تغییر خال) اولویت بده تا سرباز برای نجات ذخیره بماند،
+        // اما در دست کوچک از نگهداشتن کارت پرجریمه خودداری کن.
         if (card.rank == PlayingRank.JACK) {
-            score -= if (isHard) 95 else 60
+            score -= when {
+                isHard && handEntries.size <= 3 -> 28
+                isHard -> 65
+                else -> 60
+            }
         } else {
-            score += if (isHard) 50 else 40
+            score += if (isHard) 45 else 40
         }
 
         // خال‌هایی که در بقیه دست بیشتر تکرار شده‌اند را تقویت کن تا کنترل دست حفظ شود
-        score += scoreSuitSupport(entry, remaining) * if (isHard) 20 else 14
+        score += scoreSuitSupport(entry, remaining) * if (isHard) 24 else 14
 
-        // در حالت امتیاز منفی، رها شدن از کارت‌های پرارزش با امتیاز منفی زیاد مهم‌تر است
+        // رها شدن سریع‌تر از کارت‌های پرجریمه در پایان دست (مخصوصاً در حالت حرفه‌ای)
         val penaltyWeight = when {
             config.mode == HaftKhabisMode.NEGATIVE_POINTS && isHard -> 3
             config.mode == HaftKhabisMode.NEGATIVE_POINTS -> 2
+            isHard && minOpponentCount <= 3 -> 3
+            isHard -> 2
             else -> 1
         }
         score += HaftKhabisMatchState.cardPenaltyPoints(card) * penaltyWeight
@@ -226,19 +244,25 @@ object HaftKhabisBotAi {
         when (card.rank) {
             PlayingRank.EIGHT -> {
                 if (config.enableEightExtraTurn && remaining.any { it.card.suit == card.suit || it.card.rank == PlayingRank.EIGHT }) {
-                    score += if (isHard) 50 else 34
+                    score += if (isHard) 72 else 34
+                } else if (isHard && config.enableEightExtraTurn) {
+                    score += 20
                 }
             }
             PlayingRank.SEVEN -> {
                 score += if (threatNext) {
-                    if (isHard) 54 else 38
+                    if (isHard) 68 else 38
+                } else if (isHard) {
+                    if (handEntries.size <= 3) 40 else 22
                 } else {
-                    if (isHard) -12 else 16
+                    16
                 }
             }
             PlayingRank.ACE -> {
                 score += if (threatNext) {
-                    if (isHard) 46 else 34
+                    if (isHard) 58 else 34
+                } else if (isHard) {
+                    24
                 } else {
                     14
                 }
@@ -246,14 +270,22 @@ object HaftKhabisBotAi {
             PlayingRank.TWO -> {
                 if (config.enableTwoTargetPenalty) {
                     score += if (threatAny) {
-                        if (isHard) 42 else 30
+                        if (isHard) 56 else 30
+                    } else if (isHard) {
+                        22
                     } else {
                         12
                     }
                 }
             }
             PlayingRank.TEN -> {
-                score += if (threatNext) 22 else 8
+                score += if (threatNext) {
+                    if (isHard) 36 else 22
+                } else if (isHard) {
+                    16
+                } else {
+                    8
+                }
             }
             else -> Unit
         }

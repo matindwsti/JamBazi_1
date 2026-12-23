@@ -126,7 +126,7 @@ object CompletedMatchRecordExtractor {
         val mode = if (hasBotPlayer) MatchPlayMode.SOLO_AI else MatchPlayMode.LOCAL_NETWORK
         val localPlayerId = snapshot.localPlayerId
         val winners = standings.filter { it.rank == 1 }
-        val didLocalWin = localPlayerId != null && winners.any { it.playerId == localPlayerId }
+        val didLocalWin = winners.any { it.playerId == localPlayerId }
         val winnerDisplayName = winners
             .map { st ->
                 participants[st.playerId]?.displayName

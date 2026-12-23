@@ -53,6 +53,10 @@ object ChaharBargBotAi {
         val myClubCount = matchState.capturedCardsByScorer[myScorerKey]
             .orEmpty()
             .count { it.suit == PlayingSuit.CLUBS }
+        val oppClubCount = matchState.capturedCardsByScorer
+            .filterKeys { it != myScorerKey }
+            .values
+            .maxOfOrNull { cards -> cards.count { it.suit == PlayingSuit.CLUBS } } ?: 0
         val opponentHasSur = matchState.normalSurCountsByScorer.any { (k, c) -> k != myScorerKey && c > 0 }
         val tableByRef = matchState.tableCards.associateBy { it.slotRef }
         val isLastWave = matchState.totalWavesInHand > 0 && matchState.currentWaveIndex >= matchState.totalWavesInHand
@@ -77,6 +81,7 @@ object ChaharBargBotAi {
                         capturedCards = capturedCards,
                         remainingTableAfter = matchState.tableCards.size - subset.size,
                         myClubCount = myClubCount,
+                        oppClubCount = oppClubCount,
                         opponentHasSur = opponentHasSur,
                         config = matchState.config,
                         isLastWave = isLastWave,
@@ -93,6 +98,7 @@ object ChaharBargBotAi {
                     droppedCard = entry.card,
                     tableCards = matchState.tableCards.map { it.card },
                     myClubCount = myClubCount,
+                    oppClubCount = oppClubCount,
                     opponentExposedRanks = opponentExposedRanks,
                     difficulty = difficulty
                 )
@@ -113,6 +119,17 @@ object ChaharBargBotAi {
                 if (deterministicBucket(seed) < 45) {
                     val ordered = candidates.sortedBy { it.second }
                     val pickIdx = deterministicHash(seed + 19) % (ordered.size - 1)
+                    return ordered[pickIdx].first
+                }
+            } else if (difficulty == BotDifficulty.MEDIUM && matchState.turnCounter > 0 && candidates.size >= 2) {
+                val seed = matchState.handIndex * 73856093 xor
+                    (matchState.currentWaveIndex * 19349663) xor
+                    (matchState.turnCounter * 83492791) xor
+                    (myPlayerId.value.hashCode() * 297121507) xor
+                    (handEntries.size * 49979687)
+                if (deterministicBucket(seed) < 18) {
+                    val ordered = candidates.sortedBy { it.second }
+                    val pickIdx = deterministicHash(seed + 31) % (ordered.size - 1)
                     return ordered[pickIdx].first
                 }
             }
@@ -140,6 +157,7 @@ object ChaharBargBotAi {
         capturedCards: List<StandardPlayingCard>,
         remainingTableAfter: Int,
         myClubCount: Int,
+        oppClubCount: Int,
         opponentHasSur: Boolean,
         config: ChaharBargConfig,
         isLastWave: Boolean,
@@ -168,34 +186,37 @@ object ChaharBargBotAi {
             }
         }
 
+        val clubsRaceStillLive = myClubCount < 7 && oppClubCount < 7
         // ارزش کارت‌های جمع‌شده + خود کارت بازی‌شده
         for (card in allWon) {
-            if (card.rank == PlayingRank.TEN && card.suit == PlayingSuit.DIAMONDS) score += if (isHard) 4_500 else 3_200
-            if (card.rank == PlayingRank.TWO && card.suit == PlayingSuit.CLUBS) score += if (isHard) 3_200 else 2_200
-            if (card.rank == PlayingRank.ACE) score += if (isHard) 1_300 else 950
-            if (card.rank == PlayingRank.JACK) score += if (isHard) 1_200 else 900
+            if (card.rank == PlayingRank.TEN && card.suit == PlayingSuit.DIAMONDS) score += if (isHard) 4_800 else 3_200
+            if (card.rank == PlayingRank.TWO && card.suit == PlayingSuit.CLUBS) score += if (isHard) 3_400 else 2_200
+            if (card.rank == PlayingRank.ACE) score += if (isHard) 1_400 else 950
+            if (card.rank == PlayingRank.JACK) score += if (isHard) 1_300 else 900
             if (card.suit == PlayingSuit.CLUBS) {
-                score += if (myClubCount < 7) {
-                    if (isHard) 1_300 else 900
-                } else {
-                    120
+                score += when {
+                    isHard && clubsRaceStillLive && oppClubCount >= 5 -> 1_850
+                    isHard && clubsRaceStillLive -> 1_400
+                    isHard -> 40 // رقابت ۷ گشنیز تمام شده است
+                    myClubCount < 7 -> 900
+                    else -> 120
                 }
             }
         }
 
         // پاداش جزئی به جمع‌های چندکارتی (پیشروی سریع‌تر در تعداد برگ و گشنیز)
-        score += capturedCards.size * if (isHard) 110 else 75
+        score += capturedCards.size * if (isHard) 130 else 75
 
         // اگر با سرباز فقط کارت‌های بی‌ارزش تک‌تایی جمع می‌شود، کمی میل به نگهداشتن سرباز داشته باش
         if (playedCard.rank == PlayingRank.JACK) {
             val capturedHighValue = capturedCards.any {
-                it.suit == PlayingSuit.CLUBS ||
+                (it.suit == PlayingSuit.CLUBS && (!isHard || clubsRaceStillLive)) ||
                     it.rank == PlayingRank.ACE ||
                     it.rank == PlayingRank.JACK ||
                     (it.rank == PlayingRank.TEN && it.suit == PlayingSuit.DIAMONDS)
             }
             if (!capturedHighValue && capturedCards.size <= 1) {
-                score -= if (isHard) 1_100 else 700
+                score -= if (isHard) 1_750 else 700
             }
         }
 
@@ -206,33 +227,45 @@ object ChaharBargBotAi {
         droppedCard: StandardPlayingCard,
         tableCards: List<StandardPlayingCard>,
         myClubCount: Int,
+        oppClubCount: Int,
         opponentExposedRanks: Set<PlayingRank>,
         difficulty: BotDifficulty
     ): Int {
         val isHard = difficulty == BotDifficulty.HARD
+        val clubsRaceStillLive = myClubCount < 7 && oppClubCount < 7
         var score = 0
-        if (droppedCard.rank == PlayingRank.TEN && droppedCard.suit == PlayingSuit.DIAMONDS) score -= if (isHard) 8_000 else 6_000
-        if (droppedCard.rank == PlayingRank.TWO && droppedCard.suit == PlayingSuit.CLUBS) score -= if (isHard) 5_500 else 4_000
-        if (droppedCard.rank == PlayingRank.JACK) score -= if (isHard) 3_400 else 2_600
-        if (droppedCard.rank == PlayingRank.ACE) score -= if (isHard) 2_500 else 1_900
+        if (droppedCard.rank == PlayingRank.TEN && droppedCard.suit == PlayingSuit.DIAMONDS) score -= if (isHard) 8_500 else 6_000
+        if (droppedCard.rank == PlayingRank.TWO && droppedCard.suit == PlayingSuit.CLUBS) score -= if (isHard) 6_000 else 4_000
+        if (droppedCard.rank == PlayingRank.JACK) score -= if (isHard) 3_800 else 2_600
+        if (droppedCard.rank == PlayingRank.ACE) score -= if (isHard) 2_800 else 1_900
         if (droppedCard.suit == PlayingSuit.CLUBS) {
-            score -= if (myClubCount < 7) {
-                if (isHard) 1_300 else 900
-            } else {
-                180
+            score -= when {
+                isHard && clubsRaceStillLive && oppClubCount >= 5 -> 1_800
+                isHard && clubsRaceStillLive -> 1_400
+                isHard -> 40
+                myClubCount < 7 -> 900
+                else -> 180
             }
         }
 
         // پرهیز از انداختن کارت عددی <= ۱۰ روی زمین خالی که سور آسان می‌دهد
         if (tableCards.isEmpty() && droppedCard.rank.numericOrder in 1..10) {
-            score -= if (isHard) 2_800 else 1_800
+            score -= if (isHard) 3_200 else 1_800
         }
 
         // اگر مجموع جدید زمین به ≤ ۱۱ برسد ریسک سور حریف در نوبت بعد بالا می‌رود
         val numericAfter = tableCards.filter { it.rank.numericOrder in 1..10 }.sumOf { it.rank.numericOrder } +
             (if (droppedCard.rank.numericOrder in 1..10) droppedCard.rank.numericOrder else 0)
         if (droppedCard.rank.numericOrder in 1..10 && numericAfter in 1..10) {
-            score -= if (isHard) 900 else 450
+            score -= if (isHard) 1_400 else 450
+        }
+
+        // در حالت حرفه‌ای: اگر با انداختن این برگ مجموع زمین دقیقاً به ۱۱ یا ≤ ۱۱ می‌رسد و یک کارت شاه/بی‌بی هم نیست، جریمه بیشتری بده
+        if (isHard && tableCards.size == 1 && droppedCard.rank.numericOrder in 1..10) {
+            val tableRank = tableCards.first().rank
+            if (tableRank.numericOrder in 1..10 && tableRank.numericOrder + droppedCard.rank.numericOrder <= 10) {
+                score -= 1_100
+            }
         }
 
         // اگر کارت روباز حریف می‌تواند بلافاصله این کارت را جمع کند
@@ -245,7 +278,7 @@ object ChaharBargBotAi {
             }
         }
         if (matchingRank != null && matchingRank in opponentExposedRanks) {
-            score -= if (isHard) 1_400 else 750
+            score -= if (isHard) 1_800 else 750
         }
 
         return score

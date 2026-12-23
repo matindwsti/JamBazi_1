@@ -1,6 +1,6 @@
 # وضعیت فعلی پروژه «جمع‌بازی» (PROJECT_STATUS)
 
-> آخرین هم‌گام‌سازی: **۲۰۲۶-۱۲-۲۲** — نسخه `1.2.0` (`versionCode = 3`, `minSdk = 24`, `targetSdk = 36`)
+> آخرین هم‌گام‌سازی: **۲۰۲۶-۱۲-۲۳** — نسخه `1.2.0` (`versionCode = 3`, `minSdk = 24`, `targetSdk = 36`)
 
 این سند تصویر دقیق و صادقانه کدبیس فعلی را ثبت می‌کند و به‌عنوان نقطه مرجع پیش از ادامه بازآرایی یا انتشار عمومی نگهداری می‌شود.
 
@@ -34,7 +34,7 @@
 
 ---
 
-## ۳. وضعیت بازآرایی `LiveSessionRuntimeController` و فازهای ۲۵ تا ۳۳B
+## ۳. وضعیت بازآرایی `LiveSessionRuntimeController` و فازهای ۲۵ تا ۳۴B
 
 طول فعلی `app/src/main/java/com/example/session/LiveSessionRuntimeController.kt`: **۲٬۹۰۰ خط** (کاهش از ~**۶٬۵۰۳ خط**؛ بدون تغییر در پروتکل سیمی Raft، رمزنگاری HPKE/AEAD یا طرح Room). اکنون این کلاس صرفاً به‌عنوان نمای هماهنگ‌کننده (Actor/Transport/Governance Facade) عمل می‌کند.
 
@@ -86,16 +86,25 @@
   - افزودن دیکودر مرجع کاملاً مستقل و بدون وابستگی خارجی ISO/IEC 18004 (`RoomInviteQrIndependentDecoderTest`) برای رمزگشایی و راستی‌آزمایی تمام نسخه‌های **۱ تا ۱۰** (همراه با آزمون خرابی بیت داده / سندروم RS، وارونه‌سازی بیت فرمت و متن UTF-8 فارسی).
   - اصلاح `.github/workflows/android-ci.yml`: جداسازی بررسی بدون امضای Release از ساخت امضاشده (گیت‌شده با `KEYSTORE_BASE64`، `STORE_PASSWORD`، `KEY_PASSWORD` و `keyAlias = "upload"`) و آپلود گزارش‌های XML/HTML آزمون‌ها با `if: always()`.
 
+- **فاز ۳۴A — پروفایل آفلاین بازیکن، آمار، تاریخچه یکپارچه و دستاوردها:**
+  - پیاده‌سازی `PlayerStatsAndAchievements.kt` و `PlayerProfileAndStatsScreen.kt` (سقف ۲۰۰ رکورد اخیر + شمارنده‌های مادام‌العمر در DataStore JSON بدون تغییر طرح Room) همراه با ۸ دستاورد آفلاین و ثبت خودکار مسابقات `SOLO_AI`، `LOCAL_NETWORK` و `PASS_AND_PLAY`.
+  - اتصال به `HomeScreen`، `AppDestination`، `AppRoot`، `SessionViewModel`، `PassAndPlayViewModel` و `CompletedMatchRecordExtractor`.
+- **فاز ۳۴B — رفع انتقال زنجیره برد، بنچمارک آماری و تنظیم تاکتیکی ۶ موتور ربات:**
+  - افزودن `evictedTrailingWinStreak` (کلید `"ts"` با سازگاری عقب‌رو) به `PlayerLifetimeCounters` در `PlayerStatsAndAchievements.kt` تا زنجیره برد در مرز حذف رکورد ۲۰۰ام حفظ شود.
+  - رفع باگ عدم قطعیت میان-JVM در `UnoBotAi.kt` (جایگزینی `e.card.hashCode()` با `e.card.color.ordinal * 41 + e.card.value.ordinal`) و تنظیم تاکتیکی سطوح `HARD` و `MEDIUM` در هر ۶ ربات (`DotsAndBoxes`، `Hokm`، `ChaharBarg`، `Uno`، `HaftKhabis`، `Mensch`) بدون شکستن تست‌های قطعی موجود.
+  - افزودن مجموعه آزمون آماری خالص JVM (`BotDifficultyStatisticalBenchmarkTest` — ۶۰ بذر × ۲ جابه‌جایی صندلی = **۲٬۱۶۰ مسابقه واقعی**، ۰ حرکت غیرقانونی، **۶٫۸۹۶ ثانیه** در اجرای کامل و **۴٫۹۷ ثانیه** مستقل).
+  - حذف بررسی اضافه `localPlayerId != null &&` در `CompletedMatchRecordExtractor.kt:129` برای حفظ `:app:compileReleaseKotlin` با **۰ هشدار**.
+
 ---
 
 ## ۴. آمار دقیق آزمون‌ها و CI
 
-- **فایل‌های آزمون واحد/Robolectric (`app/src/test/`):** **۱۲۱ فایل `.kt`** — **۵۲۱** متد `@Test` (**۵۲۱/۵۲۱ موفق** در **۱۲۰ suite XML**، ۰ خطا، ۰ ناموفق، ۰ ردشده)
+- **فایل‌های آزمون واحد/Robolectric (`app/src/test/`):** **۱۲۴ فایل `.kt`** — **۵۳۳** متد `@Test` (**۵۳۳/۵۳۳ موفق** در **۱۲۳ suite XML**، ۰ خطا، ۰ ناموفق، ۰ ردشده؛ راستی‌آزمایی هدفمند پس از پاک‌سازی خط ۱۲۹ `CompletedMatchRecordExtractor.kt` نیز موفق)
 - **فایل‌های آزمون ابزارمند (`app/src/androidTest/`):** **۱ فایل `.kt`** — **۱** متد `@Test`
-- **کامپایل Release (`:app:compileReleaseKotlin`):** **۰ خطا، ۰ هشدار** (`:app:assembleDebug` موفق و به‌روز؛ بدون تغییر در وابستگی‌ها)
-- **Android Lint (`:app:lintDebug`):** **۰ خطا، ۷۴ هشدار غیربحرانی** (`۰` هشدار `ApplySharedPref` پس از بازگردانی `commit()` هم‌گام و بررسی‌شده با `@SuppressLint("ApplySharedPref")`)
-- **بررسی `rememberInfiniteTransition` در `app/src/main`:** صفر مورد جدید در فازهای ۲۵ تا ۳۳B (تنها مورد پیشین: `SyncedCountdown.kt:124`).
-- **خروجی APK دیباگ:** `app/build/outputs/apk/debug/app-debug.apk` (**۴۸٬۵۹۱٬۲۵۷ بایت** / ~۴۶٫۳ مگابایت)
+- **کامپایل Release (`:app:compileReleaseKotlin`):** **۰ خطا، ۰ هشدار** (`:app:compileReleaseJavaWithJavac`، `:app:mergeDexRelease`، `:app:lintVitalRelease` و `:app:assembleDebug` موفق؛ بدون تغییر در وابستگی‌ها)
+- **Android Lint (`:app:lintDebug`):** **۰ خطا، ۰ خطای بحرانی، ۷۴ هشدار غیربحرانی** (`۰` هشدار `ApplySharedPref`)
+- **بررسی `rememberInfiniteTransition` در `app/src/main`:** صفر مورد جدید در فازهای ۲۵ تا ۳۴B (تنها مورد پیشین: `SyncedCountdown.kt:124`).
+- **خروجی APK دیباگ:** `app/build/outputs/apk/debug/app-debug.apk` (**۴۸٬۹۶۹٬۳۱۳ بایت**)
 - **CI (`.github/workflows/android-ci.yml`):**
   - اجرا: `:app:testDebugUnitTest :app:assembleDebug :app:lintDebug`
   - بررسی بدون امضای Release: `:app:compileReleaseKotlin :app:compileReleaseJavaWithJavac :app:mergeDexRelease :app:lintVitalRelease`

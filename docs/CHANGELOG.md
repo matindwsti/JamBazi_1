@@ -1,5 +1,25 @@
 # تاریخچه تغییرات (CHANGELOG)
 
+## [1.2.0-phase34] — فاز ۳۴ (A و B): پروفایل و دستاوردهای آفلاین، رفع انتقال زنجیره برد و بنچمارک آماری ۶ موتور ربات
+
+### افزوده‌شده و اصلاح‌شده
+- **فاز ۳۴A — پروفایل آفلاین بازیکن، آمار، تاریخچه یکپارچه و ۸ دستاورد:**
+  - افزودن `PlayerStatsAndAchievements.kt` و `PlayerProfileAndStatsScreen.kt` با ذخیره‌سازی سبک JSON در DataStore (بدون هیچ تغییر در طرح Room)، پشتیبانی از حالت‌های `SOLO_AI`، `LOCAL_NETWORK` و `PASS_AND_PLAY` و سقف نگهداری ۲۰۰ رکورد اخیر به‌همراه شمارنده‌های مادام‌العمر.
+  - افزودن `PlayerStatsAndAchievementsTest` و `PlayerProfileAndStatsRobolectricTest` و اتصال به `HomeScreen`، `AppDestination`، `AppRoot`، `SessionViewModel`، `PassAndPlayViewModel` و `CompletedMatchRecordExtractor`.
+- **فاز ۳۴B — رفع مرز حذف ۲۰۰ رکورد، رفع باگ قطعیت اونو و تنظیم تاکتیکی ربات‌ها:**
+  - افزودن `evictedTrailingWinStreak` (فیلد JSON `"ts"` با مقدار پیش‌فرض `0`) به `PlayerLifetimeCounters` جهت حفظ زنجیره برد در مرز حذف رکورد ۲۰۰ام + آزمون مرزی در `PlayerStatsAndAchievementsTest`.
+  - رفع عدم قطعیت میان-JVM در `UnoBotAi.kt` (`e.card.hashCode()` ← `e.card.color.ordinal * 41 + e.card.value.ordinal`).
+  - تنظیم تاکتیکی `HARD` و `MEDIUM` در هر ۶ ربات (`DotsAndBoxesBotAi`، `HokmBotAi`، `ChaharBargBotAi`، `UnoBotAi`، `HaftKhabisBotAi`، `MenschBotAi`) به‌طوری که در تمام ۶ بازی `HARD > MEDIUM > EASY` باشد و آزمون‌های قبلی بدون تغییر پاس شوند.
+  - افزودن `BotDifficultyStatisticalBenchmarkTest` (**۲٬۱۶۰ مسابقه واقعی** جابه‌جایی صندلی، ۰ حرکت غیرقانونی، **۶٫۸۹۶ ثانیه** در مجموعه کامل):
+    - `dots_and_boxes`: `100.0%` / `100.0%` / `100.0%`
+    - `hokm`: `80.8%` / `75.0%` / `61.7%`
+    - `chahar_barg`: `84.2%` / `80.0%` / `65.0%`
+    - `uno`: `79.2%` / `72.5%` / `57.5%`
+    - `haft_khabis`: `70.0%` / `61.7%` / `56.7%`
+    - `mensch`: `68.3%` / `63.3%` / `67.5%`
+  - رفع تنها هشدار کامپایل Release (`localPlayerId != null &&` اضافه در `CompletedMatchRecordExtractor.kt:129`).
+- **راستی‌آزمایی:** **۱۲۴ فایل `.kt` آزمون واحد/Robolectric / ۵۳۳ متد `@Test` (۵۳۳/۵۳۳ موفق در ۱۲۳ suite XML، ۰ خطا، ۰ ناموفق، ۰ ردشده)**، `:app:compileReleaseKotlin` (**۰ خطا، ۰ هشدار**)، `:app:lintDebug` (**۰ خطا، ۰ بحرانی، ۷۴ هشدار**)، `app-debug.apk` (**۴۸٬۹۶۹٬۳۱۳ بایت**).
+
 ## [1.2.0-phase33] — فاز ۳۳ (A و B): دوام هم‌گام کلیدها، `PassAndPlayViewModel`، تفکیک QR دعوت، دیکودر مستقل ISO/IEC 18004 و سخت‌سازی CI
 
 ### اصلاح‌شده و افزوده‌شده

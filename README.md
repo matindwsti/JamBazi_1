@@ -31,6 +31,9 @@
 - **هوش مصنوعی با ۳ سطح دشواری و شخصی‌سازی زنده (فاز ۳۱):** انتخاب قطعی `BotDifficulty` (`آسان` / `متوسط` / `حرفه‌ای`) روی هر ۶ بازی ربات‌دار، همراه با شیت سریع `InGameQuickSettingsSheet` (سرعت، سطح هوش مصنوعی، `TableThemeOverride`، `GlobalCardBackTheme`، `largeCardMode`، صدا و لرزش) در گیم‌پلی، Pass-and-Play، انتخابگر تک‌نفره (`SoloAiGamePickerDialog`) و لابی.
 - **بازطراحی بصری Canvas و بهبود تجربه بازی (فازهای ۲۷ و ۳۰):** رفع تراز لمس RTL در منچ، وسط‌چین LTR کارت‌های میز حکم، ریتم خوانای ربات‌های کارتی و نگهداشت کارت آخر (`PostMatchFinalCardHoldOverlay`)، به همراه طراحی برداری `Compose Canvas` برای اونو، منچ، اسم فامیل، کدنیمز، یوگی و خفاشی.
 
+- **پروفایل آفلاین بازیکن، آمار و دستاوردها (فاز ۳۴A):** نگهداری تاریخچه یکپارچه (تک‌نفره با ربات، شبکه محلی و Pass-and-Play) تا ۲۰۰ رکورد اخیر به‌همراه شمارنده‌های مادام‌العمر در DataStore (`PlayerStatsAndAchievements.kt` و `PlayerProfileAndStatsScreen.kt`) بدون هیچ تغییر در طرح Room.
+- **ممیزی آماری و تنظیم هوش مصنوعی (فاز ۳۴B):** رفع انتقال زنجیره برد در مرز حذف رکورد ۲۰۰ام، رفع باگ قطعیت میان-JVM در `UnoBotAi`، تنظیم تاکتیکی هر ۶ موتور ربات و افزودن آزمون آماری `BotDifficultyStatisticalBenchmarkTest` (**۲٬۱۶۰ مسابقه واقعی** جابه‌جایی صندلی، **۰ حرکت غیرقانونی**).
+
 ---
 
 ## معماری فنی و امنیت آفلاین
@@ -61,8 +64,8 @@
 
 ## وضعیت آزمون‌ها، ساخت و CI
 
-- مجموعه آزمون فعلی مخزن: **۱۲۱ فایل تست واحد/Robolectric** (**۵۲۱** متد `@Test`؛ اجرای **۵۲۱/۵۲۱ موفق** در **۱۲۰ suite XML**، ۰ خطا، ۰ ناموفق، ۰ ردشده) + **۱ فایل `androidTest`** (**۱** متد `@Test`).
-- کامپایل Release (`:app:compileReleaseKotlin`): **۰ خطا، ۰ هشدار**؛ Lint دیباگ (`:app:lintDebug`): **۰ خطا، ۷۴ هشدار غیربحرانی** (`۰` هشدار `ApplySharedPref` — در فاز ۳۳A ذخیره هم‌گام و بررسی‌شده `commit()` در `AndroidKeyStoreIdentityStore` بازگردانده شد)؛ خروجی `app-debug.apk`: **۴۸٬۵۹۱٬۲۵۷ بایت** (بدون تغییر در وابستگی‌ها).
+- مجموعه آزمون فعلی مخزن: **۱۲۴ فایل تست واحد/Robolectric** (**۵۳۳** متد `@Test`؛ اجرای کامل **۵۳۳/۵۳۳ موفق** در **۱۲۳ suite XML**، ۰ خطا، ۰ ناموفق، ۰ ردشده؛ راستی‌آزمایی هدفمند پس از حذف هشدار اضافه در `CompletedMatchRecordExtractor.kt` نیز موفق) + **۱ فایل `androidTest`** (**۱** متد `@Test`).
+- کامپایل Release (`:app:compileReleaseKotlin`): **۰ خطا، ۰ هشدار**؛ Lint دیباگ (`:app:lintDebug`): **۰ خطا، ۷۴ هشدار غیربحرانی** (`۰` هشدار `ApplySharedPref`)؛ خروجی `app-debug.apk`: **۴۸٬۹۶۹٬۳۱۳ بایت** (بدون تغییر در وابستگی‌ها).
 - پایپ‌لاین GitHub Actions (`.github/workflows/android-ci.yml`) اجرا می‌کند:
   - `./gradlew :app:testDebugUnitTest :app:assembleDebug :app:lintDebug --console=plain`
   - بررسی بدون امضای Release (`:app:compileReleaseKotlin :app:compileReleaseJavaWithJavac :app:mergeDexRelease :app:lintVitalRelease`) و ساخت امضاشده (`:app:assembleRelease :app:bundleRelease`) تنها هنگام وجود سکرت‌های `KEYSTORE_BASE64`، `STORE_PASSWORD` و `KEY_PASSWORD` (`keyAlias = "upload"`).
