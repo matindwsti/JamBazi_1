@@ -6,6 +6,8 @@ import com.example.domain.model.CardBackStyle
 import com.example.domain.model.ChaharBargTableStyle
 import com.example.domain.model.GameAnimationSpeed
 import com.example.domain.model.GlobalCardBackTheme
+import com.example.domain.model.PlayerMatchRecord
+import com.example.domain.model.PlayerStatsArchiveJsonCodec
 import com.example.domain.model.TableThemeOverride
 import com.example.domain.repository.AppPreferencesRepository
 import com.example.ui.theme.AppThemeMode
@@ -66,5 +68,35 @@ class InMemoryAppPreferencesRepository(
 
     override suspend fun setLargeCardMode(enabled: Boolean) {
         state.update { it.copy(largeCardMode = enabled) }
+    }
+
+    override suspend fun recordPlayerMatch(record: PlayerMatchRecord): Boolean {
+        var inserted = false
+        state.update { current ->
+            val currentArchive = PlayerStatsArchiveJsonCodec.decode(current.playerStatsArchiveJson)
+            val (updatedArchive, didInsert) = currentArchive.record(record)
+            if (didInsert) {
+                inserted = true
+                current.copy(
+                    playerStatsArchiveJson = PlayerStatsArchiveJsonCodec.encode(updatedArchive)
+                )
+            } else {
+                current
+            }
+        }
+        return inserted
+    }
+
+    override suspend fun clearPlayerStatsArchive() {
+        state.update { it.copy(playerStatsArchiveJson = "") }
+    }
+
+    override suspend fun setLocalPlayerIdentity(displayNameFa: String, avatarToken: String) {
+        state.update {
+            it.copy(
+                playerDisplayName = displayNameFa.trim().take(28),
+                playerAvatarToken = avatarToken.trim()
+            )
+        }
     }
 }

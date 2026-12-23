@@ -19,4 +19,7 @@ object AppPreferencesKeys {
     val TABLE_THEME_OVERRIDE = stringPreferencesKey("table_theme_override")
     val CARD_BACK_THEME = stringPreferencesKey("card_back_theme")
     val LARGE_CARD_MODE = booleanPreferencesKey("large_card_mode")
+    val PLAYER_STATS_ARCHIVE_JSON = stringPreferencesKey("player_stats_archive_json")
+    val PLAYER_DISPLAY_NAME = stringPreferencesKey("player_display_name")
+    val PLAYER_AVATAR_TOKEN = stringPreferencesKey("player_avatar_token")
 }

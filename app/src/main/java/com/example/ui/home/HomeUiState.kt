@@ -7,6 +7,7 @@ import com.example.domain.model.ChaharBargTableStyle
 import com.example.domain.model.GameAnimationSpeed
 import com.example.domain.model.GlobalCardBackTheme
 import com.example.domain.model.PartyMatchRecord
+import com.example.domain.model.PlayerStatsArchive
 import com.example.domain.model.TableThemeOverride
 import com.example.ui.navigation.AppDestination
 import com.example.ui.theme.AppThemeMode
@@ -28,5 +29,8 @@ data class HomeUiState(
     val cardBackTheme: GlobalCardBackTheme = GlobalCardBackTheme.CLASSIC_PERSIAN,
     val largeCardMode: Boolean = false,
     val partyMatches: List<PartyMatchRecord> = emptyList(),
+    val playerDisplayName: String = "",
+    val playerAvatarToken: String = "",
+    val playerStatsArchive: PlayerStatsArchive = PlayerStatsArchive(),
     val destination: AppDestination = AppDestination.Home
 )

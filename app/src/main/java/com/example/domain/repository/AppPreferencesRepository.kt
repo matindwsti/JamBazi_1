@@ -6,6 +6,7 @@ import com.example.domain.model.CardBackStyle
 import com.example.domain.model.ChaharBargTableStyle
 import com.example.domain.model.GameAnimationSpeed
 import com.example.domain.model.GlobalCardBackTheme
+import com.example.domain.model.PlayerMatchRecord
 import com.example.domain.model.TableThemeOverride
 import com.example.ui.theme.AppThemeMode
 import kotlinx.coroutines.flow.Flow
@@ -23,4 +24,7 @@ interface AppPreferencesRepository {
     suspend fun setTableThemeOverride(override: TableThemeOverride) {}
     suspend fun setCardBackTheme(theme: GlobalCardBackTheme) {}
     suspend fun setLargeCardMode(enabled: Boolean) {}
+    suspend fun recordPlayerMatch(record: PlayerMatchRecord): Boolean = false
+    suspend fun clearPlayerStatsArchive() {}
+    suspend fun setLocalPlayerIdentity(displayNameFa: String, avatarToken: String) {}
 }

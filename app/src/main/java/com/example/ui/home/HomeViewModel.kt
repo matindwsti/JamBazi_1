@@ -13,8 +13,10 @@ import com.example.domain.model.CardBackStyle
 import com.example.domain.model.ChaharBargTableStyle
 import com.example.domain.model.GameAnimationSpeed
 import com.example.domain.model.GlobalCardBackTheme
+import com.example.domain.model.PlayerStatsArchiveJsonCodec
 import com.example.domain.model.TableThemeOverride
 import com.example.domain.repository.AppPreferencesRepository
+import com.example.domain.repository.LocalPlayerProfileRepository
 import com.example.domain.repository.PartyStatsRepository
 import com.example.ui.navigation.AppDestination
 import com.example.ui.theme.AppThemeMode
@@ -33,7 +35,8 @@ import kotlinx.coroutines.launch
 class HomeViewModel(
     private val gameRegistry: GameRegistry = DefaultGameRegistry.create(),
     private val appPreferencesRepository: AppPreferencesRepository = InMemoryAppPreferencesRepository(),
-    private val partyStatsRepository: PartyStatsRepository = InMemoryPartyStatsRepository()
+    private val partyStatsRepository: PartyStatsRepository = InMemoryPartyStatsRepository(),
+    private val localPlayerProfileRepository: LocalPlayerProfileRepository? = null
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(
@@ -56,7 +59,10 @@ class HomeViewModel(
                         botDifficulty = prefs.botDifficulty,
                         tableThemeOverride = prefs.tableThemeOverride,
                         cardBackTheme = prefs.cardBackTheme,
-                        largeCardMode = prefs.largeCardMode
+                        largeCardMode = prefs.largeCardMode,
+                        playerStatsArchive = PlayerStatsArchiveJsonCodec.decode(prefs.playerStatsArchiveJson),
+                        playerDisplayName = it.playerDisplayName.ifBlank { prefs.playerDisplayName },
+                        playerAvatarToken = it.playerAvatarToken.ifBlank { prefs.playerAvatarToken }
                     )
                 }
             }
@@ -64,6 +70,20 @@ class HomeViewModel(
         viewModelScope.launch {
             partyStatsRepository.observeMatchHistory().collectLatest { matches ->
                 _uiState.update { it.copy(partyMatches = matches) }
+            }
+        }
+        if (localPlayerProfileRepository != null) {
+            viewModelScope.launch {
+                localPlayerProfileRepository.observeProfile().collectLatest { profile ->
+                    if (profile != null) {
+                        _uiState.update {
+                            it.copy(
+                                playerDisplayName = profile.displayNameFa,
+                                playerAvatarToken = profile.avatarToken
+                            )
+                        }
+                    }
+                }
             }
         }
     }
@@ -100,9 +120,42 @@ class HomeViewModel(
         _uiState.update { it.copy(destination = AppDestination.PartyStats) }
     }
 
+    fun onOpenPlayerProfile() {
+        _uiState.update { it.copy(destination = AppDestination.PlayerProfile) }
+    }
+
     fun onClearPartyStats() {
         viewModelScope.launch {
             partyStatsRepository.clearAllStats()
+        }
+    }
+
+    fun onClearPlayerStats() {
+        viewModelScope.launch {
+            appPreferencesRepository.clearPlayerStatsArchive()
+        }
+    }
+
+    fun onUpdateLocalPlayerProfile(displayNameFa: String, avatarToken: String) {
+        val cleanName = displayNameFa.trim().take(28)
+        if (cleanName.isEmpty()) return
+        val cleanToken = avatarToken.trim()
+        _uiState.update {
+            it.copy(
+                playerDisplayName = cleanName,
+                playerAvatarToken = cleanToken
+            )
+        }
+        viewModelScope.launch {
+            appPreferencesRepository.setLocalPlayerIdentity(cleanName, cleanToken)
+            if (localPlayerProfileRepository != null && cleanToken.isNotEmpty()) {
+                runCatching {
+                    localPlayerProfileRepository.saveProfile(
+                        displayNameFa = cleanName,
+                        avatarToken = cleanToken
+                    )
+                }
+            }
         }
     }
 
@@ -201,7 +254,8 @@ class HomeViewModel(
         fun factory(
             gameRegistry: GameRegistry,
             appPreferencesRepository: AppPreferencesRepository = InMemoryAppPreferencesRepository(),
-            partyStatsRepository: PartyStatsRepository = InMemoryPartyStatsRepository()
+            partyStatsRepository: PartyStatsRepository = InMemoryPartyStatsRepository(),
+            localPlayerProfileRepository: LocalPlayerProfileRepository? = null
         ): ViewModelProvider.Factory {
             return object : ViewModelProvider.Factory {
                 @Suppress("UNCHECKED_CAST")
@@ -209,7 +263,8 @@ class HomeViewModel(
                     return HomeViewModel(
                         gameRegistry = gameRegistry,
                         appPreferencesRepository = appPreferencesRepository,
-                        partyStatsRepository = partyStatsRepository
+                        partyStatsRepository = partyStatsRepository,
+                        localPlayerProfileRepository = localPlayerProfileRepository
                     ) as T
                 }
             }

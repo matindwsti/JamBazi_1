@@ -11,6 +11,8 @@ import com.example.domain.model.CardBackStyle
 import com.example.domain.model.ChaharBargTableStyle
 import com.example.domain.model.GameAnimationSpeed
 import com.example.domain.model.GlobalCardBackTheme
+import com.example.domain.model.PlayerMatchRecord
+import com.example.domain.model.PlayerStatsArchiveJsonCodec
 import com.example.domain.model.TableThemeOverride
 import com.example.domain.repository.AppPreferencesRepository
 import com.example.ui.theme.AppThemeMode
@@ -47,7 +49,10 @@ class DataStoreAppPreferencesRepository(
                 botDifficulty = BotDifficulty.fromWireCode(prefs[AppPreferencesKeys.BOT_DIFFICULTY]),
                 tableThemeOverride = TableThemeOverride.fromWireCode(prefs[AppPreferencesKeys.TABLE_THEME_OVERRIDE]),
                 cardBackTheme = GlobalCardBackTheme.fromWireCode(prefs[AppPreferencesKeys.CARD_BACK_THEME]),
-                largeCardMode = prefs[AppPreferencesKeys.LARGE_CARD_MODE] ?: false
+                largeCardMode = prefs[AppPreferencesKeys.LARGE_CARD_MODE] ?: false,
+                playerStatsArchiveJson = prefs[AppPreferencesKeys.PLAYER_STATS_ARCHIVE_JSON].orEmpty(),
+                playerDisplayName = prefs[AppPreferencesKeys.PLAYER_DISPLAY_NAME].orEmpty(),
+                playerAvatarToken = prefs[AppPreferencesKeys.PLAYER_AVATAR_TOKEN].orEmpty()
             )
         }
 
@@ -114,6 +119,35 @@ class DataStoreAppPreferencesRepository(
     override suspend fun setLargeCardMode(enabled: Boolean) {
         dataStore.edit { prefs ->
             prefs[AppPreferencesKeys.LARGE_CARD_MODE] = enabled
+        }
+    }
+
+    override suspend fun recordPlayerMatch(record: PlayerMatchRecord): Boolean {
+        var inserted = false
+        dataStore.edit { prefs ->
+            val currentArchive = PlayerStatsArchiveJsonCodec.decode(
+                prefs[AppPreferencesKeys.PLAYER_STATS_ARCHIVE_JSON]
+            )
+            val (updatedArchive, didInsert) = currentArchive.record(record)
+            if (didInsert) {
+                prefs[AppPreferencesKeys.PLAYER_STATS_ARCHIVE_JSON] =
+                    PlayerStatsArchiveJsonCodec.encode(updatedArchive)
+                inserted = true
+            }
+        }
+        return inserted
+    }
+
+    override suspend fun clearPlayerStatsArchive() {
+        dataStore.edit { prefs ->
+            prefs.remove(AppPreferencesKeys.PLAYER_STATS_ARCHIVE_JSON)
+        }
+    }
+
+    override suspend fun setLocalPlayerIdentity(displayNameFa: String, avatarToken: String) {
+        dataStore.edit { prefs ->
+            prefs[AppPreferencesKeys.PLAYER_DISPLAY_NAME] = displayNameFa.trim().take(28)
+            prefs[AppPreferencesKeys.PLAYER_AVATAR_TOKEN] = avatarToken.trim()
         }
     }
 

@@ -130,5 +130,8 @@ data class AppPreferences(
     val botDifficulty: BotDifficulty = BotDifficulty.MEDIUM,
     val tableThemeOverride: TableThemeOverride = TableThemeOverride.AUTO,
     val cardBackTheme: GlobalCardBackTheme = GlobalCardBackTheme.CLASSIC_PERSIAN,
-    val largeCardMode: Boolean = false
+    val largeCardMode: Boolean = false,
+    val playerStatsArchiveJson: String = "",
+    val playerDisplayName: String = "",
+    val playerAvatarToken: String = ""
 )

@@ -1,8 +1,12 @@
 package com.example.session
 
 import com.example.core.gameapi.GameRegistry
+import com.example.domain.model.BotDifficulty
+import com.example.domain.model.MatchPlayMode
 import com.example.domain.model.PartyMatchPlayerRecord
 import com.example.domain.model.PartyMatchRecord
+import com.example.domain.model.PlayerMatchRecord
+import com.example.game.bot.BotPlayerCatalog
 import com.example.game.chaharbarg.ChaharBargConstants
 import com.example.game.chaharbarg.ChaharBargPhase
 import com.example.game.codenames.CodenamesConstants
@@ -19,6 +23,8 @@ import com.example.game.hokm.HokmConstants
 import com.example.game.hokm.HokmPhase
 import com.example.game.khafashi.KhafashiConstants
 import com.example.game.khafashi.KhafashiPhase
+import com.example.game.mafia.MafiaConstants
+import com.example.game.mafia.MafiaPhase
 import com.example.game.mensch.MenschConstants
 import com.example.game.mensch.MenschPhase
 import com.example.game.spy.SpyConstants
@@ -65,6 +71,8 @@ object CompletedMatchRecordExtractor {
                 Triple(YogiConstants.GAME_ID, snapshot.activeYogiState.standings, snapshot.activeYogiState.participants)
             snapshot.activeMenschState?.phase == MenschPhase.MATCH_OVER ->
                 Triple(MenschConstants.GAME_ID, snapshot.activeMenschState.standings, snapshot.activeMenschState.participants)
+            snapshot.activeMafiaState?.phase == MafiaPhase.FINISHED ->
+                Triple(MafiaConstants.GAME_ID, snapshot.activeMafiaState.standings, snapshot.activeMafiaState.participants)
             else -> null
         }
 
@@ -96,5 +104,120 @@ object CompletedMatchRecordExtractor {
             finishedAtEpochMs = finishedAtEpochMs,
             players = players
         )
+    }
+
+    /**
+     * استخراج رکورد یکپارچه پروفایل بازیکن از یک نشست زنده پایان‌یافته (تک‌نفره با ربات یا شبکه محلی).
+     */
+    fun extractPlayerMatchRecord(
+        snapshot: LiveSessionUiSnapshot,
+        activeBotDifficulty: BotDifficulty = BotDifficulty.MEDIUM,
+        completedAtEpochMs: Long = System.currentTimeMillis()
+    ): PlayerMatchRecord? {
+        val room = snapshot.roomState
+        val roomId = (snapshot.roomId ?: room.roomId)?.value ?: return null
+        val extracted = extractGameStandings(snapshot) ?: return null
+        val (gameId, standings, participants) = extracted
+        if (standings.isEmpty()) return null
+
+        val matchId = "$roomId:$gameId:m${room.completedMatchCount}"
+        val hasBotPlayer = standings.any { BotPlayerCatalog.isBotPlayerId(it.playerId) } ||
+            room.participants.keys.any { BotPlayerCatalog.isBotPlayerId(it) }
+        val mode = if (hasBotPlayer) MatchPlayMode.SOLO_AI else MatchPlayMode.LOCAL_NETWORK
+        val localPlayerId = snapshot.localPlayerId
+        val winners = standings.filter { it.rank == 1 }
+        val didLocalWin = localPlayerId != null && winners.any { it.playerId == localPlayerId }
+        val winnerDisplayName = winners
+            .map { st ->
+                participants[st.playerId]?.displayName
+                    ?: room.participants[st.playerId]?.displayName
+                    ?: st.playerId.value
+            }
+            .distinct()
+            .joinToString(" و ")
+            .ifBlank { "—" }
+
+        return PlayerMatchRecord(
+            matchId = matchId,
+            gameId = gameId,
+            mode = mode,
+            didLocalPlayerWin = didLocalWin,
+            winnerDisplayName = winnerDisplayName,
+            playerCount = standings.size.coerceAtLeast(1),
+            botDifficulty = if (mode == MatchPlayMode.SOLO_AI) activeBotDifficulty else null,
+            completedAtEpochMs = completedAtEpochMs
+        )
+    }
+
+    /**
+     * استخراج رکورد یکپارچه بازیکن از یک نشست Pass-and-Play پایان‌یافته.
+     */
+    fun extractPassAndPlayMatchRecord(
+        matchId: String,
+        gameId: String,
+        snapshot: LiveSessionUiSnapshot,
+        playerNames: Map<PlayerId, String>,
+        orderedPlayerIds: List<PlayerId>,
+        completedAtEpochMs: Long = System.currentTimeMillis()
+    ): PlayerMatchRecord? {
+        val extracted = extractGameStandings(snapshot)
+        val standings = extracted?.second.orEmpty()
+        val participants = extracted?.third.orEmpty()
+        val localOwnerId = orderedPlayerIds.firstOrNull()
+
+        val winners = standings.filter { it.rank == 1 }
+        val didOwnerWin = localOwnerId != null && winners.any { it.playerId == localOwnerId }
+        val winnerDisplayName = when {
+            winners.isNotEmpty() -> winners.map { st ->
+                playerNames[st.playerId]
+                    ?: participants[st.playerId]?.displayName
+                    ?: st.playerId.value
+            }.distinct().joinToString(" و ")
+            gameId == MafiaConstants.GAME_ID && snapshot.activeMafiaState?.winnerTeam != null ->
+                "تیم ${snapshot.activeMafiaState.winnerTeam.titleFa}"
+            else -> "—"
+        }.ifBlank { "—" }
+
+        val resolvedCount = maxOf(standings.size, orderedPlayerIds.size, 1)
+        return PlayerMatchRecord(
+            matchId = matchId,
+            gameId = gameId,
+            mode = MatchPlayMode.PASS_AND_PLAY,
+            didLocalPlayerWin = didOwnerWin,
+            winnerDisplayName = winnerDisplayName,
+            playerCount = resolvedCount,
+            botDifficulty = null,
+            completedAtEpochMs = completedAtEpochMs
+        )
+    }
+
+    private fun extractGameStandings(
+        snapshot: LiveSessionUiSnapshot
+    ): Triple<String, List<PlayerMatchStanding>, Map<PlayerId, GameParticipantSnapshot>>? = when {
+        snapshot.activeEsmFamilState?.phase == EsmFamilRoundPhase.MATCH_FINISHED ->
+            Triple(EsmFamilConstants.GAME_ID, snapshot.activeEsmFamilState.standings, snapshot.activeEsmFamilState.participants)
+        snapshot.activeDotsAndBoxesState?.phase == DotsAndBoxesPhase.MATCH_FINISHED ->
+            Triple(DotsAndBoxesConstants.GAME_ID, snapshot.activeDotsAndBoxesState.standings, snapshot.activeDotsAndBoxesState.participants)
+        snapshot.activeSpyState?.phase == SpyRoundPhase.MATCH_FINISHED ->
+            Triple(SpyConstants.GAME_ID, snapshot.activeSpyState.standings, snapshot.activeSpyState.participants)
+        snapshot.activeCodenamesState?.phase == CodenamesPhase.MATCH_FINISHED ->
+            Triple(CodenamesConstants.GAME_ID, snapshot.activeCodenamesState.standings, snapshot.activeCodenamesState.participants)
+        snapshot.activeUnoState?.phase == UnoPhase.MATCH_FINISHED ->
+            Triple(UnoConstants.GAME_ID, snapshot.activeUnoState.standings, emptyMap())
+        snapshot.activeHaftKhabisState?.phase == HaftKhabisPhase.MATCH_FINISHED ->
+            Triple(HaftKhabisConstants.GAME_ID, snapshot.activeHaftKhabisState.standings, emptyMap())
+        snapshot.activeChaharBargState?.phase == ChaharBargPhase.MATCH_FINISHED ->
+            Triple(ChaharBargConstants.GAME_ID, snapshot.activeChaharBargState.standings, emptyMap())
+        snapshot.activeHokmState?.phase == HokmPhase.MATCH_FINISHED ->
+            Triple(HokmConstants.GAME_ID, snapshot.activeHokmState.standings, emptyMap())
+        snapshot.activeKhafashiState?.phase == KhafashiPhase.MATCH_FINISHED ->
+            Triple(KhafashiConstants.GAME_ID, snapshot.activeKhafashiState.standings, snapshot.activeKhafashiState.participants)
+        snapshot.activeYogiState?.phase == YogiPhase.MATCH_FINISHED ->
+            Triple(YogiConstants.GAME_ID, snapshot.activeYogiState.standings, snapshot.activeYogiState.participants)
+        snapshot.activeMenschState?.phase == MenschPhase.MATCH_OVER ->
+            Triple(MenschConstants.GAME_ID, snapshot.activeMenschState.standings, snapshot.activeMenschState.participants)
+        snapshot.activeMafiaState?.phase == MafiaPhase.FINISHED ->
+            Triple(MafiaConstants.GAME_ID, snapshot.activeMafiaState.standings, snapshot.activeMafiaState.participants)
+        else -> null
     }
 }

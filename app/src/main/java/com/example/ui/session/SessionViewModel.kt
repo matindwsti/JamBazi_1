@@ -11,6 +11,7 @@ import com.example.domain.model.BotDifficulty
 import com.example.domain.model.GameAnimationSpeed
 import com.example.domain.model.PartyMatchRecord
 import com.example.domain.model.SavedGameConfigPreset
+import com.example.domain.repository.AppPreferencesRepository
 import com.example.domain.repository.GameConfigPresetRepository
 import com.example.domain.repository.LocalPlayerProfileRepository
 import com.example.domain.repository.PartyStatsRepository
@@ -133,7 +134,8 @@ class SessionViewModel(
     private val playerProfileRepository: LocalPlayerProfileRepository? = null,
     private val gameRegistry: GameRegistry = DefaultGameRegistry.create(),
     private val gameConfigPresetRepository: GameConfigPresetRepository? = null,
-    private val partyStatsRepository: PartyStatsRepository? = null
+    private val partyStatsRepository: PartyStatsRepository? = null,
+    private val appPreferencesRepository: AppPreferencesRepository? = null
 ) : ViewModel() {
 
     private val voteSeq = AtomicLong(0L)
@@ -141,6 +143,8 @@ class SessionViewModel(
     private var observedPresetGameId: String? = null
     private var lastSeenChatMessageId: String? = null
     private var lastRecordedMatchKey: String? = null
+    private var lastRecordedPlayerMatchId: String? = null
+    private var currentBotDifficulty: BotDifficulty = BotDifficulty.MEDIUM
 
     private val _uiState = MutableStateFlow(
         SessionScreenUiState(
@@ -181,12 +185,26 @@ class SessionViewModel(
             sessionGateway.snapshot.collectLatest { snap ->
                 val activeOrLobbyGameId = snap?.roomState?.settings?.selectedGameId ?: _uiState.value.selectedGameId
                 observePresetsForGame(activeOrLobbyGameId)
-                if (snap != null && partyStatsRepository != null) {
-                    val finishedMatch = CompletedMatchRecordExtractor.extractIfFinished(snap, gameRegistry)
-                    if (finishedMatch != null && finishedMatch.matchKey != lastRecordedMatchKey) {
-                        lastRecordedMatchKey = finishedMatch.matchKey
-                        viewModelScope.launch {
-                            runCatching { partyStatsRepository.recordCompletedMatch(finishedMatch) }
+                if (snap != null) {
+                    if (partyStatsRepository != null) {
+                        val finishedMatch = CompletedMatchRecordExtractor.extractIfFinished(snap, gameRegistry)
+                        if (finishedMatch != null && finishedMatch.matchKey != lastRecordedMatchKey) {
+                            lastRecordedMatchKey = finishedMatch.matchKey
+                            viewModelScope.launch {
+                                runCatching { partyStatsRepository.recordCompletedMatch(finishedMatch) }
+                            }
+                        }
+                    }
+                    if (appPreferencesRepository != null) {
+                        val playerRecord = CompletedMatchRecordExtractor.extractPlayerMatchRecord(
+                            snapshot = snap,
+                            activeBotDifficulty = currentBotDifficulty
+                        )
+                        if (playerRecord != null && playerRecord.matchId != lastRecordedPlayerMatchId) {
+                            lastRecordedPlayerMatchId = playerRecord.matchId
+                            viewModelScope.launch {
+                                runCatching { appPreferencesRepository.recordPlayerMatch(playerRecord) }
+                            }
                         }
                     }
                 }
@@ -312,6 +330,7 @@ class SessionViewModel(
     }
 
     fun onBotDifficultyUpdated(difficulty: BotDifficulty) {
+        currentBotDifficulty = difficulty
         sessionGateway.setBotDifficulty(difficulty)
     }
 
@@ -1974,7 +1993,8 @@ class SessionViewModel(
             playerProfileRepository: LocalPlayerProfileRepository? = null,
             gameRegistry: GameRegistry = DefaultGameRegistry.create(),
             gameConfigPresetRepository: GameConfigPresetRepository? = null,
-            partyStatsRepository: PartyStatsRepository? = null
+            partyStatsRepository: PartyStatsRepository? = null,
+            appPreferencesRepository: AppPreferencesRepository? = null
         ): ViewModelProvider.Factory {
             return object : ViewModelProvider.Factory {
                 @Suppress("UNCHECKED_CAST")
@@ -1984,7 +2004,8 @@ class SessionViewModel(
                         playerProfileRepository = playerProfileRepository,
                         gameRegistry = gameRegistry,
                         gameConfigPresetRepository = gameConfigPresetRepository,
-                        partyStatsRepository = partyStatsRepository
+                        partyStatsRepository = partyStatsRepository,
+                        appPreferencesRepository = appPreferencesRepository
                     ) as T
                 }
             }

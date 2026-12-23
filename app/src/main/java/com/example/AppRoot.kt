@@ -53,6 +53,8 @@ import com.example.ui.mensch.SoloMenschSetupDialog
 import com.example.ui.navigation.AppDestination
 import com.example.ui.passandplay.PassAndPlayHostScreen
 import com.example.ui.passandplay.PassAndPlayViewModel
+import com.example.domain.model.PlayerStatsEngine
+import com.example.ui.profile.PlayerProfileAndStatsScreen
 import com.example.ui.session.CreateRoomScreen
 import com.example.ui.session.InGamePreferencesUiState
 import com.example.ui.session.InGameQuickSettingsSheet
@@ -103,7 +105,8 @@ fun AppRoot(
         factory = HomeViewModel.factory(
             gameRegistry = resolvedRegistry,
             appPreferencesRepository = resolvedPreferencesRepository,
-            partyStatsRepository = appContainer?.partyStatsRepository ?: com.example.data.repository.InMemoryPartyStatsRepository()
+            partyStatsRepository = appContainer?.partyStatsRepository ?: com.example.data.repository.InMemoryPartyStatsRepository(),
+            localPlayerProfileRepository = appContainer?.localPlayerProfileRepository
         )
     )
     val resolvedSessionViewModel = sessionViewModel ?: viewModel(
@@ -112,7 +115,8 @@ fun AppRoot(
             playerProfileRepository = appContainer?.localPlayerProfileRepository,
             gameRegistry = resolvedRegistry,
             gameConfigPresetRepository = appContainer?.gameConfigPresetRepository,
-            partyStatsRepository = appContainer?.partyStatsRepository
+            partyStatsRepository = appContainer?.partyStatsRepository,
+            appPreferencesRepository = resolvedPreferencesRepository
         )
     )
 
@@ -124,7 +128,9 @@ fun AppRoot(
     var selectedPassAndPlayGameId by remember { mutableStateOf<String?>(null) }
     var showPassAndPlaySetupQuickSettings by remember { mutableStateOf(false) }
     val resolvedPassAndPlayViewModel = passAndPlayViewModel ?: viewModel(
-        factory = PassAndPlayViewModel.Factory
+        factory = PassAndPlayViewModel.factory(
+            appPreferencesRepository = resolvedPreferencesRepository
+        )
     )
     val passAndPlayState by resolvedPassAndPlayViewModel.uiState.collectAsStateWithLifecycle()
     val processDeathNoticeGameId by resolvedPassAndPlayViewModel.processDeathNoticeGameId.collectAsStateWithLifecycle()
@@ -197,6 +203,7 @@ fun AppRoot(
                     onOpenSettings = resolvedHomeViewModel::onOpenSettings,
                     onGameClick = resolvedHomeViewModel::onOpenGameDetail,
                     onOpenPartyStats = resolvedHomeViewModel::onOpenPartyStats,
+                    onOpenPlayerProfile = resolvedHomeViewModel::onOpenPlayerProfile,
                     onOpenSoloAiPicker = { showSoloAiPicker = true },
                     onOpenPassAndPlayPicker = { showPassAndPlayPicker = true }
                 )
@@ -206,6 +213,20 @@ fun AppRoot(
                     matches = homeState.partyMatches,
                     onClearStats = resolvedHomeViewModel::onClearPartyStats,
                     onNavigateBack = resolvedHomeViewModel::onNavigateHome
+                )
+            }
+            AppDestination.PlayerProfile -> {
+                PlayerProfileAndStatsScreen(
+                    displayName = homeState.playerDisplayName,
+                    avatarToken = homeState.playerAvatarToken,
+                    archive = homeState.playerStatsArchive,
+                    onUpdateProfile = resolvedHomeViewModel::onUpdateLocalPlayerProfile,
+                    onClearStats = resolvedHomeViewModel::onClearPlayerStats,
+                    onNavigateBack = resolvedHomeViewModel::onNavigateHome,
+                    gameTitleResolver = { gameId ->
+                        resolvedHomeViewModel.findGameMetadata(gameId)?.titleFa
+                            ?: PlayerStatsEngine.gameTitleFa(gameId)
+                    }
                 )
             }
             AppDestination.Settings -> {
@@ -294,6 +315,7 @@ fun AppRoot(
                         onOpenSettings = resolvedHomeViewModel::onOpenSettings,
                         onGameClick = resolvedHomeViewModel::onOpenGameDetail,
                         onOpenPartyStats = resolvedHomeViewModel::onOpenPartyStats,
+                        onOpenPlayerProfile = resolvedHomeViewModel::onOpenPlayerProfile,
                         onOpenSoloAiPicker = { showSoloAiPicker = true },
                         onOpenPassAndPlayPicker = { showPassAndPlayPicker = true }
                     )
