@@ -47,6 +47,7 @@ import com.example.ui.gamedetail.SoloCardGameSetupDialog
 import com.example.ui.hokm.SoloHokmSetupDialog
 import com.example.ui.home.HomeScreen
 import com.example.ui.home.HomeViewModel
+import com.example.ui.home.PASS_AND_PLAY_GAME_OPTIONS
 import com.example.ui.home.PassAndPlayGamePickerDialog
 import com.example.ui.home.PassAndPlaySetupSheet
 import com.example.ui.home.SoloAiGamePickerDialog
@@ -308,6 +309,11 @@ fun AppRoot(
                                 config = config,
                                 onEnteredSession = resolvedHomeViewModel::onOpenLiveSession
                             )
+                        },
+                        onStartPassAndPlay = if (PASS_AND_PLAY_GAME_OPTIONS.any { it.gameId == game.id }) {
+                            { selectedPassAndPlayGameId = game.id }
+                        } else {
+                            null
                         }
                     )
                 } else {

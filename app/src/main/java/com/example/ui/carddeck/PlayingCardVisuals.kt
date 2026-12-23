@@ -165,15 +165,16 @@ fun StandardPlayingCardFace(
                     )
                 }
 
-                // برچسب ویژه فقط در صورت ارسال صریح (مثلاً در هفت خبیث؛ در چهاربرگ همیشه null است)
+                // برچسب ویژه پایین-مرکز تا هیچ‌وقت با عدد/خال گوشه کارت (مثل 10♣) یا کارت همسایه تداخل نکند
                 if (specialTagFa != null && !isMiniCard) {
                     val suitColor = if (card.suit.isRed) PlayingCardRedSuit else PlayingCardBlackSuit
                     Surface(
                         shape = RoundedCornerShape(5.dp),
-                        color = if (isDimmed) Color(0xFFCFC8B9) else Color(0xFFF3EBDC),
+                        color = if (isDimmed) Color(0xE0CFC8B9) else Color(0xF0F6EFE2),
+                        border = BorderStroke(0.7.dp, suitColor.copy(alpha = 0.45f)),
                         modifier = Modifier
-                            .align(Alignment.TopEnd)
-                            .padding(3.dp)
+                            .align(Alignment.BottomCenter)
+                            .padding(bottom = 3.dp)
                     ) {
                         Text(
                             text = specialTagFa,
@@ -181,6 +182,7 @@ fun StandardPlayingCardFace(
                             fontWeight = FontWeight.Bold,
                             color = suitColor,
                             maxLines = 1,
+                            softWrap = false,
                             modifier = Modifier.padding(horizontal = 4.dp, vertical = 1.dp)
                         )
                     }
@@ -412,31 +414,35 @@ fun StandardPlayingCardBack(
                         )
                     }
                     if (badgeText != null || remainingCount != null) {
-                        Column(
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(2.dp),
-                            modifier = Modifier
-                                .align(Alignment.Center)
-                                .clip(RoundedCornerShape(7.dp))
-                                .background(pillScrim)
-                                .padding(horizontal = 6.dp, vertical = 4.dp)
-                        ) {
-                            if (badgeText != null) {
-                                Text(
-                                    text = badgeText,
-                                    style = MaterialTheme.typography.labelSmall,
-                                    fontWeight = FontWeight.Bold,
-                                    color = labelTextColor,
-                                    maxLines = 1
-                                )
-                            }
-                            if (remainingCount != null) {
-                                Text(
-                                    text = "${PersianDigits.format(remainingCount)} برگ",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = Color(0xFFFFD580),
-                                    maxLines = 1
-                                )
+                        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+                            Column(
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(2.dp),
+                                modifier = Modifier
+                                    .align(Alignment.Center)
+                                    .clip(RoundedCornerShape(7.dp))
+                                    .background(pillScrim)
+                                    .padding(horizontal = 6.dp, vertical = 4.dp)
+                            ) {
+                                if (badgeText != null) {
+                                    Text(
+                                        text = badgeText,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = FontWeight.Bold,
+                                        color = labelTextColor,
+                                        maxLines = 1,
+                                        softWrap = false
+                                    )
+                                }
+                                if (remainingCount != null) {
+                                    Text(
+                                        text = "${PersianDigits.format(remainingCount)} برگ",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = Color(0xFFFFD580),
+                                        maxLines = 1,
+                                        softWrap = false
+                                    )
+                                }
                             }
                         }
                     }

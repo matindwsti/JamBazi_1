@@ -39,7 +39,9 @@ import com.example.session.LiveSessionUiSnapshot
 import com.example.ui.session.LiveSessionScreen
 import com.example.ui.session.SessionScreenUiState
 import com.example.ui.theme.JamBaziTheme
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -398,6 +400,68 @@ class UnoVariantsUiRobolectricTest {
         composeRule.onNodeWithTag("uno_local_hand_list").assertIsDisplayed()
         composeRule.onNodeWithTag("uno_hand_card_0").assertIsDisplayed()
         composeRule.onNodeWithTag("uno_hand_card_13").assertIsDisplayed()
+    }
+
+    @Test
+    @Config(sdk = [36], qualifiers = "w360dp-h640dp")
+    fun unoLargeHand_fifteenPlusCards_staysInSingleHorizontalRowAt360x640() {
+        val p1 = PlayerId("p1")
+        val sixteenCards = (0 until 16).map { idx ->
+            val color = UnoCardColor.PLAYABLE_COLORS[idx % UnoCardColor.PLAYABLE_COLORS.size]
+            UnoLocalCardEntry(
+                slotRef = DeckSlotRef(1, idx),
+                card = UnoCard(color = color, value = UnoCardValue.values()[idx % 10]),
+                salt = ByteArray(16) { idx.toByte() }
+            )
+        }
+        val snapshot = buildMatchSnapshot(
+            localId = p1,
+            config = UnoConfig(mode = UnoMode.CLASSIC),
+            localHand = sixteenCards,
+            topCard = UnoCard(UnoCardColor.RED, UnoCardValue.TWO),
+            activeColor = UnoCardColor.RED
+        )
+        composeRule.setContent {
+            JamBaziTheme {
+                LiveSessionScreen(
+                    uiState = SessionScreenUiState(liveSnapshot = snapshot),
+                    onConfirmPeerSas = {},
+                    onRejectPeerSas = {},
+                    onDismissSecurityAlert = {},
+                    onToggleReady = {},
+                    onOpenEsmFamilSettings = {},
+                    onCloseEsmFamilSettings = {},
+                    onSaveEsmFamilConfig = {},
+                    onStartMatch = {},
+                    onKickPlayer = {},
+                    onTransferHost = {},
+                    onDraftChanged = { _, _ -> },
+                    onPressStop = {},
+                    onSetWordScore = { _, _, _ -> },
+                    onApproveScores = {},
+                    onNextRound = {},
+                    onReturnToLobby = {},
+                    onProposeEarlyTermination = {},
+                    onCastEarlyTerminationVote = {},
+                    onLeaveRoomGracefully = {}
+                )
+            }
+        }
+        composeRule.onNodeWithTag("uno_local_hand_list").assertIsDisplayed()
+        composeRule.onNodeWithTag("uno_hand_card_0").assertIsDisplayed()
+        composeRule.onNodeWithTag("uno_hand_card_15").assertIsDisplayed()
+
+        val bounds0 = composeRule.onNodeWithTag("uno_hand_card_0").getUnclippedBoundsInRoot()
+        val bounds7 = composeRule.onNodeWithTag("uno_hand_card_7").getUnclippedBoundsInRoot()
+        val bounds15 = composeRule.onNodeWithTag("uno_hand_card_15").getUnclippedBoundsInRoot()
+
+        val verticalSpreadDp = maxOf(bounds0.bottom, bounds7.bottom, bounds15.bottom) -
+            minOf(bounds0.bottom, bounds7.bottom, bounds15.bottom)
+        assertTrue(
+            "Expected all 16 Uno cards in a single horizontal row, vertical bottom spread was $verticalSpreadDp",
+            verticalSpreadDp.value < 24f
+        )
+        assertTrue("Expected left-to-right fan progression", bounds15.left > bounds0.left)
     }
 
     private fun buildLobbySnapshot(config: UnoConfig): LiveSessionUiSnapshot {

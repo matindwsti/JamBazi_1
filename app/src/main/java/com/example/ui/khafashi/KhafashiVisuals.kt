@@ -106,21 +106,21 @@ fun KhafashiCardFrame(
                 )
                 // بال خفاش هندسی کم‌رنگ در گوشه‌ی بالا-چپ
                 drawWingAccent(
-                    origin = Offset(14.dp.toPx(), 13.dp.toPx()),
-                    scale = 1f,
-                    color = accentColor.copy(alpha = 0.38f)
+                    origin = Offset(12.dp.toPx(), 11.dp.toPx()),
+                    scale = 0.85f,
+                    color = accentColor.copy(alpha = 0.36f)
                 )
                 // هلال ماه هندسی کوچک در گوشه‌ی بالا-راست
-                val moonCenter = Offset(w - 18.dp.toPx(), 15.dp.toPx())
+                val moonCenter = Offset(w - 16.dp.toPx(), 12.dp.toPx())
                 drawCircle(
                     color = secondaryColor.copy(alpha = 0.42f),
-                    radius = 5.5.dp.toPx(),
+                    radius = 4.6.dp.toPx(),
                     center = moonCenter
                 )
                 drawCircle(
                     color = KhafashiNocturnalPalette.SlateTop,
-                    radius = 4.6.dp.toPx(),
-                    center = Offset(moonCenter.x - 2.2.dp.toPx(), moonCenter.y - 1.dp.toPx())
+                    radius = 3.9.dp.toPx(),
+                    center = Offset(moonCenter.x - 1.9.dp.toPx(), moonCenter.y - 0.8.dp.toPx())
                 )
             }
 
@@ -144,7 +144,12 @@ fun KhafashiCardFrame(
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(contentPadding),
+                .padding(
+                    start = contentPadding,
+                    end = contentPadding,
+                    top = maxOf(contentPadding + 10.dp, 26.dp),
+                    bottom = contentPadding
+                ),
             content = content
         )
     }

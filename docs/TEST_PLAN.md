@@ -87,10 +87,13 @@
 - کامپایل بسته دیباگ و اجرای آزمون‌ها (ویندوز): `gradlew.bat :app:assembleDebug :app:testDebugUnitTest :app:lintDebug --console=plain`
 - بررسی Release در CI بدون keystore انتشار: `./gradlew :app:compileReleaseKotlin :app:compileReleaseJavaWithJavac :app:mergeDexRelease :app:lintVitalRelease --console=plain`
 
-### ۲.۱ وضعیت به‌روز مجموعه آزمون مخزن (هم‌گام با `docs/PROJECT_STATUS.md` — فازهای ۲۵ تا ۳۶B)
-- شمارش واقعی فایل‌ها و متدها در مخزن: **۱۳۰ فایل تست واحد/Robolectric (`۵۵۸` متد `@Test`؛ ۵۵۸/۵۵۸ موفق در ۱۲۹ suite XML، ۰ خطا، ۰ ناموفق، ۰ ردشده)** + **۱ فایل `androidTest` (`۱` متد `@Test`)**.
-- وضعیت ساخت، Lint و R8: `:app:compileReleaseKotlin` با **۰ خطا و ۰ هشدار**؛ `:app:lintDebug` با **۰ خطا، ۰ بحرانی و ۷۴ هشدار غیربحرانی**؛ `:app:assembleDebug` موفق (**۴۹٬۶۷۵٬۵۷۶ بایت**)؛ اجرای اختیاری `:app:minifyReleaseWithR8 -Pjambazi.enableMinify=true` موفق (**`missing_rules.txt` ناموجود**، `mapping.prt` = **۹٬۵۹۱٬۹۹۸ بایت**، تک‌DEX `classes.dex` = **۸٬۷۰۲٬۷۹۲ بایت**).
-- بررسی انیمیشن‌های نامحدود در `app/src/main`: صفر مورد جدید `rememberInfiniteTransition` در فازهای ۲۵ تا ۳۶B (تنها مورد فعال پیشین: `SyncedCountdown.kt:124`).
+### ۲.۱ وضعیت به‌روز مجموعه آزمون مخزن (هم‌گام با `docs/PROJECT_STATUS.md` — فازهای ۲۵ تا ۳۷B)
+- شمارش واقعی فایل‌ها و متدها در مخزن: **۱۳۰ فایل تست واحد/Robolectric (`۵۶۰` متد `@Test`؛ ۵۶۰/۵۶۰ موفق در ۱۲۹ suite XML، ۰ خطا، ۰ ناموفق، ۰ ردشده)** + **۱ فایل `androidTest` (`۱` متد `@Test`)**.
+- وضعیت ساخت، Lint و R8: `:app:compileReleaseKotlin` با **۰ خطا و ۰ هشدار**؛ `:app:lintDebug` با **۰ خطا، ۰ بحرانی و ۷۴ هشدار غیربحرانی**؛ `:app:compileReleaseJavaWithJavac`، `:app:mergeDexRelease`، `:app:lintVitalRelease` و `:app:assembleDebug` موفق (**۴۹٬۳۴۸٬۸۷۱ بایت**)؛ اجرای اختیاری `:app:minifyReleaseWithR8 -Pjambazi.enableMinify=true` (فاز ۳۶B) موفق (**`missing_rules.txt` ناموجود**، `mapping.prt` = **۹٬۵۹۱٬۹۹۸ بایت**، تک‌DEX `classes.dex` = **۸٬۷۰۲٬۷۹۲ بایت**).
+- بررسی انیمیشن‌های نامحدود در `app/src/main`: صفر مورد جدید `rememberInfiniteTransition` در فازهای ۲۵ تا ۳۷B (تنها مورد فعال پیشین: `SyncedCountdown.kt:124`).
+- به‌روزرسانی آزمون‌های فاز ۳۷A و ۳۷B:
+  - `Phase19BackdropAndDealingTest` (به‌روزرسانی انتظار اشتراک پس‌زمینه قرمز ایرانی بین `haft_khabis` و `hokm`: **۱۰** منبع یکتا از **۱۱** بازی)
+  - پوشش هدفمند ۴۶/۴۶ موفق در: `HokmUiRobolectricTest` (**۶/۶** پس از اندازه پویای کارت با مرکز لمس آزاد)، `ChaharBargVisualAndSettingsRobolectricTest` (**۸/۸**)، `ChaharBargUiRobolectricTest` (**۴/۴**)، `MenschUiRobolectricTest` (**۵/۵**)، `KhafashiUiRobolectricTest` (**۴/۴**)، `HomeShellRobolectricTest` (**۱۱/۱۱**)، `PassAndPlayUiRobolectricTest` (**۳/۳**) و `CustomizationAndBotDifficultyRobolectricTest` (**۵/۵**).
 - مجموعه‌های جدید فاز ۳۶A:
   - `MafiaAndSpySecurityAuditTest` (**۴/۴ موفق**؛ رد `UNEXPECTED_SEALED_CARD_KEYS` و `EMPTY_DEALER_REVEAL_ENVELOPE`، ایزوله‌سازی کلیدهای نقش، عدم نشت متن ساده در اسلات‌های مهروموم و صفرسازی بایت‌های `salt`)
   - `NetworkFramingAndProtocolSecurityTest` (**۵/۵ موفق**؛ گاردهای طول قبل از تخصیص و UTF-8 سخت‌گیرانه روی کدگذارهای Raft/TCP/SecureFrame/Session/LAN/CompactJoinCode/QR/GameBinaryReader)

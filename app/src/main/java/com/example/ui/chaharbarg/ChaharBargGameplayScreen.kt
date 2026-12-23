@@ -631,7 +631,7 @@ fun ChaharBargGameplayScreen(
                                             (cbState.jackSurCountsByScorer[myTeam.wireCode] ?: 0) * 10
                                         Row(
                                             verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                            horizontalArrangement = Arrangement.spacedBy(6.dp)
                                         ) {
                                             CornerScorePill(
                                                 title = "امتیاز ما",
@@ -643,7 +643,9 @@ fun ChaharBargGameplayScreen(
                                             if (mySurPoints > 0) {
                                                 CornerSurCircleBadge(
                                                     surPoints = mySurPoints,
-                                                    modifier = Modifier.testTag("cb_live_sur_badge_${myTeam.wireCode}")
+                                                    modifier = Modifier
+                                                        .padding(start = 2.dp)
+                                                        .testTag("cb_live_sur_badge_${myTeam.wireCode}")
                                                 )
                                             }
                                         }
@@ -654,7 +656,7 @@ fun ChaharBargGameplayScreen(
                                             (cbState.jackSurCountsByScorer[myKey] ?: 0) * 10
                                         Row(
                                             verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                            horizontalArrangement = Arrangement.spacedBy(6.dp)
                                         ) {
                                             CornerScorePill(
                                                 title = "امتیاز شما",
@@ -666,7 +668,9 @@ fun ChaharBargGameplayScreen(
                                             if (mySurPoints > 0) {
                                                 CornerSurCircleBadge(
                                                     surPoints = mySurPoints,
-                                                    modifier = Modifier.testTag("cb_live_sur_badge_$myKey")
+                                                    modifier = Modifier
+                                                        .padding(start = 2.dp)
+                                                        .testTag("cb_live_sur_badge_$myKey")
                                                 )
                                             }
                                         }
@@ -686,24 +690,51 @@ fun ChaharBargGameplayScreen(
                                         }
                                     }
                                     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+                                        val remainingDeck = cbState.remainingDeckCardsCount()
                                         Surface(
                                             shape = RoundedCornerShape(7.dp),
                                             color = Color(0xA6070B14),
                                             border = BorderStroke(0.7.dp, Color(0x44D9B25F)),
                                             modifier = Modifier
-                                                .semantics(mergeDescendants = true) {}
+                                                .semantics(mergeDescendants = true) {
+                                                    contentDescription = "دور ${PersianDigits.format(cbState.currentWaveIndex)} از ${PersianDigits.format(cbState.totalWavesInHand)}، دست ${PersianDigits.format(cbState.handIndex)}، ${PersianDigits.format(remainingDeck)} برگ باقی‌مانده"
+                                                }
                                                 .testTag("cb_wave_badge")
                                         ) {
-                                            Text(
-                                                text = "موج ${PersianDigits.format(cbState.currentWaveIndex)}/${PersianDigits.format(cbState.totalWavesInHand)} • ${PersianDigits.format(cbState.remainingDeckCardsCount())}",
-                                                style = MaterialTheme.typography.labelSmall.copy(
-                                                    fontSize = if (isCompactViewport) 9.sp else 10.sp
-                                                ),
-                                                fontWeight = FontWeight.Bold,
-                                                color = Color(0xFFF6E7C1),
-                                                maxLines = 1,
+                                            Row(
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(4.dp),
                                                 modifier = Modifier.padding(horizontal = 6.dp, vertical = 3.dp)
-                                            )
+                                            ) {
+                                                Text(
+                                                    text = "دور ${PersianDigits.format(cbState.currentWaveIndex)}/${PersianDigits.format(cbState.totalWavesInHand)}",
+                                                    style = MaterialTheme.typography.labelSmall.copy(
+                                                        fontSize = if (isCompactViewport) 9.sp else 10.sp
+                                                    ),
+                                                    fontWeight = FontWeight.Bold,
+                                                    color = Color(0xFFF6E7C1),
+                                                    maxLines = 1,
+                                                    softWrap = false
+                                                )
+                                                Text(
+                                                    text = "•",
+                                                    style = MaterialTheme.typography.labelSmall.copy(
+                                                        fontSize = if (isCompactViewport) 9.sp else 10.sp
+                                                    ),
+                                                    color = Color(0x99F6E7C1),
+                                                    maxLines = 1
+                                                )
+                                                Text(
+                                                    text = "دست ${PersianDigits.format(cbState.handIndex)}",
+                                                    style = MaterialTheme.typography.labelSmall.copy(
+                                                        fontSize = if (isCompactViewport) 9.sp else 10.sp
+                                                    ),
+                                                    fontWeight = FontWeight.Bold,
+                                                    color = Color(0xFFF6E7C1),
+                                                    maxLines = 1,
+                                                    softWrap = false
+                                                )
+                                            }
                                         }
                                     }
                                     if (liveRemainingMs != null) {
@@ -764,12 +795,14 @@ fun ChaharBargGameplayScreen(
                                             (cbState.jackSurCountsByScorer[oppTeam.wireCode] ?: 0) * 10
                                         Row(
                                             verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                            horizontalArrangement = Arrangement.spacedBy(6.dp)
                                         ) {
                                             if (oppSurPoints > 0) {
                                                 CornerSurCircleBadge(
                                                     surPoints = oppSurPoints,
-                                                    modifier = Modifier.testTag("cb_live_sur_badge_${oppTeam.wireCode}")
+                                                    modifier = Modifier
+                                                        .padding(end = 2.dp)
+                                                        .testTag("cb_live_sur_badge_${oppTeam.wireCode}")
                                                 )
                                             }
                                             CornerScorePill(
@@ -788,12 +821,14 @@ fun ChaharBargGameplayScreen(
                                             (cbState.jackSurCountsByScorer[oppKey] ?: 0) * 10
                                         Row(
                                             verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                            horizontalArrangement = Arrangement.spacedBy(6.dp)
                                         ) {
                                             if (oppSurPoints > 0) {
                                                 CornerSurCircleBadge(
                                                     surPoints = oppSurPoints,
-                                                    modifier = Modifier.testTag("cb_live_sur_badge_$oppKey")
+                                                    modifier = Modifier
+                                                        .padding(end = 2.dp)
+                                                        .testTag("cb_live_sur_badge_$oppKey")
                                                 )
                                             }
                                             CornerScorePill(
@@ -1099,7 +1134,7 @@ fun ChaharBargGameplayScreen(
                                                 val comboTint = when {
                                                     !isChosen && matchingComboIndices.isNotEmpty() ->
                                                         ComboHighlightPalette[matchingComboIndices.first() % ComboHighlightPalette.size]
-                                                    isLastDropped -> SaffronGold.copy(alpha = 0.78f)
+                                                    isLastDropped -> Color(0xFF38BDF8).copy(alpha = 0.72f)
                                                     else -> null
                                                 }
 
@@ -1107,7 +1142,7 @@ fun ChaharBargGameplayScreen(
                                                     card = slotCard.card,
                                                     cardWidth = tableCardW,
                                                     cardHeight = tableCardH,
-                                                    isSelected = isChosen || isLastDropped,
+                                                    isSelected = isChosen,
                                                     isPlayable = isCandidate && !isChosen,
                                                     isDimmed = selectedHandEntry != null && isMyTurn && !isCandidate,
                                                     highlightTint = comboTint,
@@ -1471,8 +1506,15 @@ fun ChaharBargGameplayScreen(
                                                 enabled = canCapture,
                                                 colors = ButtonDefaults.buttonColors(
                                                     containerColor = ChaharBargSurEmerald,
-                                                    contentColor = Color.White
+                                                    contentColor = Color.White,
+                                                    disabledContainerColor = Color(0xFF2B384A),
+                                                    disabledContentColor = Color(0xFFD2DCEB)
                                                 ),
+                                                border = if (!canCapture) {
+                                                    BorderStroke(0.9.dp, Color(0x6694A3B8))
+                                                } else {
+                                                    null
+                                                },
                                                 contentPadding = PaddingValues(horizontal = 10.dp, vertical = 2.dp),
                                                 modifier = Modifier
                                                     .height(if (isCompactViewport) 32.dp else 36.dp)
@@ -2032,12 +2074,11 @@ private fun ChaharBargOpponentSeatChip(
     val backStyle = LocalCardBackStyle.current
     val visibleBacks = count.coerceIn(0, 4)
 
-    val topCardW = if (compactViewport) 34.dp else 46.dp
-    val topCardH = if (compactViewport) 48.dp else 66.dp
-    val visibleClipH = (topCardH * 0.56f)
+    val topCardW = if (compactViewport) 28.dp else 34.dp
+    val topCardH = if (compactViewport) 40.dp else 48.dp
 
     Column(
-        modifier = modifier,
+        modifier = modifier.padding(top = 2.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(2.dp)
     ) {
@@ -2045,20 +2086,15 @@ private fun ChaharBargOpponentSeatChip(
             if (visibleBacks > 0) {
                 CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
                     Row(
-                        horizontalArrangement = Arrangement.spacedBy(if (compactViewport) (-12).dp else (-14).dp),
-                        modifier = Modifier
-                            .padding(bottom = 8.dp)
-                            .height(visibleClipH)
-                            .clipToBounds()
+                        horizontalArrangement = Arrangement.spacedBy((-topCardW.value * 0.34f).dp),
+                        modifier = Modifier.padding(bottom = 10.dp)
                     ) {
                         repeat(visibleBacks) {
-                            Box(modifier = Modifier.offset(y = -(topCardH * 0.42f))) {
-                                StandardPlayingCardBack(
-                                    cardWidth = topCardW,
-                                    cardHeight = topCardH,
-                                    backStyle = backStyle
-                                )
-                            }
+                            StandardPlayingCardBack(
+                                cardWidth = topCardW,
+                                cardHeight = topCardH,
+                                backStyle = backStyle
+                            )
                         }
                     }
                 }

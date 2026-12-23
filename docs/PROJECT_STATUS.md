@@ -34,7 +34,7 @@
 
 ---
 
-## ۳. وضعیت بازآرایی `LiveSessionRuntimeController` و فازهای ۲۵ تا ۳۶B
+## ۳. وضعیت بازآرایی `LiveSessionRuntimeController` و فازهای ۲۵ تا ۳۷B
 
 طول فعلی `app/src/main/java/com/example/session/LiveSessionRuntimeController.kt`: **۲٬۹۰۰ خط** (کاهش از ~**۶٬۵۰۳ خط**؛ بدون تغییر در پروتکل سیمی Raft، رمزنگاری HPKE/AEAD یا طرح Room). اکنون این کلاس صرفاً به‌عنوان نمای هماهنگ‌کننده (Actor/Transport/Governance Facade) عمل می‌کند.
 
@@ -110,18 +110,28 @@
   - افزودن ویژگی Gradle `jambazi.enableMinify` (پیش‌فرض `false`) متصل به `isMinifyEnabled` و `isShrinkResources` در `buildTypes.release` داخل `app/build.gradle.kts` بدون تغییر در `applicationId`، وابستگی‌ها یا `signingConfigs`.
   - حذف `-dontwarn com.google.crypto.tink.**` غیرضروری و افزودن قواعد `keep` برای `enum` در پکیج‌های `governance`، `raft`، `security` و `transport` + قانون صریح `RaftLogEntryType { <fields>; }` (رفع شکاف واقعی `RaftRpcBinaryCodec.kt:188`).
   - اجرای موفق `:app:minifyReleaseWithR8 -Pjambazi.enableMinify=true`: بدون `missing_rules.txt`، `mapping.prt` (**۹٬۵۹۱٬۹۹۸ بایت**)، تک‌DEX `classes.dex` (**۸٬۷۰۲٬۷۹۲ بایت**).
+- **فاز ۳۷A — بازطراحی واقعی دستگاه برای «اونو» و «هفت خبیث»:**
+  - رفع کدر شدن رنگ کارت‌ها و پیاده‌سازی طراحی کلاسیک متل در **اونو** (بیضی مورب ۲۶- درجه، میز شعاعی بدون کادر، بادبزن تک‌ردیفه با `key(slotRef)`، نمایش بدون برش کارت‌های صندلی بالا در `TabletopTopPeripheralSeat` و رفع BiDi شمارش کارت/امتیاز).
+  - انتقال **هفت خبیث** به فرش قرمز ایرانی مشترک (`bg_chahar_barg_crimson_carpet`)، اصلاح برچسب‌های فارسی (`راند ۱`، `برداشت کارت` / `۱۷ برگ`) و جای‌گذاری `specialTagFa` در پایین-وسط کارت.
+  - اصلاح `SuspiciousIndentation` در `CardTabletopComponents.kt:233` و هم‌گام‌سازی انتظار اشتراک پس‌زمینه در `Phase19BackdropAndDealingTest.kt`.
+- **فاز ۳۷B — اصلاحات واقعی دستگاه برای حکم، چهاربرگ، منچ، خفاشی، تنظیمات سریع و جزئیات بازی:**
+  - **حکم (`HokmGameplayScreen.kt`):** جایگزینی اسکرول افقی با `FannedCardsRow` تک‌ردیفه و محاسبه عرض کارت بر اساس فرمول `W <= 2*available/(N+1) - 2dp` (عدم هم‌پوشانی مرکز لمس تمام ۱۳ کارت)، تغییر اتمسفر پیش‌فرض از `EMERALD_FELT (0.56f)` به `ROYAL_BURGUNDY (0.22f)`، حذف برش کارت‌های یار بالا، اجازه شکستن ۲ خطی نوار «آخرین حرکت» و افزودن کادرهای کم‌رنگ جایگاه‌های خالی وسط میز.
+  - **چهاربرگ (`ChaharBargGameplayScreen.kt`):** حذف برش کارت‌های بالا، تفکیک `cb_wave_badge` به `دور ۱/۲` • `دست X` (رفع BiDi)، افزایش فاصله نشان سور از کارت امتیاز، کنتراست واضح برای دکمه غیرفعال «جمع (۰)» و تفکیک هایلایت آبی-فیروزه‌ای (`0xFF38BDF8`) «آخرین حرکت» از کادر طلایی انتخاب/جمع ۱۱.
+  - **منچ (`MenschGameplayScreen.kt`):** انتقال `momentBannerInfo` به لایه شناور `zIndex(8f)` داخل باکس تخته برای حذف کامل پرش عمودی هنگام آوردن ۶ یا زدن مهره، با حفظ کامل مختصات لمس LTR.
+  - **خفاشی (`KhafashiVisuals.kt`, `KhafashiGameplayScreen.kt`):** افزودن حاشیه بالای محتوا و کوچک/بالاتر بردن هلال ماه و بال برای عدم برخورد با حروف فارسی RTL، شفاف‌سازی متن «مأموریت بازشده: X از Y» و وسط‌چین‌سازی نوار بازیکنان.
+  - **تنظیمات سریع و جزئیات بازی (`InGameQuickSettingsSheet.kt`, `GameDetailScreen.kt`, `AppRoot.kt`):** افزودن `navigationBarsPadding()` و فاصله انتهایی برای جلوگیری از برش ردیف آخر رنگ میز، و افزودن دکمه «بازی روی یک گوشی («نام بازی»)» (`game_detail_pass_and_play_button`) متصل به `PassAndPlaySetupSheet` برای هر ۶ بازی Pass-and-Play.
 
 ---
 
 ## ۴. آمار دقیق آزمون‌ها و CI
 
-- **فایل‌های آزمون واحد/Robolectric (`app/src/test/`):** **۱۳۰ فایل `.kt`** — **۵۵۸** متد `@Test` (**۵۵۸/۵۵۸ موفق** در **۱۲۹ suite XML**، ۰ خطا، ۰ ناموفق، ۰ ردشده)
+- **فایل‌های آزمون واحد/Robolectric (`app/src/test/`):** **۱۳۰ فایل `.kt`** — **۵۶۰** متد `@Test` (**۵۶۰/۵۶۰ موفق** در **۱۲۹ suite XML**، ۰ خطا، ۰ ناموفق، ۰ ردشده)
 - **فایل‌های آزمون ابزارمند (`app/src/androidTest/`):** **۱ فایل `.kt`** — **۱** متد `@Test`
 - **کامپایل Release (`:app:compileReleaseKotlin`):** **۰ خطا، ۰ هشدار** (`:app:compileReleaseJavaWithJavac`، `:app:mergeDexRelease`، `:app:lintVitalRelease` و `:app:assembleDebug` موفق؛ بدون تغییر در وابستگی‌ها)
 - **اجرای اختیاری R8 (`:app:minifyReleaseWithR8 -Pjambazi.enableMinify=true`):** **موفق** — `mapping.prt` (**۹٬۵۹۱٬۹۹۸ بایت**)، تک‌DEX `classes.dex` (**۸٬۷۰۲٬۷۹۲ بایت**)، `missing_rules.txt` ناموجود.
 - **Android Lint (`:app:lintDebug`):** **۰ خطا، ۰ خطای بحرانی، ۷۴ هشدار غیربحرانی**
-- **بررسی `rememberInfiniteTransition` در `app/src/main`:** صفر مورد جدید در فازهای ۲۵ تا ۳۶B (تنها مورد پیشین: `SyncedCountdown.kt:124`).
-- **خروجی APK دیباگ:** `app/build/outputs/apk/debug/app-debug.apk` (**۴۹٬۶۷۵٬۵۷۶ بایت**)
+- **بررسی `rememberInfiniteTransition` در `app/src/main`:** صفر مورد جدید در فازهای ۲۵ تا ۳۷B (تنها مورد پیشین: `SyncedCountdown.kt:124`).
+- **خروجی APK دیباگ:** `app/build/outputs/apk/debug/app-debug.apk` (**۴۹٬۳۴۸٬۸۷۱ بایت**)
 - **CI (`.github/workflows/android-ci.yml`):**
   - اجرا: `:app:testDebugUnitTest :app:assembleDebug :app:lintDebug`
   - بررسی بدون امضای Release: `:app:compileReleaseKotlin :app:compileReleaseJavaWithJavac :app:mergeDexRelease :app:lintVitalRelease`

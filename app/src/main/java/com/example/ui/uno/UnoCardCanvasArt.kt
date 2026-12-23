@@ -49,11 +49,11 @@ internal fun UnoCardLayeredBackdropCanvas(
         val h = size.height
         if (w <= 0f || h <= 0f) return@Canvas
 
-        // ۱. گرادیان بدنه کارت (از گوشه بالا-چپ روشن‌تر تا پایین-راست عمیق‌تر)
+        // ۱. گرادیان بدنه کارت (حفظ رنگ خالص و زنده Mattel در همه حالت‌ها)
         val bodyBrush = if (isWild && !isDarkFlipSide) {
             Brush.linearGradient(
                 colors = listOf(
-                    lerp(cardFill, Color(0xFF3A4154), if (isDimmed) 0.1f else 0.45f),
+                    lerp(cardFill, Color(0xFF3A4154), 0.42f),
                     cardFill,
                     lerp(cardFill, Color.Black, 0.35f)
                 ),
@@ -63,9 +63,9 @@ internal fun UnoCardLayeredBackdropCanvas(
         } else {
             Brush.linearGradient(
                 colors = listOf(
-                    lerp(cardFill, Color.White, if (isDimmed) 0.05f else 0.19f),
+                    lerp(cardFill, Color.White, 0.17f),
                     cardFill,
-                    lerp(deepBorder, cardFill, 0.25f)
+                    lerp(deepBorder, cardFill, 0.28f)
                 ),
                 start = Offset(0f, 0f),
                 end = Offset(w, h)
@@ -76,25 +76,25 @@ internal fun UnoCardLayeredBackdropCanvas(
         // ۲. درخشش مورب ظریف شبیه روکش لمینت کارت‌های فیزیکی
         val glossPath = Path().apply {
             moveTo(0f, 0f)
-            lineTo(w * 0.86f, 0f)
-            quadraticTo(w * 0.42f, h * 0.28f, 0f, h * 0.62f)
+            lineTo(w * 0.88f, 0f)
+            quadraticTo(w * 0.40f, h * 0.30f, 0f, h * 0.64f)
             close()
         }
         drawPath(
             path = glossPath,
             brush = Brush.linearGradient(
                 colors = listOf(
-                    Color.White.copy(alpha = if (isDimmed) 0.06f else 0.18f),
+                    Color.White.copy(alpha = if (isDimmed) 0.12f else 0.24f),
                     Color.White.copy(alpha = 0f)
                 ),
                 start = Offset(0f, 0f),
-                end = Offset(w * 0.62f, h * 0.45f)
+                end = Offset(w * 0.64f, h * 0.46f)
             )
         )
 
-        // ۳. سایه نرم و بیضی کلاسیک کج (-26 درجه)
-        val ovalW = w * 0.84f
-        val ovalH = h * 0.60f
+        // ۳. سایه نرم و بیضی کلاسیک کشیده و کج (-26 درجه) مشابه کارت اصلی Mattel UNO
+        val ovalW = w * 1.12f
+        val ovalH = w * 0.64f
         val cx = w * 0.5f
         val cy = h * 0.5f
         val ovalRect = Rect(
@@ -103,13 +103,13 @@ internal fun UnoCardLayeredBackdropCanvas(
             right = cx + ovalW / 2f,
             bottom = cy + ovalH / 2f
         )
-        val strokeW = (minOf(w, h) * 0.028f).coerceIn(1.2f, 3.2f)
+        val strokeW = (minOf(w, h) * 0.030f).coerceIn(1.2f, 3.2f)
 
         rotate(degrees = -26f, pivot = Offset(cx, cy)) {
             // سایه زیر بیضی
             drawOval(
-                color = Color.Black.copy(alpha = if (isDimmed) 0.14f else 0.24f),
-                topLeft = Offset(ovalRect.left + w * 0.025f, ovalRect.top + h * 0.025f),
+                color = Color.Black.copy(alpha = 0.28f),
+                topLeft = Offset(ovalRect.left + w * 0.025f, ovalRect.top + h * 0.024f),
                 size = ovalRect.size
             )
 
@@ -118,8 +118,7 @@ internal fun UnoCardLayeredBackdropCanvas(
                 drawWildSegmentedOval(
                     ovalRect = ovalRect,
                     ovalPath = ovalPath,
-                    isDarkPalette = isDarkFlipSide,
-                    isMuted = isDimmed
+                    isDarkPalette = isDarkFlipSide
                 )
             } else {
                 drawOval(
@@ -127,7 +126,7 @@ internal fun UnoCardLayeredBackdropCanvas(
                         colors = if (isDarkFlipSide) {
                             listOf(lerp(ovalFill, Color.White, 0.08f), ovalFill)
                         } else {
-                            listOf(Color.White, lerp(ovalFill, Color(0xFFEBE4D8), 0.26f))
+                            listOf(Color.White, lerp(ovalFill, Color(0xFFF3EFE6), 0.22f))
                         },
                         center = Offset(cx - ovalW * 0.12f, cy - ovalH * 0.15f),
                         radius = ovalW * 0.72f
@@ -147,7 +146,7 @@ internal fun UnoCardLayeredBackdropCanvas(
 
             // درخشش داخلی ملایم لبه بالا
             drawArc(
-                color = Color.White.copy(alpha = if (isDimmed) 0.10f else 0.36f),
+                color = Color.White.copy(alpha = 0.36f),
                 startAngle = 200f,
                 sweepAngle = 140f,
                 useCenter = false,
@@ -159,7 +158,7 @@ internal fun UnoCardLayeredBackdropCanvas(
 
         // ۴. کادر داخلی بسیار ظریف لب‌گرد
         drawRect(
-            color = Color.White.copy(alpha = if (isDimmed) 0.12f else 0.28f),
+            color = Color.White.copy(alpha = 0.26f),
             style = Stroke(width = 1f)
         )
     }
@@ -168,19 +167,17 @@ internal fun UnoCardLayeredBackdropCanvas(
 private fun DrawScope.drawWildSegmentedOval(
     ovalRect: Rect,
     ovalPath: Path,
-    isDarkPalette: Boolean,
-    isMuted: Boolean
+    isDarkPalette: Boolean
 ) {
     val rawColors = if (isDarkPalette) {
         listOf(UnoPinkVivid, UnoTealVivid, UnoOrangeVivid, UnoPurpleVivid)
     } else {
         listOf(UnoRedVivid, UnoBlueVivid, UnoYellowVivid, UnoGreenVivid)
     }
-    val mutedMix = Color(0xFF20242F)
-    val c1 = if (isMuted) lerp(rawColors[0], mutedMix, 0.52f) else rawColors[0]
-    val c2 = if (isMuted) lerp(rawColors[1], mutedMix, 0.52f) else rawColors[1]
-    val c3 = if (isMuted) lerp(rawColors[2], mutedMix, 0.52f) else rawColors[2]
-    val c4 = if (isMuted) lerp(rawColors[3], mutedMix, 0.52f) else rawColors[3]
+    val c1 = rawColors[0]
+    val c2 = rawColors[1]
+    val c3 = rawColors[2]
+    val c4 = rawColors[3]
 
     val halfW = ovalRect.width / 2f
     val halfH = ovalRect.height / 2f
@@ -539,7 +536,7 @@ private fun DrawScope.drawFannedMiniCards(
         val shiftX = (idx - (count - 1) / 2f) * (cardW * if (count >= 4) 0.28f else 0.38f)
         val shiftY = -idx * (cardH * 0.05f) + (cardH * 0.04f)
         val cardCenter = Offset(center.x + shiftX, center.y + shiftY)
-        val fill = if (isDimmed) lerp(rawColor, Color(0xFF232732), 0.45f) else rawColor
+        val fill = rawColor
         val topLeft = Offset(cardCenter.x - cardW / 2f, cardCenter.y - cardH / 2f)
 
         rotate(degrees = angle, pivot = cardCenter) {
@@ -594,7 +591,7 @@ private fun DrawScope.drawRouletteRing(
     val strokeW = (radius * 0.36f).coerceAtLeast(3f)
     val rect = Rect(center.x - radius, center.y - radius, center.x + radius, center.y + radius)
     palette.forEachIndexed { idx, raw ->
-        val color = if (isDimmed) lerp(raw, Color(0xFF232732), 0.45f) else raw
+        val color = raw
         drawArc(
             color = color,
             startAngle = idx * 90f,
@@ -655,8 +652,8 @@ internal fun UnoCardBackCanvas(
 
         val cx = w * 0.5f
         val cy = h * 0.48f
-        val ovalW = w * 0.84f
-        val ovalH = h * 0.44f
+        val ovalW = w * 0.98f
+        val ovalH = w * 0.50f
         val rect = Rect(cx - ovalW / 2f, cy - ovalH / 2f, cx + ovalW / 2f, cy + ovalH / 2f)
         val rimW = (minOf(w, h) * 0.032f).coerceIn(1.2f, 3f)
 

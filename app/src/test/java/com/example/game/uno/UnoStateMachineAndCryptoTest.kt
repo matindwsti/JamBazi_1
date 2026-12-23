@@ -673,4 +673,124 @@ class UnoStateMachineAndCryptoTest {
         assertEquals(54, smMulti.state.cumulativeScores[PlayerId("p1")])
         assertEquals(2, smMulti.state.cumulativeScores[PlayerId("p2")])
     }
+
+    @Test
+    fun nonWildHandCards_neverMutateColor_acrossWildPlus4ReverseSkipAndDrawTurns() {
+        val participants = makeParticipants(3)
+        val seatIds = participants.map { it.playerId }
+        val keys = seatIds.associateWith { PrivatePayloadSealer.generateRecipientKeyPair() }
+        val pubKeys = keys.mapValues { it.value.exportPublicKey() }
+        val sessionCtx = sessionCtx(participants)
+
+        val sm = UnoStateMachine(
+            UnoConfig(mode = UnoMode.CLASSIC, allowWildDrawFourChallenge = false),
+            participants,
+            matchSeed
+        )
+        val (dealCmd, entries) = syntheticDeal(
+            matchId = sm.state.matchId,
+            roundIndex = 1,
+            seatOrder = seatIds,
+            handsByPlayer = mapOf(
+                PlayerId("p1") to listOf("W_WILD", "R_5", "G_2"),
+                PlayerId("p2") to listOf("Y_REV", "B_7", "G_9"),
+                PlayerId("p3") to listOf("W_D4", "Y_SKIP", "R_3")
+            ),
+            openingCode = "R_1",
+            drawPileCodes = listOf("B_4", "G_6", "Y_8", "R_0", "B_2", "G_4", "Y_6"),
+            verifiedKeys = pubKeys
+        )
+        assertTrue(sm.applyCommand(sessionCtx, ActionId("c-deal"), dealCmd) is GameTransitionOutcome.Applied)
+
+        val initialColorsBySlot = entries.mapValues { (_, entry) ->
+            UnoCard.fromCode(entry.cardCode, sm.state.activeFlipSide)
+        }
+
+        fun assertAllRemainingNonWildColorsUnchanged() {
+            for ((_, slots) in sm.state.handSlotRefsByPlayer) {
+                for (slot in slots) {
+                    val original = initialColorsBySlot.getValue(slot)
+                    val current = UnoCard.fromCode(entries.getValue(slot).cardCode, sm.state.activeFlipSide)
+                    assertEquals("Card code changed for $slot", original.toCode(), current.toCode())
+                    if (!original.value.isWild) {
+                        assertEquals("Non-wild color mutated for $slot", original.color, current.color)
+                    }
+                }
+            }
+        }
+
+        // 1. P1 plays W_WILD choosing YELLOW
+        val p1Wild = sm.state.handSlotRefsByPlayer.getValue(PlayerId("p1"))[0]
+        assertTrue(
+            sm.applyCommand(
+                sessionCtx,
+                ActionId("c-wild"),
+                UnoCommand.PlayCard(PlayerId("p1"), entries.getValue(p1Wild), UnoCardColor.YELLOW, null, 2_000L)
+            ) is GameTransitionOutcome.Applied
+        )
+        assertEquals(UnoCardColor.YELLOW, sm.state.activeColor)
+        assertAllRemainingNonWildColorsUnchanged()
+
+        // 2. P2 plays Y_REV (direction reverses, turn goes to P1)
+        val p2Rev = sm.state.handSlotRefsByPlayer.getValue(PlayerId("p2"))[0]
+        assertTrue(
+            sm.applyCommand(
+                sessionCtx,
+                ActionId("c-rev"),
+                UnoCommand.PlayCard(PlayerId("p2"), entries.getValue(p2Rev), null, null, 2_100L)
+            ) is GameTransitionOutcome.Applied
+        )
+        assertAllRemainingNonWildColorsUnchanged()
+
+        // 3. P1 requests draw + fulfills + passes
+        assertTrue(
+            sm.applyCommand(
+                sessionCtx,
+                ActionId("c-draw-req"),
+                UnoCommand.RequestDrawFromPile(PlayerId("p1"), 2_200L)
+            ) is GameTransitionOutcome.Applied
+        )
+        val draw1 = UnoDealGenerator.fulfillPendingDraw(roomId, sm.state, entries, pubKeys, 2_300L, sealer).getOrThrow()
+        assertTrue(sm.applyCommand(sessionCtx, ActionId("c-draw-ful"), draw1) is GameTransitionOutcome.Applied)
+        assertTrue(sm.applyCommand(sessionCtx, ActionId("c-pass"), UnoCommand.PassAfterDraw(PlayerId("p1"), 2_400L)) is GameTransitionOutcome.Applied)
+        assertAllRemainingNonWildColorsUnchanged()
+
+        // 4. P3 plays W_D4 choosing BLUE (next turn is P2 in counter-clockwise order)
+        val p3Wd4 = sm.state.handSlotRefsByPlayer.getValue(PlayerId("p3"))[0]
+        assertTrue(
+            sm.applyCommand(
+                sessionCtx,
+                ActionId("c-wd4"),
+                UnoCommand.PlayCard(PlayerId("p3"), entries.getValue(p3Wd4), UnoCardColor.BLUE, null, 2_500L)
+            ) is GameTransitionOutcome.Applied
+        )
+        assertEquals(UnoCardColor.BLUE, sm.state.activeColor)
+        assertAllRemainingNonWildColorsUnchanged()
+
+        // 5. P2 accepts +4 penalty draw
+        assertTrue(
+            sm.applyCommand(
+                sessionCtx,
+                ActionId("c-pen-acc"),
+                UnoCommand.AcceptPendingPenalty(PlayerId("p2"), 2_600L)
+            ) is GameTransitionOutcome.Applied
+        )
+        val penDraw = UnoDealGenerator.fulfillPendingDraw(roomId, sm.state, entries, pubKeys, 2_700L, sealer).getOrThrow()
+        assertTrue(sm.applyCommand(sessionCtx, ActionId("c-pen-ful"), penDraw) is GameTransitionOutcome.Applied)
+        assertAllRemainingNonWildColorsUnchanged()
+
+        // 6. P1 (R_5, G_2, B_4) -> P1 plays drawn B_4 matching BLUE; P3 plays Y_SKIP -> skipped P2!
+        assertEquals(PlayerId("p1"), sm.state.currentTurnPlayerId)
+        val p1DrawnB4 = sm.state.handSlotRefsByPlayer.getValue(PlayerId("p1")).first {
+            entries.getValue(it).cardCode == "B_4"
+        }
+        assertTrue(
+            sm.applyCommand(
+                sessionCtx,
+                ActionId("c-b4"),
+                UnoCommand.PlayCard(PlayerId("p1"), entries.getValue(p1DrawnB4), null, null, 2_800L)
+            ) is GameTransitionOutcome.Applied
+        )
+        assertAllRemainingNonWildColorsUnchanged()
+    }
 }

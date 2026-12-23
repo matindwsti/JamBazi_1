@@ -22,12 +22,14 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.MenuBook
+import androidx.compose.material.icons.filled.Groups
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.SmartToy
 import androidx.compose.material3.Button
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ElevatedCard
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -69,6 +71,7 @@ import com.example.ui.chaharbarg.SoloChaharBargSetupDialog
 import com.example.ui.components.GameQuickGuideSheet
 import com.example.ui.components.SafeGameArtworkImage
 import com.example.ui.hokm.SoloHokmSetupDialog
+import com.example.ui.home.PASS_AND_PLAY_GAME_OPTIONS
 import com.example.ui.mensch.SoloMenschSetupDialog
 
 /**
@@ -87,11 +90,15 @@ fun GameDetailScreen(
     onStartSoloUno: ((botCount: Int, config: UnoConfig) -> Unit)? = null,
     onStartSoloDotsAndBoxes: ((botCount: Int, config: DotsAndBoxesConfig) -> Unit)? = null,
     onStartSoloHokm: ((botCount: Int, config: HokmConfig) -> Unit)? = null,
-    onStartSoloMensch: ((botCount: Int, config: MenschConfig) -> Unit)? = null
+    onStartSoloMensch: ((botCount: Int, config: MenschConfig) -> Unit)? = null,
+    onStartPassAndPlay: (() -> Unit)? = null
 ) {
     var showSoloDialog by remember { mutableStateOf(false) }
     var showQuickGuideDialog by remember { mutableStateOf(false) }
     val hasQuickGuide = remember(game.id) { GameQuickGuideCatalog.guideFor(game.id) != null }
+    val supportsPassAndPlay = remember(game.id) {
+        PASS_AND_PLAY_GAME_OPTIONS.any { it.gameId == game.id }
+    }
     BackHandler(onBack = onNavigateBack)
 
     Scaffold(
@@ -171,6 +178,29 @@ fun GameDetailScreen(
                             Text(
                                 text = "ساخت اتاق با «${game.titleFa}»",
                                 style = MaterialTheme.typography.titleMedium
+                            )
+                        }
+                    }
+                }
+
+                if (supportsPassAndPlay && onStartPassAndPlay != null) {
+                    item(key = "start_pass_and_play_cta") {
+                        FilledTonalButton(
+                            onClick = onStartPassAndPlay,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = 50.dp)
+                                .testTag("game_detail_pass_and_play_button")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.Groups,
+                                contentDescription = null,
+                                modifier = Modifier.size(20.dp)
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(
+                                text = "بازی روی یک گوشی («${game.titleFa}»)",
+                                style = MaterialTheme.typography.titleSmall
                             )
                         }
                     }

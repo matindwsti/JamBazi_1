@@ -34,7 +34,10 @@ class Phase19BackdropAndDealingTest {
         }
 
         assertEquals(11, resNames.size)
-        assertEquals(11, resNames.toSet().size)
+        // Phase 37A: haft_khabis and hokm intentionally share the crimson Persian carpet backdrop.
+        assertEquals(10, resNames.toSet().size)
+        assertEquals("bg_chahar_barg_crimson_carpet", gameBackdropResName("haft_khabis"))
+        assertEquals("bg_chahar_barg_crimson_carpet", gameBackdropResName("hokm"))
         assertNull(gameBackdropResName("unknown_game"))
         assertNull(gameBackdropDrawableRes("unknown_game"))
     }

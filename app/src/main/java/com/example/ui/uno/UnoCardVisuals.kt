@@ -59,6 +59,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -202,38 +203,36 @@ internal fun MattelUnoCardFace(
     modifier: Modifier = Modifier
 ) {
     val style = unoColorStyle(card.color)
-    val dimMixTarget = Color(0xFF232732)
-    val cardFill = if (isDimmed) lerp(style.fill, dimMixTarget, 0.56f) else style.fill
-    val cardOnFill = if (isDimmed) lerp(style.onFill, Color(0xFFCDD2DC), 0.32f) else style.onFill
+    // حفظ رنگ‌های اصیل و زنده Mattel؛ کم‌نورکردن فقط با پوشش نیمه‌شفاف تیره ملایم روی کارت انجام می‌شود
+    val cardFill = style.fill
+    val cardOnFill = style.onFill
     val outerWhiteFrame = when {
-        isDimmed -> Color(0xFFC5C9D2)
-        isDarkFlipSide -> Color(0xFFDFE4EE)
+        isDarkFlipSide -> Color(0xFFE4E8F0)
         else -> Color.White
     }
-    val cornerRadius = if (cardHeight < 76.dp) 6.dp else 8.dp
+    val cornerRadius = if (cardHeight < 76.dp) 6.dp else 9.dp
     val innerCornerRadius = if (cardHeight < 76.dp) 4.dp else 6.dp
-    val whiteMargin = if (cardWidth < 58.dp) 2.dp else 3.dp
+    val whiteMargin = if (cardWidth < 54.dp) 2.5.dp else 3.5.dp
     val ovalFillColor = when {
-        card.value.isWild -> if (isDimmed) lerp(UnoObsidianBack, dimMixTarget, 0.35f) else UnoObsidianBack
-        isDarkFlipSide -> if (isDimmed) Color(0xFF262B3A) else Color(0xFF141824)
-        isDimmed -> Color(0xFFDFE2EA)
+        card.value.isWild -> UnoObsidianBack
+        isDarkFlipSide -> Color(0xFF141824)
         else -> Color.White
     }
     val centerInkColor = when {
         card.value.isWild -> cardOnFill
         isDarkFlipSide -> cardFill
-        card.color == UnoCardColor.YELLOW -> if (isDimmed) lerp(UnoYellowDeep, dimMixTarget, 0.45f) else UnoYellowDeep
+        card.color == UnoCardColor.YELLOW -> UnoYellowDeep
         else -> cardFill
     }
     val ovalRimColor = when {
-        card.value.isWild -> if (isDimmed) Color(0xFFB5BBC7) else Color.White
+        card.value.isWild -> Color.White
         isDarkFlipSide -> cardFill
         else -> style.deepBorder
     }
 
     val targetLift = when {
         isSelected -> (-14).dp
-        isPlayable -> (-4).dp
+        isPlayable -> (-5).dp
         else -> 0.dp
     }
     val liftOffset by animateDpAsState(
@@ -243,40 +242,40 @@ internal fun MattelUnoCardFace(
     )
     val outerBorder = when {
         isSelected -> BorderStroke(2.5.dp, CardSelectionGold)
-        isPlayable -> BorderStroke(1.5.dp, Color(0xFF1C2029))
-        isDimmed -> BorderStroke(1.dp, Color(0xFF424754))
+        isPlayable -> BorderStroke(1.8.dp, Color(0xFFFDF8E7))
+        isDimmed -> BorderStroke(1.dp, Color(0x99343946))
         else -> BorderStroke(1.dp, Color(0xFF23262E))
     }
 
     val badgeText = card.value.shortBadge
     val largeCardMode = LocalJamBaziTableVisualPrefs.current.largeCardMode
-    val compactScale = (cardHeight.value / 114f).coerceIn(0.58f, 1.15f) * if (largeCardMode) 1.12f else 1.0f
+    val compactScale = (cardHeight.value / 114f).coerceIn(0.56f, 1.15f) * if (largeCardMode) 1.10f else 1.0f
     val centerFontSize = (
         when {
             badgeText.length >= 4 -> 13f
             badgeText.length == 3 -> 15.5f
             badgeText.length == 2 -> 20f
-            else -> 28f
+            else -> 29f
         } * compactScale
     ).coerceAtLeast(10f).sp
-    val cornerFontSize = ((if (badgeText.length >= 3) 9.5f else 12f) * compactScale).coerceAtLeast(7.5f).sp
+    val cornerFontSize = ((if (badgeText.length >= 3) 9.5f else if (badgeText.length == 2) 11f else 12.5f) * compactScale).coerceAtLeast(7.5f).sp
     val a11yDescription = card.displayTitleFa()
 
     val useCanvasGlyph = hasUnoCanvasGlyph(card.value)
     val needsSixNineUnderline = card.value == UnoCardValue.SIX || card.value == UnoCardValue.NINE
     val cornerShadow = Shadow(
         color = if (card.color == UnoCardColor.YELLOW && !isDarkFlipSide) {
-            Color.White.copy(alpha = 0.55f)
+            Color.Black.copy(alpha = 0.28f)
         } else {
-            Color.Black.copy(alpha = 0.48f)
+            Color.Black.copy(alpha = 0.55f)
         },
-        offset = Offset(0.8f, 1.0f),
-        blurRadius = 1.6f
+        offset = Offset(0.9f, 1.1f),
+        blurRadius = 1.8f
     )
     val centerShadow = Shadow(
-        color = Color.Black.copy(alpha = if (isDimmed) 0.16f else 0.30f),
-        offset = Offset(1.4f, 2.0f),
-        blurRadius = 2.6f
+        color = Color.Black.copy(alpha = 0.34f),
+        offset = Offset(1.5f, 2.2f),
+        blurRadius = 2.8f
     )
 
     val cardContent: @Composable () -> Unit = {
@@ -300,20 +299,22 @@ internal fun MattelUnoCardFace(
                     modifier = Modifier.fillMaxSize()
                 )
 
-                // نشانگر گوشه بالا-چپ (صاف در حالت LTR)
+                // نشانگر گوشه بالا-چپ (صاف در حالت LTR، بدون برش +۴ / +۲)
                 Text(
                     text = badgeText,
                     style = TextStyle(
                         fontSize = cornerFontSize,
                         lineHeight = cornerFontSize,
                         fontWeight = FontWeight.Black,
+                        fontStyle = FontStyle.Italic,
                         color = cardOnFill,
                         shadow = cornerShadow
                     ),
                     maxLines = 1,
+                    softWrap = false,
                     modifier = Modifier
                         .align(Alignment.TopStart)
-                        .padding(start = 4.dp, top = 3.dp)
+                        .padding(start = 3.5.dp, top = 2.5.dp, end = 2.dp)
                 )
 
                 // نشان تیک واضح در صورت انتخاب کارت
@@ -342,8 +343,8 @@ internal fun MattelUnoCardFace(
                 // پیش‌نمایش سمت مقابل کارت در حالت فلیپ
                 if (oppositeSideCard != null) {
                     val oppStyle = unoColorStyle(oppositeSideCard.color)
-                    val oppFill = if (isDimmed) lerp(oppStyle.fill, dimMixTarget, 0.54f) else oppStyle.fill
-                    val oppOnFill = if (isDimmed) lerp(oppStyle.onFill, Color(0xFFB8BECB), 0.32f) else oppStyle.onFill
+                    val oppFill = oppStyle.fill
+                    val oppOnFill = oppStyle.onFill
                     Surface(
                         shape = RoundedCornerShape(4.dp),
                         color = oppFill,
@@ -454,11 +455,13 @@ internal fun MattelUnoCardFace(
                                         },
                                         lineHeight = (centerFontSize.value * 1.18f).coerceAtLeast(12f).sp,
                                         fontWeight = FontWeight.Black,
+                                        fontStyle = if (card.value.isWild) FontStyle.Normal else FontStyle.Italic,
                                         color = centerInkColor,
                                         textAlign = TextAlign.Center,
                                         shadow = centerShadow
                                     ),
-                                    maxLines = 1
+                                    maxLines = 1,
+                                    softWrap = false
                                 )
                                 if (needsSixNineUnderline) {
                                     Box(
@@ -499,15 +502,26 @@ internal fun MattelUnoCardFace(
                         fontSize = cornerFontSize,
                         lineHeight = cornerFontSize,
                         fontWeight = FontWeight.Black,
+                        fontStyle = FontStyle.Italic,
                         color = cardOnFill,
                         shadow = cornerShadow
                     ),
                     maxLines = 1,
+                    softWrap = false,
                     modifier = Modifier
                         .align(Alignment.BottomEnd)
-                        .padding(end = 4.dp, bottom = 3.dp)
+                        .padding(end = 3.5.dp, bottom = 2.5.dp, start = 2.dp)
                         .rotate(180f)
                 )
+
+                // پوشش نیمه‌شفاف بسیار ملایم فقط برای کارت‌های غیرقابل‌بازی (بدون تغییر ته رنگ اصلی کارت)
+                if (isDimmed) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .background(Color(0x450B1020))
+                    )
+                }
             }
         }
     }
@@ -682,20 +696,24 @@ internal fun MattelUnoCardBack(
                         }
                     }
 
-                    Text(
-                        text = if (pendingDrawCount > 0 || pendingSkipPassActive) {
-                            "پذیرش جریمه"
-                        } else {
-                            "${PersianDigits.format(remainingSlots)} کارت"
-                        },
-                        style = MaterialTheme.typography.labelSmall,
-                        fontSize = if (cardHeight < 96.dp) 8.5.sp else 10.5.sp,
-                        color = UnoCardIvoryRim,
-                        maxLines = 1,
-                        modifier = Modifier
-                            .align(Alignment.BottomCenter)
-                            .padding(bottom = 4.dp)
-                    )
+                    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+                        Text(
+                            text = if (pendingDrawCount > 0 || pendingSkipPassActive) {
+                                "پذیرش جریمه"
+                            } else {
+                                "${PersianDigits.format(remainingSlots)} کارت"
+                            },
+                            style = MaterialTheme.typography.labelSmall,
+                            fontSize = if (cardHeight < 96.dp) 8.5.sp else 10.5.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = UnoCardIvoryRim,
+                            maxLines = 1,
+                            softWrap = false,
+                            modifier = Modifier
+                                .align(Alignment.BottomCenter)
+                                .padding(bottom = 4.dp)
+                        )
+                    }
                 }
             }
         }

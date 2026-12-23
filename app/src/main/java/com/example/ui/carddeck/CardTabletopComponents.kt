@@ -35,6 +35,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -196,108 +197,82 @@ fun UnoRadialPartyTable(
         Color(0x35FFFDF7)
     }
 
-    Surface(
-        modifier = modifier,
-        shape = MaterialTheme.shapes.extraLarge,
-        color = Color.Transparent,
-        border = BorderStroke(1.5.dp, animatedRim.copy(alpha = 0.58f)),
-        shadowElevation = 0.dp
-    ) {
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clip(MaterialTheme.shapes.extraLarge)
-                .drawBehind {
-                    val w = size.width
-                    val h = size.height
-                    if (w <= 0f || h <= 0f) return@drawBehind
-                    val cx = w * 0.5f
-                    val cy = h * 0.5f
-                    val radius = maxOf(w, h) * 0.65f
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .drawBehind {
+                val w = size.width
+                val h = size.height
+                if (w <= 0f || h <= 0f) return@drawBehind
+                val cx = w * 0.5f
+                val cy = h * 0.5f
+                val radius = maxOf(w, h) * 0.62f
 
-                    // گرادیان شعاعی درخشان میز اونو
-                    drawRect(
-                        brush = Brush.radialGradient(
-                            colors = listOf(
-                                animatedRim.copy(alpha = if (isDarkFlipSide) 0.42f else 0.36f),
-                                centerColor,
-                                edgeColor
-                            ),
-                            center = Offset(cx, cy),
-                            radius = radius
-                        )
-                    )
-
-                    // پرتوهای ملایم آفتابی (Sunburst rays)
-                    val rayCount = 12
-                    val rayColor = if (isDarkFlipSide) {
-                        animatedRim.copy(alpha = 0.14f)
-                    } else {
-                        animatedRim.copy(alpha = 0.11f)
-                    }
-                    for (i in 0 until rayCount) {
-                        val a1 = (i * (2.0 * PI / rayCount))
-                        val a2 = a1 + (PI / rayCount) * 0.45
-                        val rayPath = Path().apply {
-                            moveTo(cx, cy)
-                            lineTo(cx + (cos(a1) * radius).toFloat(), cy + (sin(a1) * radius).toFloat())
-                            lineTo(cx + (cos(a2) * radius).toFloat(), cy + (sin(a2) * radius).toFloat())
-                            close()
-                        }
-                        drawPath(rayPath, rayColor)
-                    }
-
-                    // حلقه مرکزی و کمان‌های جهت چرخش ساعت‌گرد / پادساعت‌گرد پیرامون کارت‌های وسط
-                    val orbitDiameter = minOf(w * 0.72f, h * 0.80f).coerceAtLeast(120.dp.toPx())
-                    val orbitLeft = cx - orbitDiameter / 2f
-                    val orbitTop = cy - orbitDiameter / 2f
-                    val arrowColor = if (isDarkFlipSide) UnoFlipDarkArenaRim.copy(alpha = 0.85f) else animatedRim.copy(alpha = 0.85f)
-                    val strokeW = 3.2.dp.toPx()
-
-                    drawCircle(
-                        color = arrowColor.copy(alpha = 0.18f),
-                        radius = orbitDiameter / 2f,
+                // هاله نوری شعاعی باز بدون کادر مستطیلی سخت
+                drawCircle(
+                    brush = Brush.radialGradient(
+                        colors = listOf(
+                            animatedRim.copy(alpha = if (isDarkFlipSide) 0.34f else 0.24f),
+                            centerColor.copy(alpha = 0.14f),
+                            Color.Transparent
+                        ),
                         center = Offset(cx, cy),
-                        style = Stroke(width = 1.5.dp.toPx())
-                    )
+                        radius = radius
+                    ),
+                    radius = radius,
+                    center = Offset(cx, cy)
+                )
 
-                    // دو کمان متقارن دور دسته وسط با سرپیکان واضح
-                    val arcConfigs = listOf(-42f to 84f, 138f to 84f)
-                    arcConfigs.forEach { (startDeg, sweepDeg) ->
-                        drawArc(
-                            color = arrowColor,
-                            startAngle = startDeg,
-                            sweepAngle = sweepDeg,
-                            useCenter = false,
-                            topLeft = Offset(orbitLeft, orbitTop),
-                            size = Size(orbitDiameter, orbitDiameter),
-                            style = Stroke(width = strokeW, cap = StrokeCap.Round)
-                        )
-                        val tipDeg = if (isClockwise) startDeg + sweepDeg else startDeg
-                        val tangentSign = if (isClockwise) 1.0 else -1.0
-                        val rad = tipDeg * (PI / 180.0)
-                        val r = orbitDiameter / 2f
-                        val tx = cx + (cos(rad) * r).toFloat()
-                        val ty = cy + (sin(rad) * r).toFloat()
-                        val tangentAngle = rad + tangentSign * (PI / 2.0)
-                        val arrowLen = 9.dp.toPx()
-                        val spread = 0.55
-                        val p1x = tx - (cos(tangentAngle - spread) * arrowLen).toFloat()
-                        val p1y = ty - (sin(tangentAngle - spread) * arrowLen).toFloat()
-                        val p2x = tx - (cos(tangentAngle + spread) * arrowLen).toFloat()
-                        val p2y = ty - (sin(tangentAngle + spread) * arrowLen).toFloat()
-                        val headPath = Path().apply {
-                            moveTo(tx, ty)
-                            lineTo(p1x, p1y)
-                            lineTo(p2x, p2y)
-                            close()
-                        }
-                        drawPath(headPath, arrowColor)
+                // حلقه مرکزی و کمان‌های جهت چرخش ساعت‌گرد / پادساعت‌گرد پیرامون کارت‌های وسط
+                val orbitDiameter = minOf(w * 0.78f, h * 0.86f).coerceAtLeast(136.dp.toPx())
+                val orbitLeft = cx - orbitDiameter / 2f
+                val orbitTop = cy - orbitDiameter / 2f
+                val arrowColor = if (isDarkFlipSide) UnoFlipDarkArenaRim.copy(alpha = 0.88f) else animatedRim.copy(alpha = 0.86f)
+                val strokeW = 3.2.dp.toPx()
+
+                drawCircle(
+                    color = arrowColor.copy(alpha = 0.18f),
+                    radius = orbitDiameter / 2f,
+                    center = Offset(cx, cy),
+                    style = Stroke(width = 1.5.dp.toPx())
+                )
+
+                // دو کمان متقارن دور دسته وسط با سرپیکان واضح
+                val arcConfigs = listOf(-42f to 84f, 138f to 84f)
+                arcConfigs.forEach { (startDeg, sweepDeg) ->
+                    drawArc(
+                        color = arrowColor,
+                        startAngle = startDeg,
+                        sweepAngle = sweepDeg,
+                        useCenter = false,
+                        topLeft = Offset(orbitLeft, orbitTop),
+                        size = Size(orbitDiameter, orbitDiameter),
+                        style = Stroke(width = strokeW, cap = StrokeCap.Round)
+                    )
+                    val tipDeg = if (isClockwise) startDeg + sweepDeg else startDeg
+                    val tangentSign = if (isClockwise) 1.0 else -1.0
+                    val rad = tipDeg * (PI / 180.0)
+                    val r = orbitDiameter / 2f
+                    val tx = cx + (cos(rad) * r).toFloat()
+                    val ty = cy + (sin(rad) * r).toFloat()
+                    val tangentAngle = rad + tangentSign * (PI / 2.0)
+                    val arrowLen = 9.dp.toPx()
+                    val spread = 0.55
+                    val p1x = tx - (cos(tangentAngle - spread) * arrowLen).toFloat()
+                    val p1y = ty - (sin(tangentAngle - spread) * arrowLen).toFloat()
+                    val p2x = tx - (cos(tangentAngle + spread) * arrowLen).toFloat()
+                    val p2y = ty - (sin(tangentAngle + spread) * arrowLen).toFloat()
+                    val headPath = Path().apply {
+                        moveTo(tx, ty)
+                        lineTo(p1x, p1y)
+                        lineTo(p2x, p2y)
+                        close()
                     }
+                    drawPath(headPath, arrowColor)
+                }
                 },
-            content = content
-        )
-    }
+        content = content
+    )
 }
 
 /**
@@ -317,6 +292,8 @@ fun <T> FannedCardsRow(
     maxStepFraction: Float = 1.08f,
     forceLtrFan: Boolean = false,
     preserveLtrNaturalZOrder: Boolean = false,
+    minStep: Dp = 14.dp,
+    itemKey: ((T) -> Any)? = null,
     cardContent: @Composable (index: Int, item: T) -> Unit
 ) {
     if (items.isEmpty()) return
@@ -333,7 +310,7 @@ fun <T> FannedCardsRow(
                 0.dp
             } else {
                 val rawFitStep = (availableWidth - cardWidth) / (count - 1)
-                rawFitStep.coerceIn(14.dp, maxStep)
+                rawFitStep.coerceIn(minStep, maxStep)
             }
             val totalSpanWidth = cardWidth + step * (count - 1).coerceAtLeast(0)
             val containerWidth = totalSpanWidth.coerceAtMost(availableWidth)
@@ -349,34 +326,37 @@ fun <T> FannedCardsRow(
                 contentAlignment = Alignment.BottomStart
             ) {
                 items.forEachIndexed { idx, item ->
-                    val selected = isSelected(item)
-                    val playable = isPlayable(item)
-                    val delta = idx - midIndex
-                    val normalized = if (midIndex <= 0f) 0f else delta / midIndex
-                    val fanAngle = if (selected) 0f else delta * fanStepDeg
-                    val arcOffsetY = if (selected) 0.dp else (arcDropMax * (abs(normalized) * abs(normalized)))
-                    val extraSelectedLift = if (selected && preserveLtrNaturalZOrder) (liftHeadroom * 0.45f) else 0.dp
-                    val xOffset = if (count == 1) {
-                        ((containerWidth - cardWidth) / 2f).coerceAtLeast(0.dp)
-                    } else {
-                        step * idx
-                    }
-                    val cardZIndex = when {
-                        preserveLtrNaturalZOrder -> idx.toFloat()
-                        selected -> (count * 2 + 40).toFloat()
-                        playable -> (count + 10 + idx).toFloat()
-                        else -> idx.toFloat()
-                    }
+                    val stableKey = itemKey?.invoke(item) ?: idx
+                    key(stableKey) {
+                        val selected = isSelected(item)
+                        val playable = isPlayable(item)
+                        val delta = idx - midIndex
+                        val normalized = if (midIndex <= 0f) 0f else delta / midIndex
+                        val fanAngle = if (selected) 0f else delta * fanStepDeg
+                        val arcOffsetY = if (selected) 0.dp else (arcDropMax * (abs(normalized) * abs(normalized)))
+                        val extraSelectedLift = if (selected && preserveLtrNaturalZOrder) (liftHeadroom * 0.45f) else 0.dp
+                        val xOffset = if (count == 1) {
+                            ((containerWidth - cardWidth) / 2f).coerceAtLeast(0.dp)
+                        } else {
+                            step * idx
+                        }
+                        val cardZIndex = when {
+                            preserveLtrNaturalZOrder -> idx.toFloat()
+                            selected -> (count * 2 + 40).toFloat()
+                            playable -> (count + 10 + idx).toFloat()
+                            else -> idx.toFloat()
+                        }
 
-                    Box(
-                        modifier = Modifier
-                            .offset(x = xOffset, y = -(arcDropMax - arcOffsetY) - bottomHeadroom - extraSelectedLift)
-                            .zIndex(cardZIndex)
-                            .graphicsLayer {
-                                rotationZ = fanAngle
-                            }
-                    ) {
-                        cardContent(idx, item)
+                        Box(
+                            modifier = Modifier
+                                .offset(x = xOffset, y = -(arcDropMax - arcOffsetY) - bottomHeadroom - extraSelectedLift)
+                                .zIndex(cardZIndex)
+                                .graphicsLayer {
+                                    rotationZ = fanAngle
+                                }
+                        ) {
+                            cardContent(idx, item)
+                        }
                     }
                 }
             }
@@ -700,10 +680,9 @@ fun TabletopTopPeripheralSeat(
         else -> 42.dp
     }
     val cardH = (cardW.value * 1.42f).dp
-    val clipH = cardH * if (denseArc) 0.48f else 0.54f
 
     Column(
-        modifier = modifier,
+        modifier = modifier.padding(top = 2.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(2.dp)
     ) {
@@ -712,26 +691,21 @@ fun TabletopTopPeripheralSeat(
                 CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
                     Row(
                         horizontalArrangement = Arrangement.spacedBy((-cardW.value * 0.34f).dp),
-                        modifier = Modifier
-                            .padding(bottom = 8.dp)
-                            .height(clipH)
-                            .clipToBounds()
+                        modifier = Modifier.padding(bottom = 10.dp)
                     ) {
                         repeat(visibleBacks) {
-                            Box(modifier = Modifier.offset(y = -(cardH * 0.40f))) {
-                                if (isUnoStyle) {
-                                    ClassicUnoMiniBackCard(
-                                        cardWidth = cardW,
-                                        cardHeight = cardH,
-                                        isDarkFlipSide = isDarkFlipSide
-                                    )
-                                } else {
-                                    StandardPlayingCardBack(
-                                        cardWidth = cardW,
-                                        cardHeight = cardH,
-                                        backStyle = backStyle
-                                    )
-                                }
+                            if (isUnoStyle) {
+                                ClassicUnoMiniBackCard(
+                                    cardWidth = cardW,
+                                    cardHeight = cardH,
+                                    isDarkFlipSide = isDarkFlipSide
+                                )
+                            } else {
+                                StandardPlayingCardBack(
+                                    cardWidth = cardW,
+                                    cardHeight = cardH,
+                                    backStyle = backStyle
+                                )
                             }
                         }
                     }

@@ -202,7 +202,7 @@ fun KhafashiGameplayScreen(
                             style = MaterialTheme.typography.titleLarge
                         )
                         Text(
-                            text = "مأموریت ${PersianDigits.format(khState.unlockedMissionsCount)} از ${PersianDigits.format(khState.config.difficulty.missionCount)} • ${khState.config.difficulty.titleFa}",
+                            text = "مأموریت بازشده: ${PersianDigits.format(khState.unlockedMissionsCount)} از ${PersianDigits.format(khState.config.difficulty.missionCount)} • ${khState.config.difficulty.titleFa}",
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.testTag("kh_mission_progress")
@@ -306,7 +306,8 @@ fun KhafashiGameplayScreen(
                         modifier = Modifier
                             .fillMaxWidth()
                             .testTag("kh_players_strip"),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        contentPadding = PaddingValues(horizontal = 2.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally)
                     ) {
                         items(khState.turnOrder, key = { it.value }) { pid ->
                             val participant = khState.participants[pid] ?: return@items

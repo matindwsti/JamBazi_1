@@ -506,17 +506,11 @@ fun HaftKhabisGameplayScreen(
     }
 
     GameBackdropScaffold(
-        gameId = "haft_khabis",
-        ambientTintColor = if (hkState.activeSuit != null) animatedSuitTint else null
+        gameId = "haft_khabis"
     ) {
         GameAtmosphereOverlay(
-            atmosphere = GameTableAtmosphere.MIDNIGHT_TABLE,
-            overlayAlpha = 0.36f,
-            spotlightOverride = when {
-                hkState.pendingDrawCount > 0 -> HaftKhabisPenaltyRed
-                hkState.activeSuit != null -> animatedSuitTint
-                else -> null
-            }
+            atmosphere = GameTableAtmosphere.ROYAL_BURGUNDY,
+            overlayAlpha = 0.22f
         )
         // چیدمان قفل‌شده تمام‌صفحه بدون اسکرول عمودی برای تمام بازی‌های ۲ تا ۸+ نفره
         BoxWithConstraints(
@@ -589,14 +583,15 @@ fun HaftKhabisGameplayScreen(
                                             ""
                                         }
                                         Text(
-                                            text = "هفت خبیث • ر${PersianDigits.format(hkState.roundIndex)}$limitSuffix",
+                                            text = "هفت خبیث • راند ${PersianDigits.format(hkState.roundIndex)}$limitSuffix",
                                             style = MaterialTheme.typography.labelSmall.copy(
                                                 fontSize = if (isCompactViewport) 9.5.sp else 10.5.sp
                                             ),
                                             fontWeight = FontWeight.Bold,
                                             color = Color.White,
                                             maxLines = 1,
-                                            modifier = Modifier.padding(horizontal = 7.dp, vertical = 4.dp)
+                                            softWrap = false,
+                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
                                         )
                                     }
                                 }
@@ -634,9 +629,9 @@ fun HaftKhabisGameplayScreen(
                                         .align(Alignment.TopCenter)
                                         .padding(
                                             top = if (topList.size >= 2) {
-                                                if (isCompactViewport) 34.dp else 40.dp
+                                                if (isCompactViewport) 38.dp else 44.dp
                                             } else {
-                                                0.dp
+                                                if (isCompactViewport) 32.dp else 36.dp
                                             }
                                         )
                                 ) {
@@ -1005,8 +1000,7 @@ fun HaftKhabisGameplayScreen(
                                         remainingCount = hkState.remainingDrawPileCount(),
                                         badgeText = when {
                                             hkState.pendingDrawCount > 0 -> "+${PersianDigits.format(hkState.pendingDrawCount)}"
-                                            drawBlockedByPlayable -> "کارت دارید"
-                                            else -> "کشیدن"
+                                            else -> "برداشت کارت"
                                         },
                                         isDimmed = drawBlockedByPlayable,
                                         onClick = if (drawClickable) {
@@ -1407,49 +1401,34 @@ fun HaftKhabisGameplayScreen(
                             .padding(bottom = if (isCompactViewport) 3.dp else 8.dp),
                         contentAlignment = Alignment.BottomCenter
                     ) {
-                        if (localHand.size > 11) {
-                            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .horizontalScroll(rememberScrollState())
-                                        .padding(horizontal = 12.dp, vertical = 6.dp)
-                                        .testTag("hk_local_hand_list"),
-                                    horizontalArrangement = Arrangement.spacedBy((-14).dp),
-                                    verticalAlignment = Alignment.Bottom
-                                ) {
-                                    localHand.forEachIndexed { idx, entry ->
-                                        renderHandItem(idx, entry)
-                                    }
-                                }
-                            }
-                        } else {
-                            FannedCardsRow(
-                                items = localHand,
-                                cardWidth = handCardWidth,
-                                cardHeight = handCardHeight,
-                                isSelected = {
-                                    selectedHandSlotRef == it.slotRef || (isMyTurn && drawnChoice?.drawnSlotRef == it.slotRef)
-                                },
-                                isPlayable = { entry ->
-                                    isMyTurn && hkState.phase == HaftKhabisPhase.PLAYING && !hasPendingDealOp && (
-                                        (drawnChoice == null && hkState.isCardPlayable(entry.card)) ||
-                                            (drawnChoice?.drawnSlotRef == entry.slotRef && drawnCanBePlayed)
-                                        )
-                                },
-                                liftHeadroom = if (isCompactViewport) 10.dp else 16.dp,
-                                maxStepFraction = when {
-                                    localHand.size <= 4 -> 0.92f
-                                    localHand.size <= 7 -> 0.72f
-                                    else -> 0.58f
-                                },
-                                maxFanAngleDeg = if (localHand.size <= 4) 4.5f else 6.5f,
-                                forceLtrFan = true,
-                                preserveLtrNaturalZOrder = true,
-                                modifier = Modifier.testTag("hk_local_hand_list"),
-                                cardContent = renderHandItem
-                            )
-                        }
+                        FannedCardsRow(
+                            items = localHand,
+                            cardWidth = handCardWidth,
+                            cardHeight = handCardHeight,
+                            isSelected = {
+                                selectedHandSlotRef == it.slotRef || (isMyTurn && drawnChoice?.drawnSlotRef == it.slotRef)
+                            },
+                            isPlayable = { entry ->
+                                isMyTurn && hkState.phase == HaftKhabisPhase.PLAYING && !hasPendingDealOp && (
+                                    (drawnChoice == null && hkState.isCardPlayable(entry.card)) ||
+                                        (drawnChoice?.drawnSlotRef == entry.slotRef && drawnCanBePlayed)
+                                    )
+                            },
+                            liftHeadroom = if (isCompactViewport) 10.dp else 16.dp,
+                            minStep = if (localHand.size > 11) 8.dp else 12.dp,
+                            itemKey = { it.slotRef },
+                            maxStepFraction = when {
+                                localHand.size <= 4 -> 0.92f
+                                localHand.size <= 7 -> 0.72f
+                                localHand.size <= 11 -> 0.58f
+                                else -> 0.48f
+                            },
+                            maxFanAngleDeg = if (localHand.size <= 4) 4.5f else 6.0f,
+                            forceLtrFan = true,
+                            preserveLtrNaturalZOrder = true,
+                            modifier = Modifier.testTag("hk_local_hand_list"),
+                            cardContent = renderHandItem
+                        )
                     }
                 }
             }

@@ -495,23 +495,7 @@ fun MenschGameplayScreen(
                     }
                 }
 
-                AnimatedVisibility(
-                    visible = momentBannerInfo != null && !isCompactViewport,
-                    enter = fadeIn(tween(220)) + expandVertically(),
-                    exit = fadeOut(tween(180)) + shrinkVertically()
-                ) {
-                    momentBannerInfo?.let { (titleFa, subtitleFa, accentColor) ->
-                        GameMomentBanner(
-                            titleFa = titleFa,
-                            subtitleFa = subtitleFa,
-                            icon = Icons.Filled.AutoAwesome,
-                            accentColor = accentColor,
-                            modifier = Modifier.testTag("mensch_moment_banner")
-                        )
-                    }
-                }
-
-                // ۳. صفحه کلاسیک ۴۰ خانه‌ای منچ با تعامل لمسی دقیق (در مرکز، بدون اسکرول)
+                // ۳. صفحه کلاسیک ۴۰ خانه‌ای منچ با تعامل لمسی دقیق (در مرکز، بدون اسکرول و بدون پرش عمودی)
                 Box(
                     modifier = Modifier
                         .weight(1f)
@@ -534,6 +518,26 @@ fun MenschGameplayScreen(
                             .aspectRatio(1f)
                             .fillMaxSize()
                     )
+
+                    androidx.compose.animation.AnimatedVisibility(
+                        visible = momentBannerInfo != null && !isCompactViewport,
+                        enter = fadeIn(tween(200)),
+                        exit = fadeOut(tween(180)),
+                        modifier = Modifier
+                            .align(Alignment.TopCenter)
+                            .padding(top = 6.dp, start = 12.dp, end = 12.dp)
+                            .zIndex(8f)
+                    ) {
+                        momentBannerInfo?.let { (titleFa, subtitleFa, accentColor) ->
+                            GameMomentBanner(
+                                titleFa = titleFa,
+                                subtitleFa = subtitleFa,
+                                icon = Icons.Filled.AutoAwesome,
+                                accentColor = accentColor,
+                                modifier = Modifier.testTag("mensch_moment_banner")
+                            )
+                        }
+                    }
                 }
 
                 // ۴. نشان‌های دو گوشه پایین (زرد در چپ، سبز در راست منطبق با تخته)

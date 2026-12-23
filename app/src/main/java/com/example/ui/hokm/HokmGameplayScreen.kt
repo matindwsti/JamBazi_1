@@ -5,7 +5,6 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -28,7 +27,6 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.wrapContentWidth
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -92,6 +90,7 @@ import com.example.game.hokm.HokmTeamId
 import com.example.governance.PlayerId
 import com.example.session.LiveSessionUiSnapshot
 import com.example.session.SyncedTimerKeys
+import com.example.ui.carddeck.FannedCardsRow
 import com.example.ui.carddeck.StandardPlayingCardBack
 import com.example.ui.carddeck.StandardPlayingCardFace
 import com.example.ui.carddeck.rotateOpponentsFromLocal
@@ -485,8 +484,8 @@ fun HokmGameplayScreen(
 
     GameBackdropScaffold(gameId = "hokm") {
         GameAtmosphereOverlay(
-            atmosphere = GameTableAtmosphere.EMERALD_FELT,
-            overlayAlpha = 0.56f
+            atmosphere = GameTableAtmosphere.ROYAL_BURGUNDY,
+            overlayAlpha = 0.22f
         )
         BoxWithConstraints(
             modifier = modifier
@@ -508,8 +507,16 @@ fun HokmGameplayScreen(
             val isCompactViewport = fullHeight < 520.dp || fullWidth < 340.dp
             val trickCardW = if (isCompactViewport) 48.dp else 64.dp
             val trickCardH = (trickCardW.value * 1.42f).roundToInt().dp
-            val handCardW = if (isCompactViewport) 50.dp else 66.dp
-            val handCardH = if (isCompactViewport) 70.dp else 94.dp
+            val handCount = sortedLocalHand.size.coerceAtLeast(1)
+            val availableFanWidth = (fullWidth - 8.dp).coerceAtLeast(240.dp)
+            val maxUncoveredCenterCardW = ((availableFanWidth * 2f) / (handCount + 1)) - 2.dp
+            val idealHandCardW = when {
+                isCompactViewport -> 50.dp
+                fullWidth < 380.dp -> 58.dp
+                else -> 64.dp
+            }
+            val handCardW = minOf(idealHandCardW, maxUncoveredCenterCardW).coerceIn(42.dp, 64.dp)
+            val handCardH = (handCardW.value * 1.42f).roundToInt().dp
 
             Column(
                 modifier = Modifier
@@ -918,7 +925,7 @@ fun HokmGameplayScreen(
                         if (liveStatusPillText.isNotBlank()) {
                             val hasLastMove = lastTurnReportFa != null && !isTrumpSelection && !isRemainingPending
                             Surface(
-                                shape = RoundedCornerShape(50),
+                                shape = RoundedCornerShape(14.dp),
                                 color = if (hasLastMove) Color(0xD90A101E) else Color(0xBA070B14),
                                 border = BorderStroke(
                                     if (hasLastMove) 1.dp else 0.8.dp,
@@ -930,9 +937,9 @@ fun HokmGameplayScreen(
                                     .testTag("hokm_live_status_pill")
                             ) {
                                 Row(
-                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
                                     verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(5.dp)
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
                                 ) {
                                     if (hasLastMove) {
                                         LastMoveBadgeChip(accentColor = SaffronGold)
@@ -940,11 +947,13 @@ fun HokmGameplayScreen(
                                     Text(
                                         text = liveStatusPillText,
                                         style = MaterialTheme.typography.labelSmall.copy(
-                                            fontSize = if (isCompactViewport) 10.sp else 11.sp
+                                            fontSize = if (isCompactViewport) 10.sp else 11.sp,
+                                            lineHeight = if (isCompactViewport) 13.sp else 15.sp
                                         ),
                                         fontWeight = FontWeight.SemiBold,
                                         color = Color(0xFFF3F6FC),
-                                        maxLines = 1,
+                                        maxLines = 2,
+                                        softWrap = true,
                                         overflow = TextOverflow.Ellipsis,
                                         textAlign = TextAlign.Center,
                                         modifier = Modifier.weight(1f, fill = false)
@@ -973,58 +982,53 @@ fun HokmGameplayScreen(
                                     .testTag("hokm_local_hand_row")
                             )
                         } else {
-                            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
-                                val overlapSpacing = if (sortedLocalHand.size <= 5) {
-                                    6.dp
-                                } else if (isCompactViewport) {
-                                    (-20).dp
-                                } else {
-                                    (-24).dp
-                                }
-                                Box(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .testTag("hokm_local_hand_row"),
-                                    contentAlignment = Alignment.BottomCenter
-                                ) {
-                                    Row(
-                                        modifier = Modifier
-                                            .horizontalScroll(rememberScrollState())
-                                            .padding(horizontal = 10.dp, vertical = 6.dp),
-                                        horizontalArrangement = Arrangement.spacedBy(overlapSpacing, Alignment.CenterHorizontally),
-                                        verticalAlignment = Alignment.Bottom
-                                    ) {
-                                        sortedLocalHand.forEach { entry ->
-                                            val isLegal = entry.slotRef in legalCardRefs
-                                            val isDimmed = isMyTurn && !isLegal
-                                            val isTrumpCard = hokmState.trumpSuit != null && entry.card.suit == hokmState.trumpSuit
-                                            StandardPlayingCardFace(
-                                                card = entry.card,
-                                                cardWidth = handCardW,
-                                                cardHeight = handCardH,
-                                                isPlayable = isMyTurn && isLegal,
-                                                isDimmed = isDimmed,
-                                                specialTagFa = if (isTrumpCard) "حکم" else null,
-                                                onClick = if (isMyTurn && isLegal) {
-                                                    {
-                                                        haptics.lightTap()
-                                                        onPlayCard(entry.slotRef)
-                                                    }
-                                                } else {
-                                                    null
-                                                },
-                                                modifier = Modifier
-                                                    .playableCardLift(
-                                                        isPlayable = isMyTurn && isLegal,
-                                                        playableLift = if (isCompactViewport) 4.dp else 7.dp
-                                                    )
-                                                    .testTag(
-                                                        "hokm_hand_card_${entry.slotRef.deckEpoch}_${entry.slotRef.slotIndex}"
-                                                    )
-                                            )
+                            val fanMinStep = if (sortedLocalHand.size <= 7) 18.dp else 10.dp
+                            FannedCardsRow(
+                                items = sortedLocalHand,
+                                cardWidth = handCardW,
+                                cardHeight = handCardH,
+                                liftHeadroom = if (isCompactViewport) 10.dp else 14.dp,
+                                maxStepFraction = if (sortedLocalHand.size <= 5) 1.08f else 0.92f,
+                                maxFanAngleDeg = when {
+                                    sortedLocalHand.size <= 5 -> 4.0f
+                                    sortedLocalHand.size <= 10 -> 2.8f
+                                    else -> 1.5f
+                                },
+                                minStep = fanMinStep,
+                                forceLtrFan = true,
+                                preserveLtrNaturalZOrder = true,
+                                itemKey = { it.slotRef },
+                                isSelected = { false },
+                                isPlayable = { isMyTurn && it.slotRef in legalCardRefs },
+                                modifier = Modifier.testTag("hokm_local_hand_row")
+                            ) { _, entry ->
+                                val isLegal = entry.slotRef in legalCardRefs
+                                val isDimmed = isMyTurn && !isLegal
+                                val isTrumpCard = hokmState.trumpSuit != null && entry.card.suit == hokmState.trumpSuit
+                                StandardPlayingCardFace(
+                                    card = entry.card,
+                                    cardWidth = handCardW,
+                                    cardHeight = handCardH,
+                                    isPlayable = isMyTurn && isLegal,
+                                    isDimmed = isDimmed,
+                                    specialTagFa = if (isTrumpCard) "حکم" else null,
+                                    onClick = if (isMyTurn && isLegal) {
+                                        {
+                                            haptics.lightTap()
+                                            onPlayCard(entry.slotRef)
                                         }
-                                    }
-                                }
+                                    } else {
+                                        null
+                                    },
+                                    modifier = Modifier
+                                        .playableCardLift(
+                                            isPlayable = isMyTurn && isLegal,
+                                            playableLift = if (isCompactViewport) 4.dp else 7.dp
+                                        )
+                                        .testTag(
+                                            "hokm_hand_card_${entry.slotRef.deckEpoch}_${entry.slotRef.slotIndex}"
+                                        )
+                                )
                             }
                         }
                     }
@@ -1225,11 +1229,11 @@ private fun HokmTopOpponentSeat(
     val backStyle = LocalCardBackStyle.current
     val visibleBacks = count.coerceIn(0, 5)
 
-    val topCardW = if (compactViewport) 32.dp else 44.dp
-    val topCardH = if (compactViewport) 44.dp else 62.dp
-    val visibleClipH = topCardH * 0.52f
+    val topCardW = if (compactViewport) 26.dp else 32.dp
+    val topCardH = if (compactViewport) 36.dp else 44.dp
 
     Column(
+        modifier = Modifier.padding(top = 2.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(2.dp)
     ) {
@@ -1237,20 +1241,15 @@ private fun HokmTopOpponentSeat(
             if (visibleBacks > 0) {
                 CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
                     Row(
-                        horizontalArrangement = Arrangement.spacedBy(if (compactViewport) (-14).dp else (-18).dp),
-                        modifier = Modifier
-                            .padding(bottom = 8.dp)
-                            .height(visibleClipH)
-                            .clipToBounds()
+                        horizontalArrangement = Arrangement.spacedBy((-topCardW.value * 0.36f).dp),
+                        modifier = Modifier.padding(bottom = 10.dp)
                     ) {
                         repeat(visibleBacks) {
-                            Box(modifier = Modifier.offset(y = -(topCardH * 0.42f))) {
-                                StandardPlayingCardBack(
-                                    cardWidth = topCardW,
-                                    cardHeight = topCardH,
-                                    backStyle = backStyle
-                                )
-                            }
+                            StandardPlayingCardBack(
+                                cardWidth = topCardW,
+                                cardHeight = topCardH,
+                                backStyle = backStyle
+                            )
                         }
                     }
                 }
@@ -1453,8 +1452,8 @@ private fun HokmTrickCenterArena(
     }
 
     fun slotTarget(edge: HokmSeatEdge, wPx: Float, hPx: Float, cardWPx: Float, cardHPx: Float): Offset {
-        val dx = cardWPx * 0.72f
-        val dy = cardHPx * 0.54f
+        val dx = cardWPx * 0.58f
+        val dy = cardHPx * 0.44f
         return when (edge) {
             HokmSeatEdge.BOTTOM -> Offset(wPx * 0.50f, hPx * 0.50f + dy)
             HokmSeatEdge.TOP -> Offset(wPx * 0.50f, hPx * 0.50f - dy)
@@ -1476,6 +1475,25 @@ private fun HokmTrickCenterArena(
             val cardHPx = with(density) { cardHeight.toPx() }
             val halfW = cardWPx * 0.5f
             val halfH = cardHPx * 0.5f
+
+            val occupiedEdges = remember(cards) {
+                cards.mapTo(mutableSetOf()) { seatEdgeForPlayer(it.playerId) }
+            }
+            HokmSeatEdge.entries.forEach { anchorEdge ->
+                if (anchorEdge !in occupiedEdges) {
+                    val anchorPos = slotTarget(anchorEdge, wPx, hPx, cardWPx, cardHPx)
+                    Surface(
+                        shape = RoundedCornerShape(8.dp),
+                        color = Color(0x14FFFFFF),
+                        border = BorderStroke(0.8.dp, SaffronGold.copy(alpha = 0.24f)),
+                        modifier = Modifier
+                            .size(width = cardWidth, height = cardHeight)
+                            .absoluteOffset {
+                                IntOffset((anchorPos.x - halfW).roundToInt(), (anchorPos.y - halfH).roundToInt())
+                            }
+                    ) {}
+                }
+            }
 
             val sweepWinner = sweepState?.completedTrick?.winnerPlayerId
             val sweepFlyInEnd = 0.25f

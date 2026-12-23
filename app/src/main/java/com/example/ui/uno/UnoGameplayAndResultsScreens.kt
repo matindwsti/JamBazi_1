@@ -420,13 +420,11 @@ fun UnoGameplayScreen(
     }
 
     GameBackdropScaffold(
-        gameId = "uno",
-        ambientTintColor = animatedRingColor
+        gameId = "uno"
     ) {
     GameAtmosphereOverlay(
-        atmosphere = GameTableAtmosphere.MIDNIGHT_TABLE,
-        overlayAlpha = 0.36f,
-        spotlightOverride = animatedRingColor
+        atmosphere = GameTableAtmosphere.EMERALD_FELT,
+        overlayAlpha = 0.24f
     )
     BoxWithConstraints(
         modifier = modifier
@@ -437,30 +435,24 @@ fun UnoGameplayScreen(
             .testTag("uno_gameplay_screen")
     ) {
         val isCompactViewport = maxHeight < 500.dp || maxWidth < 360.dp
-        val isTwoRowHand = localHand.size > 12
+        val isLargeHand = localHand.size > 12
         val hasSideSeats = seatPartition.leftSeat != null || seatPartition.rightSeat != null
         val centerCardWidth = when {
-            isCompactViewport && isTwoRowHand -> 50.dp
             isCompactViewport -> 58.dp
             else -> 82.dp
         }
         val centerCardHeight = when {
-            isCompactViewport && isTwoRowHand -> 70.dp
             isCompactViewport -> 82.dp
             else -> 116.dp
         }
         val handCardWidth = when {
-            isTwoRowHand && isCompactViewport -> 46.dp
-            isTwoRowHand -> 58.dp
-            isCompactViewport -> 56.dp
+            isCompactViewport && localHand.size > 15 -> 48.dp
+            isCompactViewport -> 54.dp
+            localHand.size > 16 -> 54.dp
+            isLargeHand -> 60.dp
             else -> 70.dp
         }
-        val handCardHeight = when {
-            isTwoRowHand && isCompactViewport -> 64.dp
-            isTwoRowHand -> 84.dp
-            isCompactViewport -> 82.dp
-            else -> 102.dp
-        }
+        val handCardHeight = (handCardWidth.value * 1.45f).dp
         val denseTopArc = seatPartition.topArcSeats.size >= 3
 
         Column(
@@ -501,15 +493,13 @@ fun UnoGameplayScreen(
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
-                        if (!isTwoRowHand) {
-                            Text(
-                                text = "${unoState.config.mode.titleFa} • $scoreLabel",
-                                style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
-                                color = Color(0xFFD6DEEC),
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
+                        Text(
+                            text = "${unoState.config.mode.titleFa} • $scoreLabel",
+                            style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
+                            color = Color(0xFFD6DEEC),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
                     }
                 }
 
@@ -653,7 +643,7 @@ fun UnoGameplayScreen(
                         compactMode = isCompactViewport,
                         denseArc = denseTopArc,
                         seatTag = "uno_opponent_badge_${oppId.value}",
-                        scoreSuffix = "${PersianDigits.format(scoreVal)} ام",
+                        scoreSuffix = "${PersianDigits.format(scoreVal)} امتیاز",
                         statusBadgeText = if (calledUno) "تک کارت!" else null,
                         statusBadgeColor = UnoRedVivid,
                         isEliminated = isEliminated,
@@ -696,7 +686,7 @@ fun UnoGameplayScreen(
                         isDarkFlipSide = isFlipDark,
                         compactMode = isCompactViewport,
                         seatTag = "uno_opponent_badge_${oppId.value}",
-                        scoreSuffix = "${PersianDigits.format(unoState.cumulativeScores[oppId] ?: 0)} ام",
+                        scoreSuffix = "${PersianDigits.format(unoState.cumulativeScores[oppId] ?: 0)} امتیاز",
                         statusBadgeText = if (calledUno) "اونو!" else null,
                         statusBadgeColor = UnoRedVivid,
                         isEliminated = isEliminated,
@@ -732,7 +722,7 @@ fun UnoGameplayScreen(
                         isDarkFlipSide = isFlipDark,
                         compactMode = isCompactViewport,
                         seatTag = "uno_opponent_badge_${oppId.value}",
-                        scoreSuffix = "${PersianDigits.format(unoState.cumulativeScores[oppId] ?: 0)} ام",
+                        scoreSuffix = "${PersianDigits.format(unoState.cumulativeScores[oppId] ?: 0)} امتیاز",
                         statusBadgeText = if (calledUno) "اونو!" else null,
                         statusBadgeColor = UnoRedVivid,
                         isEliminated = isEliminated,
@@ -866,7 +856,7 @@ fun UnoGameplayScreen(
                                                 modifier = Modifier.size(14.dp)
                                             )
                                         }
-                                        if (!isCompactViewport || !isTwoRowHand) {
+                                        if (!isCompactViewport) {
                                             Text(
                                                 text = if (isCw) "ساعت‌گرد" else "پادساعت‌گرد",
                                                 style = MaterialTheme.typography.labelSmall,
@@ -1310,92 +1300,79 @@ fun UnoGameplayScreen(
                 )
             }
 
-            // ۳. بادبزن کارت‌های بازیکن در پایین (حداکثر ۱۲ کارت یک ردیف، بیش از ۱۲ کارت دو ردیف)
+            // ۳. بادبزن تک‌ردیفه و پویا برای کارت‌های بازیکن (بدون شکستن به ۲ ردیف حتی برای ۱۵ تا ۲۰+ کارت)
             val drawnCanPlay = drawnEntry?.card?.let {
                 unoState.isPlayableCard(it, forDrawnOnlyCheck = true)
             } == true
-            val renderHandFanRow: @Composable (List<UnoLocalCardEntry>, Int, Modifier) -> Unit = { slice, baseOffset, rowMod ->
-                FannedCardsRow(
-                    items = slice,
-                    cardWidth = handCardWidth,
-                    cardHeight = handCardHeight,
-                    liftHeadroom = if (isTwoRowHand && isCompactViewport) 8.dp else 14.dp,
-                    forceLtrFan = true,
-                    preserveLtrNaturalZOrder = true,
-                    isSelected = {
-                        selectedHandSlotRef == it.slotRef || (isMyTurn && drawnChoice?.drawnSlotRef == it.slotRef)
-                    },
-                    isPlayable = { entry ->
-                        isMyTurn &&
-                            unoState.phase == UnoPhase.PLAYING &&
-                            !hasPendingDealOp &&
-                            unoState.pendingColorRouletteTargetId == null && (
-                            (drawnChoice == null && unoState.isPlayableCard(entry.card)) ||
-                                (drawnChoice?.drawnSlotRef == entry.slotRef && drawnCanPlay)
-                            )
-                    },
-                    modifier = rowMod
-                ) { localIdx, entry ->
-                    val globalIdx = baseOffset + localIdx
-                    val isDrawnEntry = isMyTurn && drawnChoice?.drawnSlotRef == entry.slotRef
-                    val canPlayCard = isMyTurn &&
+            val dynamicMinStep = when {
+                localHand.size >= 20 -> 7.dp
+                localHand.size >= 15 -> 9.dp
+                else -> 12.dp
+            }
+            FannedCardsRow(
+                items = localHand,
+                cardWidth = handCardWidth,
+                cardHeight = handCardHeight,
+                liftHeadroom = if (isCompactViewport) 10.dp else 16.dp,
+                forceLtrFan = true,
+                preserveLtrNaturalZOrder = true,
+                minStep = dynamicMinStep,
+                maxStepFraction = if (localHand.size > 12) 0.52f else 0.92f,
+                maxFanAngleDeg = if (localHand.size > 14) 5.5f else 7.5f,
+                itemKey = { it.slotRef },
+                isSelected = {
+                    selectedHandSlotRef == it.slotRef || (isMyTurn && drawnChoice?.drawnSlotRef == it.slotRef)
+                },
+                isPlayable = { entry ->
+                    isMyTurn &&
                         unoState.phase == UnoPhase.PLAYING &&
                         !hasPendingDealOp &&
-                        drawnChoice == null &&
-                        unoState.pendingColorRouletteTargetId == null &&
-                        unoState.isPlayableCard(entry.card)
-                    val isSelected = selectedHandSlotRef == entry.slotRef
-                    val isRevealed = dealController.isLocalCardRevealed(globalIdx, localHand.size)
-                    MattelUnoCardFace(
-                        card = entry.card,
-                        isSelected = isSelected || isDrawnEntry,
-                        isPlayable = (canPlayCard && !isSelected) || (isDrawnEntry && drawnCanPlay),
-                        isDimmed = (isMyTurn && drawnChoice != null && !isDrawnEntry) ||
-                            (isMyTurn && !canPlayCard && drawnChoice == null) ||
-                            (selectedHandSlotRef != null && !isSelected),
-                        cardWidth = handCardWidth,
-                        cardHeight = handCardHeight,
-                        oppositeSideCard = entry.oppositeSideCard,
-                        isDarkFlipSide = isFlipDark,
-                        onClick = if (canPlayCard) {
-                            {
-                                haptics.lightTap()
-                                if (isSelected) {
-                                    triggerPlayUnoEntry(entry, false)
-                                } else {
-                                    selectedHandSlotRef = entry.slotRef
-                                }
+                        unoState.pendingColorRouletteTargetId == null && (
+                        (drawnChoice == null && unoState.isPlayableCard(entry.card)) ||
+                            (drawnChoice?.drawnSlotRef == entry.slotRef && drawnCanPlay)
+                        )
+                },
+                modifier = Modifier.testTag("uno_local_hand_list")
+            ) { globalIdx, entry ->
+                val isDrawnEntry = isMyTurn && drawnChoice?.drawnSlotRef == entry.slotRef
+                val canPlayCard = isMyTurn &&
+                    unoState.phase == UnoPhase.PLAYING &&
+                    !hasPendingDealOp &&
+                    drawnChoice == null &&
+                    unoState.pendingColorRouletteTargetId == null &&
+                    unoState.isPlayableCard(entry.card)
+                val isSelected = selectedHandSlotRef == entry.slotRef
+                val isRevealed = dealController.isLocalCardRevealed(globalIdx, localHand.size)
+                MattelUnoCardFace(
+                    card = entry.card,
+                    isSelected = isSelected || isDrawnEntry,
+                    isPlayable = (canPlayCard && !isSelected) || (isDrawnEntry && drawnCanPlay),
+                    isDimmed = (isMyTurn && drawnChoice != null && !isDrawnEntry) ||
+                        (isMyTurn && !canPlayCard && drawnChoice == null) ||
+                        (selectedHandSlotRef != null && !isSelected),
+                    cardWidth = handCardWidth,
+                    cardHeight = handCardHeight,
+                    oppositeSideCard = entry.oppositeSideCard,
+                    isDarkFlipSide = isFlipDark,
+                    onClick = if (canPlayCard) {
+                        {
+                            haptics.lightTap()
+                            if (isSelected) {
+                                triggerPlayUnoEntry(entry, false)
+                            } else {
+                                selectedHandSlotRef = entry.slotRef
                             }
-                        } else null,
-                        modifier = Modifier
-                            .playableCardLift(
-                                isPlayable = (canPlayCard && !isSelected) || (isDrawnEntry && drawnCanPlay),
-                                isSelected = isSelected || isDrawnEntry,
-                                playableLift = if (isCompactViewport) 4.dp else 6.dp,
-                                selectedLift = if (isCompactViewport) 7.dp else 10.dp
-                            )
-                            .graphicsLayer { alpha = if (isRevealed) 1f else 0f }
-                            .testTag("uno_hand_card_$globalIdx")
-                    )
-                }
-            }
-
-            if (isTwoRowHand) {
-                val splitAt = localHand.size / 2
-                Column(
+                        }
+                    } else null,
                     modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("uno_local_hand_list"),
-                    verticalArrangement = Arrangement.spacedBy(2.dp)
-                ) {
-                    renderHandFanRow(localHand.take(splitAt), 0, Modifier)
-                    renderHandFanRow(localHand.drop(splitAt), splitAt, Modifier)
-                }
-            } else {
-                renderHandFanRow(
-                    localHand,
-                    0,
-                    Modifier.testTag("uno_local_hand_list")
+                        .playableCardLift(
+                            isPlayable = (canPlayCard && !isSelected) || (isDrawnEntry && drawnCanPlay),
+                            isSelected = isSelected || isDrawnEntry,
+                            playableLift = if (isCompactViewport) 4.dp else 6.dp,
+                            selectedLift = if (isCompactViewport) 7.dp else 10.dp
+                        )
+                        .graphicsLayer { alpha = if (isRevealed) 1f else 0f }
+                        .testTag("uno_hand_card_$globalIdx")
                 )
             }
         }
@@ -1408,7 +1385,7 @@ fun UnoGameplayScreen(
         )
         RadialBurstEffectOverlay(
             triggerKey = wildBurstTrigger,
-            colors = listOf(UnoRedVivid, Color(0xFF1976D2), UnoYellowVivid, Color(0xFF2E9B47))
+            colors = listOf(UnoRedVivid, Color(0xFF0072BC), UnoYellowVivid, Color(0xFF009B48))
         )
         TabletopEmoteOverlayLayer(
             localPlayerId = localId,

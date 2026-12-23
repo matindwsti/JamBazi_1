@@ -29,7 +29,7 @@ import com.example.domain.model.ChaharBargTableStyle
  * نگاشت قطعی شناسه بازی به نام منبع پس‌زمینه تمام‌صفحه در `drawable-nodpi`.
  */
 fun gameBackdropResName(gameId: String): String? = when (gameId) {
-    "haft_khabis" -> "bg_game_haft_khabis"
+    "haft_khabis" -> "bg_chahar_barg_crimson_carpet"
     "uno" -> "bg_game_uno"
     "chahar_barg" -> "bg_game_chahar_barg"
     "hokm" -> "bg_chahar_barg_crimson_carpet"
@@ -48,7 +48,7 @@ fun gameBackdropResName(gameId: String): String? = when (gameId) {
  */
 @DrawableRes
 fun gameBackdropDrawableRes(gameId: String): Int? = when (gameId) {
-    "haft_khabis" -> R.drawable.bg_game_haft_khabis
+    "haft_khabis" -> R.drawable.bg_chahar_barg_crimson_carpet
     "uno" -> R.drawable.bg_game_uno
     "chahar_barg" -> R.drawable.bg_game_chahar_barg
     "hokm" -> R.drawable.bg_chahar_barg_crimson_carpet
@@ -76,7 +76,7 @@ fun GameBackdropScaffold(
 ) {
     val isDark = isSystemInDarkTheme()
     val context = LocalContext.current
-    val resolvedTableStyle = if (gameId == "chahar_barg" || gameId == "hokm") {
+    val resolvedTableStyle = if (gameId == "chahar_barg" || gameId == "hokm" || gameId == "haft_khabis") {
         chaharBargTableStyle ?: LocalChaharBargTableStyle.current
     } else {
         null
