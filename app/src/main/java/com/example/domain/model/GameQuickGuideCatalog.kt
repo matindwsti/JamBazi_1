@@ -1,0 +1,606 @@
+package com.example.domain.model
+
+/**
+ * دسته‌بندی تصویرسازی برداری کوچک (`Compose Canvas`) برای هر مرحله از آموزش سریع بازی.
+ */
+enum class GuideVisualKind {
+    TRICK_CARDS,
+    CARD_PAIR_ELEVEN,
+    ACTION_CARD_STACK,
+    SUIT_POWER_CARDS,
+    BOARD_PAWN_PATH,
+    DOTS_BOX_CLOSE,
+    NIGHT_ROLE_SHIELD,
+    SPY_LOCATION_CARD,
+    NOTEBOOK_GRID,
+    CODENAMES_KEYCARD,
+    MEMORY_NUMBER_RING,
+    YOGI_POSE_CARDS
+}
+
+/**
+ * یک گام کوتاه، ملموس و قابل‌فهم در آموزش سریع بازی.
+ */
+data class GameGuideStep(
+    val stepNumber: Int,
+    val badgeFa: String,
+    val titleFa: String,
+    val summaryFa: String,
+    val concreteExampleFa: String,
+    val visualKind: GuideVisualKind
+)
+
+/**
+ * آزمونک اختیاری تک‌سؤالی در پایان آموزش سریع برای تثبیت قانون کلیدی بازی.
+ */
+data class GameGuideQuickCheck(
+    val questionFa: String,
+    val optionsFa: List<String>,
+    val correctOptionIndex: Int,
+    val explanationFa: String
+)
+
+/**
+ * محتوای کامل آموزش سریع برای یک بازی ثبت‌شده در کاتالوگ «جمع‌بازی».
+ */
+data class GameQuickGuide(
+    val gameId: String,
+    val titleFa: String,
+    val estimatedReadSeconds: Int,
+    val goalFa: String,
+    val steps: List<GameGuideStep>,
+    val proTipFa: String,
+    val quickCheck: GameGuideQuickCheck
+)
+
+/**
+ * مرجع خالص Kotlin (بدون وابستگی به Android) برای آموزش سریع تمام ۱۲ بازی ثبت‌شده در `DefaultGameRegistry`.
+ */
+object GameQuickGuideCatalog {
+
+    private val guidesList: List<GameQuickGuide> = listOf(
+        GameQuickGuide(
+            gameId = "hokm",
+            titleFa = "حکم",
+            estimatedReadSeconds = 35,
+            goalFa = "با تیم یا خودتان زودتر ۷ دست (در ۴ و ۲ نفره) یا امتیاز هدف میز را ببرید.",
+            steps = listOf(
+                GameGuideStep(
+                    stepNumber = 1,
+                    badgeFa = "شروع",
+                    titleFa = "تعیین حاکم و خال حکم",
+                    summaryFa = "کسی که اولین آس را بگیرد حاکم می‌شود، ۵ کارت اول را می‌بیند و خال حکم را انتخاب می‌کند؛ سپس بقیه کارت‌ها پخش می‌شوند.",
+                    concreteExampleFa = "اگر حاکم ۳ کارت دل و یک آس دل در ۵ برگ اول داشته باشد، معمولاً «دل» را به‌عنوان حکم اعلام می‌کند.",
+                    visualKind = GuideVisualKind.TRICK_CARDS
+                ),
+                GameGuideStep(
+                    stepNumber = 2,
+                    badgeFa = "الزام خال",
+                    titleFa = "پیروی از خال زمینه",
+                    summaryFa = "در هر دور باید هم‌خال اولین کارت بازی‌شده روی میز بیندازید. ارزش کارت‌ها از آس تا دو نزولی است.",
+                    concreteExampleFa = "اگر نفر اول «۷ پیک» بیندازد و شما پیک داشته باشید، مجاز نیستید خال دیگری بازی کنید حتی اگر حکم داشته باشید.",
+                    visualKind = GuideVisualKind.TRICK_CARDS
+                ),
+                GameGuideStep(
+                    stepNumber = 3,
+                    badgeFa = "بُریدن",
+                    titleFa = "بریدن با خال حکم",
+                    summaryFa = "فقط وقتی خال زمینه را ندارید می‌توانید با کارت حکم ببرید یا کارت بی‌ارزش رد کنید. بالاترین حکم دور را جمع می‌کند.",
+                    concreteExampleFa = "اگر حکم «خشت» باشد و روی زمین آس پیک بیاید، شما بدون داشتن پیک با «۲ خشت» کل دست را می‌برید.",
+                    visualKind = GuideVisualKind.SUIT_POWER_CARDS
+                ),
+                GameGuideStep(
+                    stepNumber = 4,
+                    badgeFa = "امتیاز",
+                    titleFa = "برد ۷ دست، کُت و حاکم‌کُت",
+                    summaryFa = "اولین تیمی که ۷ دست ببرد برنده راند است (۱ امتیاز). برد ۷–۰ توسط حاکم «کُت» (+۲) و علیه حاکم «حاکم‌کُت» (+۳) است.",
+                    concreteExampleFa = "در حالت ۳ نفره کارت ۲ گشنیز حذف می‌شود، هر نفر ۱۷ برگ می‌گیرد و رسیدن به ۹ دست پیروزی کُت محسوب می‌شود.",
+                    visualKind = GuideVisualKind.TRICK_CARDS
+                )
+            ),
+            proTipFa = "در ۴ نفره اگر یار روبه‌رویتان با آس یا حکم دست را گرفته، به جای سوزاندن کارت بزرگ، کارت کوچک‌تر بیندازید تا کارت‌های ارزشمندتان بماند.",
+            quickCheck = GameGuideQuickCheck(
+                questionFa = "زمینه «پیک» است، شما پیک دارید اما «دل» حکم است. آیا می‌توانید دل ببرید؟",
+                optionsFa = listOf(
+                    "بله، حکم همیشه مجاز است",
+                    "خیر، تا وقتی پیک دارید باید پیک بازی کنید"
+                ),
+                correctOptionIndex = 1,
+                explanationFa = "قانون پیروی از خال زمینه اجباری است؛ تنها زمانی مجاز به بریدن با حکم هستید که هیچ کارتی از خال زمینه در دست نداشته باشید."
+            )
+        ),
+        GameQuickGuide(
+            gameId = "mafia",
+            titleFa = "مافیا بدون راوی",
+            estimatedReadSeconds = 40,
+            goalFa = "شهروندان تمام مافیاها را حذف کنند یا مافیا به برابری تعداد با شهروندان برسد.",
+            steps = listOf(
+                GameGuideStep(
+                    stepNumber = 1,
+                    badgeFa = "نقش مخفی",
+                    titleFa = "مشاهده امن کارت نقش",
+                    summaryFa = "نقش‌ها با رمزنگاری HPKE مهروموم می‌شوند. در صفحه نقش، انگشتتان را روی کارت نگه دارید تا فقط خودتان نقشتان را ببینید.",
+                    concreteExampleFa = "روی یک گوشی مشترک (Pass-and-Play) هم بین نوبت‌ها پرده حریم خصوصی باز می‌شود تا کسی نقش نفر قبل را نبیند.",
+                    visualKind = GuideVisualKind.NIGHT_ROLE_SHIELD
+                ),
+                GameGuideStep(
+                    stepNumber = 2,
+                    badgeFa = "روز",
+                    titleFa = "بحث، رأی‌گیری و دفاعیه",
+                    summaryFa = "در روز همه درباره مظنونان گفتگو می‌کنند، سپس رأی‌گیری علنی انجام می‌شود و در صورت فعال بودن دفاعیه، متهم دفاع می‌کند.",
+                    concreteExampleFa = "اگر اکثریت به خروج «سارا» رأی دهند، او کوتاه دفاع می‌کند و سپس رأی نهایی برای ماندن یا حذف ثبت می‌شود.",
+                    visualKind = GuideVisualKind.NIGHT_ROLE_SHIELD
+                ),
+                GameGuideStep(
+                    stepNumber = 3,
+                    badgeFa = "شب",
+                    titleFa = "اقدام مخفی نقش‌های ویژه",
+                    summaryFa = "هر شب همه بازیکنان زنده هم‌زمان بسته رمزنگاری‌شده می‌فرستند: مافیا شلیک می‌کند، دکتر نجات می‌دهد و کارآگاه استعلام می‌گیرد.",
+                    concreteExampleFa = "پدرخوانده در استعلام کارآگاه «شهروند» دیده می‌شود؛ تک‌تیرانداز هم اگر اشتباهی به شهروند شلیک کند خودش حذف می‌شود.",
+                    visualKind = GuideVisualKind.NIGHT_ROLE_SHIELD
+                ),
+                GameGuideStep(
+                    stepNumber = 4,
+                    badgeFa = "گزارش",
+                    titleFa = "گزارش صبح و امتیاز",
+                    summaryFa = "بازی به‌صورت خودکار نتیجه شب را در صبح اعلام می‌کند. تیم برنده ۳ امتیاز و هر بازیکن زنده از تیم برنده ۱ امتیاز بقا می‌گیرد.",
+                    concreteExampleFa = "اگر دکتر همان کسی را که مافیا هدف گرفته نجات داده باشد، صبح بدون کشته آغاز می‌شود!",
+                    visualKind = GuideVisualKind.NIGHT_ROLE_SHIELD
+                )
+            ),
+            proTipFa = "اگر کارآگاه یا دکتر هستید، بدون داشتن دلیل محکم در روز اول نقشتان را فاش نکنید تا هدف مستقیم شلیک مافیا نشوید.",
+            quickCheck = GameGuideQuickCheck(
+                questionFa = "اگر کارآگاه استعلام «پدرخوانده» را بگیرد، نتیجه محرمانه چه نمایش می‌دهد؟",
+                optionsFa = listOf(
+                    "شهروند (منفی)",
+                    "مافیا (مثبت)"
+                ),
+                correctOptionIndex = 0,
+                explanationFa = "در مافیا بدون راوی فقط مافیای ساده در استعلام کارآگاه مثبت می‌شود؛ پدرخوانده به‌عنوان شهروند نشان داده می‌شود."
+            )
+        ),
+        GameQuickGuide(
+            gameId = "chahar_barg",
+            titleFa = "چهاربرگ / پاسور",
+            estimatedReadSeconds = 35,
+            goalFa = "با جمع کردن ورق‌های ارزشمند و گرفتن سور به سقف امتیاز بازی (۶۲ یا ۱۰۴) برسید.",
+            steps = listOf(
+                GameGuideStep(
+                    stepNumber = 1,
+                    badgeFa = "جمع ۱۱",
+                    titleFa = "جمع کردن کارت‌های عددی تا ۱۱",
+                    summaryFa = "هر کارت عددی (آس=۱ تا ۱۰) می‌تواند یک یا چند کارت از زمین را که جمعشان با آن دقیقاً ۱۱ می‌شود بردارد.",
+                    concreteExampleFa = "با «۴ دل» می‌توانید «۷ پیک» یا هم‌زمان «۵ و ۲» روی میز را بردارید چون ۴ + ۷ = ۱۱ می‌شود.",
+                    visualKind = GuideVisualKind.CARD_PAIR_ELEVEN
+                ),
+                GameGuideStep(
+                    stepNumber = 2,
+                    badgeFa = "تصاویر",
+                    titleFa = "سرباز، بی‌بی و شاه",
+                    summaryFa = "سرباز (J) تمام کارت‌های عددی و آس زمین را جمع می‌کند اما بی‌بی (Q) و شاه (K) فقط هم‌جنس خودشان را برمی‌دارند.",
+                    concreteExampleFa = "اگر روی میز یک «شاه» و دو کارت عددی باشد، بازی کردن «سرباز» دو کارت عددی را می‌برد و شاه روی زمین می‌ماند.",
+                    visualKind = GuideVisualKind.SUIT_POWER_CARDS
+                ),
+                GameGuideStep(
+                    stepNumber = 3,
+                    badgeFa = "سور",
+                    titleFa = "خالی کردن میز و امتیاز سور",
+                    summaryFa = "اگر تمام کارت‌های زمین را بردارید، یک «سور» (+۵ امتیاز) می‌گیرید. جمع کردن تک‌سرباز با سرباز در صورت فعال بودن ۱۰ امتیاز دارد.",
+                    concreteExampleFa = "در حالت کلاسیک ۶۲، از امتیاز ۵۰ به بعد و همچنین در موج آخر، سور جدید دیگر ثبت نمی‌شود.",
+                    visualKind = GuideVisualKind.CARD_PAIR_ELEVEN
+                ),
+                GameGuideStep(
+                    stepNumber = 4,
+                    badgeFa = "امتیاز",
+                    titleFa = "جدول ۲۰ امتیاز هر دست",
+                    summaryFa = "اکثریت خاج (۷ یا بیشتر کارت ♣) = ۷ امتیاز، ده خشت (۱۰♦) = ۳، دو گشنیز (۲♣) = ۲، هر آس = ۱ و هر سرباز = ۱ امتیاز.",
+                    concreteExampleFa = "اگر در پایان دست ۸ کارت خاج و ده خشت داشته باشید، فقط از این دو مورد ۱۰ امتیاز پایه به دست آورده‌اید.",
+                    visualKind = GuideVisualKind.SUIT_POWER_CARDS
+                )
+            ),
+            proTipFa = "سرباز را تا جای ممکن برای جمع کردن کارت‌های «خاج»، «ده خشت» یا «دو گشنیز» نگه دارید، نه برای برداشتن یک تک‌کارت کم‌ارزش.",
+            quickCheck = GameGuideQuickCheck(
+                questionFa = "روی میز فقط «۴♠»، «۳♣» و «شاه♥» قرار دارد. با «سرباز♦» کدام کارت‌ها جمع می‌شوند؟",
+                optionsFa = listOf(
+                    "هر سه کارت روی میز و یک سور ثبت می‌شود",
+                    "فقط ۴♠ و ۳♣ جمع می‌شوند و شاه♥ روی میز می‌ماند"
+                ),
+                correctOptionIndex = 1,
+                explanationFa = "سرباز تمام کارت‌های عددی و آس را جمع می‌کند، اما بی‌بی (Q) و شاه (K) را برنمی‌دارد؛ بنابراین شاه باقی می‌ماند و سور نمی‌شود."
+            )
+        ),
+        GameQuickGuide(
+            gameId = "mensch",
+            titleFa = "منچ",
+            estimatedReadSeconds = 30,
+            goalFa = "اولین نفری باشید که هر ۴ مهره خود را به خانه‌های پایان هم‌رنگ می‌رساند.",
+            steps = listOf(
+                GameGuideStep(
+                    stepNumber = 1,
+                    badgeFa = "شروع",
+                    titleFa = "ورود به زمین با تاس ۶",
+                    summaryFa = "برای بیرون آوردن مهره از خانه مبدأ به خانه شروع حتماً باید ۶ بیاورید. وقتی زمینتان خالی است می‌توانید ۳ بار تاس بریزید.",
+                    concreteExampleFa = "اگر هیچ مهره‌ای روی مسیر ندارید و ۴ و ۲ بیاورید، فرصت بعدی هم دارید تا بالاخره با ۶ وارد بازی شوید.",
+                    visualKind = GuideVisualKind.BOARD_PAWN_PATH
+                ),
+                GameGuideStep(
+                    stepNumber = 2,
+                    badgeFa = "جایزه",
+                    titleFa = "حرکت ساعت‌گرد و تاس جایزه",
+                    summaryFa = "با آوردن ۶ و انجام حرکت، یک تاس جایزه می‌گیرید. اگر قانون سوختن سه تا ۶ پیاپی فعال باشد، ۶ سوم نوبت را می‌سوزاند.",
+                    concreteExampleFa = "با یک ۶ مهره جدید بیرون می‌آورید و بلافاصله دوباره تاس می‌ریزید تا فاصله بگیرید.",
+                    visualKind = GuideVisualKind.BOARD_PAWN_PATH
+                ),
+                GameGuideStep(
+                    stepNumber = 3,
+                    badgeFa = "زدن",
+                    titleFa = "زدن حریف و خانه‌های امن",
+                    summaryFa = "فرود دقیق روی خانه مهره حریف آن را به مبدأ برمی‌گرداند. اگر «خانه شروع امن» فعال باشد، مهره حریف روی نقطه شروع زده نمی‌شود.",
+                    concreteExampleFa = "اگر حریف ۳ خانه جلوتر است و شما تاس ۳ بیاورید، مهره‌اش را می‌زنید و جلو می‌افتید.",
+                    visualKind = GuideVisualKind.BOARD_PAWN_PATH
+                ),
+                GameGuideStep(
+                    stepNumber = 4,
+                    badgeFa = "پایان",
+                    titleFa = "عدد دقیق برای ورود به خانه پایان",
+                    summaryFa = "پس از طی ۴۰ خانه اصلی، هر مهره باید با عدد دقیق وارد ۴ خانه پایان شود. دو مهره هم‌رنگ نمی‌توانند روی یک خانه بایستند.",
+                    concreteExampleFa = "اگر ۲ خانه تا خانه خالی پایان مانده باشد و تاس ۴ بیاورید، آن مهره فعلاً مجاز به حرکت نیست.",
+                    visualKind = GuideVisualKind.BOARD_PAWN_PATH
+                )
+            ),
+            proTipFa = "داشتن حداقل ۲ مهره فعال روی صفحه باعث می‌شود در هر تاس انتخاب‌های ایمن‌تری داشته باشید و با یک زدن عقب نیفتید.",
+            quickCheck = GameGuideQuickCheck(
+                questionFa = "آیا می‌توانید دو مهره هم‌رنگ خودتان را روی یک خانه مشترک قرار دهید؟",
+                optionsFa = listOf(
+                    "خیر، دو مهره هم‌رنگ روی یک خانه قرار نمی‌گیرند",
+                    "بله، باهم یک دیوار دفاعی می‌سازند"
+                ),
+                correctOptionIndex = 0,
+                explanationFa = "در قوانین کلاسیک منچ جمع‌بازی، هر خانه فقط جای یک مهره است و روی هم گذاشتن دو مهره هم‌رنگ مجاز نیست."
+            )
+        ),
+        GameQuickGuide(
+            gameId = "uno",
+            titleFa = "اونو",
+            estimatedReadSeconds = 30,
+            goalFa = "قبل از دیگران تمام کارت‌های دستتان را بازی کنید و امتیاز دست را ببرید.",
+            steps = listOf(
+                GameGuideStep(
+                    stepNumber = 1,
+                    badgeFa = "تطابق",
+                    titleFa = "هم‌رنگ، هم‌عدد یا کارت وحشی",
+                    summaryFa = "در هر نوبت کارتی بیندازید که هم‌رنگ یا هم‌عدد/هم‌نماد کارت وسط باشد. اگر حرکت مجاز ندارید، یک کارت از دسته بکشید.",
+                    concreteExampleFa = "روی «۵ آبی» می‌توانید «۸ آبی»، «۵ قرمز» یا هر کارت وحشی (تغییر رنگ / +۴) بازی کنید.",
+                    visualKind = GuideVisualKind.ACTION_CARD_STACK
+                ),
+                GameGuideStep(
+                    stepNumber = 2,
+                    badgeFa = "کارت‌های کنشی",
+                    titleFa = "کارت‌های +۲، +۴، برعکس و مسدود",
+                    summaryFa = "+۲ و +۴ جریمه کشیدن می‌دهند، «پرش» نوبت نفر بعد را می‌سوزاند و «برعکس» جهت میز را عوض می‌کند (در ۲ نفره مثل پرش).",
+                    concreteExampleFa = "در حالت‌های مهمانی و بی‌رحم می‌توانید روی +۲ یک +۲ دیگر بیندازید تا جریمه جمع شود و به نفر بعدی منتقل گردد!",
+                    visualKind = GuideVisualKind.ACTION_CARD_STACK
+                ),
+                GameGuideStep(
+                    stepNumber = 3,
+                    badgeFa = "تک کارت!",
+                    titleFa = "فریاد «اونو!» روی آخرین کارت",
+                    summaryFa = "وقتی فقط ۲ کارت دارید و می‌خواهید به ۱ کارت برسید، حتماً دکمه «تک کارت!» را بزنید تا حریفان نتوانند مچتان را بگیرند.",
+                    concreteExampleFa = "اگر دکمه «اونو!» را فراموش کنید و حریف مچتان را بگیرد، کارت جریمه به دستتان اضافه می‌شود.",
+                    visualKind = GuideVisualKind.ACTION_CARD_STACK
+                )
+            ),
+            proTipFa = "در بازی کلاسیک فقط وقتی کارت +۴ را بی‌خطر بازی کنید که واقعاً هیچ کارت هم‌رنگ زمینه در دست نداشته باشید، وگرنه بلوفتان لو می‌رود!",
+            quickCheck = GameGuideQuickCheck(
+                questionFa = "در بازی ۲ نفره اونو، کارت «برعکس» (Reverse) چه اثری دارد؟",
+                optionsFa = listOf(
+                    "نوبت را به حریف می‌دهد و جهت فقط عوض می‌شود",
+                    "مثل کارت پرش (Skip) عمل می‌کند و نوبت دوباره به خودتان می‌رسد"
+                ),
+                correctOptionIndex = 1,
+                explanationFa = "در بازی‌های ۲ نفره، با معکوس شدن جهت نوبت از نفر مقابل پریده و دوباره نوبت خودتان می‌شود."
+            )
+        ),
+        GameQuickGuide(
+            gameId = "esm_famil",
+            titleFa = "اسم و فامیل",
+            estimatedReadSeconds = 30,
+            goalFa = "با حرف مشترک هر راند سریع‌ترین و خاص‌ترین پاسخ‌ها را بنویسید و بیشترین امتیاز را بگیرید.",
+            steps = listOf(
+                GameGuideStep(
+                    stepNumber = 1,
+                    badgeFa = "حرف راند",
+                    titleFa = "شروع با یک حرف مشترک",
+                    summaryFa = "در آغاز هر راند یک حرف فارسی به‌صورت تصادفی و یکسان برای همه بازیکنان انتخاب می‌شود.",
+                    concreteExampleFa = "مثلاً با حرف «ش»، باید ستون‌هایی مثل اسم (شهاب)، فامیل (شریفی) و شهر (شیراز) را پر کنید.",
+                    visualKind = GuideVisualKind.NOTEBOOK_GRID
+                ),
+                GameGuideStep(
+                    stepNumber = 2,
+                    badgeFa = "استاپ",
+                    titleFa = "نوشتن سریع و دکمه استاپ",
+                    summaryFa = "هرکس ستون‌ها را زودتر تمام کند دکمه «استاپ» را می‌زند تا با رسیدن به حد نصاب یا پایان تایمر، نوشتن برای همه متوقف شود.",
+                    concreteExampleFa = "پاسخ‌هایی که با حرف راند شروع نشوند یا نامرتبط باشند در مرحله داوری امتیاز صفر می‌گیرند.",
+                    visualKind = GuideVisualKind.NOTEBOOK_GRID
+                ),
+                GameGuideStep(
+                    stepNumber = 3,
+                    badgeFa = "امتیاز",
+                    titleFa = "۱۰ یکتا، ۵ تکراری، ۰ خالی",
+                    summaryFa = "پاسخ درست و یکتا ۱۰ امتیاز، تکراری با بقیه ۵ امتیاز، خالی یا غلط ۰ امتیاز و پاسخ درستِ تنها بازیکن (تک‌نویس) ۲۰ امتیاز دارد.",
+                    concreteExampleFa = "اگر فقط شما و علی «شهر: شیراز» بنویسید ۵ امتیاز، اما اگر فقط شما «شهر: شوشتر» بنویسید ۱۰ (یا در صورت خالی بودن بقیه ۲۰) می‌گیرید.",
+                    visualKind = GuideVisualKind.NOTEBOOK_GRID
+                )
+            ),
+            proTipFa = "به جای کلمات خیلی مشهور، پاسخ‌های کمتر استفاده‌شده ولی کاملاً درست بنویسید تا به جای ۵ امتیاز، ۱۰ امتیاز کامل بگیرید.",
+            quickCheck = GameGuideQuickCheck(
+                questionFa = "اگر پاسخ یک ستون شما درست باشد اما دقیقاً یکی دیگر از دوستان همان کلمه را نوشته باشد، چند امتیاز می‌گیرید؟",
+                optionsFa = listOf(
+                    "۵ امتیاز",
+                    "۱۰ امتیاز"
+                ),
+                correctOptionIndex = 0,
+                explanationFa = "پاسخ درست اما تکراری ۵ امتیاز، پاسخ درست و یکتا ۱۰ امتیاز، و پاسخ خالی یا نامعتبر ۰ امتیاز دارد."
+            )
+        ),
+        GameQuickGuide(
+            gameId = "spy",
+            titleFa = "جاسوس",
+            estimatedReadSeconds = 30,
+            goalFa = "شهروندان جاسوس را پیدا کنند؛ جاسوس هم تا پایان مخفی بماند یا مکان مخفی را حدس بزند.",
+            steps = listOf(
+                GameGuideStep(
+                    stepNumber = 1,
+                    badgeFa = "کلمه مخفی",
+                    titleFa = "دیدن مکان یا کارت جاسوس",
+                    summaryFa = "همه شهروندان یک مکان مشترک فارسی می‌بینند، اما جاسوس فقط می‌داند که «جاسوس» است و باید از گفتگوها سر در بیاورد.",
+                    concreteExampleFa = "در حالت‌های کلانتر، جاسوس کور یا مستر وایت، نقش‌های جانبی هیجان‌انگیزتری هم اضافه می‌شود.",
+                    visualKind = GuideVisualKind.SPY_LOCATION_CARD
+                ),
+                GameGuideStep(
+                    stepNumber = 2,
+                    badgeFa = "گفتگو",
+                    titleFa = "پرسش و پاسخ بدون لو دادن کلمه",
+                    summaryFa = "بازیکنان از هم سؤال‌هایی درباره آن مکان می‌پرسند. سؤال و جواب باید آن‌قدر دقیق باشد که به شهروند بودن شک نکنید و آن‌قدر مبهم که جاسوس نفهمد!",
+                    concreteExampleFa = "برای مکان «هواپیما»، پرسش «آیا صندلی‌ها شماره‌دارند؟» بهتر از «از باند پرواز خوشَت میاد؟» است.",
+                    visualKind = GuideVisualKind.SPY_LOCATION_CARD
+                ),
+                GameGuideStep(
+                    stepNumber = 3,
+                    badgeFa = "رأی و حدس",
+                    titleFa = "رأی‌گیری و شانس آخر جاسوس",
+                    summaryFa = "هر زمان می‌توانید رأی‌گیری اتهام را شروع کنید. اگر جاسوس شناسایی شود، هنوز یک شانس پایانی برای حدس مکان (۴ امتیاز) دارد.",
+                    concreteExampleFa = "اگر شهروندان جاسوس را بگیرند و حدسش غلط باشد، هر شهروند ۲ امتیاز (و پیشنهاددهنده درست +۱ جایزه) می‌گیرد.",
+                    visualKind = GuideVisualKind.SPY_LOCATION_CARD
+                )
+            ),
+            proTipFa = "اگر جاسوس هستید، به جای پاسخ‌های عجیب، روی جواب‌های قبلی دیگران تکیه کنید و سؤال‌هایی بپرسید که درباره بیشتر مکان‌ها صادق باشد.",
+            quickCheck = GameGuideQuickCheck(
+                questionFa = "اگر شهروندان با رأی‌گیری جاسوس را درست شناسایی کنند، بازی بلافاصله تمام می‌شود؟",
+                optionsFa = listOf(
+                    "بله، شهروندان بدون شرط می‌برند",
+                    "خیر، جاسوس یک شانس نهایی برای حدس زدن مکان مخفی دارد"
+                ),
+                correctOptionIndex = 1,
+                explanationFa = "حتی پس از لو رفتن در رأی‌گیری، جاسوس یک فرصت طلایی برای حدس درست مکان دارد تا پیروزی راند را از آن خود کند."
+            )
+        ),
+        GameQuickGuide(
+            gameId = "haft_khabis",
+            titleFa = "هفت خبیث",
+            estimatedReadSeconds = 35,
+            goalFa = "زودتر از بقیه کارت‌های دستتان را خالی کنید و در پایان راند کمترین امتیاز منفی را بگیرید.",
+            steps = listOf(
+                GameGuideStep(
+                    stepNumber = 1,
+                    badgeFa = "اصول",
+                    titleFa = "بازی هم‌خال یا هم‌عدد",
+                    summaryFa = "در هر نوبت باید کارتی هم‌خال یا هم‌عدد با کارت وسط بیندازید. کارت «سرباز (J)» وحشی است و خال فعال را تغییر می‌دهد.",
+                    concreteExampleFa = "روی «۵ دل» می‌توانید «۹ دل»، «۵ پیک» یا یک «سرباز» بازی کنید و خال دلخواهتان را اعلام نمایید.",
+                    visualKind = GuideVisualKind.ACTION_CARD_STACK
+                ),
+                GameGuideStep(
+                    stepNumber = 2,
+                    badgeFa = "کارت ویژه",
+                    titleFa = "قدرت‌های ۷، ۸، ۱۰، آس و سرباز",
+                    summaryFa = "۷ (+۲ جریمه قابل انباشت)، ۸ (نوبت اضافه)، ۱۰ (تغییر جهت)، آس (پرش نفر بعد)، سرباز (تغییر خال) و ۲ (جریمه ۱ کارت هدفمند در صورت فعال بودن).",
+                    concreteExampleFa = "اگر حریف «۷ خشت» بیندازد و شما «۷ دل» داشته باشید، می‌توانید جریمه را روی هم بیندازید تا نفر بعدی ۴ کارت بکشد!",
+                    visualKind = GuideVisualKind.SUIT_POWER_CARDS
+                ),
+                GameGuideStep(
+                    stepNumber = 3,
+                    badgeFa = "تک کارت!",
+                    titleFa = "فراموشی تک کارت و جریمه پایانی",
+                    summaryFa = "پیش از رسیدن به ۱ کارت دکمه «تک کارت!» را بزنید. در پایان راند، داشتن سرباز در دست امتیاز منفی را ۲ برابر می‌کند!",
+                    concreteExampleFa = "هرگز سرباز را بی‌دلیل تا لحظه آخر نگه ندارید؛ چون اگر دیگری دست را ببندد جریمه‌تان دوبرابر می‌شود.",
+                    visualKind = GuideVisualKind.ACTION_CARD_STACK
+                )
+            ),
+            proTipFa = "ترکیب «۸» با یک کارت هم‌خال دیگر به شما اجازه می‌دهد دو کارت را در یک نوبت خالی کنید و سرعتتان را دو برابر کنید.",
+            quickCheck = GameGuideQuickCheck(
+                questionFa = "در قوانین استاندارد هفت خبیث، بازی کردن کارت «۸» چه اثری دارد؟",
+                optionsFa = listOf(
+                    "نفر بعدی ۲ کارت جریمه می‌کشد",
+                    "نوبت اضافه می‌گیرید و دوباره بازی می‌کنید"
+                ),
+                correctOptionIndex = 1,
+                explanationFa = "کارت ۸ به شما نوبت جایزه می‌دهد تا بلافاصله یک کارت هم‌خال یا هم‌عدد دیگر (یا هر کارتی روی ۸ آخر) بیندازید."
+            )
+        ),
+        GameQuickGuide(
+            gameId = "codenames",
+            titleFa = "کدنیمز",
+            estimatedReadSeconds = 35,
+            goalFa = "قبل از تیم حریف تمام مأموران رنگی تیم خود را پیدا کنید و از کارت سیاه قاتل دور بمانید.",
+            steps = listOf(
+                GameGuideStep(
+                    stepNumber = 1,
+                    badgeFa = "کلید رنگی",
+                    titleFa = "صفحه ۵×۵ و نقش سرگروه",
+                    summaryFa = "روی میز ۲۵ واژه فارسی چیده می‌شود. فقط سرگروه‌ها نقشه کلید رنگی (مأموران قرمز/آبی، ۷ شهروند خنثی و ۱ قاتل سیاه) را می‌بینند.",
+                    concreteExampleFa = "در حالت دوتایی همکاری (Duet)، دو بازیکن با دو نقشه کلید نامتقارن مشترکاً ۱۵ مأمور سبز را پیدا می‌کنند.",
+                    visualKind = GuideVisualKind.CODENAMES_KEYCARD
+                ),
+                GameGuideStep(
+                    stepNumber = 2,
+                    badgeFa = "سرنخ",
+                    titleFa = "دادن سرنخ ۱ کلمه‌ای + عدد",
+                    summaryFa = "سرگروه فقط یک کلمه فارسی به‌همراه یک عدد می‌دهد تا نشان دهد آن سرنخ به چند واژه از تیمش مربوط است.",
+                    concreteExampleFa = "سرنخ «آشپزخانه: ۲» می‌تواند هم‌زمان به «قابلمه» و «چاقو» اشاره کند.",
+                    visualKind = GuideVisualKind.CODENAMES_KEYCARD
+                ),
+                GameGuideStep(
+                    stepNumber = 3,
+                    badgeFa = "حدس",
+                    titleFa = "حدس هم‌تیمی‌ها و کارت قاتل",
+                    summaryFa = "تیم حداکثر به اندازه «عدد سرنخ + ۱» فرصت حدس دارد. انتخاب کارت اشتباه نوبت را می‌سوزاند و لمس «کارت سیاه قاتل» باعث باخت فوری می‌شود!",
+                    concreteExampleFa = "اگر روی کلمه «شیر» مطمئن نیستید و احتمال می‌دهید قاتل باشد، نوبت را با دکمه پایان حدس ببندید.",
+                    visualKind = GuideVisualKind.CODENAMES_KEYCARD
+                )
+            ),
+            proTipFa = "سرگروه‌های حرفه‌ای قبل از ارسال سرنخ، آن را با کارت سیاه قاتل چک می‌کنند تا کوچک‌ترین ارتباط معنایی با قاتل نداشته باشد.",
+            quickCheck = GameGuideQuickCheck(
+                questionFa = "اگر یک تیم هنگام حدس زدن روی «کارت سیاه قاتل» کلیک کند چه اتفاقی می‌افتد؟",
+                optionsFa = listOf(
+                    "فقط نوبت آن تیم پایان می‌یابد",
+                    "آن تیم بلافاصله بازی را می‌بازد"
+                ),
+                correctOptionIndex = 1,
+                explanationFa = "برخورد با کارت قاتل در حالت کلاسیک تیمی باعث شکست فوری تیم حدس‌زننده و پیروزی تیم مقابل می‌شود."
+            )
+        ),
+        GameQuickGuide(
+            gameId = "dots_and_boxes",
+            titleFa = "نقطه و خط",
+            estimatedReadSeconds = 25,
+            goalFa = "با بستن ضلع چهارم مربع‌ها بیشترین تعداد خانه را روی صفحه تصاحب کنید.",
+            steps = listOf(
+                GameGuideStep(
+                    stepNumber = 1,
+                    badgeFa = "کشیدن خط",
+                    titleFa = "اتصال دو نقطه مجاور",
+                    summaryFa = "در هر نوبت یک خط افقی یا عمودی خالی بین دو نقطه کنار هم روی صفحه می‌کشید.",
+                    concreteExampleFa = "صفحه‌ها در اندازه‌های ۴×۴ تا ۸×۸ قابل انتخاب هستند؛ هرچه صفحه بزرگ‌تر باشد، زنجیره‌ها جذاب‌تر می‌شوند.",
+                    visualKind = GuideVisualKind.DOTS_BOX_CLOSE
+                ),
+                GameGuideStep(
+                    stepNumber = 2,
+                    badgeFa = "جایزه",
+                    titleFa = "بستن ضلع چهارم = امتیاز + نوبت اضافه",
+                    summaryFa = "اگر خط شما ضلع چهارم یک مربع را کامل کند، آن خانه به نامتان ثبت می‌شود (۱ امتیاز) و فوراً یک نوبت اضافه می‌گیرید.",
+                    concreteExampleFa = "اگر ۵ خانه پشت‌سرهم سه ضلع پر شده داشته باشند، با یک حرکت درست هر ۵ خانه را یکجا می‌بندید!",
+                    visualKind = GuideVisualKind.DOTS_BOX_CLOSE
+                ),
+                GameGuideStep(
+                    stepNumber = 3,
+                    badgeFa = "تاکتیک",
+                    titleFa = "پرهیز از هدیه دادن ضلع سوم",
+                    summaryFa = "تا زمانی که خط امن (ضلع اول یا دوم) باقی مانده، هرگز ضلع سوم یک مربع را نکشید تا خانه مفت به حریف ندهید.",
+                    concreteExampleFa = "وقتی مجبور به قربانی کردن شدید، کوتاه‌ترین زنجیره ۲ یا ۳ خانه‌ای را به حریف بدهید تا کنترل زنجیره بزرگ‌تر دست شما بماند.",
+                    visualKind = GuideVisualKind.DOTS_BOX_CLOSE
+                )
+            ),
+            proTipFa = "در اواخر بازی با تکنیک فداکاری دوخانه آخر یک زنجیره، می‌توانید زنجیره بعدی حریف را مال خود کنید!",
+            quickCheck = GameGuideQuickCheck(
+                questionFa = "وقتی ضلع چهارم یک مربع را می‌بندید چه اتفاقی می‌افتد؟",
+                optionsFa = listOf(
+                    "۱ امتیاز می‌گیرید و نوبت بلافاصله به حریف می‌رسد",
+                    "۱ امتیاز می‌گیرید و یک نوبت جایزه دیگر هم بازی می‌کنید"
+                ),
+                correctOptionIndex = 1,
+                explanationFa = "هر بار که مربع تازه‌ای بسته شود، علاوه بر ثبت امتیاز، نوبت همچنان نزد شما باقی می‌ماند."
+            )
+        ),
+        GameQuickGuide(
+            gameId = "khafashi",
+            titleFa = "خفاشی",
+            estimatedReadSeconds = 30,
+            goalFa = "از ۱ تا ۲۰ را بدون اشتباه بشمارید و همه جابه‌جایی‌ها و مأموریت‌های جنگولک را از حفظ اجرا کنید!",
+            steps = listOf(
+                GameGuideStep(
+                    stepNumber = 1,
+                    badgeFa = "جابه‌جایی",
+                    titleFa = "دو عدد جابه‌جاشده اولیه",
+                    summaryFa = "در شروع بازی دو عدد از ۱ تا ۲۰ با هم جابه‌جا می‌شوند. هر زمان به هر کدام رسیدید باید عدد جفت آن را بگویید!",
+                    concreteExampleFa = "مثلاً اگر ۷ و ۱۲ جابه‌جا شوند، در نوبت ۷ باید بگویید «۱۲» و در نوبت ۱۲ باید بگویید «۷».",
+                    visualKind = GuideVisualKind.MEMORY_NUMBER_RING
+                ),
+                GameGuideStep(
+                    stepNumber = 2,
+                    badgeFa = "شمارش",
+                    titleFa = "شمارش سریع ۱ تا ۲۰ با تایمر",
+                    summaryFa = "بازیکنان به ترتیب از ۱ تا ۲۰ می‌شمارند (با تایمر کوتاه ۳ یا ۵ ثانیه‌ای). با هر اشتباه یا پایان زمان، دکمه گزارش خطا زده می‌شود.",
+                    concreteExampleFa = "در مرحله داوری، پاسخ دقیق مورد انتظار نشان داده می‌شود تا گروه با شفافیت خطا را تأیید یا رد کند.",
+                    visualKind = GuideVisualKind.MEMORY_NUMBER_RING
+                ),
+                GameGuideStep(
+                    stepNumber = 3,
+                    badgeFa = "حافظه",
+                    titleFa = "مأموریت جدید و مخفی‌شدن قوانین قبلی",
+                    summaryFa = "هر بار شمارش تا ۲۰ کامل شود، یک مأموریت خنده‌دار («جنگولک») روی عددی اضافه می‌شود و تمام قوانین قبلی رو به پایین (مخفی) برمی‌گردند!",
+                    concreteExampleFa = "از دور دوم به بعد هم باید مأموریت تازه را اجرا کنید و هم جابه‌جایی و مأموریت‌های قبلی را از حفظ به یاد داشته باشید.",
+                    visualKind = GuideVisualKind.MEMORY_NUMBER_RING
+                )
+            ),
+            proTipFa = "در فاز پیش‌نمایش هر قانون تازه، عدد و حرکت را به‌صورت یک تصویر ذهنی بامزه کنار هم بسازید تا در فشار تایمر ۳ ثانیه‌ای یادتان نرود.",
+            quickCheck = GameGuideQuickCheck(
+                questionFa = "پس از تمام شدن هر دور شمارش ۱ تا ۲۰، چه اتفاقی برای قوانین قبلی می‌افتد؟",
+                optionsFa = listOf(
+                    "قوانین قبلی پاک می‌شوند و فقط قانون جدید می‌ماند",
+                    "یک مأموریت جدید اضافه می‌شود و قوانین قبلی مخفی (از حفظ) باقی می‌مانند"
+                ),
+                correctOptionIndex = 1,
+                explanationFa = "قوانین روی هم انباشته می‌شوند و برای تقویت هیجان و حافظه، قوانین قبلی رو به پایین برگردانده می‌شوند."
+            )
+        ),
+        GameQuickGuide(
+            gameId = "yogi",
+            titleFa = "یوگی",
+            estimatedReadSeconds = 30,
+            goalFa = "تمام کارت‌های حرکتی فعال را هم‌زمان روی بدنتان حفظ کنید و آخرین بازمانده بمانید!",
+            steps = listOf(
+                GameGuideStep(
+                    stepNumber = 1,
+                    badgeFa = "کارت",
+                    titleFa = "کشیدن کارت حرکتی در هر نوبت",
+                    summaryFa = "در نوبتتان یک کارت (در حالت گورو ۲ کارت هم‌زمان) می‌کشید. کارت‌های سبز وضعیت ثابت و نارنجی‌ها تماس بدنی با گوشی یا کارت واقعی هستند.",
+                    concreteExampleFa = "ممکن است از شما بخواهد یک انگشتتان را روی گوش بگذارید و هم‌زمان دست دیگرتان را نزدیک شانه نگه دارید.",
+                    visualKind = GuideVisualKind.YOGI_POSE_CARDS
+                ),
+                GameGuideStep(
+                    stepNumber = 2,
+                    badgeFa = "تثبیت",
+                    titleFa = "اجرای حرکت داخل مهلت تایمر",
+                    summaryFa = "پیش از اتمام تایمر حرکت (۱۰، ۱۵ یا ۲۰ ثانیه) وضعیت جدید را کنار تمام کارت‌های قبلی خود بگیرید و دکمه تأیید را بزنید.",
+                    concreteExampleFa = "کارت‌های قدیمی پاک نمی‌شوند؛ هر نوبت یک محدودیت تازه به حالت‌های قبلی‌تان اضافه می‌شود!",
+                    visualKind = GuideVisualKind.YOGI_POSE_CARDS
+                ),
+                GameGuideStep(
+                    stepNumber = 3,
+                    badgeFa = "حذف یا جان",
+                    titleFa = "گزارش خطا، حالت چندجانه و پیروزی مشترک",
+                    summaryFa = "اگر حرکتی بشکند یا تایمر تمام شود، خطا ثبت می‌شود. در کلاسیک بلافاصله حذف می‌شوید؛ در دورهمی چندجانه یک جان کم و جدیدترین کارت حذف می‌شود.",
+                    concreteExampleFa = "اگر همه بازماندگان در چالش پایداری مشترک (Sudden Death) دوام بیاورند، پیروزی مشترک ثبت می‌گردد.",
+                    visualKind = GuideVisualKind.YOGI_POSE_CARDS
+                )
+            ),
+            proTipFa = "در حالت‌های چندکارته‌تر ابتدا کارت‌های جدید را طوری تنظیم کنید که به کمترین حرکت شانه و دست‌های درگیر قبلی نیاز داشته باشید.",
+            quickCheck = GameGuideQuickCheck(
+                questionFa = "در حالت «دورهمی چندجانه» (Party Lives) وقتی یک بازیکن خطا می‌کند چه می‌شود؟",
+                optionsFa = listOf(
+                    "یک جان از دست می‌دهد و فقط جدیدترین کارت او حذف می‌شود تا ادامه دهد",
+                    "بلافاصله از کل بازی حذف می‌شود"
+                ),
+                correctOptionIndex = 0,
+                explanationFa = "در حالت دورهمی چندجانه بازیکنان ۲ یا ۳ جان دارند و با هر خطای تأییدشده تنها جدیدترین محدودیتشان برداشته می‌شود."
+            )
+        )
+    )
+
+    private val guidesById: Map<String, GameQuickGuide> =
+        guidesList.associateBy { it.gameId }
+
+    fun guideFor(gameId: String): GameQuickGuide? = guidesById[gameId]
+
+    fun allGuides(): List<GameQuickGuide> = guidesList
+}

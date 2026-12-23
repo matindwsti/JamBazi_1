@@ -5,6 +5,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -18,7 +20,9 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
+import androidx.compose.material.icons.automirrored.filled.MenuBook
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.BookmarkAdd
 import androidx.compose.material.icons.filled.Casino
 import androidx.compose.material.icons.filled.GridOn
 import androidx.compose.material.icons.filled.Groups
@@ -29,6 +33,7 @@ import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material.icons.filled.SelfImprovement
 import androidx.compose.material.icons.filled.Shield
+import androidx.compose.material.icons.filled.Shuffle
 import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -42,11 +47,14 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -58,12 +66,16 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.core.util.PersianDigits
+import com.example.domain.model.PartyShuffleEngine
+import com.example.domain.model.SavedPartyRoster
 import com.example.game.dotsandboxes.DotsAndBoxesConstants
 import com.example.game.khafashi.KhafashiConstants
 import com.example.game.mafia.MafiaConstants
 import com.example.game.mensch.MenschConstants
 import com.example.game.spy.SpyConstants
 import com.example.game.yogi.YogiConstants
+import com.example.ui.components.GameQuickGuideSheet
+import com.example.ui.components.SavePartyRosterDialog
 
 /**
  * نحوه اجرا و نمایش صفحه روی یک گوشی مشترک در حالت آفلاین.
@@ -374,14 +386,16 @@ private fun PassAndPlayGamePickerItem(
  * برگه آماده‌سازی بازیکنان برای حالت «بازی روی یک گوشی».
  * این کامپوننت برای اتصال مستقیم به موتور آفلاین تک‌گوشی در فاز بعدی آماده است.
  */
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun PassAndPlaySetupSheet(
     gameId: String,
     onBackToPicker: () -> Unit,
     onDismiss: () -> Unit,
     onStartPassAndPlayMatch: ((gameId: String, playerNames: List<String>) -> Unit)? = null,
-    onOpenQuickSettings: (() -> Unit)? = null
+    onOpenQuickSettings: (() -> Unit)? = null,
+    savedRosters: List<SavedPartyRoster> = emptyList(),
+    onSaveRoster: ((name: String, playerNames: List<String>) -> Unit)? = null
 ) {
     val option = remember(gameId) {
         PASS_AND_PLAY_GAME_OPTIONS.firstOrNull { it.gameId == gameId }
@@ -396,6 +410,9 @@ fun PassAndPlaySetupSheet(
         }
     }
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    var showQuickGuide by remember(option.gameId) { mutableStateOf(false) }
+    var showSaveRosterDialog by remember(option.gameId) { mutableStateOf(false) }
+    var shuffleCounter by remember(option.gameId) { mutableLongStateOf(202605L) }
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -536,6 +553,60 @@ fun PassAndPlaySetupSheet(
                 }
             }
 
+            // جمع‌های ذخیره‌شده
+            if (savedRosters.isNotEmpty()) {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(
+                        text = "بارگذاری سریع جمع‌های ذخیره‌شده",
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.Bold
+                    )
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                        modifier = Modifier.testTag("pnp_saved_rosters_row")
+                    ) {
+                        savedRosters.forEach { roster ->
+                            Surface(
+                                onClick = {
+                                    val targetCount = roster.playerNames.size.coerceIn(option.minPlayers, option.maxPlayers)
+                                    playerCount = targetCount
+                                    for (idx in 0 until targetCount) {
+                                        playerNames[idx] = roster.playerNames.getOrNull(idx)
+                                            ?: "بازیکن ${PersianDigits.format(idx + 1)}"
+                                    }
+                                },
+                                shape = CircleShape,
+                                color = MaterialTheme.colorScheme.secondaryContainer,
+                                contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                                modifier = Modifier
+                                    .minimumInteractiveComponentSize()
+                                    .testTag("pnp_saved_roster_chip_${roster.id}")
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Filled.Groups,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(15.dp)
+                                    )
+                                    Text(
+                                        text = "${roster.name} (${PersianDigits.format(roster.playerNames.size)})",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = FontWeight.SemiBold,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
             // نام بازیکنان
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(
@@ -558,6 +629,65 @@ fun PassAndPlaySetupSheet(
                             .testTag("pass_and_play_player_name_$index")
                     )
                 }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    OutlinedButton(
+                        onClick = {
+                            shuffleCounter += 7919L
+                            val current = (0 until playerCount).map { idx ->
+                                playerNames[idx].trim().ifEmpty { "بازیکن ${PersianDigits.format(idx + 1)}" }
+                            }
+                            val shuffled = PartyShuffleEngine.shuffleOrder(current, shuffleCounter)
+                            shuffled.forEachIndexed { idx, name ->
+                                playerNames[idx] = name
+                            }
+                        },
+                        modifier = Modifier
+                            .weight(1f)
+                            .heightIn(min = 48.dp)
+                            .testTag("pnp_shuffle_order_button")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.Shuffle,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text("بُر زدن ترتیب", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                    if (onSaveRoster != null) {
+                        OutlinedButton(
+                            onClick = { showSaveRosterDialog = true },
+                            modifier = Modifier
+                                .weight(1f)
+                                .heightIn(min = 48.dp)
+                                .testTag("pnp_save_roster_button")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.BookmarkAdd,
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text("ذخیره این جمع", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
+                    }
+                }
+                if (showSaveRosterDialog && onSaveRoster != null) {
+                    SavePartyRosterDialog(
+                        playerCount = playerCount,
+                        onSave = { name ->
+                            val sanitized = (0 until playerCount).map { idx ->
+                                playerNames[idx].trim().ifEmpty { "بازیکن ${PersianDigits.format(idx + 1)}" }
+                            }
+                            onSaveRoster(name, sanitized)
+                            showSaveRosterDialog = false
+                        },
+                        onDismiss = { showSaveRosterDialog = false }
+                    )
+                }
             }
 
             if (onStartPassAndPlayMatch == null) {
@@ -577,15 +707,43 @@ fun PassAndPlaySetupSheet(
                 }
             }
 
-            if (onOpenQuickSettings != null) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
                 OutlinedButton(
-                    onClick = onOpenQuickSettings,
+                    onClick = { showQuickGuide = true },
                     modifier = Modifier
-                        .fillMaxWidth()
+                        .weight(1f)
                         .heightIn(min = 48.dp)
-                        .testTag("pass_and_play_quick_settings_button")
+                        .testTag("pnp_setup_quick_guide_button")
                 ) {
-                    Text("ظاهر میز و صدا")
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Filled.MenuBook,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(
+                        text = "آموزش بازی",
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+                if (onOpenQuickSettings != null) {
+                    OutlinedButton(
+                        onClick = onOpenQuickSettings,
+                        modifier = Modifier
+                            .weight(1f)
+                            .heightIn(min = 48.dp)
+                            .testTag("pass_and_play_quick_settings_button")
+                    ) {
+                        Text(
+                            text = "ظاهر میز و صدا",
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
                 }
             }
 
@@ -640,5 +798,12 @@ fun PassAndPlaySetupSheet(
                 }
             }
         }
+    }
+
+    if (showQuickGuide) {
+        GameQuickGuideSheet(
+            gameId = option.gameId,
+            onDismiss = { showQuickGuide = false }
+        )
     }
 }

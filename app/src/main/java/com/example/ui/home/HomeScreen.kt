@@ -31,6 +31,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Login
 import androidx.compose.material.icons.filled.AddCircle
+import androidx.compose.material.icons.filled.Casino
 import androidx.compose.material.icons.filled.EmojiEvents
 import androidx.compose.material.icons.filled.Extension
 import androidx.compose.material.icons.filled.Groups
@@ -146,6 +147,7 @@ fun HomeScreen(
     modifier: Modifier = Modifier,
     onOpenPartyStats: () -> Unit = {},
     onOpenPlayerProfile: () -> Unit = {},
+    onOpenPartyOrganizer: (() -> Unit)? = null,
     onStartSoloChaharBarg: ((botCount: Int, config: ChaharBargConfig) -> Unit)? = null,
     onOpenSoloAiPicker: (() -> Unit)? = null,
     onOpenPassAndPlayPicker: (() -> Unit)? = null
@@ -231,7 +233,10 @@ fun HomeScreen(
                 verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
                 item(key = "hero_banner") {
-                    HeroBannerCard(onOpenPlayerProfile = onOpenPlayerProfile)
+                    HeroBannerCard(
+                        onOpenPlayerProfile = onOpenPlayerProfile,
+                        onOpenPartyOrganizer = onOpenPartyOrganizer
+                    )
                 }
 
                 item(key = "room_actions") {
@@ -299,9 +304,11 @@ fun HomeScreen(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun HeroBannerCard(
-    onOpenPlayerProfile: () -> Unit = {}
+    onOpenPlayerProfile: () -> Unit = {},
+    onOpenPartyOrganizer: (() -> Unit)? = null
 ) {
     ElevatedCard(
         modifier = Modifier
@@ -313,17 +320,17 @@ private fun HeroBannerCard(
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(168.dp)
+                .heightIn(min = 176.dp)
         ) {
             Image(
                 painter = painterResource(id = R.drawable.img_hub_hero),
                 contentDescription = stringResource(R.string.home_hero_image_cd),
                 contentScale = ContentScale.Crop,
-                modifier = Modifier.fillMaxSize()
+                modifier = Modifier.matchParentSize()
             )
             Box(
                 modifier = Modifier
-                    .fillMaxSize()
+                    .matchParentSize()
                     .background(
                         Brush.verticalGradient(
                             colors = listOf(
@@ -336,7 +343,7 @@ private fun HeroBannerCard(
             )
             Box(
                 modifier = Modifier
-                    .fillMaxSize()
+                    .matchParentSize()
                     .background(
                         Brush.horizontalGradient(
                             colors = listOf(
@@ -349,14 +356,15 @@ private fun HeroBannerCard(
             )
             Column(
                 modifier = Modifier
-                    .fillMaxSize()
+                    .fillMaxWidth()
+                    .heightIn(min = 176.dp)
                     .padding(16.dp),
                 verticalArrangement = Arrangement.SpaceBetween
             ) {
-                Row(
+                FlowRow(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     Surface(
                         shape = CircleShape,
@@ -377,44 +385,87 @@ private fun HeroBannerCard(
                             Text(
                                 text = stringResource(R.string.app_offline_badge),
                                 style = MaterialTheme.typography.labelSmall,
-                                fontWeight = FontWeight.SemiBold
-                            )
-                        }
-                    }
-
-                    Surface(
-                        onClick = onOpenPlayerProfile,
-                        shape = CircleShape,
-                        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.92f),
-                        contentColor = MaterialTheme.colorScheme.onSurface,
-                        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.45f)),
-                        modifier = Modifier
-                            .minimumInteractiveComponentSize()
-                            .testTag("home_profile_stats_button")
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(5.dp)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Filled.Person,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.size(15.dp)
-                            )
-                            Text(
-                                text = "پروفایل و آمار",
-                                style = MaterialTheme.typography.labelSmall,
-                                fontWeight = FontWeight.Bold,
+                                fontWeight = FontWeight.SemiBold,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
                         }
                     }
+
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Surface(
+                            onClick = onOpenPlayerProfile,
+                            shape = CircleShape,
+                            color = MaterialTheme.colorScheme.surface.copy(alpha = 0.92f),
+                            contentColor = MaterialTheme.colorScheme.onSurface,
+                            border = BorderStroke(1.dp, Color.White.copy(alpha = 0.45f)),
+                            modifier = Modifier
+                                .minimumInteractiveComponentSize()
+                                .testTag("home_profile_stats_button")
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(5.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.Person,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(15.dp)
+                                )
+                                Text(
+                                    text = "پروفایل و آمار",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+
+                        if (onOpenPartyOrganizer != null) {
+                            Surface(
+                                onClick = onOpenPartyOrganizer,
+                                shape = CircleShape,
+                                color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.94f),
+                                contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                                border = BorderStroke(1.dp, Color.White.copy(alpha = 0.45f)),
+                                modifier = Modifier
+                                    .minimumInteractiveComponentSize()
+                                    .testTag("home_party_organizer_button")
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(5.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Filled.Casino,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.size(15.dp)
+                                    )
+                                    Text(
+                                        text = "ابزار دورهمی",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = FontWeight.Bold,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                            }
+                        }
+                    }
                 }
 
-                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Column(
+                    modifier = Modifier.padding(top = 12.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
                     Text(
                         text = stringResource(R.string.home_hero_title),
                         style = MaterialTheme.typography.titleLarge,

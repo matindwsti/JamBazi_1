@@ -30,6 +30,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ExitToApp
+import androidx.compose.material.icons.automirrored.filled.MenuBook
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.EmojiEvents
@@ -122,6 +123,7 @@ import com.example.governance.RoomGovernanceMode
 import com.example.governance.RoomParticipant
 import com.example.session.LiveSessionPhase
 import com.example.session.LiveSessionUiSnapshot
+import com.example.ui.components.GameQuickGuideSheet
 import com.example.ui.components.PlayerAvatarBadge
 import com.example.ui.components.RoomInviteQrDialog
 import com.example.ui.components.RoomInviteQrPayload
@@ -155,6 +157,7 @@ fun RoomLobbyScreen(
     val uiScope = rememberCoroutineScope()
     var showLeaveConfirm by remember { mutableStateOf(false) }
     var showQrDialog by remember { mutableStateOf(false) }
+    var showQuickGuideDialog by remember { mutableStateOf(false) }
     val verifiedPeerIds = remember(snapshot.verifiedPeers) {
         snapshot.verifiedPeers.mapTo(HashSet()) { it.peerId.value }
     }
@@ -875,6 +878,26 @@ fun RoomLobbyScreen(
                                     )
                                 }
                             }
+
+                            if (com.example.domain.model.GameQuickGuideCatalog.guideFor(selectedGameId) != null) {
+                                OutlinedButton(
+                                    onClick = { showQuickGuideDialog = true },
+                                    modifier = Modifier
+                                        .heightIn(min = 48.dp)
+                                        .testTag("lobby_quick_guide_button")
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.AutoMirrored.Filled.MenuBook,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Text(
+                                        text = "آموزش سریع",
+                                        maxLines = 1
+                                    )
+                                }
+                            }
                         }
                     }
                 }
@@ -1291,6 +1314,13 @@ fun RoomLobbyScreen(
                 onDismiss = { showQrDialog = false }
             )
         }
+    }
+
+    if (showQuickGuideDialog) {
+        GameQuickGuideSheet(
+            gameId = selectedGameId,
+            onDismiss = { showQuickGuideDialog = false }
+        )
     }
 }
 

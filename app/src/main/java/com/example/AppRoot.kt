@@ -39,6 +39,7 @@ import com.example.ui.components.LocalChaharBargTableStyle
 import com.example.ui.components.LocalGameAnimationSpeed
 import com.example.ui.components.LocalJamBaziTableVisualPrefs
 import com.example.ui.components.LocalTabletopAnimationsEnabled
+import com.example.ui.components.PartyOrganizerSheet
 import com.example.ui.feedback.JamBaziFeedbackController
 import com.example.ui.feedback.LocalJamBaziFeedback
 import com.example.ui.gamedetail.GameDetailScreen
@@ -127,6 +128,7 @@ fun AppRoot(
     var showPassAndPlayPicker by remember { mutableStateOf(false) }
     var selectedPassAndPlayGameId by remember { mutableStateOf<String?>(null) }
     var showPassAndPlaySetupQuickSettings by remember { mutableStateOf(false) }
+    var showPartyOrganizerSheet by remember { mutableStateOf(false) }
     val resolvedPassAndPlayViewModel = passAndPlayViewModel ?: viewModel(
         factory = PassAndPlayViewModel.factory(
             appPreferencesRepository = resolvedPreferencesRepository
@@ -204,6 +206,7 @@ fun AppRoot(
                     onGameClick = resolvedHomeViewModel::onOpenGameDetail,
                     onOpenPartyStats = resolvedHomeViewModel::onOpenPartyStats,
                     onOpenPlayerProfile = resolvedHomeViewModel::onOpenPlayerProfile,
+                    onOpenPartyOrganizer = { showPartyOrganizerSheet = true },
                     onOpenSoloAiPicker = { showSoloAiPicker = true },
                     onOpenPassAndPlayPicker = { showPassAndPlayPicker = true }
                 )
@@ -316,6 +319,7 @@ fun AppRoot(
                         onGameClick = resolvedHomeViewModel::onOpenGameDetail,
                         onOpenPartyStats = resolvedHomeViewModel::onOpenPartyStats,
                         onOpenPlayerProfile = resolvedHomeViewModel::onOpenPlayerProfile,
+                        onOpenPartyOrganizer = { showPartyOrganizerSheet = true },
                         onOpenSoloAiPicker = { showSoloAiPicker = true },
                         onOpenPassAndPlayPicker = { showPassAndPlayPicker = true }
                     )
@@ -635,7 +639,31 @@ fun AppRoot(
                         playerNames = playerNames
                     )
                 },
-                onOpenQuickSettings = { showPassAndPlaySetupQuickSettings = true }
+                onOpenQuickSettings = { showPassAndPlaySetupQuickSettings = true },
+                savedRosters = homeState.savedPartyRosters,
+                onSaveRoster = resolvedHomeViewModel::onSavePartyRoster
+            )
+        }
+
+        if (showPartyOrganizerSheet) {
+            PartyOrganizerSheet(
+                catalogGames = homeState.catalogGames,
+                savedRosters = homeState.savedPartyRosters,
+                onSaveRoster = resolvedHomeViewModel::onSavePartyRoster,
+                onDeleteRoster = resolvedHomeViewModel::onDeletePartyRoster,
+                onLaunchPassAndPlay = { gameId ->
+                    showPartyOrganizerSheet = false
+                    selectedPassAndPlayGameId = gameId
+                },
+                onLaunchSoloAi = { gameId ->
+                    showPartyOrganizerSheet = false
+                    selectedSoloGameId = gameId
+                },
+                onOpenGameDetail = { gameId ->
+                    showPartyOrganizerSheet = false
+                    resolvedHomeViewModel.onOpenGameDetail(gameId)
+                },
+                onDismiss = { showPartyOrganizerSheet = false }
             )
         }
 

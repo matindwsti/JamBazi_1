@@ -34,7 +34,7 @@
 
 ---
 
-## ۳. وضعیت بازآرایی `LiveSessionRuntimeController` و فازهای ۲۵ تا ۳۴B
+## ۳. وضعیت بازآرایی `LiveSessionRuntimeController` و فازهای ۲۵ تا ۳۵B
 
 طول فعلی `app/src/main/java/com/example/session/LiveSessionRuntimeController.kt`: **۲٬۹۰۰ خط** (کاهش از ~**۶٬۵۰۳ خط**؛ بدون تغییر در پروتکل سیمی Raft، رمزنگاری HPKE/AEAD یا طرح Room). اکنون این کلاس صرفاً به‌عنوان نمای هماهنگ‌کننده (Actor/Transport/Governance Facade) عمل می‌کند.
 
@@ -94,16 +94,23 @@
   - رفع باگ عدم قطعیت میان-JVM در `UnoBotAi.kt` (جایگزینی `e.card.hashCode()` با `e.card.color.ordinal * 41 + e.card.value.ordinal`) و تنظیم تاکتیکی سطوح `HARD` و `MEDIUM` در هر ۶ ربات (`DotsAndBoxes`، `Hokm`، `ChaharBarg`، `Uno`، `HaftKhabis`، `Mensch`) بدون شکستن تست‌های قطعی موجود.
   - افزودن مجموعه آزمون آماری خالص JVM (`BotDifficultyStatisticalBenchmarkTest` — ۶۰ بذر × ۲ جابه‌جایی صندلی = **۲٬۱۶۰ مسابقه واقعی**، ۰ حرکت غیرقانونی، **۶٫۸۹۶ ثانیه** در اجرای کامل و **۴٫۹۷ ثانیه** مستقل).
   - حذف بررسی اضافه `localPlayerId != null &&` در `CompletedMatchRecordExtractor.kt:129` برای حفظ `:app:compileReleaseKotlin` با **۰ هشدار**.
+- **فاز ۳۵A — راهنمای سریع تصویری («آموزش سریع بازی») برای هر ۱۲ بازی:**
+  - پیاده‌سازی `GameQuickGuideCatalog.kt` (۱۲/۱۲ بازی مطابق ماشین‌های وضعیت واقعی) و `GameQuickGuideSheet.kt` (مودال تمام‌فارسی RTL با نمودارهای `Compose Canvas`، گام‌به‌گام تعاملی و آزمونک تک‌سؤالی).
+  - اتصال به `RoomLobbyScreen`، `PassAndPlaySetupSheet`، `InGameQuickSettingsSheet`، `LiveSessionScreen`، `PassAndPlayHostScreen` و `GameDetailScreen` با آیکون `Icons.AutoMirrored.Filled.MenuBook`.
+- **فاز ۳۵B — ابزار هوشمند دورهمی (`Smart Party Organizer`):**
+  - پیاده‌سازی `PartyOrganizerModels.kt` (کدک JSON فارسی UTF-8 بدون وابستگی برای ذخیره تا ۱۲ جمع در DataStore، موتور `PartyGamePickerEngine` بدون تکرار فوری و موتور قطعی `PartyShuffleEngine` برای بُر زدن و تیم‌بندی متوازن ۲ تا ۴ تیم).
+  - پیاده‌سازی `PartyOrganizerSheet.kt` (تب «چه بازی‌ای بکنیم؟» متصل به آموزش سریع و شروع مستقیم + تب «قرعه‌کشی و تیم‌بندی» با افزودن/حذف بازیکن و کارت ذخیره درون‌صفحه‌ای بدون تداخل دیالوگ) و اتصال به `HomeScreen` (`home_party_organizer_button`)، `AppRoot`، `HomeViewModel` و `PassAndPlaySetupSheet` (`pnp_saved_rosters_row`، `pnp_shuffle_order_button`، `pnp_save_roster_button`).
+  - نگه‌داشت بنرهای هشدار/حداقل بازیکن در `RoomLobbyScreen` مستقیماً زیر خلاصه بازی پیش از دکمه `lobby_quick_guide_button` تا چیدمان صفحه‌های باریک بدون جابه‌جایی حفظ شود.
 
 ---
 
 ## ۴. آمار دقیق آزمون‌ها و CI
 
-- **فایل‌های آزمون واحد/Robolectric (`app/src/test/`):** **۱۲۴ فایل `.kt`** — **۵۳۳** متد `@Test` (**۵۳۳/۵۳۳ موفق** در **۱۲۳ suite XML**، ۰ خطا، ۰ ناموفق، ۰ ردشده؛ راستی‌آزمایی هدفمند پس از پاک‌سازی خط ۱۲۹ `CompletedMatchRecordExtractor.kt` نیز موفق)
+- **فایل‌های آزمون واحد/Robolectric (`app/src/test/`):** **۱۲۸ فایل `.kt`** — **۵۴۹** متد `@Test` (**۵۴۹/۵۴۹ موفق** در **۱۲۷ suite XML**، ۰ خطا، ۰ ناموفق، ۰ ردشده)
 - **فایل‌های آزمون ابزارمند (`app/src/androidTest/`):** **۱ فایل `.kt`** — **۱** متد `@Test`
 - **کامپایل Release (`:app:compileReleaseKotlin`):** **۰ خطا، ۰ هشدار** (`:app:compileReleaseJavaWithJavac`، `:app:mergeDexRelease`، `:app:lintVitalRelease` و `:app:assembleDebug` موفق؛ بدون تغییر در وابستگی‌ها)
 - **Android Lint (`:app:lintDebug`):** **۰ خطا، ۰ خطای بحرانی، ۷۴ هشدار غیربحرانی** (`۰` هشدار `ApplySharedPref`)
-- **بررسی `rememberInfiniteTransition` در `app/src/main`:** صفر مورد جدید در فازهای ۲۵ تا ۳۴B (تنها مورد پیشین: `SyncedCountdown.kt:124`).
+- **بررسی `rememberInfiniteTransition` در `app/src/main`:** صفر مورد جدید در فازهای ۲۵ تا ۳۵B (تنها مورد پیشین: `SyncedCountdown.kt:124`).
 - **خروجی APK دیباگ:** `app/build/outputs/apk/debug/app-debug.apk` (**۴۸٬۹۶۹٬۳۱۳ بایت**)
 - **CI (`.github/workflows/android-ci.yml`):**
   - اجرا: `:app:testDebugUnitTest :app:assembleDebug :app:lintDebug`

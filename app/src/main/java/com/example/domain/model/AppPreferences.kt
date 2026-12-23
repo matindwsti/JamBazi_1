@@ -133,5 +133,6 @@ data class AppPreferences(
     val largeCardMode: Boolean = false,
     val playerStatsArchiveJson: String = "",
     val playerDisplayName: String = "",
-    val playerAvatarToken: String = ""
+    val playerAvatarToken: String = "",
+    val savedPartyRostersJson: String = ""
 )

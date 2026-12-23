@@ -14,6 +14,8 @@ import com.example.domain.model.ChaharBargTableStyle
 import com.example.domain.model.GameAnimationSpeed
 import com.example.domain.model.GlobalCardBackTheme
 import com.example.domain.model.PlayerStatsArchiveJsonCodec
+import com.example.domain.model.SavedPartyRoster
+import com.example.domain.model.SavedPartyRostersJsonCodec
 import com.example.domain.model.TableThemeOverride
 import com.example.domain.repository.AppPreferencesRepository
 import com.example.domain.repository.LocalPlayerProfileRepository
@@ -61,6 +63,7 @@ class HomeViewModel(
                         cardBackTheme = prefs.cardBackTheme,
                         largeCardMode = prefs.largeCardMode,
                         playerStatsArchive = PlayerStatsArchiveJsonCodec.decode(prefs.playerStatsArchiveJson),
+                        savedPartyRosters = SavedPartyRostersJsonCodec.decode(prefs.savedPartyRostersJson),
                         playerDisplayName = it.playerDisplayName.ifBlank { prefs.playerDisplayName },
                         playerAvatarToken = it.playerAvatarToken.ifBlank { prefs.playerAvatarToken }
                     )
@@ -133,6 +136,37 @@ class HomeViewModel(
     fun onClearPlayerStats() {
         viewModelScope.launch {
             appPreferencesRepository.clearPlayerStatsArchive()
+        }
+    }
+
+    fun onSavePartyRoster(name: String, playerNames: List<String>) {
+        val now = System.currentTimeMillis()
+        val id = "roster_${now}_${playerNames.size}_${name.hashCode().toUInt()}"
+        val candidate = SavedPartyRoster(
+            id = id,
+            name = name,
+            playerNames = playerNames,
+            updatedAtEpochMs = now
+        )
+        val normalized = SavedPartyRostersJsonCodec.normalize(candidate) ?: return
+        _uiState.update { current ->
+            current.copy(
+                savedPartyRosters = SavedPartyRostersJsonCodec.upsert(current.savedPartyRosters, normalized)
+            )
+        }
+        viewModelScope.launch {
+            appPreferencesRepository.savePartyRoster(normalized)
+        }
+    }
+
+    fun onDeletePartyRoster(rosterId: String) {
+        _uiState.update { current ->
+            current.copy(
+                savedPartyRosters = SavedPartyRostersJsonCodec.delete(current.savedPartyRosters, rosterId)
+            )
+        }
+        viewModelScope.launch {
+            appPreferencesRepository.deletePartyRoster(rosterId)
         }
     }
 

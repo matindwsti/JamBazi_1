@@ -1,5 +1,20 @@
 # تاریخچه تغییرات (CHANGELOG)
 
+## [1.2.0-phase35] — فاز ۳۵ (A و B): آموزش سریع تصویری ۱۲ بازی و ابزار هوشمند دورهمی
+
+### افزوده‌شده و اصلاح‌شده
+- **فاز ۳۵A — آموزش سریع تصویری («آموزش سریع بازی»):**
+  - افزودن `GameQuickGuideCatalog.kt` (۱۲ بازی با ۳ تا ۴ گام، مثال، نکته حرفه‌ای و آزمونک تک‌سؤالی منطبق با ماشین‌های وضعیت واقعی) و `GameQuickGuideSheet.kt` (مودال تمام‌فارسی RTL با نمودارهای برداری `Compose Canvas`).
+  - افزودن ورودی با آیکون `Icons.AutoMirrored.Filled.MenuBook` در `RoomLobbyScreen`، `PassAndPlaySetupSheet`، `InGameQuickSettingsSheet`، `LiveSessionScreen`، `PassAndPlayHostScreen` و `GameDetailScreen`.
+  - افزودن `GameQuickGuideCatalogTest` (۲ آزمون) و `GameQuickGuideRobolectricTest` (۵ آزمون).
+- **فاز ۳۵B — ابزار هوشمند دورهمی (`Smart Party Organizer`):**
+  - افزودن `PartyOrganizerModels.kt` شامل `SavedPartyRoster`، کدک JSON فارسی بدون وابستگی خارجی (`SavedPartyRostersJsonCodec` با سقف ۱۲ جمع و بازیابی ایمن)، `PartyGamePickerEngine` (فیلتر تعداد بازیکن و حالت اجرا بدون تکرار فوری) و `PartyShuffleEngine` (بُر زدن قطعی Fisher-Yates، انتخاب شروع‌کننده و تیم‌بندی متوازن ۲ تا ۴ تیم).
+  - اتصال ذخیره‌سازی جمع‌ها در `AppPreferencesKeys`، `AppPreferences`، `AppPreferencesRepository` (متدهای پیش‌فرض سازگار با عقب)، `DataStoreAppPreferencesRepository`، `InMemoryAppPreferencesRepository`، `HomeUiState` و `HomeViewModel` (بدون هیچ تغییر در طرح Room).
+  - افزودن `PartyOrganizerSheet.kt` (تب «چه بازی‌ای بکنیم؟» با پیوند مستقیم به آموزش سریع و شروع بازی + تب «قرعه‌کشی و تیم‌بندی» با کارت ذخیره درون‌صفحه‌ای بدون تداخل دیالوگ) و اتصال به `HomeScreen` (`home_party_organizer_button` در `FlowRow` ایمن برای عرض `360dp`)، `AppRoot` و `PassAndPlaySetupSheet` (`pnp_saved_rosters_row`، `pnp_shuffle_order_button`، `pnp_save_roster_button`).
+  - جابه‌جایی `lobby_quick_guide_button` به زیر بنر هشدار/حداقل بازیکن در `RoomLobbyScreen` برای حفظ دیدپذیری هم‌زمان خلاصه بازی و پیام راهنما در صفحه‌های باریک.
+  - افزودن `PartyOrganizerModelsTest` (۵ آزمون خالص JVM) و `PartyOrganizerRobolectricTest` (۴ آزمون `360×640` RTL).
+- **راستی‌آزمایی:** **۱۲۸ فایل `.kt` آزمون واحد/Robolectric / ۵۴۹ متد `@Test` (۵۴۹/۵۴۹ موفق در ۱۲۷ suite XML، ۰ خطا، ۰ ناموفق، ۰ ردشده)**، `:app:compileReleaseKotlin` (**۰ خطا، ۰ هشدار**)، `:app:lintDebug` (**۰ خطا، ۰ بحرانی، ۷۴ هشدار**)، `app-debug.apk` (**۴۸٬۹۶۹٬۳۱۳ بایت**)، **۰** مورد جدید `rememberInfiniteTransition`.
+
 ## [1.2.0-phase34] — فاز ۳۴ (A و B): پروفایل و دستاوردهای آفلاین، رفع انتقال زنجیره برد و بنچمارک آماری ۶ موتور ربات
 
 ### افزوده‌شده و اصلاح‌شده

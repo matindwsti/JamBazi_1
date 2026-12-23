@@ -86,6 +86,7 @@ import com.example.ui.codenames.CodenamesDealingPendingScreen
 import com.example.ui.codenames.CodenamesSettingsSheet
 import com.example.ui.codenames.CodenamesTeamSetupScreen
 import com.example.ui.components.GameConfigPresetsCard
+import com.example.ui.components.GameQuickGuideSheet
 import com.example.ui.components.LocalGameAnimationSpeed
 import com.example.ui.components.LocalTabletopEmotes
 import com.example.ui.components.PostMatchFinalCardHoldOverlay
@@ -371,6 +372,7 @@ fun LiveSessionScreen(
 
     var isQuickSettingsOpen by remember { mutableStateOf(false) }
     var isRulesGuideOpen by remember { mutableStateOf(false) }
+    var isQuickGuideOpen by remember { mutableStateOf(false) }
 
     val resolvedGameId = snapshot.activeGameId ?: room.settings?.selectedGameId.orEmpty()
     val showSessionChatTrigger = (room.phase == RoomPhase.LOBBY || room.phase == RoomPhase.IN_MATCH) && !anySettingsSheetOpen
@@ -1162,6 +1164,14 @@ fun LiveSessionScreen(
             onTableThemeOverrideSelected = onTableThemeOverrideSelected,
             onCardBackThemeSelected = onCardBackThemeSelected,
             onLargeCardModeToggled = onLargeCardModeToggled,
+            onOpenQuickGuide = if (resolvedGameId.isNotBlank()) {
+                {
+                    isQuickSettingsOpen = false
+                    isQuickGuideOpen = true
+                }
+            } else {
+                null
+            },
             onDismiss = { isQuickSettingsOpen = false }
         )
     }
@@ -1170,6 +1180,13 @@ fun LiveSessionScreen(
         InGameRulesGuideSheet(
             snapshot = snapshot,
             onDismiss = { isRulesGuideOpen = false }
+        )
+    }
+
+    if (isQuickGuideOpen && resolvedGameId.isNotBlank()) {
+        GameQuickGuideSheet(
+            gameId = resolvedGameId,
+            onDismiss = { isQuickGuideOpen = false }
         )
     }
 

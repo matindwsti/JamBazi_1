@@ -22,4 +22,5 @@ object AppPreferencesKeys {
     val PLAYER_STATS_ARCHIVE_JSON = stringPreferencesKey("player_stats_archive_json")
     val PLAYER_DISPLAY_NAME = stringPreferencesKey("player_display_name")
     val PLAYER_AVATAR_TOKEN = stringPreferencesKey("player_avatar_token")
+    val SAVED_PARTY_ROSTERS_JSON = stringPreferencesKey("saved_party_rosters_json")
 }

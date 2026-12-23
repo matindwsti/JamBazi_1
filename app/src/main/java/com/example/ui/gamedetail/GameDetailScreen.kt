@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.MenuBook
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.SmartToy
 import androidx.compose.material3.Button
@@ -63,7 +64,9 @@ import com.example.game.mensch.MenschConfig
 import com.example.game.mensch.MenschConstants
 import com.example.game.uno.UnoConfig
 import com.example.game.uno.UnoConstants
+import com.example.domain.model.GameQuickGuideCatalog
 import com.example.ui.chaharbarg.SoloChaharBargSetupDialog
+import com.example.ui.components.GameQuickGuideSheet
 import com.example.ui.components.SafeGameArtworkImage
 import com.example.ui.hokm.SoloHokmSetupDialog
 import com.example.ui.mensch.SoloMenschSetupDialog
@@ -87,6 +90,8 @@ fun GameDetailScreen(
     onStartSoloMensch: ((botCount: Int, config: MenschConfig) -> Unit)? = null
 ) {
     var showSoloDialog by remember { mutableStateOf(false) }
+    var showQuickGuideDialog by remember { mutableStateOf(false) }
+    val hasQuickGuide = remember(game.id) { GameQuickGuideCatalog.guideFor(game.id) != null }
     BackHandler(onBack = onNavigateBack)
 
     Scaffold(
@@ -206,6 +211,29 @@ fun GameDetailScreen(
                             Spacer(modifier = Modifier.width(8.dp))
                             Text(
                                 text = soloLabel,
+                                style = MaterialTheme.typography.titleSmall
+                            )
+                        }
+                    }
+                }
+
+                if (hasQuickGuide) {
+                    item(key = "quick_guide_cta") {
+                        OutlinedButton(
+                            onClick = { showQuickGuideDialog = true },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = 48.dp)
+                                .testTag("game_detail_quick_guide_button")
+                        ) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Filled.MenuBook,
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(
+                                text = "آموزش سریع",
                                 style = MaterialTheme.typography.titleSmall
                             )
                         }
@@ -344,6 +372,13 @@ fun GameDetailScreen(
                 )
             }
         }
+    }
+
+    if (showQuickGuideDialog) {
+        GameQuickGuideSheet(
+            gameId = game.id,
+            onDismiss = { showQuickGuideDialog = false }
+        )
     }
 }
 

@@ -13,6 +13,8 @@ import com.example.domain.model.GameAnimationSpeed
 import com.example.domain.model.GlobalCardBackTheme
 import com.example.domain.model.PlayerMatchRecord
 import com.example.domain.model.PlayerStatsArchiveJsonCodec
+import com.example.domain.model.SavedPartyRoster
+import com.example.domain.model.SavedPartyRostersJsonCodec
 import com.example.domain.model.TableThemeOverride
 import com.example.domain.repository.AppPreferencesRepository
 import com.example.ui.theme.AppThemeMode
@@ -52,7 +54,8 @@ class DataStoreAppPreferencesRepository(
                 largeCardMode = prefs[AppPreferencesKeys.LARGE_CARD_MODE] ?: false,
                 playerStatsArchiveJson = prefs[AppPreferencesKeys.PLAYER_STATS_ARCHIVE_JSON].orEmpty(),
                 playerDisplayName = prefs[AppPreferencesKeys.PLAYER_DISPLAY_NAME].orEmpty(),
-                playerAvatarToken = prefs[AppPreferencesKeys.PLAYER_AVATAR_TOKEN].orEmpty()
+                playerAvatarToken = prefs[AppPreferencesKeys.PLAYER_AVATAR_TOKEN].orEmpty(),
+                savedPartyRostersJson = prefs[AppPreferencesKeys.SAVED_PARTY_ROSTERS_JSON].orEmpty()
             )
         }
 
@@ -148,6 +151,28 @@ class DataStoreAppPreferencesRepository(
         dataStore.edit { prefs ->
             prefs[AppPreferencesKeys.PLAYER_DISPLAY_NAME] = displayNameFa.trim().take(28)
             prefs[AppPreferencesKeys.PLAYER_AVATAR_TOKEN] = avatarToken.trim()
+        }
+    }
+
+    override suspend fun savePartyRoster(roster: SavedPartyRoster) {
+        dataStore.edit { prefs ->
+            val current = SavedPartyRostersJsonCodec.decode(
+                prefs[AppPreferencesKeys.SAVED_PARTY_ROSTERS_JSON]
+            )
+            val updated = SavedPartyRostersJsonCodec.upsert(current, roster)
+            prefs[AppPreferencesKeys.SAVED_PARTY_ROSTERS_JSON] =
+                SavedPartyRostersJsonCodec.encode(updated)
+        }
+    }
+
+    override suspend fun deletePartyRoster(rosterId: String) {
+        dataStore.edit { prefs ->
+            val current = SavedPartyRostersJsonCodec.decode(
+                prefs[AppPreferencesKeys.SAVED_PARTY_ROSTERS_JSON]
+            )
+            val updated = SavedPartyRostersJsonCodec.delete(current, rosterId)
+            prefs[AppPreferencesKeys.SAVED_PARTY_ROSTERS_JSON] =
+                SavedPartyRostersJsonCodec.encode(updated)
         }
     }
 

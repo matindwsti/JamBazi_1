@@ -87,10 +87,15 @@
 - کامپایل بسته دیباگ و اجرای آزمون‌ها (ویندوز): `gradlew.bat :app:assembleDebug :app:testDebugUnitTest :app:lintDebug --console=plain`
 - بررسی Release در CI بدون keystore انتشار: `./gradlew :app:compileReleaseKotlin :app:compileReleaseJavaWithJavac :app:mergeDexRelease :app:lintVitalRelease --console=plain`
 
-### ۲.۱ وضعیت به‌روز مجموعه آزمون مخزن (هم‌گام با `docs/PROJECT_STATUS.md` — فازهای ۲۵ تا ۳۴B)
-- شمارش واقعی فایل‌ها و متدها در مخزن: **۱۲۴ فایل تست واحد/Robolectric (`۵۳۳` متد `@Test`؛ ۵۳۳/۵۳۳ موفق در ۱۲۳ suite XML، ۰ خطا، ۰ ناموفق، ۰ ردشده؛ راستی‌آزمایی هدفمند پس از پاک‌سازی خط ۱۲۹ `CompletedMatchRecordExtractor.kt` نیز موفق)** + **۱ فایل `androidTest` (`۱` متد `@Test`)**.
+### ۲.۱ وضعیت به‌روز مجموعه آزمون مخزن (هم‌گام با `docs/PROJECT_STATUS.md` — فازهای ۲۵ تا ۳۵B)
+- شمارش واقعی فایل‌ها و متدها در مخزن: **۱۲۸ فایل تست واحد/Robolectric (`۵۴۹` متد `@Test`؛ ۵۴۹/۵۴۹ موفق در ۱۲۷ suite XML، ۰ خطا، ۰ ناموفق، ۰ ردشده)** + **۱ فایل `androidTest` (`۱` متد `@Test`)**.
 - وضعیت ساخت و Lint: `:app:compileReleaseKotlin` با **۰ خطا و ۰ هشدار**؛ `:app:lintDebug` با **۰ خطا، ۰ بحرانی و ۷۴ هشدار غیربحرانی**؛ `:app:assembleDebug` موفق (`۴۸٬۹۶۹٬۳۱۳` بایت) و بدون تغییر در وابستگی‌ها.
-- بررسی انیمیشن‌های نامحدود در `app/src/main`: صفر مورد جدید `rememberInfiniteTransition` در فازهای ۲۵ تا ۳۴B (تنها مورد فعال پیشین: `SyncedCountdown.kt:124`).
+- بررسی انیمیشن‌های نامحدود در `app/src/main`: صفر مورد جدید `rememberInfiniteTransition` در فازهای ۲۵ تا ۳۵B (تنها مورد فعال پیشین: `SyncedCountdown.kt:124`).
+- مجموعه‌های جدید فاز ۳۵A و ۳۵B:
+  - `GameQuickGuideCatalogTest` (**۲/۲ موفق**؛ پوشش ۱۲/۱۲ بازی ثبت‌شده و کامل‌بودن گام‌ها/آزمونک)
+  - `GameQuickGuideRobolectricTest` (**۵/۵ موفق**؛ ناوبری گام‌به‌گام، آزمونک، نمودارهای `Canvas` و ورودی‌های لابی/Pass-and-Play/داخل بازی)
+  - `PartyOrganizerModelsTest` (**۵/۵ موفق**؛ رفت‌وبرگشت JSON فارسی و escape، بازیابی ایمن از JSON خراب، سقف ۱۲ جمع و ۲..۱۲ بازیکن، فیلتر تعداد/حالت روی ۱۲ بازی بدون تکرار فوری و تیم‌بندی متوازن ۲..۴ تیم)
+  - `PartyOrganizerRobolectricTest` (**۴/۴ موفق** در نمای `360×640dp` RTL؛ چیپ صفحه خانه، تب «چه بازی‌ای بکنیم؟» با پیوند به آموزش سریع، تب «قرعه‌کشی و تیم‌بندی» و بارگذاری/بُر زدن/ذخیره جمع در `PassAndPlaySetupSheet`)
 - مجموعه‌های جدید و گسترش‌یافته فاز ۳۴A و ۳۴B:
   - `PlayerStatsAndAchievementsTest` (شامل آزمون مرزی `archiveRetention_preservesWinStreakAcross200RecordEvictionBoundary` برای حفظ زنجیره برد در مرز حذف رکورد ۲۰۰ام و سازگاری عقب‌رو با JSON قدیمی بدون `"ts"`)
   - `PlayerProfileAndStatsRobolectricTest` (صفحه پروفایل، آمار، فیلتر تاریخچه یکپارچه و دستاوردها در نمای فارسی RTL)

@@ -8,6 +8,8 @@ import com.example.domain.model.GameAnimationSpeed
 import com.example.domain.model.GlobalCardBackTheme
 import com.example.domain.model.PlayerMatchRecord
 import com.example.domain.model.PlayerStatsArchiveJsonCodec
+import com.example.domain.model.SavedPartyRoster
+import com.example.domain.model.SavedPartyRostersJsonCodec
 import com.example.domain.model.TableThemeOverride
 import com.example.domain.repository.AppPreferencesRepository
 import com.example.ui.theme.AppThemeMode
@@ -97,6 +99,22 @@ class InMemoryAppPreferencesRepository(
                 playerDisplayName = displayNameFa.trim().take(28),
                 playerAvatarToken = avatarToken.trim()
             )
+        }
+    }
+
+    override suspend fun savePartyRoster(roster: SavedPartyRoster) {
+        state.update { current ->
+            val existing = SavedPartyRostersJsonCodec.decode(current.savedPartyRostersJson)
+            val updated = SavedPartyRostersJsonCodec.upsert(existing, roster)
+            current.copy(savedPartyRostersJson = SavedPartyRostersJsonCodec.encode(updated))
+        }
+    }
+
+    override suspend fun deletePartyRoster(rosterId: String) {
+        state.update { current ->
+            val existing = SavedPartyRostersJsonCodec.decode(current.savedPartyRostersJson)
+            val updated = SavedPartyRostersJsonCodec.delete(existing, rosterId)
+            current.copy(savedPartyRostersJson = SavedPartyRostersJsonCodec.encode(updated))
         }
     }
 }

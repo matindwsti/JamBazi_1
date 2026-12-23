@@ -9,15 +9,18 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.MenuBook
 import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.AutoAwesomeMotion
 import androidx.compose.material.icons.filled.Close
@@ -28,6 +31,7 @@ import androidx.compose.material.icons.filled.Style
 import androidx.compose.material.icons.filled.Vibration
 import androidx.compose.material.icons.filled.ZoomIn
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -39,6 +43,10 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -55,6 +63,7 @@ import com.example.domain.model.BotDifficulty
 import com.example.domain.model.CardBackStyle
 import com.example.domain.model.ChaharBargTableStyle
 import com.example.domain.model.GameAnimationSpeed
+import com.example.domain.model.GameQuickGuideCatalog
 import com.example.domain.model.GlobalCardBackTheme
 import com.example.domain.model.TableThemeOverride
 import com.example.game.chaharbarg.ChaharBargConstants
@@ -62,6 +71,7 @@ import com.example.game.haftkhabis.HaftKhabisConstants
 import com.example.game.hokm.HokmConstants
 import com.example.game.uno.UnoConstants
 import com.example.ui.carddeck.CardBackPatternCanvas
+import com.example.ui.components.GameQuickGuideSheet
 
 /**
  * پنل سریع تنظیمات در میانه بازی و لابی (سرعت بازی، سطح هوش مصنوعی، تم میز، پشت کارت، خوانایی کارت، صدا و ویبره).
@@ -82,9 +92,14 @@ fun InGameQuickSettingsSheet(
     onBotDifficultySelected: (BotDifficulty) -> Unit = {},
     onTableThemeOverrideSelected: (TableThemeOverride) -> Unit = {},
     onCardBackThemeSelected: (GlobalCardBackTheme) -> Unit = {},
-    onLargeCardModeToggled: (Boolean) -> Unit = {}
+    onLargeCardModeToggled: (Boolean) -> Unit = {},
+    onOpenQuickGuide: (() -> Unit)? = null
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val hasQuickGuide = remember(gameId) {
+        gameId.isNotBlank() && GameQuickGuideCatalog.guideFor(gameId) != null
+    }
+    var showFallbackQuickGuide by remember(gameId) { mutableStateOf(false) }
     val showCardBackPicker = gameId == ChaharBargConstants.GAME_ID ||
         gameId == HaftKhabisConstants.GAME_ID ||
         gameId == HokmConstants.GAME_ID
@@ -133,6 +148,35 @@ fun InGameQuickSettingsSheet(
                     .verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
+                if (hasQuickGuide) {
+                    FilledTonalButton(
+                        onClick = {
+                            if (onOpenQuickGuide != null) {
+                                onOpenQuickGuide()
+                            } else {
+                                showFallbackQuickGuide = true
+                            }
+                        },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 48.dp)
+                            .testTag("in_game_open_guide_button")
+                    ) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.MenuBook,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(
+                            text = "آموزش سریع قوانین این بازی",
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                    HorizontalDivider()
+                }
 
                 // ۱. سرعت بازی (مقیاس هم‌زمان انیمیشن‌ها و ریتم ربات‌ها)
                 QuickSectionHeader(icon = Icons.Filled.Speed, title = "سرعت بازی")
@@ -396,6 +440,13 @@ fun InGameQuickSettingsSheet(
                 }
             }
         }
+    }
+
+    if (showFallbackQuickGuide) {
+        GameQuickGuideSheet(
+            gameId = gameId,
+            onDismiss = { showFallbackQuickGuide = false }
+        )
     }
 }
 

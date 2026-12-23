@@ -7,6 +7,7 @@ import com.example.domain.model.ChaharBargTableStyle
 import com.example.domain.model.GameAnimationSpeed
 import com.example.domain.model.GlobalCardBackTheme
 import com.example.domain.model.PlayerMatchRecord
+import com.example.domain.model.SavedPartyRoster
 import com.example.domain.model.TableThemeOverride
 import com.example.ui.theme.AppThemeMode
 import kotlinx.coroutines.flow.Flow
@@ -27,4 +28,6 @@ interface AppPreferencesRepository {
     suspend fun recordPlayerMatch(record: PlayerMatchRecord): Boolean = false
     suspend fun clearPlayerStatsArchive() {}
     suspend fun setLocalPlayerIdentity(displayNameFa: String, avatarToken: String) {}
+    suspend fun savePartyRoster(roster: SavedPartyRoster) {}
+    suspend fun deletePartyRoster(rosterId: String) {}
 }

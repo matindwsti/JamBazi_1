@@ -84,6 +84,7 @@ import com.example.game.spy.SpyRoundPhase
 import com.example.game.yogi.YogiConstants
 import com.example.game.yogi.YogiPhase
 import com.example.ui.components.GameAtmosphericBackdrop
+import com.example.ui.components.GameQuickGuideSheet
 import com.example.ui.components.GameTableAtmosphere
 import com.example.ui.dotsandboxes.DotsAndBoxesGameplayScreen
 import com.example.ui.dotsandboxes.DotsAndBoxesResultsScreen
@@ -261,6 +262,7 @@ fun PassAndPlayHostScreen(
 ) {
     var showExitConfirm by remember { mutableStateOf(false) }
     var isQuickSettingsOpen by remember { mutableStateOf(false) }
+    var isQuickGuideOpen by remember { mutableStateOf(false) }
     val requestExit = { showExitConfirm = true }
     val gameTitleFa = remember(uiState.gameId) {
         PASS_AND_PLAY_GAME_OPTIONS.firstOrNull { it.gameId == uiState.gameId }?.titleFa ?: uiState.gameId
@@ -380,7 +382,18 @@ fun PassAndPlayHostScreen(
             onTableThemeOverrideSelected = onTableThemeOverrideSelected,
             onCardBackThemeSelected = onCardBackThemeSelected,
             onLargeCardModeToggled = onLargeCardModeToggled,
+            onOpenQuickGuide = {
+                isQuickSettingsOpen = false
+                isQuickGuideOpen = true
+            },
             onDismiss = { isQuickSettingsOpen = false }
+        )
+    }
+
+    if (isQuickGuideOpen) {
+        GameQuickGuideSheet(
+            gameId = uiState.gameId,
+            onDismiss = { isQuickGuideOpen = false }
         )
     }
 }
