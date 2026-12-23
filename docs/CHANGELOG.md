@@ -1,5 +1,20 @@
 # تاریخچه تغییرات (CHANGELOG)
 
+## [1.2.0-phase36] — فاز ۳۶ (A و B): ممیزی امنیت و فریم‌بندی شبکه، پرچم اختیاری R8 و راستی‌آزمایی واقعی ProGuard
+
+### اصلاح‌شده و افزوده‌شده
+- **فاز ۳۶A — ممیزی امنیت، ضدنشت و سخت‌سازی فریم‌بندی شبکه:**
+  - اعتبارسنجی `UNEXPECTED_SEALED_CARD_KEYS` در `MafiaStateMachine` و `SpyStateMachine` به‌همراه `EMPTY_DEALER_REVEAL_ENVELOPE` در جاسوس و کپی انحصاری `activeIds`.
+  - صفرسازی بایت‌های `salt` در `clearSecrets()` (`PassAndPlayModelsAndDealers.kt`)، `MafiaLifecycleDriver.kt` و `SpyLifecycleDriver.kt`.
+  - قفل فوری و بدون انیمیشن سپر حریم خصوصی (`EnterTransition.None togetherWith ExitTransition.None`) هنگام ورود به `targetState == true` در `PassAndPlayHostScreen.kt`.
+  - افزودن گاردهای طول پیش از تخصیص حافظه (`bais.available()` / `buffer.remaining()`) و رمزگشایی سخت‌گیرانه UTF-8 (`CodingErrorAction.REPORT`) در `RaftRpcBinaryCodec.kt`، `LengthPrefixedFrameStream.kt` (`TransportWirePacketCodec`)، `SecureFrameAndChannel.kt` (`SecureFrameCodec`)، `SessionModelsAndWire.kt` (`EncryptedSessionMessageCodec`)، `LanDiscoveryAdapters.kt` (`LanDiscoveryPacketCodec`)، `TransportModels.kt` (`CompactJoinCode` با سقف ۲۵۶ کاراکتر)، `RoomInviteQrCode.kt` (`RoomInviteQrPayload` با سقف ۵۱۲ کاراکتر) و `GameSessionEngine.kt` (`GameBinaryReader.readStringMap`).
+  - افزودن `MafiaAndSpySecurityAuditTest` (**۴ آزمون**) و `NetworkFramingAndProtocolSecurityTest` (**۵ آزمون**).
+- **فاز ۳۶B — پرچم اختیاری R8، اجرای واقعی `:app:minifyReleaseWithR8` و سخت‌سازی `app/proguard-rules.pro`:**
+  - افزودن ویژگی Gradle `jambazi.enableMinify` (پیش‌فرض `false`) متصل به `isMinifyEnabled` و `isShrinkResources` در `buildTypes.release` داخل `app/build.gradle.kts` بدون دست‌زدن به `applicationId`، وابستگی‌ها یا `signingConfigs`.
+  - حذف قاعده بیش‌ازحد گسترده `-dontwarn com.google.crypto.tink.**` و افزودن قواعد `keep` برای `enum` در پکیج‌های `com.example.governance.**`، `com.example.raft.**`، `com.example.security.**` و `com.example.transport.**` به‌همراه `-keepclassmembers enum com.example.raft.model.RaftLogEntryType { <fields>; }` (جهت پوشش واقعی `RaftLogEntryType.valueOf(...)` در `RaftRpcBinaryCodec.kt:188`).
+  - راستی‌آزمایی واقعی `:app:minifyReleaseWithR8 -Pjambazi.enableMinify=true`: موفق، بدون `missing_rules.txt`، `mapping.prt` (**۹٬۵۹۱٬۹۹۸ بایت**) و تک‌DEX `classes.dex` (**۸٬۷۰۲٬۷۹۲ بایت**).
+- **راستی‌آزمایی:** **۱۳۰ فایل `.kt` آزمون واحد/Robolectric / ۵۵۸ متد `@Test` (۵۵۸/۵۵۸ موفق در ۱۲۹ suite XML، ۰ خطا، ۰ ناموفق، ۰ ردشده)**، `:app:compileReleaseKotlin` (**۰ خطا، ۰ هشدار**)، `:app:lintDebug` (**۰ خطا، ۷۴ هشدار**)، `app-debug.apk` (**۴۹٬۶۷۵٬۵۷۶ بایت**)، **۰** مورد جدید `rememberInfiniteTransition`.
+
 ## [1.2.0-phase35] — فاز ۳۵ (A و B): آموزش سریع تصویری ۱۲ بازی و ابزار هوشمند دورهمی
 
 ### افزوده‌شده و اصلاح‌شده

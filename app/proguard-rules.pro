@@ -21,7 +21,7 @@
 #-renamesourcefileattribute SourceFile
 
 # =====================================================================
-# JamBazi (جمع‌بازی) v1.0.0 — Defensive Release R8 / ProGuard Rules
+# JamBazi (جمع‌بازی) — Release R8 / ProGuard Rules (Phase 36B verified)
 # =====================================================================
 
 # Room entities, DAOs, and databases (keep schemas & reflective builders intact)
@@ -40,7 +40,6 @@
 -keepclassmembers class * extends com.google.crypto.tink.shaded.protobuf.GeneratedMessageLite {
     <fields>;
 }
--dontwarn com.google.crypto.tink.**
 
 # Kotlin Coroutines & MainDispatcher / ExceptionHandler service-loader wiring
 -keepnames class kotlinx.coroutines.android.AndroidExceptionPreHandler
@@ -56,13 +55,33 @@
 }
 -keep class androidx.datastore.preferences.** { *; }
 
-# Public enum & wire-code models relying on values() / valueOf()
+# Public enum & wire-code models relying on values() / valueOf() (including RaftLogEntryType.valueOf)
 -keepclassmembers enum com.example.core.** {
     public static **[] values();
     public static ** valueOf(java.lang.String);
     <fields>;
 }
 -keepclassmembers enum com.example.domain.** {
+    public static **[] values();
+    public static ** valueOf(java.lang.String);
+    <fields>;
+}
+-keepclassmembers enum com.example.governance.** {
+    public static **[] values();
+    public static ** valueOf(java.lang.String);
+    <fields>;
+}
+-keepclassmembers enum com.example.raft.** {
+    public static **[] values();
+    public static ** valueOf(java.lang.String);
+    <fields>;
+}
+-keepclassmembers enum com.example.security.** {
+    public static **[] values();
+    public static ** valueOf(java.lang.String);
+    <fields>;
+}
+-keepclassmembers enum com.example.transport.** {
     public static **[] values();
     public static ** valueOf(java.lang.String);
     <fields>;
@@ -75,6 +94,11 @@
 -keepclassmembers enum com.example.game.** {
     public static **[] values();
     public static ** valueOf(java.lang.String);
+    <fields>;
+}
+
+# Preserve exact enum constant names for RaftLogEntryType (decoded via valueOf in RaftRpcBinaryCodec)
+-keepclassmembers enum com.example.raft.model.RaftLogEntryType {
     <fields>;
 }
 

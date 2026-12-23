@@ -3,6 +3,8 @@ package com.example.ui.passandplay
 import android.os.SystemClock
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
@@ -292,7 +294,13 @@ fun PassAndPlayHostScreen(
 
     AnimatedContent(
         targetState = pendingPlayerId != null,
-        transitionSpec = { fadeIn() togetherWith fadeOut() },
+        transitionSpec = {
+            if (targetState) {
+                EnterTransition.None togetherWith ExitTransition.None
+            } else {
+                fadeIn() togetherWith fadeOut()
+            }
+        },
         label = "pnp_privacy_switch",
         modifier = modifier.fillMaxSize()
     ) { isPrivacyLocked ->

@@ -364,6 +364,7 @@ internal class MafiaLifecycleDriver {
     }
 
     fun clearSecrets() {
+        cachedDealerSecretBundle?.salt?.fill(0)
         cachedDealerSecretBundle = null
         cachedDealerSecretBundleKey = null
         clearLocalSecrets()

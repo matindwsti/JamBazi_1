@@ -87,10 +87,13 @@
 - کامپایل بسته دیباگ و اجرای آزمون‌ها (ویندوز): `gradlew.bat :app:assembleDebug :app:testDebugUnitTest :app:lintDebug --console=plain`
 - بررسی Release در CI بدون keystore انتشار: `./gradlew :app:compileReleaseKotlin :app:compileReleaseJavaWithJavac :app:mergeDexRelease :app:lintVitalRelease --console=plain`
 
-### ۲.۱ وضعیت به‌روز مجموعه آزمون مخزن (هم‌گام با `docs/PROJECT_STATUS.md` — فازهای ۲۵ تا ۳۵B)
-- شمارش واقعی فایل‌ها و متدها در مخزن: **۱۲۸ فایل تست واحد/Robolectric (`۵۴۹` متد `@Test`؛ ۵۴۹/۵۴۹ موفق در ۱۲۷ suite XML، ۰ خطا، ۰ ناموفق، ۰ ردشده)** + **۱ فایل `androidTest` (`۱` متد `@Test`)**.
-- وضعیت ساخت و Lint: `:app:compileReleaseKotlin` با **۰ خطا و ۰ هشدار**؛ `:app:lintDebug` با **۰ خطا، ۰ بحرانی و ۷۴ هشدار غیربحرانی**؛ `:app:assembleDebug` موفق (`۴۸٬۹۶۹٬۳۱۳` بایت) و بدون تغییر در وابستگی‌ها.
-- بررسی انیمیشن‌های نامحدود در `app/src/main`: صفر مورد جدید `rememberInfiniteTransition` در فازهای ۲۵ تا ۳۵B (تنها مورد فعال پیشین: `SyncedCountdown.kt:124`).
+### ۲.۱ وضعیت به‌روز مجموعه آزمون مخزن (هم‌گام با `docs/PROJECT_STATUS.md` — فازهای ۲۵ تا ۳۶B)
+- شمارش واقعی فایل‌ها و متدها در مخزن: **۱۳۰ فایل تست واحد/Robolectric (`۵۵۸` متد `@Test`؛ ۵۵۸/۵۵۸ موفق در ۱۲۹ suite XML، ۰ خطا، ۰ ناموفق، ۰ ردشده)** + **۱ فایل `androidTest` (`۱` متد `@Test`)**.
+- وضعیت ساخت، Lint و R8: `:app:compileReleaseKotlin` با **۰ خطا و ۰ هشدار**؛ `:app:lintDebug` با **۰ خطا، ۰ بحرانی و ۷۴ هشدار غیربحرانی**؛ `:app:assembleDebug` موفق (**۴۹٬۶۷۵٬۵۷۶ بایت**)؛ اجرای اختیاری `:app:minifyReleaseWithR8 -Pjambazi.enableMinify=true` موفق (**`missing_rules.txt` ناموجود**، `mapping.prt` = **۹٬۵۹۱٬۹۹۸ بایت**، تک‌DEX `classes.dex` = **۸٬۷۰۲٬۷۹۲ بایت**).
+- بررسی انیمیشن‌های نامحدود در `app/src/main`: صفر مورد جدید `rememberInfiniteTransition` در فازهای ۲۵ تا ۳۶B (تنها مورد فعال پیشین: `SyncedCountdown.kt:124`).
+- مجموعه‌های جدید فاز ۳۶A:
+  - `MafiaAndSpySecurityAuditTest` (**۴/۴ موفق**؛ رد `UNEXPECTED_SEALED_CARD_KEYS` و `EMPTY_DEALER_REVEAL_ENVELOPE`، ایزوله‌سازی کلیدهای نقش، عدم نشت متن ساده در اسلات‌های مهروموم و صفرسازی بایت‌های `salt`)
+  - `NetworkFramingAndProtocolSecurityTest` (**۵/۵ موفق**؛ گاردهای طول قبل از تخصیص و UTF-8 سخت‌گیرانه روی کدگذارهای Raft/TCP/SecureFrame/Session/LAN/CompactJoinCode/QR/GameBinaryReader)
 - مجموعه‌های جدید فاز ۳۵A و ۳۵B:
   - `GameQuickGuideCatalogTest` (**۲/۲ موفق**؛ پوشش ۱۲/۱۲ بازی ثبت‌شده و کامل‌بودن گام‌ها/آزمونک)
   - `GameQuickGuideRobolectricTest` (**۵/۵ موفق**؛ ناوبری گام‌به‌گام، آزمونک، نمودارهای `Canvas` و ورودی‌های لابی/Pass-and-Play/داخل بازی)

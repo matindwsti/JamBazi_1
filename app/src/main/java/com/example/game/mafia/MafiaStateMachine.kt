@@ -150,15 +150,18 @@ class MafiaStateMachine(
         if (cmd.dealerSealedRevealEnvelope.isEmpty()) {
             return GameTransitionOutcome.Rejected("EMPTY_DEALER_REVEAL_ENVELOPE")
         }
+        if (cmd.sealedRoleCardsByPlayer.keys.any { it !in activeIds }) {
+            return GameTransitionOutcome.Rejected("UNEXPECTED_SEALED_CARD_KEYS")
+        }
         for (pid in activeIds) {
             val ct = cmd.sealedRoleCardsByPlayer[pid]
             if (ct == null || ct.isEmpty()) {
                 return GameTransitionOutcome.Rejected("MISSING_SEALED_CARD_FOR_${pid.value}")
             }
         }
-        val copiedCards = LinkedHashMap<PlayerId, ByteArray>(cmd.sealedRoleCardsByPlayer.size)
-        for ((k, v) in cmd.sealedRoleCardsByPlayer) {
-            copiedCards[k] = v.copyOf()
+        val copiedCards = LinkedHashMap<PlayerId, ByteArray>(activeIds.size)
+        for (pid in activeIds) {
+            copiedCards[pid] = cmd.sealedRoleCardsByPlayer.getValue(pid).copyOf()
         }
         state = state.copy(
             phase = MafiaPhase.ROLE_REVEAL,

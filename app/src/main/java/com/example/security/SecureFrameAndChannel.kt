@@ -7,6 +7,9 @@ import java.io.ByteArrayOutputStream
 import java.io.DataInputStream
 import java.io.DataOutputStream
 import java.io.EOFException
+import java.nio.ByteBuffer
+import java.nio.charset.CharacterCodingException
+import java.nio.charset.CodingErrorAction
 import java.security.GeneralSecurityException
 
 /**
@@ -218,19 +221,19 @@ object SecureFrameCodec {
                     "Unknown direction flag $directionByte"
                 )
 
-            val roomIdStr = readBoundedUtf8(input) ?: return FrameParseResult.Invalid(
+            val roomIdStr = readBoundedUtf8(input, bais) ?: return FrameParseResult.Invalid(
                 SecurityRejectionReason.MALFORMED_FRAME,
                 "Invalid roomId length"
             )
-            val sessionIdStr = readBoundedUtf8(input) ?: return FrameParseResult.Invalid(
+            val sessionIdStr = readBoundedUtf8(input, bais) ?: return FrameParseResult.Invalid(
                 SecurityRejectionReason.MALFORMED_FRAME,
                 "Invalid sessionId length"
             )
-            val senderStr = readBoundedUtf8(input) ?: return FrameParseResult.Invalid(
+            val senderStr = readBoundedUtf8(input, bais) ?: return FrameParseResult.Invalid(
                 SecurityRejectionReason.MALFORMED_FRAME,
                 "Invalid senderPeerId length"
             )
-            val receiverStr = readBoundedUtf8(input) ?: return FrameParseResult.Invalid(
+            val receiverStr = readBoundedUtf8(input, bais) ?: return FrameParseResult.Invalid(
                 SecurityRejectionReason.MALFORMED_FRAME,
                 "Invalid receiverPeerId length"
             )
@@ -287,12 +290,20 @@ object SecureFrameCodec {
         out.write(bytes)
     }
 
-    private fun readBoundedUtf8(input: DataInputStream): String? {
+    private fun readBoundedUtf8(input: DataInputStream, bais: ByteArrayInputStream): String? {
         val len = input.readInt()
-        if (len <= 0 || len > SecurityConstants.MAX_ID_LENGTH_BYTES) return null
+        if (len <= 0 || len > SecurityConstants.MAX_ID_LENGTH_BYTES || len > bais.available()) return null
         val buf = ByteArray(len)
         input.readFully(buf)
-        return String(buf, Charsets.UTF_8)
+        return try {
+            Charsets.UTF_8.newDecoder()
+                .onMalformedInput(CodingErrorAction.REPORT)
+                .onUnmappableCharacter(CodingErrorAction.REPORT)
+                .decode(ByteBuffer.wrap(buf))
+                .toString()
+        } catch (_: CharacterCodingException) {
+            null
+        }
     }
 }
 

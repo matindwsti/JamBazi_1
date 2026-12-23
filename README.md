@@ -35,6 +35,8 @@
 - **ممیزی آماری و تنظیم هوش مصنوعی (فاز ۳۴B):** رفع انتقال زنجیره برد در مرز حذف رکورد ۲۰۰ام، رفع باگ قطعیت میان-JVM در `UnoBotAi`، تنظیم تاکتیکی هر ۶ موتور ربات و افزودن آزمون آماری `BotDifficultyStatisticalBenchmarkTest` (**۲٬۱۶۰ مسابقه واقعی** جابه‌جایی صندلی، **۰ حرکت غیرقانونی**).
 - **آموزش سریع تصویری ۱۲ بازی (فاز ۳۵A):** شیت تعاملی و گام‌به‌گام «آموزش سریع بازی» (`GameQuickGuideCatalog.kt` و `GameQuickGuideSheet.kt`) برای هر ۱۲ بازی با نمودار برداری `Compose Canvas`، مثال واقعی، نکته حرفه‌ای و آزمونک تک‌سؤالی — قابل دسترسی در لابی، صفحه جزئیات بازی، Pass-and-Play و داخل مسابقه بدون خروج از بازی.
 - **ابزار هوشمند دورهمی (فاز ۳۵B):** مدیریت جمع‌های ذخیره‌شده (تا ۱۲ جمع در DataStore JSON بدون تغییر Room)، پیشنهاد تصادفی «چه بازی‌ای بکنیم؟» بر اساس تعداد نفرات و حالت اجرا، قرعه‌کشی شروع‌کننده، بُر زدن ترتیب نوبت و تیم‌بندی متوازن ۲ تا ۴ تیم (`PartyOrganizerModels.kt` و `PartyOrganizerSheet.kt`) متصل به صفحه خانه و `PassAndPlaySetupSheet`.
+- **ممیزی امنیت، ضدنشت و سخت‌سازی فریم‌بندی شبکه (فاز ۳۶A):** اعتبارسنجی دقیق کلیدهای بسته‌بندی نقش و پاکت خالی در مافیا و جاسوس، صفرسازی بایت‌های `salt` پس از پاک‌سازی رازها، قفل فوری سپر حریم خصوصی در Pass-and-Play و گاردهای طول/UTF-8 سخت‌گیرانه روی کدگذارهای `RaftRpcBinaryCodec`، `TransportWirePacketCodec`، `SecureFrameCodec`، `EncryptedSessionMessageCodec`، `LanDiscoveryPacketCodec`، `CompactJoinCode`، `RoomInviteQrPayload` و `GameBinaryReader`.
+- **راستی‌آزمایی واقعی R8 با پرچم اختیاری (فاز ۳۶B):** افزودن `-Pjambazi.enableMinify=true` (پیش‌فرض `false`) در `app/build.gradle.kts`، حذف `-dontwarn com.google.crypto.tink.**` غیرضروری و تکمیل قواعد `enum` (شامل `RaftLogEntryType`) در `app/proguard-rules.pro` با اجرای موفق `:app:minifyReleaseWithR8` (بدون `missing_rules.txt`).
 
 ---
 
@@ -66,8 +68,8 @@
 
 ## وضعیت آزمون‌ها، ساخت و CI
 
-- مجموعه آزمون فعلی مخزن: **۱۲۸ فایل تست واحد/Robolectric** (**۵۴۹** متد `@Test`؛ اجرای کامل **۵۴۹/۵۴۹ موفق** در **۱۲۷ suite XML**، ۰ خطا، ۰ ناموفق، ۰ ردشده) + **۱ فایل `androidTest`** (**۱** متد `@Test`).
-- کامپایل Release (`:app:compileReleaseKotlin`): **۰ خطا، ۰ هشدار**؛ Lint دیباگ (`:app:lintDebug`): **۰ خطا، ۷۴ هشدار غیربحرانی** (`۰` هشدار `ApplySharedPref`)؛ خروجی `app-debug.apk`: **۴۸٬۹۶۹٬۳۱۳ بایت** (بدون تغییر در وابستگی‌ها).
+- مجموعه آزمون فعلی مخزن: **۱۳۰ فایل تست واحد/Robolectric** (**۵۵۸** متد `@Test`؛ اجرای کامل **۵۵۸/۵۵۸ موفق** در **۱۲۹ suite XML**، ۰ خطا، ۰ ناموفق، ۰ ردشده) + **۱ فایل `androidTest`** (**۱** متد `@Test`).
+- کامپایل Release (`:app:compileReleaseKotlin`): **۰ خطا، ۰ هشدار**؛ Lint دیباگ (`:app:lintDebug`): **۰ خطا، ۷۴ هشدار غیربحرانی**؛ خروجی `app-debug.apk`: **۴۹٬۶۷۵٬۵۷۶ بایت**؛ اجرای اختیاری R8 (`-Pjambazi.enableMinify=true`): **موفق** (تک‌DEX `classes.dex` = **۸٬۷۰۲٬۷۹۲ بایت**، `mapping.prt` = **۹٬۵۹۱٬۹۹۸ بایت**، بدون `missing_rules.txt`).
 - پایپ‌لاین GitHub Actions (`.github/workflows/android-ci.yml`) اجرا می‌کند:
   - `./gradlew :app:testDebugUnitTest :app:assembleDebug :app:lintDebug --console=plain`
   - بررسی بدون امضای Release (`:app:compileReleaseKotlin :app:compileReleaseJavaWithJavac :app:mergeDexRelease :app:lintVitalRelease`) و ساخت امضاشده (`:app:assembleRelease :app:bundleRelease`) تنها هنگام وجود سکرت‌های `KEYSTORE_BASE64`، `STORE_PASSWORD` و `KEY_PASSWORD` (`keyAlias = "upload"`).

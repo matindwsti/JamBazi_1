@@ -130,6 +130,7 @@ internal class PassAndPlayMafiaDealer(
     fun clearSecrets() {
         keyPairsByPlayer.clear()
         publicKeysByPlayer.clear()
+        secretBundle?.salt?.fill(0)
         secretBundle = null
         secretBundleMatchId = null
         cachedRoleCards.clear()
@@ -372,6 +373,7 @@ internal class PassAndPlaySpyDealer(
     fun clearSecrets() {
         keyPairsByPlayer.clear()
         publicKeysByPlayer.clear()
+        dealerBundles.values.forEach { it.salt.fill(0) }
         dealerBundles.clear()
         cachedRoleCards.clear()
     }

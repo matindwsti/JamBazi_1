@@ -19,6 +19,9 @@ import java.net.DatagramSocket
 import java.net.InetAddress
 import java.net.InetSocketAddress
 import java.net.SocketTimeoutException
+import java.nio.ByteBuffer
+import java.nio.charset.CharacterCodingException
+import java.nio.charset.CodingErrorAction
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
@@ -83,23 +86,34 @@ object LanDiscoveryPacketCodec {
         require(tcpPort in 1..65_535) { "Invalid beacon TCP port: $tcpPort" }
 
         val roomLen = input.readInt()
-        require(roomLen in 1..MAX_ROOM_ID_BYTES) { "Invalid roomId length: $roomLen" }
+        require(roomLen in 1..MAX_ROOM_ID_BYTES && roomLen <= bais.available()) { "Invalid roomId length: $roomLen" }
         val roomBytes = ByteArray(roomLen)
         readFullyOrThrow(input, roomBytes)
 
+        require(bais.available() >= 4) { "Truncated UDP discovery beacon" }
         val nameLen = input.readInt()
-        require(nameLen in 1..MAX_NAME_BYTES) { "Invalid roomDisplayName length: $nameLen" }
+        require(nameLen in 1..MAX_NAME_BYTES && nameLen <= bais.available()) { "Invalid roomDisplayName length: $nameLen" }
         val nameBytes = ByteArray(nameLen)
         readFullyOrThrow(input, nameBytes)
 
         require(bais.available() == 0) { "Unexpected trailing bytes in UDP beacon" }
 
         RoomAdvertisement(
-            roomId = RoomId(String(roomBytes, Charsets.UTF_8)),
-            roomDisplayName = String(nameBytes, Charsets.UTF_8),
+            roomId = RoomId(decodeStrictUtf8(roomBytes)),
+            roomDisplayName = decodeStrictUtf8(nameBytes),
             port = tcpPort,
             protocolVersion = protocolVersion
         )
+    }
+
+    private fun decodeStrictUtf8(bytes: ByteArray): String = try {
+        Charsets.UTF_8.newDecoder()
+            .onMalformedInput(CodingErrorAction.REPORT)
+            .onUnmappableCharacter(CodingErrorAction.REPORT)
+            .decode(ByteBuffer.wrap(bytes))
+            .toString()
+    } catch (e: CharacterCodingException) {
+        throw IllegalArgumentException("Invalid UTF-8 in UDP discovery beacon", e)
     }
 
     private fun readFullyOrThrow(input: DataInputStream, dest: ByteArray) {

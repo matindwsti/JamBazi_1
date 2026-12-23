@@ -13,6 +13,9 @@ import java.io.ByteArrayOutputStream
 import java.io.DataInputStream
 import java.io.DataOutputStream
 import java.io.EOFException
+import java.nio.ByteBuffer
+import java.nio.charset.CharacterCodingException
+import java.nio.charset.CodingErrorAction
 
 /**
  * کدگذار باینری قطعی (`JBR1`, Big-Endian، نسخه ۱) برای تمام پیام‌های [RaftMessage]
@@ -147,43 +150,43 @@ object RaftRpcBinaryCodec {
             val msg: RaftMessage = when (op) {
                 OP_PRE_VOTE_REQ -> RaftMessage.PreVoteRequest(
                     term = input.readLong(),
-                    candidateId = RaftNodeId(readUtf8(input)),
+                    candidateId = RaftNodeId(readUtf8(input, bais)),
                     lastLogIndex = input.readLong(),
                     lastLogTerm = input.readLong()
                 )
                 OP_PRE_VOTE_RESP -> RaftMessage.PreVoteResponse(
                     term = input.readLong(),
-                    voterId = RaftNodeId(readUtf8(input)),
+                    voterId = RaftNodeId(readUtf8(input, bais)),
                     voteGranted = input.readBoolean()
                 )
                 OP_REQ_VOTE_REQ -> RaftMessage.RequestVoteRequest(
                     term = input.readLong(),
-                    candidateId = RaftNodeId(readUtf8(input)),
+                    candidateId = RaftNodeId(readUtf8(input, bais)),
                     lastLogIndex = input.readLong(),
                     lastLogTerm = input.readLong(),
                     isLeadershipTransfer = input.readBoolean()
                 )
                 OP_REQ_VOTE_RESP -> RaftMessage.RequestVoteResponse(
                     term = input.readLong(),
-                    voterId = RaftNodeId(readUtf8(input)),
+                    voterId = RaftNodeId(readUtf8(input, bais)),
                     voteGranted = input.readBoolean()
                 )
                 OP_APPEND_REQ -> {
                     val term = input.readLong()
-                    val leaderId = RaftNodeId(readUtf8(input))
+                    val leaderId = RaftNodeId(readUtf8(input, bais))
                     val prevIdx = input.readLong()
                     val prevTerm = input.readLong()
                     val leaderCommit = input.readLong()
                     val count = input.readInt()
-                    if (count < 0 || count > 10_000) {
+                    if (count < 0 || count > 10_000 || count > bais.available() / 25) {
                         throw PayloadEnvelopeCodecException("Invalid AppendEntries entry count $count")
                     }
                     val entries = ArrayList<RaftLogEntry>(count)
                     repeat(count) {
                         val idx = input.readLong()
                         val eTerm = input.readLong()
-                        val type = RaftLogEntryType.valueOf(readUtf8(input))
-                        val actionId = readNullableUtf8(input)?.let(::ActionId)
+                        val type = RaftLogEntryType.valueOf(readUtf8(input, bais))
+                        val actionId = readNullableUtf8(input, bais)?.let(::ActionId)
                         val envLen = input.readInt()
                         if (envLen < 0 || envLen > bais.available()) {
                             throw PayloadEnvelopeCodecException("Invalid entry envelope length $envLen")
@@ -209,7 +212,7 @@ object RaftRpcBinaryCodec {
                 }
                 OP_APPEND_RESP -> RaftMessage.AppendEntriesResponse(
                     term = input.readLong(),
-                    followerId = RaftNodeId(readUtf8(input)),
+                    followerId = RaftNodeId(readUtf8(input, bais)),
                     success = input.readBoolean(),
                     matchIndex = input.readLong(),
                     conflictTerm = readNullableLong(input),
@@ -217,21 +220,21 @@ object RaftRpcBinaryCodec {
                 )
                 OP_TIMEOUT_NOW_REQ -> RaftMessage.TimeoutNowRequest(
                     term = input.readLong(),
-                    leaderId = RaftNodeId(readUtf8(input))
+                    leaderId = RaftNodeId(readUtf8(input, bais))
                 )
                 OP_TIMEOUT_NOW_RESP -> RaftMessage.TimeoutNowResponse(
                     term = input.readLong(),
-                    targetId = RaftNodeId(readUtf8(input)),
+                    targetId = RaftNodeId(readUtf8(input, bais)),
                     accepted = input.readBoolean(),
-                    reason = readNullableUtf8(input)
+                    reason = readNullableUtf8(input, bais)
                 )
                 OP_INSTALL_SNAP_REQ -> {
                     val term = input.readLong()
-                    val leaderId = RaftNodeId(readUtf8(input))
+                    val leaderId = RaftNodeId(readUtf8(input, bais))
                     val meta = RaftSnapshotMetadata(
                         lastIncludedIndex = input.readLong(),
                         lastIncludedTerm = input.readLong(),
-                        configurationPlaceholder = readUtf8(input)
+                        configurationPlaceholder = readUtf8(input, bais)
                     )
                     val offset = input.readLong()
                     val dataLen = input.readInt()
@@ -252,9 +255,9 @@ object RaftRpcBinaryCodec {
                 }
                 OP_INSTALL_SNAP_RESP -> RaftMessage.InstallSnapshotResponse(
                     term = input.readLong(),
-                    followerId = RaftNodeId(readUtf8(input)),
+                    followerId = RaftNodeId(readUtf8(input, bais)),
                     accepted = input.readBoolean(),
-                    unsupportedReason = readNullableUtf8(input)
+                    unsupportedReason = readNullableUtf8(input, bais)
                 )
                 else -> throw PayloadEnvelopeCodecException("Unknown JBR1 opcode $op")
             }
@@ -295,18 +298,26 @@ object RaftRpcBinaryCodec {
         }
     }
 
-    private fun readUtf8(input: DataInputStream): String {
+    private fun readUtf8(input: DataInputStream, bais: ByteArrayInputStream): String {
         val len = input.readInt()
-        if (len < 0 || len > SecurityConstants.MAX_FRAME_SIZE_BYTES) {
+        if (len < 0 || len > SecurityConstants.MAX_FRAME_SIZE_BYTES || len > bais.available()) {
             throw PayloadEnvelopeCodecException("Invalid UTF-8 length $len")
         }
         val buf = ByteArray(len)
         input.readFully(buf)
-        return String(buf, Charsets.UTF_8)
+        return try {
+            Charsets.UTF_8.newDecoder()
+                .onMalformedInput(CodingErrorAction.REPORT)
+                .onUnmappableCharacter(CodingErrorAction.REPORT)
+                .decode(ByteBuffer.wrap(buf))
+                .toString()
+        } catch (e: CharacterCodingException) {
+            throw PayloadEnvelopeCodecException("Invalid UTF-8 byte sequence", e)
+        }
     }
 
-    private fun readNullableUtf8(input: DataInputStream): String? =
-        if (input.readBoolean()) readUtf8(input) else null
+    private fun readNullableUtf8(input: DataInputStream, bais: ByteArrayInputStream): String? =
+        if (input.readBoolean()) readUtf8(input, bais) else null
 
     private fun readNullableLong(input: DataInputStream): Long? =
         if (input.readBoolean()) input.readLong() else null

@@ -112,6 +112,7 @@ sealed class RoomInviteQrPayload {
         private const val URI_HOST = "join"
         private const val COMPACT_PREFIX = "JB1-"
         private const val MAX_ROOM_ID_BYTES = 128
+        private const val MAX_QR_INPUT_LENGTH = 512
 
         fun resolve(
             compactJoinCode: String?,
@@ -136,7 +137,7 @@ sealed class RoomInviteQrPayload {
 
         fun parse(raw: String): RoomInviteQrPayload? {
             val trimmed = raw.trim()
-            if (trimmed.isEmpty()) return null
+            if (trimmed.isEmpty() || trimmed.length > MAX_QR_INPUT_LENGTH) return null
 
             if (trimmed.startsWith(COMPACT_PREFIX, ignoreCase = true)) {
                 return if (CompactJoinCode.decode(trimmed).isSuccess) {

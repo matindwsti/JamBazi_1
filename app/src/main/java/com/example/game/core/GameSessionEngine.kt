@@ -381,7 +381,7 @@ class GameBinaryReader(bytes: ByteArray) {
 
     fun readStringMap(maxEntries: Int = 64): Map<String, String> {
         val count = readInt()
-        if (count < 0 || count > maxEntries) {
+        if (count < 0 || count > maxEntries || count > buffer.remaining() / 8) {
             throw PayloadEnvelopeCodecException("Invalid map entry count: $count")
         }
         val result = LinkedHashMap<String, String>(count)

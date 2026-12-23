@@ -46,6 +46,9 @@ import java.io.ByteArrayOutputStream
 import java.io.DataInputStream
 import java.io.DataOutputStream
 import java.io.EOFException
+import java.nio.ByteBuffer
+import java.nio.charset.CharacterCodingException
+import java.nio.charset.CodingErrorAction
 
 /**
  * ساعت یکنواخت (Monotonic Clock) برای تمام زمان‌سنج‌های Raft، دست‌دادن و نشست زنده.
@@ -442,9 +445,9 @@ object EncryptedSessionMessageCodec {
                 EncryptedSessionMessage.RaftRpc(RaftRpcBinaryCodec.decode(rpcBytes))
             }
             TYPE_PEER_HELLO -> {
-                val peerId = PeerId(readUtf8(input))
-                val name = readUtf8(input, allowEmpty = true)
-                val host = readUtf8(input)
+                val peerId = PeerId(readUtf8(input, bais))
+                val name = readUtf8(input, bais, allowEmpty = true)
+                val host = readUtf8(input, bais)
                 val port = input.readInt()
                 require(port in 0..65_535) { "Invalid listeningPort: $port" }
                 val hpkePub = if (bais.available() > 0) {
@@ -458,18 +461,18 @@ object EncryptedSessionMessageCodec {
                     ByteArray(0)
                 }
                 val avatarToken = if (bais.available() > 0) {
-                    readUtf8(input, allowEmpty = true)
+                    readUtf8(input, bais, allowEmpty = true)
                 } else {
                     ""
                 }
                 EncryptedSessionMessage.PeerHelloMetadata(peerId, name, host, port, hpkePub, hpkeSig, avatarToken)
             }
             TYPE_JOIN_CLUSTER -> {
-                val actionId = ActionId(readUtf8(input))
-                val playerId = PlayerId(readUtf8(input))
-                val peerId = PeerId(readUtf8(input))
-                val name = readUtf8(input)
-                val host = readUtf8(input)
+                val actionId = ActionId(readUtf8(input, bais))
+                val playerId = PlayerId(readUtf8(input, bais))
+                val peerId = PeerId(readUtf8(input, bais))
+                val name = readUtf8(input, bais)
+                val host = readUtf8(input, bais)
                 val port = input.readInt()
                 require(port in 0..65_535) { "Invalid listeningPort: $port" }
                 val hpkePub = if (bais.available() > 0) {
@@ -483,25 +486,27 @@ object EncryptedSessionMessageCodec {
                     ByteArray(0)
                 }
                 val avatarToken = if (bais.available() > 0) {
-                    readUtf8(input, allowEmpty = true)
+                    readUtf8(input, bais, allowEmpty = true)
                 } else {
                     ""
                 }
                 EncryptedSessionMessage.JoinClusterRequest(actionId, playerId, peerId, name, host, port, hpkePub, hpkeSig, avatarToken)
             }
             TYPE_CLIENT_ACTION -> {
-                val actionId = ActionId(readUtf8(input))
+                val actionId = ActionId(readUtf8(input, bais))
                 val envBytes = readBoundedBytes(input, bais.available())
                 val env = PayloadEnvelopeCodec.decode(envBytes)
                 EncryptedSessionMessage.ClientActionForward(actionId, env)
             }
             TYPE_PEER_DIRECTORY -> {
                 val count = input.readInt()
-                require(count in 0..MAX_DIRECTORY_ENTRIES) { "Invalid peer directory count: $count" }
+                require(count in 0..MAX_DIRECTORY_ENTRIES && count <= bais.available() / 12) {
+                    "Invalid peer directory count: $count"
+                }
                 val peers = ArrayList<PeerDirectoryEntry>(count)
                 repeat(count) {
-                    val peerId = PeerId(readUtf8(input))
-                    val host = readUtf8(input)
+                    val peerId = PeerId(readUtf8(input, bais))
+                    val host = readUtf8(input, bais)
                     val port = input.readInt()
                     require(port in 1..65_535) { "Invalid peer directory port: $port" }
                     peers += PeerDirectoryEntry(peerId, host, port)
@@ -509,9 +514,9 @@ object EncryptedSessionMessageCodec {
                 EncryptedSessionMessage.PeerDirectoryGossip(peers)
             }
             TYPE_ROOM_SOCIAL -> {
-                val messageId = readUtf8(input)
+                val messageId = readUtf8(input, bais)
                 require(messageId.length <= 64) { "Invalid social messageId length" }
-                val senderPlayerId = PlayerId(readUtf8(input))
+                val senderPlayerId = PlayerId(readUtf8(input, bais))
                 val kind = RoomSocialKind.fromWireCode(input.readByte())
                 val maxBytes = if (kind == RoomSocialKind.REACTION) 16 else 512
                 val payloadBytes = readOptionalBoundedBytes(input, bais.available(), maxBytes)
@@ -537,17 +542,25 @@ object EncryptedSessionMessageCodec {
         out.write(bytes)
     }
 
-    private fun readUtf8(input: DataInputStream, allowEmpty: Boolean = false): String {
+    private fun readUtf8(input: DataInputStream, bais: ByteArrayInputStream, allowEmpty: Boolean = false): String {
         val len = input.readInt()
         val minLen = if (allowEmpty) 0 else 1
-        require(len in minLen..256) { "Invalid JBSM string length: $len" }
+        require(len in minLen..256 && len <= bais.available()) { "Invalid JBSM string length: $len" }
         val buf = ByteArray(len)
         try {
             input.readFully(buf)
         } catch (e: EOFException) {
             throw IllegalArgumentException("Truncated JBSM string", e)
         }
-        return String(buf, Charsets.UTF_8)
+        return try {
+            Charsets.UTF_8.newDecoder()
+                .onMalformedInput(CodingErrorAction.REPORT)
+                .onUnmappableCharacter(CodingErrorAction.REPORT)
+                .decode(ByteBuffer.wrap(buf))
+                .toString()
+        } catch (e: CharacterCodingException) {
+            throw IllegalArgumentException("Invalid UTF-8 in JBSM string", e)
+        }
     }
 
     private fun writeOptionalBytes(out: DataOutputStream, bytes: ByteArray, maxLen: Int) {

@@ -15,6 +15,9 @@ import java.io.EOFException
 import java.io.IOException
 import java.io.InputStream
 import java.io.OutputStream
+import java.nio.ByteBuffer
+import java.nio.charset.CharacterCodingException
+import java.nio.charset.CodingErrorAction
 
 /**
  * خطای صریح فریم‌بندی باینری روی جریان‌های TCP / Bluetooth RFCOMM (ضد OOM و ضد DoS).
@@ -231,11 +234,11 @@ object TransportWirePacketCodec {
         val packet: TransportWirePacket = when (packetType) {
             TYPE_CLIENT_HELLO -> {
                 val protoVer = input.readUnsignedShort()
-                val roomId = RoomId(readBoundedUtf8(input))
-                val sessionId = SessionId(readBoundedUtf8(input))
-                val identity = readIdentity(input)
-                val ephPub = readBoundedBytes(input, MAX_BLOB_BYTES)
-                val nonce = readBoundedBytes(input, MAX_BLOB_BYTES)
+                val roomId = RoomId(readBoundedUtf8(input, bais))
+                val sessionId = SessionId(readBoundedUtf8(input, bais))
+                val identity = readIdentity(input, bais)
+                val ephPub = readBoundedBytes(input, bais, MAX_BLOB_BYTES)
+                val nonce = readBoundedBytes(input, bais, MAX_BLOB_BYTES)
                 TransportWirePacket.HandshakeClientHello(
                     HandshakeMessage.ClientHello(
                         protocolVersion = protoVer,
@@ -249,12 +252,12 @@ object TransportWirePacketCodec {
             }
             TYPE_SERVER_HELLO -> {
                 val protoVer = input.readUnsignedShort()
-                val roomId = RoomId(readBoundedUtf8(input))
-                val sessionId = SessionId(readBoundedUtf8(input))
-                val identity = readIdentity(input)
-                val ephPub = readBoundedBytes(input, MAX_BLOB_BYTES)
-                val nonce = readBoundedBytes(input, MAX_BLOB_BYTES)
-                val sig = readBoundedBytes(input, MAX_BLOB_BYTES)
+                val roomId = RoomId(readBoundedUtf8(input, bais))
+                val sessionId = SessionId(readBoundedUtf8(input, bais))
+                val identity = readIdentity(input, bais)
+                val ephPub = readBoundedBytes(input, bais, MAX_BLOB_BYTES)
+                val nonce = readBoundedBytes(input, bais, MAX_BLOB_BYTES)
+                val sig = readBoundedBytes(input, bais, MAX_BLOB_BYTES)
                 TransportWirePacket.HandshakeServerHello(
                     HandshakeMessage.ServerHello(
                         protocolVersion = protoVer,
@@ -269,9 +272,9 @@ object TransportWirePacketCodec {
             }
             TYPE_CLIENT_FINISH -> {
                 val protoVer = input.readUnsignedShort()
-                val roomId = RoomId(readBoundedUtf8(input))
-                val sessionId = SessionId(readBoundedUtf8(input))
-                val sig = readBoundedBytes(input, MAX_BLOB_BYTES)
+                val roomId = RoomId(readBoundedUtf8(input, bais))
+                val sessionId = SessionId(readBoundedUtf8(input, bais))
+                val sig = readBoundedBytes(input, bais, MAX_BLOB_BYTES)
                 TransportWirePacket.HandshakeClientFinish(
                     HandshakeMessage.ClientFinish(
                         protocolVersion = protoVer,
@@ -305,12 +308,12 @@ object TransportWirePacketCodec {
         writeBytes(out, identity.publicKeyBytes)
     }
 
-    private fun readIdentity(input: DataInputStream): PeerPublicIdentity {
-        val peerId = PeerId(readBoundedUtf8(input))
+    private fun readIdentity(input: DataInputStream, bais: ByteArrayInputStream): PeerPublicIdentity {
+        val peerId = PeerId(readBoundedUtf8(input, bais))
         val algByte = input.readByte()
         val alg = IdentityKeyAlgorithm.fromWireCode(algByte)
             ?: throw IllegalArgumentException("Unknown IdentityKeyAlgorithm wireCode: $algByte")
-        val pubKey = readBoundedBytes(input, MAX_BLOB_BYTES)
+        val pubKey = readBoundedBytes(input, bais, MAX_BLOB_BYTES)
         return PeerPublicIdentity(peerId = peerId, algorithm = alg, publicKeyBytes = pubKey)
     }
 
@@ -320,9 +323,9 @@ object TransportWirePacketCodec {
         out.write(bytes)
     }
 
-    private fun readBoundedUtf8(input: DataInputStream): String {
+    private fun readBoundedUtf8(input: DataInputStream, bais: ByteArrayInputStream): String {
         val len = input.readInt()
-        if (len <= 0 || len > SecurityConstants.MAX_ID_LENGTH_BYTES) {
+        if (len <= 0 || len > SecurityConstants.MAX_ID_LENGTH_BYTES || len > bais.available()) {
             throw IllegalArgumentException("Invalid UTF-8 field length: $len")
         }
         val buf = ByteArray(len)
@@ -331,7 +334,15 @@ object TransportWirePacketCodec {
         } catch (e: EOFException) {
             throw IllegalArgumentException("Truncated UTF-8 field", e)
         }
-        return String(buf, Charsets.UTF_8)
+        return try {
+            Charsets.UTF_8.newDecoder()
+                .onMalformedInput(CodingErrorAction.REPORT)
+                .onUnmappableCharacter(CodingErrorAction.REPORT)
+                .decode(ByteBuffer.wrap(buf))
+                .toString()
+        } catch (e: CharacterCodingException) {
+            throw IllegalArgumentException("Invalid UTF-8 byte sequence", e)
+        }
     }
 
     private fun writeBytes(out: DataOutputStream, bytes: ByteArray) {
@@ -339,9 +350,9 @@ object TransportWirePacketCodec {
         out.write(bytes)
     }
 
-    private fun readBoundedBytes(input: DataInputStream, maxBytes: Int): ByteArray {
+    private fun readBoundedBytes(input: DataInputStream, bais: ByteArrayInputStream, maxBytes: Int): ByteArray {
         val len = input.readInt()
-        if (len <= 0 || len > maxBytes) {
+        if (len <= 0 || len > maxBytes || len > bais.available()) {
             throw IllegalArgumentException("Invalid byte array length: $len")
         }
         val buf = ByteArray(len)

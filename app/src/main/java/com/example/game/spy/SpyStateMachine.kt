@@ -202,6 +202,12 @@ class SpyStateMachine(
         if (cmd.revealCommitmentHash.size != HiddenStateCommitment.HASH_SIZE_BYTES) {
             return GameTransitionOutcome.Rejected("INVALID_COMMITMENT_HASH_LENGTH")
         }
+        if (cmd.dealerSealedRevealEnvelope.isEmpty()) {
+            return GameTransitionOutcome.Rejected("EMPTY_DEALER_REVEAL_ENVELOPE")
+        }
+        if (cmd.sealedRoleCardsByPlayer.keys.any { it !in activeIds }) {
+            return GameTransitionOutcome.Rejected("UNEXPECTED_SEALED_CARD_KEYS")
+        }
         for (pid in activeIds) {
             val ct = cmd.sealedRoleCardsByPlayer[pid]
             if (ct == null || ct.isEmpty()) {
@@ -209,9 +215,9 @@ class SpyStateMachine(
             }
         }
 
-        val copiedCards = LinkedHashMap<PlayerId, ByteArray>(cmd.sealedRoleCardsByPlayer.size)
-        for ((k, v) in cmd.sealedRoleCardsByPlayer) {
-            copiedCards[k] = v.copyOf()
+        val copiedCards = LinkedHashMap<PlayerId, ByteArray>(activeIds.size)
+        for (pid in activeIds) {
+            copiedCards[pid] = cmd.sealedRoleCardsByPlayer.getValue(pid).copyOf()
         }
 
         val newRound = SpyRoundState(

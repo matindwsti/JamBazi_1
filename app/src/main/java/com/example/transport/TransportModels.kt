@@ -6,6 +6,8 @@ import java.net.Inet4Address
 import java.net.InetAddress
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
+import java.nio.charset.CharacterCodingException
+import java.nio.charset.CodingErrorAction
 import kotlinx.coroutines.flow.Flow
 
 /**
@@ -211,6 +213,7 @@ object CompactJoinCode {
     private const val PREFIX = "JB1-"
     private const val FORMAT_VERSION: Byte = 1
     private const val MAX_ROOM_ID_BYTES = 128
+    private const val MAX_INPUT_LENGTH = 256
 
     fun encode(ipv4Host: String, port: Int, roomId: RoomId): Result<String> = runCatching {
         require(port in 1..65_535) { "Port must be in 1..65535" }
@@ -236,6 +239,7 @@ object CompactJoinCode {
     fun decode(rawInput: String): Result<ParsedJoinTarget> = runCatching {
         val trimmed = rawInput.trim()
         require(trimmed.isNotEmpty()) { "Join code or address must not be blank" }
+        require(trimmed.length <= MAX_INPUT_LENGTH) { "Join code or address exceeds max length ($MAX_INPUT_LENGTH)" }
 
         if (trimmed.startsWith(PREFIX, ignoreCase = true)) {
             val payloadPart = trimmed.substring(PREFIX.length)
@@ -255,7 +259,15 @@ object CompactJoinCode {
             }
             val roomBytes = ByteArray(roomLen)
             buf.get(roomBytes)
-            val roomIdStr = String(roomBytes, Charsets.UTF_8)
+            val roomIdStr = try {
+                Charsets.UTF_8.newDecoder()
+                    .onMalformedInput(CodingErrorAction.REPORT)
+                    .onUnmappableCharacter(CodingErrorAction.REPORT)
+                    .decode(ByteBuffer.wrap(roomBytes))
+                    .toString()
+            } catch (e: CharacterCodingException) {
+                throw IllegalArgumentException("Invalid UTF-8 roomId in join code", e)
+            }
             val ipv4 = InetAddress.getByAddress(octets).hostAddress
                 ?: throw IllegalArgumentException("Could not format IPv4 address")
             return@runCatching ParsedJoinTarget(

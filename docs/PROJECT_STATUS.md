@@ -34,7 +34,7 @@
 
 ---
 
-## ۳. وضعیت بازآرایی `LiveSessionRuntimeController` و فازهای ۲۵ تا ۳۵B
+## ۳. وضعیت بازآرایی `LiveSessionRuntimeController` و فازهای ۲۵ تا ۳۶B
 
 طول فعلی `app/src/main/java/com/example/session/LiveSessionRuntimeController.kt`: **۲٬۹۰۰ خط** (کاهش از ~**۶٬۵۰۳ خط**؛ بدون تغییر در پروتکل سیمی Raft، رمزنگاری HPKE/AEAD یا طرح Room). اکنون این کلاس صرفاً به‌عنوان نمای هماهنگ‌کننده (Actor/Transport/Governance Facade) عمل می‌کند.
 
@@ -102,16 +102,26 @@
   - پیاده‌سازی `PartyOrganizerSheet.kt` (تب «چه بازی‌ای بکنیم؟» متصل به آموزش سریع و شروع مستقیم + تب «قرعه‌کشی و تیم‌بندی» با افزودن/حذف بازیکن و کارت ذخیره درون‌صفحه‌ای بدون تداخل دیالوگ) و اتصال به `HomeScreen` (`home_party_organizer_button`)، `AppRoot`، `HomeViewModel` و `PassAndPlaySetupSheet` (`pnp_saved_rosters_row`، `pnp_shuffle_order_button`، `pnp_save_roster_button`).
   - نگه‌داشت بنرهای هشدار/حداقل بازیکن در `RoomLobbyScreen` مستقیماً زیر خلاصه بازی پیش از دکمه `lobby_quick_guide_button` تا چیدمان صفحه‌های باریک بدون جابه‌جایی حفظ شود.
 
+- **فاز ۳۶A — ممیزی امنیت، ضدنشت و سخت‌سازی فریم‌بندی شبکه:**
+  - اعتبارسنجی دقیق `UNEXPECTED_SEALED_CARD_KEYS` و `EMPTY_DEALER_REVEAL_ENVELOPE` در `MafiaStateMachine` و `SpyStateMachine`، صفرسازی بایت‌های `salt` در `clearSecrets()` (Pass-and-Play و درایورهای چرخه حیات)، و قفل فوری بدون انیمیشن سپر حریم خصوصی (`EnterTransition.None togetherWith ExitTransition.None`) در `PassAndPlayHostScreen`.
+  - گاردهای طول قبل از تخصیص حافظه و رمزگشایی سخت‌گیرانه `UTF-8` (`CodingErrorAction.REPORT`) در `RaftRpcBinaryCodec`، `TransportWirePacketCodec`، `SecureFrameCodec`، `EncryptedSessionMessageCodec`، `LanDiscoveryPacketCodec`، `CompactJoinCode` (`MAX_INPUT_LENGTH = 256`)، `RoomInviteQrPayload` (`MAX_QR_INPUT_LENGTH = 512`) و `GameBinaryReader.readStringMap`.
+  - افزودن `MafiaAndSpySecurityAuditTest` (**۴ آزمون**) و `NetworkFramingAndProtocolSecurityTest` (**۵ آزمون**).
+- **فاز ۳۶B — پرچم اختیاری R8، اجرای واقعی `:app:minifyReleaseWithR8` و سخت‌سازی `proguard-rules.pro`:**
+  - افزودن ویژگی Gradle `jambazi.enableMinify` (پیش‌فرض `false`) متصل به `isMinifyEnabled` و `isShrinkResources` در `buildTypes.release` داخل `app/build.gradle.kts` بدون تغییر در `applicationId`، وابستگی‌ها یا `signingConfigs`.
+  - حذف `-dontwarn com.google.crypto.tink.**` غیرضروری و افزودن قواعد `keep` برای `enum` در پکیج‌های `governance`، `raft`، `security` و `transport` + قانون صریح `RaftLogEntryType { <fields>; }` (رفع شکاف واقعی `RaftRpcBinaryCodec.kt:188`).
+  - اجرای موفق `:app:minifyReleaseWithR8 -Pjambazi.enableMinify=true`: بدون `missing_rules.txt`، `mapping.prt` (**۹٬۵۹۱٬۹۹۸ بایت**)، تک‌DEX `classes.dex` (**۸٬۷۰۲٬۷۹۲ بایت**).
+
 ---
 
 ## ۴. آمار دقیق آزمون‌ها و CI
 
-- **فایل‌های آزمون واحد/Robolectric (`app/src/test/`):** **۱۲۸ فایل `.kt`** — **۵۴۹** متد `@Test` (**۵۴۹/۵۴۹ موفق** در **۱۲۷ suite XML**، ۰ خطا، ۰ ناموفق، ۰ ردشده)
+- **فایل‌های آزمون واحد/Robolectric (`app/src/test/`):** **۱۳۰ فایل `.kt`** — **۵۵۸** متد `@Test` (**۵۵۸/۵۵۸ موفق** در **۱۲۹ suite XML**، ۰ خطا، ۰ ناموفق، ۰ ردشده)
 - **فایل‌های آزمون ابزارمند (`app/src/androidTest/`):** **۱ فایل `.kt`** — **۱** متد `@Test`
 - **کامپایل Release (`:app:compileReleaseKotlin`):** **۰ خطا، ۰ هشدار** (`:app:compileReleaseJavaWithJavac`، `:app:mergeDexRelease`، `:app:lintVitalRelease` و `:app:assembleDebug` موفق؛ بدون تغییر در وابستگی‌ها)
-- **Android Lint (`:app:lintDebug`):** **۰ خطا، ۰ خطای بحرانی، ۷۴ هشدار غیربحرانی** (`۰` هشدار `ApplySharedPref`)
-- **بررسی `rememberInfiniteTransition` در `app/src/main`:** صفر مورد جدید در فازهای ۲۵ تا ۳۵B (تنها مورد پیشین: `SyncedCountdown.kt:124`).
-- **خروجی APK دیباگ:** `app/build/outputs/apk/debug/app-debug.apk` (**۴۸٬۹۶۹٬۳۱۳ بایت**)
+- **اجرای اختیاری R8 (`:app:minifyReleaseWithR8 -Pjambazi.enableMinify=true`):** **موفق** — `mapping.prt` (**۹٬۵۹۱٬۹۹۸ بایت**)، تک‌DEX `classes.dex` (**۸٬۷۰۲٬۷۹۲ بایت**)، `missing_rules.txt` ناموجود.
+- **Android Lint (`:app:lintDebug`):** **۰ خطا، ۰ خطای بحرانی، ۷۴ هشدار غیربحرانی**
+- **بررسی `rememberInfiniteTransition` در `app/src/main`:** صفر مورد جدید در فازهای ۲۵ تا ۳۶B (تنها مورد پیشین: `SyncedCountdown.kt:124`).
+- **خروجی APK دیباگ:** `app/build/outputs/apk/debug/app-debug.apk` (**۴۹٬۶۷۵٬۵۷۶ بایت**)
 - **CI (`.github/workflows/android-ci.yml`):**
   - اجرا: `:app:testDebugUnitTest :app:assembleDebug :app:lintDebug`
   - بررسی بدون امضای Release: `:app:compileReleaseKotlin :app:compileReleaseJavaWithJavac :app:mergeDexRelease :app:lintVitalRelease`
@@ -123,7 +133,7 @@
 ## ۵. شکاف‌های شناخته‌شده و چک‌لیست پیش از انتشار عمومی
 
 1. **`applicationId` موقت:** هنوز مقدار `com.aistudio.jambazi.kqvmpx` در `app/build.gradle.kts` قرار دارد و باید پیش از انتشار در استورها نهایی شود.
-2. **کوچک‌سازی R8 غیرفعال است:** `isMinifyEnabled = false` در `buildTypes.release`. قوانین هدفمند در `app/proguard-rules.pro` سخت‌سازی شده‌اند، اما یک ساخت Release واقعی با `isMinifyEnabled = true` هنوز باید روی Tink، Compose، Room و کدگذارها راستی‌آزمایی شود.
+2. **کوچک‌سازی R8 پیش‌فرض غیرفعال است (اختیاری تأییدشده):** پرچم `jambazi.enableMinify` در `buildTypes.release` به‌صورت پیش‌فرض `false` است، اما اجرای خشک واقعی با `-Pjambazi.enableMinify=true` در فاز ۳۶B با **۰ `missing_rules.txt`** و تک‌DEX (`8,702,792` بایت) تأیید شد؛ پیش از فعال‌سازی پیش‌فرض، آزمون دودی روی دستگاه فیزیکی توصیه می‌شود.
 3. **امضای Release:** فایل `my-upload-key.jks` در مخزن وجود ندارد؛ بنابراین ساخت امضاشده (`:app:assembleRelease` / `:app:bundleRelease`) در CI نیازمند تنظیم GitHub Secrets شامل `KEYSTORE_BASE64`، `STORE_PASSWORD` و `KEY_PASSWORD` (همراه با `keyAlias = "upload"` تعریف‌شده در `app/build.gradle.kts`) است.
 4. **هشدارهای غیربحرانی باقی‌مانده Lint:** `:app:lintDebug` با **۰ خطا** و **۷۴ هشدار** (عمدتاً به‌روزرسانی وابستگی‌ها/آیکون‌ها/منابع استفاده نشده) عبور می‌کند.
 5. **نام قالب پیش‌فرض مانیفست:** `Theme.MyApplication` در `AndroidManifest.xml` و `themes.xml` هنوز نام قالب اولیه پروژه است.

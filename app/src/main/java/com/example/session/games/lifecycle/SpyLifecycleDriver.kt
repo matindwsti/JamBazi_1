@@ -418,6 +418,7 @@ internal class SpyLifecycleDriver {
     }
 
     fun clearSecrets() {
+        dealerSecretBundles.values.forEach { it.salt.fill(0) }
         dealerSecretBundles.clear()
         cachedLocalRoleCard = null
         cachedLocalRoleCardKey = null
