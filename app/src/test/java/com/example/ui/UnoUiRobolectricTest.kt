@@ -183,7 +183,11 @@ class UnoUiRobolectricTest {
         composeRule.onNodeWithTag("lobby_select_game_${UnoConstants.GAME_ID}").performClick()
         composeRule.waitForIdle()
 
+        composeRule.onNodeWithTag("lobby_list")
+            .performScrollToNode(hasTestTag("lobby_uno_summary"))
         composeRule.onNodeWithTag("lobby_uno_summary").assertIsDisplayed()
+        composeRule.onNodeWithTag("lobby_list")
+            .performScrollToNode(hasTestTag("open_uno_settings_button"))
         composeRule.onNodeWithTag("open_uno_settings_button").performClick()
         composeRule.waitForIdle()
 

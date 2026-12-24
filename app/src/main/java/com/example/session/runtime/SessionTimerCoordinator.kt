@@ -30,6 +30,10 @@ import com.example.game.mensch.MenschBinaryCodec
 import com.example.game.mensch.MenschCommand
 import com.example.game.mensch.MenschMatchState
 import com.example.game.mensch.MenschPhase
+import com.example.game.pantomime.PantomimeBinaryCodec
+import com.example.game.pantomime.PantomimeCommand
+import com.example.game.pantomime.PantomimePhase
+import com.example.game.pantomime.PantomimeState
 import com.example.game.spy.SpyBinaryCodec
 import com.example.game.spy.SpyCommand
 import com.example.game.spy.SpyMatchState
@@ -74,7 +78,8 @@ internal data class SessionTimerInput(
     val hokm: HokmMatchState? = null,
     val khafashi: KhafashiMatchState? = null,
     val yogi: YogiMatchState? = null,
-    val mafia: MafiaMatchState? = null
+    val mafia: MafiaMatchState? = null,
+    val pantomime: PantomimeState? = null
 )
 
 /**
@@ -339,6 +344,23 @@ internal class SessionTimerCoordinator {
                 instanceKey = "yg:${yg.matchId}:${yg.turnSequenceNumber}:$ygStarted",
                 remoteStartedAtMs = ygStarted,
                 durationMs = ygLimitMs,
+                nowMs = nowMs
+            )
+        }
+
+        val pm = input.pantomime
+        val pmStarted = pm?.turnStartedAtLogicalMs
+        val pmDeadline = pm?.turnDeadlineLogicalMs
+        if (pm != null &&
+            pm.phase == PantomimePhase.ACTING_LIVE &&
+            pmStarted != null &&
+            pmDeadline != null
+        ) {
+            val pmDurationMs = (pmDeadline - pmStarted).coerceAtLeast(0L)
+            result[SyncedTimerKeys.PANTOMIME_TURN] = localAnchoredRemainingMs(
+                instanceKey = "pm:${pm.matchId}:t${pm.turnNumber}:$pmStarted",
+                remoteStartedAtMs = pmStarted,
+                durationMs = pmDurationMs,
                 nowMs = nowMs
             )
         }
@@ -758,6 +780,38 @@ internal class SessionTimerCoordinator {
                         )
                     )
                 )
+            }
+        }
+
+        val pm = input.pantomime
+        val pmStarted = pm?.turnStartedAtLogicalMs
+        val pmDeadline = pm?.turnDeadlineLogicalMs
+        if (pm != null &&
+            pm.phase == PantomimePhase.ACTING_LIVE &&
+            pmStarted != null &&
+            pmDeadline != null
+        ) {
+            val pmDurationMs = (pmDeadline - pmStarted).coerceAtLeast(0L)
+            if (localAnchoredRemainingMs(
+                    instanceKey = "pm:${pm.matchId}:t${pm.turnNumber}:$pmStarted",
+                    remoteStartedAtMs = pmStarted,
+                    durationMs = pmDurationMs,
+                    nowMs = nowMs
+                ) == 0L
+            ) {
+                val actionId = ActionId("pm-timeout-${pm.matchId}-t${pm.turnNumber}")
+                if (!isActionApplied(actionId)) {
+                    val effectiveNow = maxOf(nowMs, pmDeadline)
+                    proposeCommand(
+                        actionId,
+                        PantomimeBinaryCodec.encodeToEnvelope(
+                            PantomimeCommand.ExpireTurnTimer(
+                                expectedTurnNumber = pm.turnNumber,
+                                logicalNowMs = effectiveNow
+                            )
+                        )
+                    )
+                }
             }
         }
 

@@ -39,6 +39,8 @@ import com.example.game.mafia.MafiaConstants
 import com.example.game.mafia.MafiaNightActionType
 import com.example.game.mensch.MenschConfig
 import com.example.game.mensch.MenschConstants
+import com.example.game.pantomime.PantomimeCategory
+import com.example.game.pantomime.PantomimeDifficulty
 import com.example.game.spy.SpyConfig
 import com.example.game.spy.SpyConstants
 import com.example.game.uno.UnoCardColor
@@ -1762,6 +1764,96 @@ class SessionViewModel(
     fun declareYogiSharedVictory() {
         viewModelScope.launch {
             val res = sessionGateway.declareYogiSharedVictory()
+            if (res.isFailure) {
+                _uiState.update { it.copy(localErrorFa = res.exceptionOrNull()?.message) }
+            }
+        }
+    }
+
+    fun assignPantomimePlayerToTeam(playerId: PlayerId, targetTeamId: String) {
+        viewModelScope.launch {
+            val res = sessionGateway.assignPantomimePlayerToTeam(playerId, targetTeamId)
+            if (res.isFailure) {
+                _uiState.update { it.copy(localErrorFa = res.exceptionOrNull()?.message) }
+            }
+        }
+    }
+
+    fun changePantomimeTeamCount(teamCount: Int) {
+        viewModelScope.launch {
+            val res = sessionGateway.changePantomimeTeamCount(teamCount)
+            if (res.isFailure) {
+                _uiState.update { it.copy(localErrorFa = res.exceptionOrNull()?.message) }
+            }
+        }
+    }
+
+    fun startPantomimeMatch() {
+        viewModelScope.launch {
+            val res = sessionGateway.startPantomimeMatch()
+            if (res.isFailure) {
+                _uiState.update { it.copy(localErrorFa = res.exceptionOrNull()?.message) }
+            }
+        }
+    }
+
+    fun selectPantomimeCategoryAndDifficulty(category: PantomimeCategory, difficulty: PantomimeDifficulty) {
+        viewModelScope.launch {
+            val res = sessionGateway.selectPantomimeCategoryAndDifficulty(category, difficulty)
+            if (res.isFailure) {
+                _uiState.update { it.copy(localErrorFa = res.exceptionOrNull()?.message) }
+            }
+        }
+    }
+
+    fun swapPantomimeWord() {
+        viewModelScope.launch {
+            val res = sessionGateway.swapPantomimeWord()
+            if (res.isFailure) {
+                _uiState.update { it.copy(localErrorFa = res.exceptionOrNull()?.message) }
+            }
+        }
+    }
+
+    fun startPantomimeActingTimer() {
+        viewModelScope.launch {
+            val res = sessionGateway.startPantomimeActingTimer()
+            if (res.isFailure) {
+                _uiState.update { it.copy(localErrorFa = res.exceptionOrNull()?.message) }
+            }
+        }
+    }
+
+    fun recordPantomimeFoul() {
+        viewModelScope.launch {
+            val res = sessionGateway.recordPantomimeFoul()
+            if (res.isFailure) {
+                _uiState.update { it.copy(localErrorFa = res.exceptionOrNull()?.message) }
+            }
+        }
+    }
+
+    fun markPantomimeWordGuessed() {
+        viewModelScope.launch {
+            val res = sessionGateway.markPantomimeWordGuessed()
+            if (res.isFailure) {
+                _uiState.update { it.copy(localErrorFa = res.exceptionOrNull()?.message) }
+            }
+        }
+    }
+
+    fun skipPantomimeTurn() {
+        viewModelScope.launch {
+            val res = sessionGateway.skipPantomimeTurn()
+            if (res.isFailure) {
+                _uiState.update { it.copy(localErrorFa = res.exceptionOrNull()?.message) }
+            }
+        }
+    }
+
+    fun advancePantomimeNextTurn() {
+        viewModelScope.launch {
+            val res = sessionGateway.advancePantomimeNextTurn()
             if (res.isFailure) {
                 _uiState.update { it.copy(localErrorFa = res.exceptionOrNull()?.message) }
             }

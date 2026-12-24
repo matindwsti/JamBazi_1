@@ -15,7 +15,8 @@ enum class GuideVisualKind {
     NOTEBOOK_GRID,
     CODENAMES_KEYCARD,
     MEMORY_NUMBER_RING,
-    YOGI_POSE_CARDS
+    YOGI_POSE_CARDS,
+    THEATER_SPOTLIGHT_MASKS
 }
 
 /**
@@ -593,6 +594,48 @@ object GameQuickGuideCatalog {
                 ),
                 correctOptionIndex = 0,
                 explanationFa = "در حالت دورهمی چندجانه بازیکنان ۲ یا ۳ جان دارند و با هر خطای تأییدشده تنها جدیدترین محدودیتشان برداشته می‌شود."
+            )
+        ),
+        GameQuickGuide(
+            gameId = "pantomime",
+            titleFa = "پانتومیم",
+            estimatedReadSeconds = 35,
+            goalFa = "با اجرای بی‌کلام و خلاقانه واژگان فارسی در ۲ تا ۴ تیم، امتیاز بیشتری نسبت به رقیبان کسب کنید.",
+            steps = listOf(
+                GameGuideStep(
+                    stepNumber = 1,
+                    badgeFa = "انتخاب",
+                    titleFa = "انتخاب دسته‌بندی و سطح امتیاز",
+                    summaryFa = "در شروع هر نوبت، تیم فعال یکی از دسته‌های فعال و سختی کلمه را برمی‌گزیند: ساده (۱ امتیاز)، متوسط (۲ امتیاز) یا سخت (۳ امتیاز).",
+                    concreteExampleFa = "اگر روی «ضرب‌المثل و اصطلاحات» سخت بزنید، با حدس درست ۳ امتیاز می‌گیرید و تایمر بیشتری هم خواهید داشت.",
+                    visualKind = GuideVisualKind.THEATER_SPOTLIGHT_MASKS
+                ),
+                GameGuideStep(
+                    stepNumber = 2,
+                    badgeFa = "اجرا",
+                    titleFa = "دیدن مخفی واژه و شروع تایمر",
+                    summaryFa = "ابتدا فقط اجراکننده واژه را می‌بیند و در صورت فعال بودن قانون می‌تواند یک بار آن را عوض کند؛ سپس تایمر شروع می‌شود و باید بدون صحبت اجرا کند.",
+                    concreteExampleFa = "در حالت گوشی‌گردانی، واژه هنگام اجرا پشت دکمه نمایش پنهان می‌ماند تا تیم حریف آن را نبیند.",
+                    visualKind = GuideVisualKind.THEATER_SPOTLIGHT_MASKS
+                ),
+                GameGuideStep(
+                    stepNumber = 3,
+                    badgeFa = "ثبت امتیاز",
+                    titleFa = "حدس درست، خطا یا پایان زمان",
+                    summaryFa = "صحبت‌کردن یا نوشتن خطا محسوب می‌شود و پرشدن سقف خطا نوبت را می‌سوزاند. پس از پایان دورها، تیم برتر و بهترین اجراکننده (MVP) مشخص می‌شوند.",
+                    concreteExampleFa = "هم‌تیمی‌ها هر چقدر سریع‌تر «حدس درست!» را ثبت کنند، امتیاز واژه بی‌دردسر به حساب تیم می‌آید.",
+                    visualKind = GuideVisualKind.THEATER_SPOTLIGHT_MASKS
+                )
+            ),
+            proTipFa = "ابتدا با اشاره تعداد کلمات را نشان دهید و سپس با کلیدواژه اصلی شروع کنید تا زمانتان روی جزئیات هدر نرود!",
+            quickCheck = GameGuideQuickCheck(
+                questionFa = "اجراکننده چه زمانی می‌تواند از تعویض یک‌باره واژه استفاده کند؟",
+                optionsFa = listOf(
+                    "فقط پیش از شروع تایمر و حداکثر یک بار در هر نوبت",
+                    "هر چند بار که خواست در وسط اجرا"
+                ),
+                correctOptionIndex = 0,
+                explanationFa = "تعویض واژه فقط در مرحله پیش‌نمایش اجراکننده (پیش از شروع تایمر) و حداکثر یک بار در هر نوبت مجاز است."
             )
         )
     )

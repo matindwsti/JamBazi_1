@@ -68,6 +68,9 @@ import com.example.game.mafia.MafiaNightActionType
 import com.example.game.mafia.MafiaPhase
 import com.example.game.mensch.MenschConfig
 import com.example.game.mensch.MenschPhase
+import com.example.game.pantomime.PantomimeCategory
+import com.example.game.pantomime.PantomimeDifficulty
+import com.example.game.pantomime.PantomimePhase
 import com.example.game.uno.UnoCardColor
 import com.example.game.uno.UnoConfig
 import com.example.game.uno.UnoConstants
@@ -120,6 +123,7 @@ import com.example.ui.mafia.MafiaSettingsSheet
 import com.example.ui.mensch.MenschGameplayScreen
 import com.example.ui.mensch.MenschResultsScreen
 import com.example.ui.mensch.MenschSettingsSheet
+import com.example.ui.pantomime.PantomimeGameplayScreen
 import com.example.ui.spy.SpyDealingPendingScreen
 import com.example.ui.spy.SpyDiscussionScreen
 import com.example.ui.spy.SpyRoleRevealScreen
@@ -241,6 +245,16 @@ fun LiveSessionScreen(
     onConfirmYogiViolation: () -> Unit = {},
     onDismissYogiViolation: () -> Unit = {},
     onDeclareYogiSharedVictory: () -> Unit = {},
+    onAssignPantomimeTeam: (PlayerId, String) -> Unit = { _, _ -> },
+    onChangePantomimeTeamCount: (Int) -> Unit = {},
+    onStartPantomimeMatch: () -> Unit = {},
+    onSelectPantomimeCategoryAndDifficulty: (PantomimeCategory, PantomimeDifficulty) -> Unit = { _, _ -> },
+    onSwapPantomimeWord: () -> Unit = {},
+    onStartPantomimeActingTimer: () -> Unit = {},
+    onMarkPantomimeGuessed: () -> Unit = {},
+    onRecordPantomimeFoul: () -> Unit = {},
+    onSkipPantomimeTurn: () -> Unit = {},
+    onNextPantomimeTurn: () -> Unit = {},
     onSaveGamePreset: ((gameId: String, presetNameFa: String, schemaVersion: Int, entries: Map<String, String>) -> Unit)? = null,
     onDeleteGamePreset: ((Long) -> Unit)? = null,
     isChatSheetOpen: Boolean = false,
@@ -309,6 +323,7 @@ fun LiveSessionScreen(
     val khState = snapshot.activeKhafashiState
     val ygState = snapshot.activeYogiState
     val menschState = snapshot.activeMenschState
+    val pantomimeState = snapshot.activePantomimeState
 
     val resolvedReplaySoloMatch = onReplaySoloMatch ?: onReplaySoloChaharBargMatch
     LiveGameplayFeedbackEffect(
@@ -367,7 +382,8 @@ fun LiveSessionScreen(
             hokmState?.phase == HokmPhase.MATCH_FINISHED ||
             khState?.phase == KhafashiPhase.MATCH_FINISHED ||
             ygState?.phase == YogiPhase.MATCH_FINISHED ||
-            menschState?.phase == MenschPhase.MATCH_OVER
+            menschState?.phase == MenschPhase.MATCH_OVER ||
+            pantomimeState?.phase == PantomimePhase.MATCH_FINISHED
         )
 
     var isQuickSettingsOpen by remember { mutableStateOf(false) }
@@ -660,6 +676,26 @@ fun LiveSessionScreen(
                 )
             }
         }
+    } else if (room.phase == RoomPhase.IN_MATCH && pantomimeState != null) {
+        PantomimeGameplayScreen(
+            state = pantomimeState,
+            localPlayerId = snapshot.localPlayerId,
+            isSharedDevice = false,
+            logicalNowMs = snapshot.currentMonotonicMs,
+            onAssignTeam = onAssignPantomimeTeam,
+            onChangeTeamCount = onChangePantomimeTeamCount,
+            onStartMatch = onStartPantomimeMatch,
+            onSelectCategoryAndDifficulty = onSelectPantomimeCategoryAndDifficulty,
+            onSwapWord = onSwapPantomimeWord,
+            onStartActingTimer = onStartPantomimeActingTimer,
+            onMarkGuessed = onMarkPantomimeGuessed,
+            onRecordFoul = onRecordPantomimeFoul,
+            onSkipTurn = onSkipPantomimeTurn,
+            onNextTurn = onNextPantomimeTurn,
+            onRematch = onReturnToLobby,
+            onExit = onLeaveRoomGracefully,
+            modifier = modifier
+        )
     } else if (room.phase == RoomPhase.IN_MATCH && hokmState != null) {
         val holdDurationMs = when (LocalGameAnimationSpeed.current) {
             GameAnimationSpeed.SLOW -> 3_600L

@@ -274,7 +274,7 @@ class PassAndPlayTimersAndViewModelTest {
 
         // Accuse and unanimously indict the real spy so round enters SPY_GUESS.
         controller.startSpyAccusationVote(spyPlayerId!!)
-        val voters = controller.uiState.value!!.snapshot.activeSpyState!!.activePlayerIds - spyPlayerId!!
+        val voters = controller.uiState.value!!.snapshot.activeSpyState!!.activePlayerIds - spyPlayerId
         for (voter in voters) {
             if (controller.uiState.value!!.snapshot.activeSpyState?.phase != SpyRoundPhase.VOTING) break
             controller.selectActivePlayer(voter)

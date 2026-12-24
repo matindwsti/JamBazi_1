@@ -6,7 +6,7 @@
 
 ---
 
-## ۱. ماتریس بازی‌های ثبت‌شده در `DefaultGameRegistry` (۱۲ بازی)
+## ۱. ماتریس بازی‌های ثبت‌شده در `DefaultGameRegistry` (۱۳ بازی)
 
 | # | شناسه (`GAME_ID`) | نام فارسی | ربات آفلاین (تک‌نفره / لابی) | محدوده بازیکن |
 |---|---|---|---|---|
@@ -22,8 +22,9 @@
 | ۱۰ | `khafashi` | خفاشی / Biss 20 | خیر (چندنفره انسانی) | ۲ تا ۱۲ نفره |
 | ۱۱ | `yogi` | یوگی | خیر (چندنفره انسانی) | ۲ تا ۱۲ نفره |
 | ۱۲ | `mafia` | مافیا بدون راوی | خیر (چندنفره انسانی) | ۵ تا ۱۲ نفره |
+| ۱۳ | `pantomime` | پانتومیم | خیر (چندنفره انسانی) | ۴ تا ۱۲ نفره (۲ تا ۴ تیم) |
 
-**خلاصه:** **۱۲ بازی** در `DefaultGameRegistry.create()` ثبت شده‌اند؛ **۶ بازی** دارای هوش مصنوعی آفلاین هستند و **۶ بازی** صرفاً چندنفره انسانی‌اند.
+**خلاصه:** **۱۳ بازی** در `DefaultGameRegistry.create()` ثبت شده‌اند؛ **۶ بازی** دارای هوش مصنوعی آفلاین هستند و **۷ بازی** صرفاً چندنفره انسانی‌اند. Pass-and-Play نیز از ۱۰ به **۱۱ بازی** گسترش یافته است.
 
 ---
 
@@ -34,9 +35,9 @@
 
 ---
 
-## ۳. وضعیت بازآرایی `LiveSessionRuntimeController` و فازهای ۲۵ تا ۳۹B
+## ۳. وضعیت بازآرایی `LiveSessionRuntimeController` و فازهای ۲۵ تا ۴۰C
 
-طول فعلی `app/src/main/java/com/example/session/LiveSessionRuntimeController.kt`: **۲٬۹۰۰ خط** (کاهش از ~**۶٬۵۰۳ خط**؛ بدون تغییر در پروتکل سیمی Raft، رمزنگاری HPKE/AEAD یا طرح Room). اکنون این کلاس صرفاً به‌عنوان نمای هماهنگ‌کننده (Actor/Transport/Governance Facade) عمل می‌کند.
+طول فعلی `app/src/main/java/com/example/session/LiveSessionRuntimeController.kt`: حدود **۲٬۹۶۰ خط** (کاهش از ~**۶٬۵۰۳ خط**؛ بدون تغییر در پروتکل سیمی Raft، رمزنگاری HPKE/AEAD یا طرح Room). اکنون این کلاس صرفاً به‌عنوان نمای هماهنگ‌کننده (Actor/Transport/Governance Facade) عمل می‌کند.
 
 ### ماژول‌های استخراج‌شده، مافیا بدون راوی (فاز ۲۵) و ارتقای بصری (فاز ۲۶)
 - `session/snapshot/SessionSnapshotBuilder.kt`: سازنده خالص و بدون اثر جانبی `LiveSessionUiSnapshot`.
@@ -139,17 +140,25 @@
   - پیاده‌سازی `TournamentSharedUi.kt`، `TournamentRecordLegDialog.kt`، `PartyTournamentSetupScreen.kt` و `PartyTournamentHubScreen.kt` با بازاستفاده کامل از منطق فاز ۳۹A و افزودن مسیرهای `TournamentSetup` و `TournamentHub` در `AppDestination.kt`.
   - افزودن بنر ورود اختصاصی در `HomeScreen.kt` (`home_tournament_tile` و `home_tournament_active_badge` با `semantics(mergeDescendants = true) {}`، بدون تغییر شبکه ۲×۲ `RoomActionsGrid`) و اتصال کامل چرخه اجرا و بازگشت در `AppRoot.kt`، `HomeViewModel.kt`، `HomeUiState.kt`، `PassAndPlayViewModel.kt` (`lastFinishedMatchRecord` و `captureCurrentFinishedMatchRecord()`) و `PassAndPlayHostScreen.kt` (`isTournamentLeg`، `tournamentLegBadgeFa` و متن خروج «بازگشت به جدول جام»).
 
+- **فاز ۴۰A — موتور خالص «پانتومیم»، بانک واژگان و کدک باینری `JBPM`:**
+  - پیاده‌سازی `PantomimeModels`، `PantomimeWordBank` (**۲۴۰ عبارت فارسی یکتا و قابل اجرا** در ۸ دسته‌بندی × ۳ سطح دشواری ۱/۲/۳ امتیاز با تایمر هوشمند ۶۰/۹۰/۱۲۰ ثانیه)، `PantomimeCommandsAndCodec` (`JBPM` با بررسی سخت‌گیرانه طول و مرز)، `PantomimeStateMachine` و `PantomimeGamePlugin`.
+- **فاز ۴۰B — رابط تئاتر، اثر هنری، راهنمای سریع و Pass-and-Play «پانتومیم»:**
+  - افزودن `bg_card_pantomime.xml`، پس‌زمینه مخملی و نورافکن در `GameBackdropScaffold`، راهنمای سریع در `GameQuickGuideCatalog` / `GameQuickGuideSheet`، رابط کاربری ۶ مرحله‌ای RTL (`PantomimeVisuals`، `PantomimeGameplayScreen`)، و رانر `PassAndPlayPantomimeRunner` با پرده حریم خصوصی و دکمه مخفی پیش‌فرض مشاهده واژه توسط مجری؛ ثبت بازی #۱۳ در `DefaultGameRegistry` و بازی #۱۱ در `PASS_AND_PLAY_GAME_SPECS` و اتصال به «جام دورهمی» و ثبت آمار.
+- **فاز ۴۰C — اتصال کامل LAN، آزمون TCP ۴ گره‌ای و جمع‌بندی انتشار:**
+  - افزودن هوک‌های حداقلی LAN در `LiveSessionRuntimeController`، `SessionSnapshotBuilder`، `SessionTimerCoordinator` (`SyncedTimerKeys.PANTOMIME_TURN`)، `SessionGameCommandHandler`، `JamBaziSessionManager` و `SessionViewModel`، به‌همراه استخراج `LiveSessionScreenRoute` در `AppRoot.kt` برای ماندن زیر سقف بایت‌کد ۶۴KB و افزودن `PantomimeLanSessionTest` (۴ گره واقعی TCP).
+  - رفع رگرسیون چیدمان `RoomLobbyScreen` (تفکیک `item("game_card")` از `item("game_summary_card")` برای حفظ دیدپذیری خلاصه بازی با ۱۳+ بازی روی صفحه‌های فشرده) و هم‌ترازسازی اسکرول در `HaftKhabisUiRobolectricTest`، `UnoUiRobolectricTest` و `ChaharBargUiRobolectricTest`، به‌همراه رفع ۲ هشدار Kotlin Release در `PantomimeGamePlugin.kt:30` و `PantomimeGameplayScreen.kt:633`.
+
 ---
 
 ## ۴. آمار دقیق آزمون‌ها و CI
 
-- **فایل‌های آزمون واحد/Robolectric (`app/src/test/`):** **۱۳۴ فایل `.kt`** — **۵۹۷** متد `@Test` (**۵۹۷/۵۹۷ موفق** در **۱۳۳ suite XML**، ۰ خطا، ۰ ناموفق، ۰ ردشده)
+- **فایل‌های آزمون واحد/Robolectric (`app/src/test/`):** **۱۳۷ فایل `.kt`** — **۶۰۹** متد `@Test` (**۶۰۹/۶۰۹ موفق** در **۱۳۶ suite XML**، ۰ خطا، ۰ ناموفق، ۰ ردشده)
 - **فایل‌های آزمون ابزارمند (`app/src/androidTest/`):** **۱ فایل `.kt`** — **۱** متد `@Test`
-- **کامپایل Release (`:app:compileReleaseKotlin`):** **۰ خطا، ۰ هشدار** (`:app:compileReleaseJavaWithJavac`، `:app:mergeDexRelease`، `:app:lintVitalRelease` با `No issues found.` و `:app:assembleDebug` موفق؛ صفر وابستگی تولیدی جدید)
+- **کامپایل Release (`:app:compileReleaseKotlin`):** **۰ خطا، ۰ هشدار** (`:app:compileReleaseJavaWithJavac`، `:app:mergeDexRelease`، `:app:lintVitalRelease` و `:app:assembleDebug` موفق؛ صفر وابستگی تولیدی جدید)
 - **اجرای اختیاری R8 (`:app:minifyReleaseWithR8 -Pjambazi.enableMinify=true`):** **موفق** — `mapping.prt` (**۹٬۵۹۱٬۹۹۸ بایت**)، تک‌DEX `classes.dex` (**۸٬۷۰۲٬۷۹۲ بایت**)، `missing_rules.txt` ناموجود.
-- **Android Lint (`:app:lintDebug`):** **۰ خطا، ۰ خطای بحرانی، ۷۶ هشدار غیربحرانی** (۷۴ پایه + ۲ اطلاعیه `UseTomlInstead`/`NewerVersionAvailable` صرفاً برای `com.google.zxing:core:3.5.3` در `testImplementation`)
-- **بررسی `rememberInfiniteTransition` در فازهای ۳۹A و ۳۹B:** صفر مورد اضافه شده در `ui/tournament/*`، `HomeScreen.kt`، `PassAndPlayHostScreen.kt` و `AppRoot.kt`.
-- **خروجی APK دیباگ:** `app/build/outputs/apk/debug/app-debug.apk` (**۴۹٬۲۰۰٬۱۰۲ بایت**)
+- **Android Lint (`:app:lintDebug`):** **۰ خطا، ۰ خطای بحرانی، ۷۷ هشدار غیربحرانی** (۷۴ پایه + ۲ اطلاعیه `com.google.zxing:core:3.5.3` تستی + ۱ پیشنهاد `VectorRaster` روی `bg_card_pantomime.xml`)
+- **بررسی `rememberInfiniteTransition` در فاز ۴۰:** صفر مورد اضافه شده در `game/pantomime/*`، `ui/pantomime/*` و `PassAndPlayPantomimeRunner.kt`.
+- **خروجی APK دیباگ:** `app/build/outputs/apk/debug/app-debug.apk` (**۵۱٬۲۲۵٬۹۲۰ بایت**)
 - **CI (`.github/workflows/android-ci.yml`):**
   - اجرا: `:app:testDebugUnitTest :app:assembleDebug :app:lintDebug`
   - بررسی بدون امضای Release: `:app:compileReleaseKotlin :app:compileReleaseJavaWithJavac :app:mergeDexRelease :app:lintVitalRelease`

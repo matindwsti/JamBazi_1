@@ -7,6 +7,7 @@ import com.example.game.haftkhabis.HaftKhabisConstants
 import com.example.game.khafashi.KhafashiConstants
 import com.example.game.mafia.MafiaConstants
 import com.example.game.mensch.MenschConstants
+import com.example.game.pantomime.PantomimeConstants
 import com.example.game.spy.SpyConstants
 import com.example.game.uno.UnoConstants
 import com.example.game.yogi.YogiConstants
@@ -132,6 +133,14 @@ val PASS_AND_PLAY_GAME_SPECS: List<PassAndPlayGameSpec> = listOf(
         defaultPlayers = 4,
         category = TournamentGameCategory.CARD,
         allowedPlayerCounts = listOf(2, 4)
+    ),
+    PassAndPlayGameSpec(
+        gameId = PantomimeConstants.GAME_ID,
+        titleFa = "پانتومیم",
+        minPlayers = PantomimeConstants.MIN_PLAYERS,
+        maxPlayers = PantomimeConstants.MAX_PLAYERS,
+        defaultPlayers = PantomimeConstants.MIN_PLAYERS,
+        category = TournamentGameCategory.PARTY_ACTION
     )
 )
 

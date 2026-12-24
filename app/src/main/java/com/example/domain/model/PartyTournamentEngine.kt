@@ -24,7 +24,7 @@ object PartyTournamentEngine {
     private val SPECS_BY_ID: Map<String, PassAndPlayGameSpec> =
         PASS_AND_PLAY_GAME_SPECS.associateBy { it.gameId }
 
-    private val TEAM_OR_CO_WINNER_GAME_IDS: Set<String> = setOf("codenames", "mafia", "spy")
+    private val TEAM_OR_CO_WINNER_GAME_IDS: Set<String> = setOf("codenames", "mafia", "spy", "pantomime")
 
     /**
      * فهرست دقیق بازی‌های Pass-and-Play سازگار با [playerCount].

@@ -35,6 +35,9 @@ import com.example.game.mensch.MenschConfig
 import com.example.game.mensch.MenschConstants
 import com.example.game.mensch.MenschPhase
 import com.example.game.mensch.MenschStateMachine
+import com.example.game.pantomime.PantomimeCategory
+import com.example.game.pantomime.PantomimeConstants
+import com.example.game.pantomime.PantomimeDifficulty
 import com.example.game.spy.SpyCommand
 import com.example.game.spy.SpyConstants
 import com.example.game.spy.SpyPrivateRoleCard
@@ -106,6 +109,7 @@ class PassAndPlaySessionController {
     private var unoRunner: PassAndPlayUnoRunner? = null
     private var haftKhabisRunner: PassAndPlayHaftKhabisRunner? = null
     private var chaharBargRunner: PassAndPlayChaharBargRunner? = null
+    private var pantomimeRunner: PassAndPlayPantomimeRunner? = null
 
     fun startMatch(
         gameId: String,
@@ -276,6 +280,21 @@ class PassAndPlaySessionController {
                     onErrorFa = { lastErrorFa = it }
                 )
             }
+            PantomimeConstants.GAME_ID -> {
+                require(cleanNames.size in PantomimeConstants.MIN_PLAYERS..PantomimeConstants.MAX_PLAYERS) {
+                    "بازی «پانتومیم» برای ۴ تا ۱۲ بازیکن مجاز است."
+                }
+                pantomimeRunner = PassAndPlayPantomimeRunner(
+                    participantsList = snapshotsList,
+                    matchSeed = matchSeed,
+                    orderedPlayerIds = ids,
+                    nextContext = ::nextContext,
+                    nextActionId = ::nextActionId,
+                    nextLogicalMs = ::nextLogicalMs,
+                    onOutcome = ::applyOutcome,
+                    onErrorFa = { lastErrorFa = it }
+                )
+            }
             else -> throw IllegalArgumentException("Unsupported Pass-and-Play gameId: $gameId")
         }
 
@@ -314,6 +333,7 @@ class PassAndPlaySessionController {
             val transitioned = when (gameId) {
                 MafiaConstants.GAME_ID -> expireMafiaTimersIfDue()
                 SpyConstants.GAME_ID -> expireSpyTimersIfDue()
+                PantomimeConstants.GAME_ID -> pantomimeRunner?.expireTimerIfDue(logicalClockMs) ?: false
                 else -> false
             }
             if (!transitioned) return@repeat
@@ -812,6 +832,61 @@ class PassAndPlaySessionController {
         publishSnapshot()
     }
 
+    // ---- Pantomime ----
+
+    fun assignPantomimePlayerToTeam(playerId: PlayerId, targetTeamId: String) {
+        pantomimeRunner?.assignPlayerToTeam(playerId, targetTeamId) ?: return
+        publishSnapshot()
+    }
+
+    fun changePantomimeTeamCount(teamCount: Int) {
+        pantomimeRunner?.changeTeamCount(teamCount) ?: return
+        publishSnapshot()
+    }
+
+    fun startPantomimeMatch() {
+        pantomimeRunner?.startMatch() ?: return
+        unlockedSecretContextKey = null
+        publishSnapshot()
+    }
+
+    fun selectPantomimeCategoryAndDifficulty(category: PantomimeCategory, difficulty: PantomimeDifficulty) {
+        pantomimeRunner?.selectCategoryAndDifficulty(category, difficulty) ?: return
+        unlockedSecretContextKey = null
+        publishSnapshot()
+    }
+
+    fun swapPantomimeWord() {
+        pantomimeRunner?.swapWord() ?: return
+        publishSnapshot()
+    }
+
+    fun startPantomimeActingTimer() {
+        pantomimeRunner?.startActingTimer(logicalClockMs) ?: return
+        publishSnapshot()
+    }
+
+    fun markPantomimeWordGuessed() {
+        pantomimeRunner?.markWordGuessed(logicalClockMs) ?: return
+        publishSnapshot()
+    }
+
+    fun recordPantomimeFoul(reasonFa: String = "خطای اجرا") {
+        pantomimeRunner?.recordFoul(reasonFa) ?: return
+        publishSnapshot()
+    }
+
+    fun skipPantomimeTurn() {
+        pantomimeRunner?.skipTurn() ?: return
+        publishSnapshot()
+    }
+
+    fun advancePantomimeNextTurn() {
+        pantomimeRunner?.advanceNextTurn() ?: return
+        unlockedSecretContextKey = null
+        publishSnapshot()
+    }
+
     // ---- Internal Helpers ----
 
     private data class RoutingDecision(
@@ -869,6 +944,8 @@ class PassAndPlaySessionController {
             HaftKhabisConstants.GAME_ID -> haftKhabisRunner?.computeRouting(unlockedSecretContextKey)?.toDecision()
                 ?: RoutingDecision(defaultPid)
             ChaharBargConstants.GAME_ID -> chaharBargRunner?.computeRouting(unlockedSecretContextKey)?.toDecision()
+                ?: RoutingDecision(defaultPid)
+            PantomimeConstants.GAME_ID -> pantomimeRunner?.computeRouting(unlockedSecretContextKey)?.toDecision()
                 ?: RoutingDecision(defaultPid)
             else -> RoutingDecision(defaultPid)
         }
@@ -1095,6 +1172,7 @@ class PassAndPlaySessionController {
             localHaftKhabisHand = localHaftKhabisHand,
             activeChaharBargState = chaharBargRunner?.state,
             localChaharBargHand = localChaharBargHand,
+            activePantomimeState = pantomimeRunner?.state,
             currentMonotonicMs = logicalClockMs,
             syncedTimerRemainingMsByKey = computeSyncedTimerRemainingMs(gameId)
         )
@@ -1195,6 +1273,7 @@ class PassAndPlaySessionController {
         unoRunner = null
         haftKhabisRunner = null
         chaharBargRunner = null
+        pantomimeRunner = null
         unlockedSecretContextKey = null
         selectedActivePlayerOverride = null
         lastErrorFa = null
@@ -1375,6 +1454,12 @@ class PassAndPlaySessionController {
                     }
                     else -> emptyMap()
                 }
+            } else emptyMap()
+        }
+        PantomimeConstants.GAME_ID -> {
+            val remaining = pantomimeRunner?.state?.remainingTurnMs(logicalClockMs)
+            if (remaining != null) {
+                mapOf(SyncedTimerKeys.PANTOMIME_TURN to remaining)
             } else emptyMap()
         }
         else -> emptyMap()

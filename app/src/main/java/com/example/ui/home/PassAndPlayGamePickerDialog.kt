@@ -37,6 +37,7 @@ import androidx.compose.material.icons.filled.SelfImprovement
 import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material.icons.filled.Shuffle
 import androidx.compose.material.icons.filled.Style
+import androidx.compose.material.icons.filled.TheaterComedy
 import androidx.compose.material.icons.filled.ViewCarousel
 import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.AlertDialog
@@ -81,6 +82,7 @@ import com.example.game.haftkhabis.HaftKhabisConstants
 import com.example.game.khafashi.KhafashiConstants
 import com.example.game.mafia.MafiaConstants
 import com.example.game.mensch.MenschConstants
+import com.example.game.pantomime.PantomimeConstants
 import com.example.game.spy.SpyConstants
 import com.example.game.uno.UnoConstants
 import com.example.game.yogi.YogiConstants
@@ -213,6 +215,12 @@ val PASS_AND_PLAY_GAME_OPTIONS: List<PassAndPlayGameOption> = listOf(
         mode = PassAndPlayMode.PASS_WITH_ROLE_SHIELD,
         descriptionFa = "پاسور کلاسیک ایرانی با محافظت از دست هر بازیکن (۲ یا ۴ نفر)",
         icon = Icons.Filled.ViewCarousel
+    ),
+    buildPassAndPlayOption(
+        gameId = PantomimeConstants.GAME_ID,
+        mode = PassAndPlayMode.PASS_WITH_ROLE_SHIELD,
+        descriptionFa = "نبرد پرخنده تیمی اجرای بی‌کلام واژگان فارسی با تایمر و پرده حریم خصوصی",
+        icon = Icons.Filled.TheaterComedy
     )
 )
 

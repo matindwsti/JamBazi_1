@@ -19,6 +19,8 @@ import com.example.game.haftkhabis.HaftKhabisConfig
 import com.example.game.hokm.HokmConfig
 import com.example.game.mafia.MafiaNightActionType
 import com.example.game.mensch.MenschConfig
+import com.example.game.pantomime.PantomimeCategory
+import com.example.game.pantomime.PantomimeDifficulty
 import com.example.game.uno.UnoCardColor
 import com.example.game.uno.UnoConfig
 import com.example.governance.LobbySettings
@@ -264,6 +266,29 @@ interface SessionGateway {
         Result.failure(UnsupportedOperationException("dismissYogiViolation not implemented"))
     suspend fun declareYogiSharedVictory(): Result<Unit> =
         Result.failure(UnsupportedOperationException("declareYogiSharedVictory not implemented"))
+    suspend fun assignPantomimePlayerToTeam(playerId: PlayerId, targetTeamId: String): Result<Unit> =
+        Result.failure(UnsupportedOperationException("assignPantomimePlayerToTeam not implemented"))
+    suspend fun changePantomimeTeamCount(teamCount: Int): Result<Unit> =
+        Result.failure(UnsupportedOperationException("changePantomimeTeamCount not implemented"))
+    suspend fun startPantomimeMatch(): Result<Unit> =
+        Result.failure(UnsupportedOperationException("startPantomimeMatch not implemented"))
+    suspend fun selectPantomimeCategoryAndDifficulty(
+        category: PantomimeCategory,
+        difficulty: PantomimeDifficulty
+    ): Result<Unit> =
+        Result.failure(UnsupportedOperationException("selectPantomimeCategoryAndDifficulty not implemented"))
+    suspend fun swapPantomimeWord(): Result<Unit> =
+        Result.failure(UnsupportedOperationException("swapPantomimeWord not implemented"))
+    suspend fun startPantomimeActingTimer(): Result<Unit> =
+        Result.failure(UnsupportedOperationException("startPantomimeActingTimer not implemented"))
+    suspend fun recordPantomimeFoul(reasonFa: String = "خطای اجرا"): Result<Unit> =
+        Result.failure(UnsupportedOperationException("recordPantomimeFoul not implemented"))
+    suspend fun markPantomimeWordGuessed(): Result<Unit> =
+        Result.failure(UnsupportedOperationException("markPantomimeWordGuessed not implemented"))
+    suspend fun skipPantomimeTurn(): Result<Unit> =
+        Result.failure(UnsupportedOperationException("skipPantomimeTurn not implemented"))
+    suspend fun advancePantomimeNextTurn(): Result<Unit> =
+        Result.failure(UnsupportedOperationException("advancePantomimeNextTurn not implemented"))
     suspend fun completeMatchReturnToLobby(gameId: String? = null): Result<Unit>
 
     suspend fun proposeOrCastEarlyTermination(
@@ -967,6 +992,49 @@ class JamBaziSessionManager(
 
     override suspend fun declareYogiSharedVictory(): Result<Unit> =
         activeController?.declareYogiSharedVictory()?.map {}
+            ?: Result.failure(IllegalStateException("نشست فعالی وجود ندارد."))
+
+    override suspend fun assignPantomimePlayerToTeam(playerId: PlayerId, targetTeamId: String): Result<Unit> =
+        activeController?.assignPantomimePlayerToTeam(playerId, targetTeamId)?.map {}
+            ?: Result.failure(IllegalStateException("نشست فعالی وجود ندارد."))
+
+    override suspend fun changePantomimeTeamCount(teamCount: Int): Result<Unit> =
+        activeController?.changePantomimeTeamCount(teamCount)?.map {}
+            ?: Result.failure(IllegalStateException("نشست فعالی وجود ندارد."))
+
+    override suspend fun startPantomimeMatch(): Result<Unit> =
+        activeController?.startPantomimeMatch()?.map {}
+            ?: Result.failure(IllegalStateException("نشست فعالی وجود ندارد."))
+
+    override suspend fun selectPantomimeCategoryAndDifficulty(
+        category: PantomimeCategory,
+        difficulty: PantomimeDifficulty
+    ): Result<Unit> =
+        activeController?.selectPantomimeCategoryAndDifficulty(category, difficulty)?.map {}
+            ?: Result.failure(IllegalStateException("نشست فعالی وجود ندارد."))
+
+    override suspend fun swapPantomimeWord(): Result<Unit> =
+        activeController?.swapPantomimeWord()?.map {}
+            ?: Result.failure(IllegalStateException("نشست فعالی وجود ندارد."))
+
+    override suspend fun startPantomimeActingTimer(): Result<Unit> =
+        activeController?.startPantomimeActingTimer()?.map {}
+            ?: Result.failure(IllegalStateException("نشست فعالی وجود ندارد."))
+
+    override suspend fun recordPantomimeFoul(reasonFa: String): Result<Unit> =
+        activeController?.recordPantomimeFoul(reasonFa)?.map {}
+            ?: Result.failure(IllegalStateException("نشست فعالی وجود ندارد."))
+
+    override suspend fun markPantomimeWordGuessed(): Result<Unit> =
+        activeController?.markPantomimeWordGuessed()?.map {}
+            ?: Result.failure(IllegalStateException("نشست فعالی وجود ندارد."))
+
+    override suspend fun skipPantomimeTurn(): Result<Unit> =
+        activeController?.skipPantomimeTurn()?.map {}
+            ?: Result.failure(IllegalStateException("نشست فعالی وجود ندارد."))
+
+    override suspend fun advancePantomimeNextTurn(): Result<Unit> =
+        activeController?.advancePantomimeNextTurn()?.map {}
             ?: Result.failure(IllegalStateException("نشست فعالی وجود ندارد."))
 
     override suspend fun completeMatchReturnToLobby(gameId: String?): Result<Unit> =

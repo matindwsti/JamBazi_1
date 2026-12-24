@@ -703,6 +703,7 @@ fun GuideMiniVisualCanvas(
                     GuideVisualKind.CODENAMES_KEYCARD -> drawCodenamesKeycardVisual()
                     GuideVisualKind.MEMORY_NUMBER_RING -> drawMemoryNumberRingVisual()
                     GuideVisualKind.YOGI_POSE_CARDS -> drawYogiPoseCardsVisual(tertiary)
+                    GuideVisualKind.THEATER_SPOTLIGHT_MASKS -> drawTheaterSpotlightMasksVisual()
                 }
             }
 
@@ -811,6 +812,7 @@ private fun guideBackdropColors(
     GuideVisualKind.CODENAMES_KEYCARD -> listOf(Color(0xFF2C231D), Color(0xFF1B1512))
     GuideVisualKind.MEMORY_NUMBER_RING -> listOf(Color(0xFF172554), Color(0xFF312E81))
     GuideVisualKind.YOGI_POSE_CARDS -> listOf(primary.copy(alpha = 0.85f), secondary.copy(alpha = 0.85f))
+    GuideVisualKind.THEATER_SPOTLIGHT_MASKS -> listOf(Color(0xFF3E0D20), Color(0xFF1A0710))
 }
 
 private fun DrawScope.drawMiniPlayingCard(
@@ -1109,3 +1111,64 @@ private fun DrawScope.drawYogiPoseCardsVisual(accent: Color) {
         accentPipColor = accent
     )
 }
+
+private fun DrawScope.drawTheaterSpotlightMasksVisual() {
+    val cx = size.width / 2f
+    val cy = size.height / 2f
+    val gold = Color(0xFFF3C86A)
+    // Spotlight beam cone
+    val beamPath = Path().apply {
+        moveTo(cx - 20.dp.toPx(), 0f)
+        lineTo(cx + 20.dp.toPx(), 0f)
+        lineTo(cx + 68.dp.toPx(), size.height)
+        lineTo(cx - 68.dp.toPx(), size.height)
+        close()
+    }
+    drawPath(beamPath, color = gold.copy(alpha = 0.14f))
+
+    // Left dark mime mask oval
+    drawOval(
+        color = Color(0xFF1E1929),
+        topLeft = Offset(cx - 46.dp.toPx(), cy - 22.dp.toPx()),
+        size = Size(38.dp.toPx(), 46.dp.toPx())
+    )
+    drawOval(
+        color = gold,
+        topLeft = Offset(cx - 46.dp.toPx(), cy - 22.dp.toPx()),
+        size = Size(38.dp.toPx(), 46.dp.toPx()),
+        style = Stroke(width = 1.8.dp.toPx())
+    )
+
+    // Right ivory comedy mask oval
+    drawOval(
+        color = Color(0xFFFFF5DF),
+        topLeft = Offset(cx + 8.dp.toPx(), cy - 26.dp.toPx()),
+        size = Size(38.dp.toPx(), 46.dp.toPx())
+    )
+    drawOval(
+        color = Color(0xFF7B1630),
+        topLeft = Offset(cx + 8.dp.toPx(), cy - 26.dp.toPx()),
+        size = Size(38.dp.toPx(), 46.dp.toPx()),
+        style = Stroke(width = 1.8.dp.toPx())
+    )
+    // Smile arc on right mask
+    drawArc(
+        color = Color(0xFF7B1630),
+        startAngle = 15f,
+        sweepAngle = 150f,
+        useCenter = false,
+        topLeft = Offset(cx + 16.dp.toPx(), cy - 4.dp.toPx()),
+        size = Size(22.dp.toPx(), 12.dp.toPx()),
+        style = Stroke(width = 2.dp.toPx(), cap = StrokeCap.Round)
+    )
+
+    // Small golden timer dots across the spotlight floor
+    for (i in -2..2) {
+        drawCircle(
+            color = if (i <= 0) gold else gold.copy(alpha = 0.35f),
+            radius = 2.5.dp.toPx(),
+            center = Offset(cx + (i * 11).dp.toPx(), size.height - 10.dp.toPx())
+        )
+    }
+}
+

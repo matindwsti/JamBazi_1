@@ -16,6 +16,7 @@ import com.example.game.mafia.MafiaMatchState
 import com.example.game.mafia.MafiaPrivateDetectiveReport
 import com.example.game.mafia.MafiaPrivateRoleCard
 import com.example.game.mensch.MenschMatchState
+import com.example.game.pantomime.PantomimeState
 import com.example.game.spy.SpyMatchState
 import com.example.game.spy.SpyPrivateRoleCard
 import com.example.game.uno.UnoLocalCardEntry
@@ -86,6 +87,7 @@ data class SessionSnapshotInput(
     val activeMafiaState: MafiaMatchState? = null,
     val localMafiaRoleCard: MafiaPrivateRoleCard? = null,
     val localMafiaDetectiveReports: List<MafiaPrivateDetectiveReport> = emptyList(),
+    val activePantomimeState: PantomimeState? = null,
     val verifiedHpkeKeyCount: Int = 0,
     val localDraftSnapshot: LocalPrivateDraftSnapshot? = null,
     val technicalRaftLeaderId: RaftNodeId? = null,
@@ -160,6 +162,7 @@ object SessionSnapshotBuilder {
             activeMafiaState = input.activeMafiaState,
             localMafiaRoleCard = input.localMafiaRoleCard,
             localMafiaDetectiveReports = input.localMafiaDetectiveReports.toList(),
+            activePantomimeState = input.activePantomimeState,
             verifiedHpkeKeyCount = input.verifiedHpkeKeyCount,
             localDraftSnapshot = input.localDraftSnapshot,
             technicalRaftLeaderId = input.technicalRaftLeaderId,

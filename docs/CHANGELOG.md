@@ -1,5 +1,20 @@
 # تاریخچه تغییرات (CHANGELOG)
 
+## [1.2.0-phase40] — فاز ۴۰ (A، B و C): بازی سیزدهم «پانتومیم» (کاتالوگ ۱۲→۱۳ و Pass-and-Play ۱۰→۱۱)
+
+### افزوده‌شده و اصلاح‌شده
+- **فاز ۴۰A — هسته خالص، بانک واژگان و کدگذار `JBPM`:**
+  - پیاده‌سازی `PantomimeModels.kt`، `PantomimeWordBank.kt` (**۲۴۰ عبارت فارسی یکتا و قابل اجرا** در ۸ دسته‌بندی × ۳ سطح دشواری ۱/۲/۳ امتیاز با تایمر هوشمند ۶۰/۹۰/۱۲۰ ثانیه)، `PantomimeCommandsAndCodec.kt` (کدک باینری `JBPM` با بررسی سخت‌گیرانه طول/مرز)، `PantomimeStateMachine.kt` و `PantomimeGamePlugin.kt`.
+- **فاز ۴۰B — رابط تئاتر، Pass-and-Play، راهنمای سریع و اتصال به تورنمنت/آمار:**
+  - افزودن تصویر اختصاصی تئاتر `bg_card_pantomime.xml`، پس‌زمینه مخملی و نورافکن، راهنمای سریع ۱۳ بازی، رابط کاربری ۶ مرحله‌ای RTL (`PantomimeVisuals.kt`، `PantomimeGameplayScreen.kt`)، و رانر `PassAndPlayPantomimeRunner.kt` با پرده حریم خصوصی و دکمه مخفی پیش‌فرض مشاهده واژه توسط مجری.
+  - ثبت `pantomime` به‌عنوان بازی #۱۳ در `DefaultGameRegistry` و #۱۱ در `PASS_AND_PLAY_GAME_SPECS` با اتصال به «جام دورهمی» و `CompletedMatchRecordExtractor`.
+- **فاز ۴۰C — اتصال کامل LAN، آزمون TCP ۴ گره‌ای و رفع رگرسیون‌ها:**
+  - افزودن هوک‌های LAN در `LiveSessionRuntimeController`، `SessionSnapshotBuilder`، `SessionTimerCoordinator` (`SyncedTimerKeys.PANTOMIME_TURN`)، `SessionGameCommandHandler`، `JamBaziSessionManager` و `SessionViewModel`، به‌همراه استخراج `LiveSessionScreenRoute` در `AppRoot.kt` برای ماندن زیر سقف بایت‌کد ۶۴KB.
+  - افزودن `PantomimeLanSessionTest` (**۱/۱ موفق** — ۴ گره واقعی TCP روی `127.0.0.1` با تأیید SAS، تعویض واژه، تایمر همگام، خطای غیر-مجری و استخراج آمار).
+  - رفع رگرسیون نمایش خلاصه بازی در `RoomLobbyScreen.kt` (تفکیک `item("game_card")` از `item("game_summary_card")` با افزایش ردیف‌های ۱۳ بازی) و هم‌ترازسازی اسکرول در `HaftKhabisUiRobolectricTest`، `UnoUiRobolectricTest` و `ChaharBargUiRobolectricTest`.
+  - رفع ۲ هشدار کامپایل Release در `PantomimeGamePlugin.kt:30` (`@DrawableRes`) و `PantomimeGameplayScreen.kt:633` (حذف `?.` اضافه).
+- **راستی‌آزمایی:** **۱۳۷ فایل `.kt` آزمون واحد/Robolectric / ۶۰۹ متد `@Test` (۶۰۹/۶۰۹ موفق در ۱۳۶ suite XML، ۰ خطا، ۰ ناموفق، ۰ ردشده)**، `:app:compileReleaseKotlin` (**۰ خطا، ۰ هشدار**)، `:app:lintVitalRelease` (**موفق**)، `:app:lintDebug` (**۰ خطا، ۷۷ هشدار غیربحرانی**؛ +۱ پیشنهاد `VectorRaster` روی `bg_card_pantomime.xml`)، `app-debug.apk` (**۵۱٬۲۲۵٬۹۲۰ بایت**)، **۰** مورد `rememberInfiniteTransition` در فایل‌های فاز ۴۰.
+
 ## [1.2.0-phase39] — فاز ۳۹ (A و B): «جام دورهمی» (موتور، ذخیره‌سازی DataStore، رابط کاربری و اتصال Pass-and-Play)
 
 ### افزوده‌شده و اصلاح‌شده

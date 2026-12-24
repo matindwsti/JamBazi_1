@@ -45,6 +45,13 @@ import com.example.game.mensch.MenschBinaryCodec
 import com.example.game.mensch.MenschCommand
 import com.example.game.mensch.MenschMatchState
 import com.example.game.mensch.MenschPhase
+import com.example.game.pantomime.PantomimeBinaryCodec
+import com.example.game.pantomime.PantomimeCategory
+import com.example.game.pantomime.PantomimeCommand
+import com.example.game.pantomime.PantomimeConstants
+import com.example.game.pantomime.PantomimeDifficulty
+import com.example.game.pantomime.PantomimePhase
+import com.example.game.pantomime.PantomimeState
 import com.example.game.spy.SpyBinaryCodec
 import com.example.game.spy.SpyCommand
 import com.example.game.spy.SpyMatchState
@@ -99,7 +106,8 @@ internal class SessionGameCommandHandler(
     private val snapshotDraftEntries: () -> Map<String, String>,
     private val onRoundFlushed: (roundIndex: Int) -> Unit,
     private val mafiaState: () -> MafiaMatchState? = { null },
-    private val dealerHpkePublicKey: (PlayerId) -> HpkePublicKey? = { null }
+    private val dealerHpkePublicKey: (PlayerId) -> HpkePublicKey? = { null },
+    private val pantomimeState: () -> PantomimeState? = { null }
 ) {
 
     // -------------------------------------------------------------------------
@@ -1247,6 +1255,154 @@ internal class SessionGameCommandHandler(
         )
         val actionId = ActionId("advance-${activeRoomId()?.value}-r${round.roundIndex}")
         return dispatch(actionId, EsmFamilBinaryCodec.encodeToEnvelope(cmd))
+    }
+
+    // -------------------------------------------------------------------------
+    // Pantomime
+    // -------------------------------------------------------------------------
+
+    fun assignPantomimePlayerToTeam(
+        playerId: PlayerId,
+        targetTeamId: String
+    ): Result<ActionId> {
+        val pm = pantomimeState()
+            ?: return Result.failure(IllegalStateException("مسابقه فعال «پانتومیم» وجود ندارد."))
+        if (pm.phase != PantomimePhase.TEAM_SETUP) {
+            return Result.failure(IllegalStateException("تغییر تیم فقط پیش از شروع مسابقه مجاز است."))
+        }
+        val currentMap = LinkedHashMap<String, MutableList<PlayerId>>()
+        pm.teams.forEach { team -> currentMap[team.teamId] = team.memberPlayerIds.toMutableList() }
+        val targetList = currentMap[targetTeamId]
+            ?: return Result.failure(IllegalStateException("تیم انتخاب‌شده معتبر نیست."))
+        if (playerId in targetList) {
+            return Result.failure(IllegalStateException("بازیکن هم‌اکنون در این تیم است."))
+        }
+        currentMap.values.forEach { it.remove(playerId) }
+        targetList.add(playerId)
+        return assignPantomimeTeams(
+            teamAssignments = currentMap.mapValues { it.value.toList() },
+            teamNamesFa = pm.teams.associate { it.teamId to it.nameFa }
+        )
+    }
+
+    fun changePantomimeTeamCount(teamCount: Int): Result<ActionId> {
+        val pm = pantomimeState()
+            ?: return Result.failure(IllegalStateException("مسابقه فعال «پانتومیم» وجود ندارد."))
+        if (pm.phase != PantomimePhase.TEAM_SETUP) {
+            return Result.failure(IllegalStateException("تغییر تعداد تیم فقط پیش از شروع مسابقه مجاز است."))
+        }
+        val activePlayers = pm.seats.values
+            .filter { it.isActive }
+            .map { it.playerId }
+            .sortedBy { pm.participants[it]?.joinOrder ?: Long.MAX_VALUE }
+        val maxSupported = (activePlayers.size / 2).coerceIn(PantomimeConstants.MIN_TEAMS, PantomimeConstants.MAX_TEAMS)
+        val safeCount = teamCount.coerceIn(PantomimeConstants.MIN_TEAMS, maxSupported)
+        val teamIds = (1..safeCount).map { "team_$it" }
+        val assignments = LinkedHashMap<String, MutableList<PlayerId>>()
+        teamIds.forEach { assignments[it] = mutableListOf() }
+        activePlayers.forEachIndexed { idx, pid -> assignments[teamIds[idx % safeCount]]?.add(pid) }
+        return assignPantomimeTeams(teamAssignments = assignments.mapValues { it.value.toList() })
+    }
+
+    fun assignPantomimeTeams(
+        teamAssignments: Map<String, List<PlayerId>>,
+        teamNamesFa: Map<String, String> = emptyMap()
+    ): Result<ActionId> {
+        val pm = pantomimeState()
+            ?: return Result.failure(IllegalStateException("مسابقه فعال «پانتومیم» وجود ندارد."))
+        val cmd = PantomimeCommand.AssignTeams(
+            actorPlayerId = localPlayerId,
+            teamAssignments = teamAssignments,
+            teamNamesFa = teamNamesFa,
+            nowLogicalMs = maxOf(pm.lastEventLogicalMs + 1L, nowMs())
+        )
+        return dispatch(nextActionId("pm-teams"), PantomimeBinaryCodec.encodeToEnvelope(cmd))
+    }
+
+    fun startPantomimeMatch(): Result<ActionId> {
+        val pm = pantomimeState()
+            ?: return Result.failure(IllegalStateException("مسابقه فعال «پانتومیم» وجود ندارد."))
+        val cmd = PantomimeCommand.StartMatch(
+            actorPlayerId = localPlayerId,
+            nowLogicalMs = maxOf(pm.lastEventLogicalMs + 1L, nowMs())
+        )
+        return dispatch(ActionId("pm-start-${pm.matchId}"), PantomimeBinaryCodec.encodeToEnvelope(cmd))
+    }
+
+    fun selectPantomimeCategoryAndDifficulty(
+        category: PantomimeCategory,
+        difficulty: PantomimeDifficulty
+    ): Result<ActionId> {
+        val pm = pantomimeState()
+            ?: return Result.failure(IllegalStateException("مسابقه فعال «پانتومیم» وجود ندارد."))
+        val cmd = PantomimeCommand.SelectCategoryAndDifficulty(
+            actorPlayerId = localPlayerId,
+            category = category,
+            difficulty = difficulty,
+            nowLogicalMs = maxOf(pm.lastEventLogicalMs + 1L, nowMs())
+        )
+        return dispatch(ActionId("pm-pick-${pm.matchId}-t${pm.turnNumber}"), PantomimeBinaryCodec.encodeToEnvelope(cmd))
+    }
+
+    fun swapPantomimeWord(): Result<ActionId> {
+        val pm = pantomimeState()
+            ?: return Result.failure(IllegalStateException("مسابقه فعال «پانتومیم» وجود ندارد."))
+        val cmd = PantomimeCommand.SwapWord(
+            actorPlayerId = localPlayerId,
+            nowLogicalMs = maxOf(pm.lastEventLogicalMs + 1L, nowMs())
+        )
+        return dispatch(ActionId("pm-swap-${pm.matchId}-t${pm.turnNumber}"), PantomimeBinaryCodec.encodeToEnvelope(cmd))
+    }
+
+    fun startPantomimeActingTimer(): Result<ActionId> {
+        val pm = pantomimeState()
+            ?: return Result.failure(IllegalStateException("مسابقه فعال «پانتومیم» وجود ندارد."))
+        val cmd = PantomimeCommand.StartActingTimer(
+            actorPlayerId = localPlayerId,
+            logicalNowMs = maxOf(pm.lastEventLogicalMs + 1L, nowMs())
+        )
+        return dispatch(ActionId("pm-timer-${pm.matchId}-t${pm.turnNumber}"), PantomimeBinaryCodec.encodeToEnvelope(cmd))
+    }
+
+    fun recordPantomimeFoul(reasonFa: String = "خطای اجرا"): Result<ActionId> {
+        val pm = pantomimeState()
+            ?: return Result.failure(IllegalStateException("مسابقه فعال «پانتومیم» وجود ندارد."))
+        val cmd = PantomimeCommand.RecordFoul(
+            judgePlayerId = localPlayerId,
+            reasonFa = reasonFa,
+            nowLogicalMs = maxOf(pm.lastEventLogicalMs + 1L, nowMs())
+        )
+        return dispatch(nextActionId("pm-foul"), PantomimeBinaryCodec.encodeToEnvelope(cmd))
+    }
+
+    fun markPantomimeWordGuessed(): Result<ActionId> {
+        val pm = pantomimeState()
+            ?: return Result.failure(IllegalStateException("مسابقه فعال «پانتومیم» وجود ندارد."))
+        val cmd = PantomimeCommand.MarkWordGuessed(
+            judgePlayerId = localPlayerId,
+            logicalNowMs = maxOf(pm.lastEventLogicalMs + 1L, nowMs())
+        )
+        return dispatch(ActionId("pm-guess-${pm.matchId}-t${pm.turnNumber}"), PantomimeBinaryCodec.encodeToEnvelope(cmd))
+    }
+
+    fun skipPantomimeTurn(): Result<ActionId> {
+        val pm = pantomimeState()
+            ?: return Result.failure(IllegalStateException("مسابقه فعال «پانتومیم» وجود ندارد."))
+        val cmd = PantomimeCommand.SkipTurn(
+            actorPlayerId = localPlayerId,
+            nowLogicalMs = maxOf(pm.lastEventLogicalMs + 1L, nowMs())
+        )
+        return dispatch(ActionId("pm-skip-${pm.matchId}-t${pm.turnNumber}"), PantomimeBinaryCodec.encodeToEnvelope(cmd))
+    }
+
+    fun advancePantomimeNextTurn(): Result<ActionId> {
+        val pm = pantomimeState()
+            ?: return Result.failure(IllegalStateException("مسابقه فعال «پانتومیم» وجود ندارد."))
+        val cmd = PantomimeCommand.AdvanceNextTurn(
+            actorPlayerId = localPlayerId,
+            nowLogicalMs = maxOf(pm.lastEventLogicalMs + 1L, nowMs())
+        )
+        return dispatch(ActionId("pm-next-${pm.matchId}-t${pm.turnNumber}"), PantomimeBinaryCodec.encodeToEnvelope(cmd))
     }
 
     private fun dispatch(actionId: ActionId, envelope: VersionedPayloadEnvelope): Result<ActionId> {

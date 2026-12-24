@@ -87,10 +87,14 @@
 - کامپایل بسته دیباگ و اجرای آزمون‌ها (ویندوز): `gradlew.bat :app:assembleDebug :app:testDebugUnitTest :app:lintDebug --console=plain`
 - بررسی Release در CI بدون keystore انتشار: `./gradlew :app:compileReleaseKotlin :app:compileReleaseJavaWithJavac :app:mergeDexRelease :app:lintVitalRelease --console=plain`
 
-### ۲.۱ وضعیت به‌روز مجموعه آزمون مخزن (هم‌گام با `docs/PROJECT_STATUS.md` — فازهای ۲۵ تا ۳۹B)
-- شمارش واقعی فایل‌ها و متدها در مخزن: **۱۳۴ فایل `.kt` تست واحد/Robolectric (`۵۹۷` متد `@Test`؛ ۵۹۷/۵۹۷ موفق در ۱۳۳ suite XML، ۰ خطا، ۰ ناموفق، ۰ ردشده)** + **۱ فایل `androidTest` (`۱` متد `@Test`)**.
-- وضعیت ساخت، Lint و R8: `:app:compileReleaseKotlin` با **۰ خطا و ۰ هشدار**؛ `:app:lintVitalRelease` بدون خطا/هشدار (`No issues found.`)؛ `:app:lintDebug` با **۰ خطا، ۰ بحرانی و ۷۶ هشدار غیربحرانی** (۷۴ پایه + ۲ اطلاعیه `UseTomlInstead`/`NewerVersionAvailable` صرفاً برای `com.google.zxing:core:3.5.3` در `testImplementation`)؛ `:app:compileReleaseJavaWithJavac`، `:app:mergeDexRelease` و `:app:assembleDebug` موفق (**۴۹٬۲۰۰٬۱۰۲ بایت**)؛ اجرای اختیاری `:app:minifyReleaseWithR8 -Pjambazi.enableMinify=true` (فاز ۳۶B) موفق (**`missing_rules.txt` ناموجود**، `mapping.prt` = **۹٬۵۹۱٬۹۹۸ بایت**، تک‌DEX `classes.dex` = **۸٬۷۰۲٬۷۹۲ بایت**).
-- بررسی انیمیشن‌های نامحدود در فازهای ۳۹A و ۳۹B: صفر مورد `rememberInfiniteTransition` افزوده‌شده در `ui/tournament/*`، `HomeScreen.kt`، `PassAndPlayHostScreen.kt` و `AppRoot.kt`.
+### ۲.۱ وضعیت به‌روز مجموعه آزمون مخزن (هم‌گام با `docs/PROJECT_STATUS.md` — فازهای ۲۵ تا ۴۰C)
+- شمارش واقعی فایل‌ها و متدها در مخزن: **۱۳۷ فایل `.kt` تست واحد/Robolectric (`۶۰۹` متد `@Test`؛ ۶۰۹/۶۰۹ موفق در ۱۳۶ suite XML، ۰ خطا، ۰ ناموفق، ۰ ردشده)** + **۱ فایل `androidTest` (`۱` متد `@Test`)**.
+- وضعیت ساخت، Lint و R8: `:app:compileReleaseKotlin` با **۰ خطا و ۰ هشدار**؛ `:app:lintVitalRelease` **موفق**؛ `:app:lintDebug` با **۰ خطا، ۰ بحرانی و ۷۷ هشدار غیربحرانی** (۷۴ پایه + ۲ اطلاعیه `com.google.zxing:core:3.5.3` تستی + ۱ پیشنهاد `VectorRaster` روی `bg_card_pantomime.xml`)؛ `:app:compileReleaseJavaWithJavac`، `:app:mergeDexRelease` و `:app:assembleDebug` موفق (**۵۱٬۲۲۵٬۹۲۰ بایت**)؛ اجرای اختیاری `:app:minifyReleaseWithR8 -Pjambazi.enableMinify=true` (فاز ۳۶B) موفق (**`missing_rules.txt` ناموجود**، `mapping.prt` = **۹٬۵۹۱٬۹۹۸ بایت**، تک‌DEX `classes.dex` = **۸٬۷۰۲٬۷۹۲ بایت**).
+- بررسی انیمیشن‌های نامحدود در فاز ۴۰: صفر مورد `rememberInfiniteTransition` افزوده‌شده در `game/pantomime/*`، `ui/pantomime/*` و `PassAndPlayPantomimeRunner.kt`.
+- مجموعه‌های جدید فازهای ۴۰A، ۴۰B و ۴۰C («پانتومیم»):
+  - `PantomimeStateMachineAndWordBankTest` (**۸/۸ موفق**؛ یکتایی ۲۴۰ عبارت فارسی در ۸ دسته × ۳ سطح دشواری، کدک باینری `JBPM` و گذارهای ماشین وضعیت)
+  - `PantomimeUiRobolectricTest` (**۳/۳ موفق**؛ عدم نشت واژه برای غیر-مجری در حالت LAN، پرده حریم خصوصی و دکمه مشاهده در Pass-and-Play و ثبت خطا)
+  - `PantomimeLanSessionTest` (**۱/۱ موفق**؛ ۴ گره واقعی TCP روی `127.0.0.1` با تأیید متقابل SAS، تعویض واژه، تایمر همگام `SyncedTimerKeys.PANTOMIME_TURN`، ثبت خطای غیر-مجری، همگرایی `MATCH_FINISHED` و استخراج رکورد مسابقه از `CompletedMatchRecordExtractor`)
 - مجموعه‌های جدید فازهای ۳۹A و ۳۹B («جام دورهمی»):
   - `PartyTournamentEngineTest` (**۱۰/۱۰ موفق**؛ سازگاری دقیق ظرفیت بازیکنان با `PASS_AND_PLAY_GAME_SPECS`، ترکیب تصادفی با بذر کنترل‌شده، امتیازدهی و رتبه‌بندی مراحل، رفت‌وبرگشت سریال‌سازی و بازیابی ایمن آرشیو DataStore)
   - `PartyTournamentUiRobolectricTest` (**۵/۵ موفق**؛ بنر ورود صفحه خانه و نشان تورنمنت فعال، راه‌اندازی تورنمنت جدید، هاب و سکوی قهرمانی و بازگشت/ثبت خودکار و دستی نتیجه مرحله از Pass-and-Play با `semantics(mergeDescendants = true)`)

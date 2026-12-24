@@ -38,6 +38,9 @@ import com.example.game.mensch.MenschBotAi
 import com.example.game.mensch.MenschConfig
 import com.example.game.mensch.MenschConstants
 import com.example.game.mensch.MenschMatchState
+import com.example.game.pantomime.PantomimeCategory
+import com.example.game.pantomime.PantomimeDifficulty
+import com.example.game.pantomime.PantomimeState
 import com.example.game.uno.UnoCardColor
 import com.example.game.uno.UnoConfig
 import com.example.game.uno.UnoConstants
@@ -318,7 +321,8 @@ class LiveSessionRuntimeController(
         snapshotDraftEntries = { localDraftController.snapshot().entries },
         onRoundFlushed = { roundIndex -> flushedRounds += roundIndex },
         mafiaState = { stateMachine?.activeGameStateAs(MafiaMatchState::class.java) },
-        dealerHpkePublicKey = { verifiedHpkePublicKeys[it] }
+        dealerHpkePublicKey = { verifiedHpkePublicKeys[it] },
+        pantomimeState = { stateMachine?.activeGameStateAs(PantomimeState::class.java) }
     )
     private val lastBotGovProposedMs = HashMap<String, Long>()
     private var joiningAsGuest: Boolean = false
@@ -1053,6 +1057,49 @@ class LiveSessionRuntimeController(
 
     suspend fun declareYogiSharedVictory(): Result<ActionId> = onActor {
         gameCommandHandler.declareYogiSharedVictory()
+    }
+
+    suspend fun assignPantomimePlayerToTeam(playerId: PlayerId, targetTeamId: String): Result<ActionId> = onActor {
+        gameCommandHandler.assignPantomimePlayerToTeam(playerId, targetTeamId)
+    }
+
+    suspend fun changePantomimeTeamCount(teamCount: Int): Result<ActionId> = onActor {
+        gameCommandHandler.changePantomimeTeamCount(teamCount)
+    }
+
+    suspend fun startPantomimeMatch(): Result<ActionId> = onActor {
+        gameCommandHandler.startPantomimeMatch()
+    }
+
+    suspend fun selectPantomimeCategoryAndDifficulty(
+        category: PantomimeCategory,
+        difficulty: PantomimeDifficulty
+    ): Result<ActionId> = onActor {
+        gameCommandHandler.selectPantomimeCategoryAndDifficulty(category, difficulty)
+    }
+
+    suspend fun swapPantomimeWord(): Result<ActionId> = onActor {
+        gameCommandHandler.swapPantomimeWord()
+    }
+
+    suspend fun startPantomimeActingTimer(): Result<ActionId> = onActor {
+        gameCommandHandler.startPantomimeActingTimer()
+    }
+
+    suspend fun recordPantomimeFoul(reasonFa: String = "خطای اجرا"): Result<ActionId> = onActor {
+        gameCommandHandler.recordPantomimeFoul(reasonFa)
+    }
+
+    suspend fun markPantomimeWordGuessed(): Result<ActionId> = onActor {
+        gameCommandHandler.markPantomimeWordGuessed()
+    }
+
+    suspend fun skipPantomimeTurn(): Result<ActionId> = onActor {
+        gameCommandHandler.skipPantomimeTurn()
+    }
+
+    suspend fun advancePantomimeNextTurn(): Result<ActionId> = onActor {
+        gameCommandHandler.advancePantomimeNextTurn()
     }
 
     suspend fun completeKhafashiCountStep(expectedStep: Int): Result<ActionId> = onActor {
@@ -2031,7 +2078,8 @@ class LiveSessionRuntimeController(
             hokm = currentHokmState(),
             khafashi = currentKhafashiState(),
             yogi = currentYogiState(),
-            mafia = currentMafiaState()
+            mafia = currentMafiaState(),
+            pantomime = currentPantomimeState()
         )
     }
 
@@ -2051,7 +2099,8 @@ class LiveSessionRuntimeController(
             hokm = sm.activeGameStateAs(HokmMatchState::class.java),
             khafashi = sm.activeGameStateAs(KhafashiMatchState::class.java),
             yogi = sm.activeGameStateAs(YogiMatchState::class.java),
-            mafia = sm.activeGameStateAs(MafiaMatchState::class.java)
+            mafia = sm.activeGameStateAs(MafiaMatchState::class.java),
+            pantomime = sm.activeGameStateAs(PantomimeState::class.java)
         )
     }
 
@@ -2791,6 +2840,15 @@ class LiveSessionRuntimeController(
         }
     }
 
+    private fun currentPantomimeState(): PantomimeState? {
+        val sm = stateMachine ?: return null
+        return if (sm.activeGameId != null) {
+            sm.activeGameStateAs(PantomimeState::class.java)
+        } else {
+            sm.lastCompletedGameStateAs(PantomimeState::class.java)
+        }
+    }
+
     private fun nextActionId(prefix: String): ActionId =
         ActionId("$prefix-${localPeerId.value.take(20)}-${actionSeq.incrementAndGet()}")
 
@@ -2842,6 +2900,7 @@ class LiveSessionRuntimeController(
                 activeMafiaState = currentMafiaState(),
                 localMafiaRoleCard = mafiaDriver.localRoleCard(),
                 localMafiaDetectiveReports = mafiaDriver.localDetectiveReports(),
+                activePantomimeState = currentPantomimeState(),
                 verifiedHpkeKeyCount = verifiedHpkePublicKeys.size,
                 localDraftSnapshot = localDraftController.snapshot(),
                 technicalRaftLeaderId = raftNode?.leaderId,

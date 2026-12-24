@@ -28,6 +28,8 @@ import com.example.game.mafia.MafiaConstants
 import com.example.game.mafia.MafiaPhase
 import com.example.game.mensch.MenschConstants
 import com.example.game.mensch.MenschPhase
+import com.example.game.pantomime.PantomimeConstants
+import com.example.game.pantomime.PantomimePhase
 import com.example.game.spy.SpyConstants
 import com.example.game.spy.SpyRoundPhase
 import com.example.game.uno.UnoConstants
@@ -74,6 +76,8 @@ object CompletedMatchRecordExtractor {
                 Triple(MenschConstants.GAME_ID, snapshot.activeMenschState.standings, snapshot.activeMenschState.participants)
             snapshot.activeMafiaState?.phase == MafiaPhase.FINISHED ->
                 Triple(MafiaConstants.GAME_ID, snapshot.activeMafiaState.standings, snapshot.activeMafiaState.participants)
+            snapshot.activePantomimeState?.phase == PantomimePhase.MATCH_FINISHED ->
+                Triple(PantomimeConstants.GAME_ID, snapshot.activePantomimeState.playerStandings, snapshot.activePantomimeState.participants)
             else -> null
         }
 
@@ -240,6 +244,8 @@ object CompletedMatchRecordExtractor {
             Triple(MenschConstants.GAME_ID, snapshot.activeMenschState.standings, snapshot.activeMenschState.participants)
         snapshot.activeMafiaState?.phase == MafiaPhase.FINISHED ->
             Triple(MafiaConstants.GAME_ID, snapshot.activeMafiaState.standings, snapshot.activeMafiaState.participants)
+        snapshot.activePantomimeState?.phase == PantomimePhase.MATCH_FINISHED ->
+            Triple(PantomimeConstants.GAME_ID, snapshot.activePantomimeState.playerStandings, snapshot.activePantomimeState.participants)
         else -> null
     }
 }

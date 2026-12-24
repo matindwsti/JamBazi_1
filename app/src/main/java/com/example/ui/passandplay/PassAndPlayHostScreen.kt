@@ -87,6 +87,8 @@ import com.example.game.khafashi.KhafashiPhase
 import com.example.game.mafia.MafiaConstants
 import com.example.game.mensch.MenschConstants
 import com.example.game.mensch.MenschPhase
+import com.example.game.pantomime.PantomimeConstants
+import com.example.game.pantomime.PantomimePhase
 import com.example.game.spy.SpyConstants
 import com.example.game.spy.SpyRoundPhase
 import com.example.game.uno.UnoConstants
@@ -113,6 +115,7 @@ import com.example.ui.khafashi.KhafashiResultsScreen
 import com.example.ui.mafia.MafiaGameplayAndResultsScreen
 import com.example.ui.mensch.MenschGameplayScreen
 import com.example.ui.mensch.MenschResultsScreen
+import com.example.ui.pantomime.PantomimeGameplayScreen
 import com.example.ui.session.InGamePreferencesUiState
 import com.example.ui.session.InGameQuickSettingsSheet
 import com.example.ui.spy.SpyDealingPendingScreen
@@ -295,7 +298,9 @@ fun PassAndPlayHostScreen(
     BackHandler { showExitConfirm = true }
 
     val pendingPlayerId = uiState.pendingPrivacyHandoffForPlayerId
-    val isTimedPassAndPlayGame = uiState.gameId == MafiaConstants.GAME_ID || uiState.gameId == SpyConstants.GAME_ID
+    val isTimedPassAndPlayGame = uiState.gameId == MafiaConstants.GAME_ID ||
+        uiState.gameId == SpyConstants.GAME_ID ||
+        uiState.gameId == PantomimeConstants.GAME_ID
     val isTimerRunning = isTimedPassAndPlayGame && !uiState.isMatchFinished && pendingPlayerId == null
     val lifecycleOwner = LocalLifecycleOwner.current
     LaunchedEffect(lifecycleOwner, isTimerRunning, uiState.gameId, controller) {
@@ -933,6 +938,28 @@ private fun PassAndPlayGameContent(
                     onRequestLeaveRoom = onRequestExit
                 )
             }
+        }
+        PantomimeConstants.GAME_ID -> {
+            val state = snapshot.activePantomimeState ?: return
+            val isFinished = state.phase == PantomimePhase.MATCH_FINISHED
+            PantomimeGameplayScreen(
+                state = state,
+                localPlayerId = uiState.activePlayerId,
+                isSharedDevice = true,
+                logicalNowMs = snapshot.currentMonotonicMs,
+                onAssignTeam = controller::assignPantomimePlayerToTeam,
+                onChangeTeamCount = controller::changePantomimeTeamCount,
+                onStartMatch = controller::startPantomimeMatch,
+                onSelectCategoryAndDifficulty = controller::selectPantomimeCategoryAndDifficulty,
+                onSwapWord = controller::swapPantomimeWord,
+                onStartActingTimer = controller::startPantomimeActingTimer,
+                onMarkGuessed = controller::markPantomimeWordGuessed,
+                onRecordFoul = { controller.recordPantomimeFoul() },
+                onSkipTurn = controller::skipPantomimeTurn,
+                onNextTurn = controller::advancePantomimeNextTurn,
+                onRematch = controller::rematch,
+                onExit = if (isFinished) onExitToHome else onRequestExit
+            )
         }
     }
 }

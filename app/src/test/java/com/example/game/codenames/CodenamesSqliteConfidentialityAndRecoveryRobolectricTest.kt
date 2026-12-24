@@ -123,7 +123,7 @@ class CodenamesSqliteConfidentialityAndRecoveryRobolectricTest {
             PluginVerifier(drawableResourceValidator = validator).verify(plugin)
         )
         val registry = DefaultGameRegistry.create(drawableResourceValidator = validator)
-        assertEquals(12, registry.catalogGames().size)
+        assertEquals(13, registry.catalogGames().size)
         assertTrue(registry.catalogGames().any { it.id == CodenamesConstants.GAME_ID })
     }
 

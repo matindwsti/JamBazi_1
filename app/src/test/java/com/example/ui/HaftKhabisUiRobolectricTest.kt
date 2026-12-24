@@ -184,7 +184,11 @@ class HaftKhabisUiRobolectricTest {
         composeRule.onNodeWithTag("lobby_select_game_${HaftKhabisConstants.GAME_ID}").performClick()
         composeRule.waitForIdle()
 
+        composeRule.onNodeWithTag("lobby_list")
+            .performScrollToNode(hasTestTag("lobby_haft_khabis_summary"))
         composeRule.onNodeWithTag("lobby_haft_khabis_summary").assertIsDisplayed()
+        composeRule.onNodeWithTag("lobby_list")
+            .performScrollToNode(hasTestTag("open_haft_khabis_settings_button"))
         composeRule.onNodeWithTag("open_haft_khabis_settings_button").performClick()
         composeRule.waitForIdle()
 

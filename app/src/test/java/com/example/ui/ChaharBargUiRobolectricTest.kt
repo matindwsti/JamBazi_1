@@ -191,8 +191,12 @@ class ChaharBargUiRobolectricTest {
         composeRule.onNodeWithTag("lobby_select_game_${ChaharBargConstants.GAME_ID}").performClick()
         composeRule.waitForIdle()
 
-        composeRule.onNodeWithTag("lobby_chahar_barg_summary").performScrollTo().assertIsDisplayed()
-        composeRule.onNodeWithTag("open_chahar_barg_settings_button").performScrollTo().performClick()
+        composeRule.onNodeWithTag("lobby_list")
+            .performScrollToNode(hasTestTag("lobby_chahar_barg_summary"))
+        composeRule.onNodeWithTag("lobby_chahar_barg_summary").assertIsDisplayed()
+        composeRule.onNodeWithTag("lobby_list")
+            .performScrollToNode(hasTestTag("open_chahar_barg_settings_button"))
+        composeRule.onNodeWithTag("open_chahar_barg_settings_button").performClick()
         composeRule.waitForIdle()
 
         // Configure OPEN_FACE, 104 target, 30s timer, toggle Jack Sur +10 and limitMaxThree

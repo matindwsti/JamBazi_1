@@ -482,24 +482,24 @@ fun RoomLobbyScreen(
                 }
 
                 // کارت انتخاب بازی در همین اتاق آفلاین و تنظیمات بازی فعال
-                item(key = "game_card") {
-                    ElevatedCard(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("lobby_selected_game_card"),
-                        shape = MaterialTheme.shapes.large,
-                        elevation = CardDefaults.elevatedCardElevation(defaultElevation = 3.dp),
-                        colors = CardDefaults.elevatedCardColors(
-                            containerColor = MaterialTheme.colorScheme.surface
-                        )
-                    ) {
-                        Column(
+                if (availableGames.size > 1) {
+                    item(key = "game_card") {
+                        ElevatedCard(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(12.dp),
-                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                                .testTag("lobby_selected_game_card"),
+                            shape = MaterialTheme.shapes.large,
+                            elevation = CardDefaults.elevatedCardElevation(defaultElevation = 3.dp),
+                            colors = CardDefaults.elevatedCardColors(
+                                containerColor = MaterialTheme.colorScheme.surface
+                            )
                         ) {
-                            if (availableGames.size > 1) {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(12.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
                                 Column(
                                     modifier = Modifier
                                         .fillMaxWidth()
@@ -579,7 +579,25 @@ fun RoomLobbyScreen(
                                     }
                                 }
                             }
+                        }
+                    }
+                }
 
+                item(key = "game_summary_card") {
+                    ElevatedCard(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = MaterialTheme.shapes.large,
+                        elevation = CardDefaults.elevatedCardElevation(defaultElevation = 3.dp),
+                        colors = CardDefaults.elevatedCardColors(
+                            containerColor = MaterialTheme.colorScheme.surface
+                        )
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(12.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
                             val isDotsAndBoxes = selectedGameId == DotsAndBoxesConstants.GAME_ID
                             val isSpy = selectedGameId == SpyConstants.GAME_ID
                             val isMafia = selectedGameId == MafiaConstants.GAME_ID

@@ -1,0 +1,218 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="360dp"
+    android:height="240dp"
+    android:viewportWidth="360"
+    android:viewportHeight="240">
+
+    <!-- Deep velvet theater stage backdrop -->
+    <path android:pathData="M0,0h360v240h-360z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:type="linear"
+                android:startX="180"
+                android:startY="0"
+                android:endX="180"
+                android:endY="240">
+                <item android:offset="0" android:color="#FF240914" />
+                <item android:offset="0.55" android:color="#FF3B0E1E" />
+                <item android:offset="1" android:color="#FF16060D" />
+            </gradient>
+        </aapt:attr>
+    </path>
+
+    <!-- Warm golden overhead spotlight cone -->
+    <path android:pathData="M140,0 L220,0 L306,240 L54,240 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:type="linear"
+                android:startX="180"
+                android:startY="0"
+                android:endX="180"
+                android:endY="235">
+                <item android:offset="0" android:color="#66F8D27A" />
+                <item android:offset="0.45" android:color="#2EDBA241" />
+                <item android:offset="1" android:color="#08DBA241" />
+            </gradient>
+        </aapt:attr>
+    </path>
+
+    <!-- Subtle circular stage spotlight halo -->
+    <path android:pathData="M180,38 A82,82 0 1,1 179.9,38 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:type="radial"
+                android:centerX="180"
+                android:centerY="120"
+                android:gradientRadius="82">
+                <item android:offset="0" android:color="#33FFE29A" />
+                <item android:offset="0.65" android:color="#16D49735" />
+                <item android:offset="1" android:color="#00000000" />
+            </gradient>
+        </aapt:attr>
+    </path>
+
+    <!-- Stage floor ellipse -->
+    <path
+        android:fillColor="#4D1A060E"
+        android:pathData="M24,226 C64,196 296,196 336,226 L360,240 L0,240 Z" />
+    <path
+        android:fillColor="#33F4C96B"
+        android:pathData="M78,220 C112,202 248,202 282,220 C246,232 114,232 78,220 Z" />
+
+    <!-- Left velvet curtain drape -->
+    <path android:pathData="M0,0 L74,0 C58,64 62,130 82,240 L0,240 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:type="linear"
+                android:startX="0"
+                android:startY="120"
+                android:endX="82"
+                android:endY="120">
+                <item android:offset="0" android:color="#FF4C0D20" />
+                <item android:offset="0.5" android:color="#FF781530" />
+                <item android:offset="1" android:color="#FF2E0712" />
+            </gradient>
+        </aapt:attr>
+    </path>
+    <path
+        android:fillColor="#26000000"
+        android:pathData="M24,0 C16,74 20,148 34,240 L44,240 C30,148 28,74 36,0 Z" />
+    <path
+        android:fillColor="#28FFFFFF"
+        android:pathData="M56,0 C46,66 48,132 62,240 L67,240 C54,132 52,66 62,0 Z" />
+    <!-- Left curtain gold tieback -->
+    <path
+        android:fillColor="#FFDCA64B"
+        android:pathData="M0,128 C28,138 50,136 68,124 L66,134 C46,147 22,147 0,138 Z" />
+
+    <!-- Right velvet curtain drape -->
+    <path android:pathData="M360,0 L286,0 C302,64 298,130 278,240 L360,240 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:type="linear"
+                android:startX="360"
+                android:startY="120"
+                android:endX="278"
+                android:endY="120">
+                <item android:offset="0" android:color="#FF4C0D20" />
+                <item android:offset="0.5" android:color="#FF781530" />
+                <item android:offset="1" android:color="#FF2E0712" />
+            </gradient>
+        </aapt:attr>
+    </path>
+    <path
+        android:fillColor="#26000000"
+        android:pathData="M336,0 C344,74 340,148 326,240 L316,240 C330,148 332,74 324,0 Z" />
+    <path
+        android:fillColor="#28FFFFFF"
+        android:pathData="M304,0 C314,66 312,132 298,240 L293,240 C306,132 308,66 298,0 Z" />
+    <!-- Right curtain gold tieback -->
+    <path
+        android:fillColor="#FFDCA64B"
+        android:pathData="M360,128 C332,138 310,136 292,124 L294,134 C314,147 338,147 360,138 Z" />
+
+    <!-- Top theater valance scallops -->
+    <path
+        android:fillColor="#FF5A0F24"
+        android:pathData="M0,0 L360,0 L360,28 C332,48 300,48 270,28 C240,48 210,48 180,26 C150,48 120,48 90,28 C60,48 28,48 0,28 Z" />
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#FFDFA84C"
+        android:strokeWidth="2.5"
+        android:pathData="M0,28 C28,48 60,48 90,28 C120,48 150,48 180,26 C210,48 240,48 270,28 C300,48 332,48 360,28" />
+
+    <!-- Left silhouette mask (quiet expressive mime) -->
+    <group
+        android:pivotX="146"
+        android:pivotY="126"
+        android:rotation="-12">
+        <path
+            android:fillColor="#FF1C1826"
+            android:strokeColor="#FFDDA84C"
+            android:strokeWidth="2.5"
+            android:pathData="M114,82 C134,76 158,76 176,82 C178,120 166,154 146,168 C126,154 112,120 114,82 Z" />
+        <!-- Eyebrows & closed expressive eyes -->
+        <path
+            android:fillColor="#00000000"
+            android:strokeColor="#FFF6DF9E"
+            android:strokeWidth="2.8"
+            android:strokeLineCap="round"
+            android:pathData="M126,112 C132,106 138,106 142,112" />
+        <path
+            android:fillColor="#00000000"
+            android:strokeColor="#FFF6DF9E"
+            android:strokeWidth="2.8"
+            android:strokeLineCap="round"
+            android:pathData="M150,112 C154,106 160,106 166,112" />
+        <!-- Mime diamond tear mark -->
+        <path
+            android:fillColor="#FFDDA84C"
+            android:pathData="M134,119 L137,125 L134,131 L131,125 Z" />
+        <!-- Surprised quiet mouth -->
+        <path
+            android:fillColor="#FF3D1020"
+            android:strokeColor="#FFF6DF9E"
+            android:strokeWidth="2"
+            android:pathData="M136,142 C142,138 150,138 156,142 C152,150 140,150 136,142 Z" />
+    </group>
+
+    <!-- Right ivory comedy/pantomime mask -->
+    <group
+        android:pivotX="214"
+        android:pivotY="118"
+        android:rotation="11">
+        <path
+            android:fillColor="#FFFFF5DF"
+            android:strokeColor="#FF8E5B12"
+            android:strokeWidth="2.2"
+            android:pathData="M182,72 C202,66 226,66 246,72 C248,112 234,148 214,162 C194,148 180,112 182,72 Z" />
+        <!-- Happy arched eyes -->
+        <path
+            android:fillColor="#00000000"
+            android:strokeColor="#FF3B0E1E"
+            android:strokeWidth="3"
+            android:strokeLineCap="round"
+            android:pathData="M194,104 C199,98 205,98 209,104" />
+        <path
+            android:fillColor="#00000000"
+            android:strokeColor="#FF3B0E1E"
+            android:strokeWidth="3"
+            android:strokeLineCap="round"
+            android:pathData="M219,104 C223,98 229,98 234,104" />
+        <!-- Joyful wide smile -->
+        <path
+            android:fillColor="#FF7C1630"
+            android:pathData="M196,125 C206,130 222,130 232,125 C228,141 200,141 196,125 Z" />
+        <!-- Cheek highlights -->
+        <path
+            android:fillColor="#33D94E67"
+            android:pathData="M190,116 A5,4 0 1,1 189.9,116 Z" />
+        <path
+            android:fillColor="#33D94E67"
+            android:pathData="M238,116 A5,4 0 1,1 237.9,116 Z" />
+    </group>
+
+    <!-- Subtle golden stage sparkles -->
+    <path
+        android:fillColor="#CCE9BD63"
+        android:pathData="M108,68 L110,74 L116,76 L110,78 L108,84 L106,78 L100,76 L106,74 Z" />
+    <path
+        android:fillColor="#CCF5D78A"
+        android:pathData="M258,56 L259.5,60.5 L264,62 L259.5,63.5 L258,68 L256.5,63.5 L252,62 L256.5,60.5 Z" />
+    <path
+        android:fillColor="#99E9BD63"
+        android:pathData="M266,158 L267.2,161.2 L270.4,162.4 L267.2,163.6 L266,166.8 L264.8,163.6 L261.6,162.4 L264.8,161.2 Z" />
+    <path
+        android:fillColor="#99E9BD63"
+        android:pathData="M96,168 L97.2,171.2 L100.4,172.4 L97.2,173.6 L96,176.8 L94.8,173.6 L91.6,172.4 L94.8,171.2 Z" />
+
+    <!-- Subtle golden spotlight ring arc representing timed party action -->
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#66F7D57E"
+        android:strokeWidth="2"
+        android:strokeLineCap="round"
+        android:pathData="M126,184 C158,198 202,198 234,184" />
+</vector>
