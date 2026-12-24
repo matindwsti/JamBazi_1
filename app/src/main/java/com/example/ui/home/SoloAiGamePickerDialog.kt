@@ -56,7 +56,8 @@ data class SoloAiGameOption(
     val titleFa: String,
     val playerCountFa: String,
     val descriptionFa: String,
-    val icon: ImageVector
+    val icon: ImageVector,
+    val allowedPlayerCounts: Set<Int> = setOf(2, 3, 4)
 )
 
 val SOLO_AI_GAME_OPTIONS: List<SoloAiGameOption> = listOf(
@@ -79,7 +80,8 @@ val SOLO_AI_GAME_OPTIONS: List<SoloAiGameOption> = listOf(
         titleFa = "چهاربرگ",
         playerCountFa = "۲ یا ۴ نفره",
         descriptionFa = "پاسور کلاسیک ایرانی با سور و امتیاز ۶۴",
-        icon = Icons.Filled.ViewCarousel
+        icon = Icons.Filled.ViewCarousel,
+        allowedPlayerCounts = setOf(2, 4)
     ),
     SoloAiGameOption(
         gameId = HaftKhabisConstants.GAME_ID,

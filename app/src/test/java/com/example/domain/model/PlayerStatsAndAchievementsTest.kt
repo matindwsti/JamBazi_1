@@ -1,6 +1,17 @@
 package com.example.domain.model
 
 import com.example.data.repository.InMemoryAppPreferencesRepository
+import com.example.game.core.GameParticipantSnapshot
+import com.example.game.core.PlayerMatchStanding
+import com.example.game.dotsandboxes.DotsAndBoxesConfig
+import com.example.game.dotsandboxes.DotsAndBoxesConstants
+import com.example.game.dotsandboxes.DotsAndBoxesMatchState
+import com.example.game.dotsandboxes.DotsAndBoxesPhase
+import com.example.governance.ParticipantStatus
+import com.example.governance.PlayerId
+import com.example.security.PeerId
+import com.example.session.CompletedMatchRecordExtractor
+import com.example.session.LiveSessionUiSnapshot
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
@@ -68,9 +79,11 @@ class PlayerStatsAndAchievementsTest {
 
         val stats = archive.computeStats()
         assertEquals(5, stats.totalMatches)
-        assertEquals(4, stats.totalWins)
-        assertEquals(80, stats.winRatePercent)
-        assertEquals(1, stats.currentWinStreak)
+        assertEquals(4, stats.personalMatchesCount)
+        assertEquals(1, stats.groupMatchesCount)
+        assertEquals(3, stats.totalWins)
+        assertEquals(75, stats.winRatePercent)
+        assertEquals(0, stats.currentWinStreak)
         assertEquals(3, stats.bestWinStreak)
         assertEquals("hokm", stats.favoriteGameId)
         assertEquals(3, stats.uniqueGamesPlayedCount)
@@ -80,8 +93,124 @@ class PlayerStatsAndAchievementsTest {
 
         val hokmStat = stats.perGameStats["hokm"]!!
         assertEquals(3, hokmStat.played)
+        assertEquals(3, hokmStat.personalPlayed)
+        assertEquals(0, hokmStat.groupPlayed)
         assertEquals(2, hokmStat.wins)
         assertEquals(67, hokmStat.winRatePercent)
+
+        val menschStat = stats.perGameStats["mensch"]!!
+        assertEquals(1, menschStat.played)
+        assertEquals(0, menschStat.personalPlayed)
+        assertEquals(1, menschStat.groupPlayed)
+        assertEquals(0, menschStat.wins)
+    }
+
+    @Test
+    fun passAndPlayExtraction_firstMiddleAndLastWinnerNeverPollutePersonalStats() {
+        val ids = listOf(PlayerId("pnp_0"), PlayerId("pnp_1"), PlayerId("pnp_2"))
+        val names = mapOf(
+            ids[0] to "سارا",
+            ids[1] to "علی",
+            ids[2] to "نگار"
+        )
+
+        fun finishedSnapshot(winnerIndex: Int): LiveSessionUiSnapshot {
+            val standings = ids.mapIndexed { idx, pid ->
+                PlayerMatchStanding(
+                    playerId = pid,
+                    rank = if (idx == winnerIndex) 1 else 2,
+                    totalScore = if (idx == winnerIndex) 9 else 3
+                )
+            }
+            val participants = ids.mapIndexed { idx, pid ->
+                pid to GameParticipantSnapshot(
+                    playerId = pid,
+                    displayName = names.getValue(pid),
+                    joinOrder = idx.toLong(),
+                    status = ParticipantStatus.ACTIVE
+                )
+            }.toMap()
+            val state = DotsAndBoxesMatchState(
+                config = DotsAndBoxesConfig(dotsRows = 4, dotsCols = 4),
+                phase = DotsAndBoxesPhase.MATCH_FINISHED,
+                participants = participants,
+                turnOrder = ids,
+                currentTurnPlayerId = null,
+                horizontalEdges = List(4) { List(3) { null } },
+                verticalEdges = List(3) { List(4) { null } },
+                boxOwners = List(3) { List(3) { null } },
+                scores = ids.associateWith { if (it == ids[winnerIndex]) 9 else 3 },
+                standings = standings
+            )
+            return LiveSessionUiSnapshot(
+                localPeerId = PeerId("peer_local"),
+                localPlayerId = ids.first(),
+                activeDotsAndBoxesState = state
+            )
+        }
+
+        // Seed 1 personal win + 1 personal loss baseline (50%, streak 0).
+        var archive = PlayerStatsArchive()
+        archive = archive.record(
+            PlayerMatchRecord("solo_loss", "hokm", MatchPlayMode.SOLO_AI, false, "ربات", 4, BotDifficulty.MEDIUM, 10L)
+        ).first
+        archive = archive.record(
+            PlayerMatchRecord("solo_win", "uno", MatchPlayMode.SOLO_AI, true, "من", 4, BotDifficulty.EASY, 20L)
+        ).first
+
+        // First, middle, and last player win in Pass-and-Play!
+        val expectedWinners = listOf("سارا", "علی", "نگار")
+        expectedWinners.forEachIndexed { winnerIdx, expectedWinnerName ->
+            val extracted = CompletedMatchRecordExtractor.extractPassAndPlayMatchRecord(
+                matchId = "pnp:dnb:$winnerIdx",
+                gameId = DotsAndBoxesConstants.GAME_ID,
+                snapshot = finishedSnapshot(winnerIdx),
+                playerNames = names,
+                orderedPlayerIds = ids,
+                completedAtEpochMs = 30L + winnerIdx
+            )!!
+            assertEquals(MatchOutcomeAttribution.GROUP_SHARED, extracted.attribution)
+            assertTrue(extracted.isSharedGroupMatch)
+            assertFalse(extracted.didLocalPlayerWin)
+            assertFalse(extracted.isPersonalWin)
+            assertEquals(expectedWinnerName, extracted.winnerDisplayName)
+            assertEquals(listOf("سارا", "علی", "نگار"), extracted.participantNames)
+            assertEquals(3, extracted.playerCount)
+            archive = archive.record(extracted).first
+        }
+
+        val stats = archive.computeStats()
+        assertEquals(5, stats.totalMatches)
+        assertEquals(2, stats.personalMatchesCount)
+        assertEquals(3, stats.groupMatchesCount)
+        assertEquals(1, stats.totalWins)
+        assertEquals(50, stats.winRatePercent)
+        // Personal streak from solo_win is NEITHER incremented NOR broken by group games!
+        assertEquals(1, stats.currentWinStreak)
+        assertEquals(1, stats.bestWinStreak)
+        assertEquals(3, stats.passAndPlayMatchesCount)
+
+        val achievements = archive.computeAchievements(stats).associateBy { it.id }
+        assertTrue(achievements.getValue(JamBaziAchievementId.PARTY_HOST).isUnlocked)
+        assertEquals(3, achievements.getValue(JamBaziAchievementId.PARTY_HOST).current)
+
+        // When ONLY Pass-and-Play matches exist, FIRST_VICTORY stays locked!
+        var groupOnly = PlayerStatsArchive()
+        expectedWinners.forEachIndexed { idx, _ ->
+            val rec = CompletedMatchRecordExtractor.extractPassAndPlayMatchRecord(
+                matchId = "pnp:only:$idx",
+                gameId = DotsAndBoxesConstants.GAME_ID,
+                snapshot = finishedSnapshot(idx),
+                playerNames = names,
+                orderedPlayerIds = ids,
+                completedAtEpochMs = 100L + idx
+            )!!
+            groupOnly = groupOnly.record(rec).first
+        }
+        val groupStats = groupOnly.computeStats()
+        assertEquals(0, groupStats.totalWins)
+        assertEquals(0, groupStats.winRatePercent)
+        assertFalse(groupOnly.computeAchievements(groupStats).first { it.id == JamBaziAchievementId.FIRST_VICTORY }.isUnlocked)
     }
 
     @Test
@@ -96,7 +225,8 @@ class PlayerStatsAndAchievementsTest {
                 winnerDisplayName = "تیم «مافیا»",
                 playerCount = 7,
                 botDifficulty = null,
-                completedAtEpochMs = 1_700_000_000_000L
+                completedAtEpochMs = 1_700_000_000_000L,
+                participantNames = listOf("سارا", "علی", "نگار")
             )
         ).first
         archive = archive.record(
@@ -116,9 +246,53 @@ class PlayerStatsAndAchievementsTest {
         val decoded = PlayerStatsArchiveJsonCodec.decode(encoded)
         assertEquals(archive, decoded)
 
+        // Legacy JSON missing "at" and "pn" decodes safely with Pass-and-Play healed as GROUP_SHARED.
+        val legacyRecordsJson = """{"v":1,"c":{},"r":[""" +
+            """{"id":"old_pnp","g":"mensch","md":"PASS_AND_PLAY","win":true,"wn":"الهام","pc":4,"bd":null,"ts":100},""" +
+            """{"id":"old_solo","g":"hokm","md":"SOLO_AI","win":true,"wn":"من","pc":4,"bd":"HARD","ts":200}""" +
+            """]}"""
+        val legacyDecoded = PlayerStatsArchiveJsonCodec.decode(legacyRecordsJson)
+        val oldPnp = legacyDecoded.records.first { it.matchId == "old_pnp" }
+        val oldSolo = legacyDecoded.records.first { it.matchId == "old_solo" }
+        assertEquals(MatchOutcomeAttribution.GROUP_SHARED, oldPnp.attribution)
+        assertFalse(oldPnp.didLocalPlayerWin)
+        assertTrue(oldPnp.participantNames.isEmpty())
+        assertEquals(MatchOutcomeAttribution.PERSONAL_WIN, oldSolo.attribution)
+        assertTrue(oldSolo.isPersonalWin)
+
         assertTrue(PlayerStatsArchiveJsonCodec.decode("").records.isEmpty())
         assertTrue(PlayerStatsArchiveJsonCodec.decode("{not-valid-json").records.isEmpty())
         assertNull(PlayerStatsArchiveJsonCodec.decode("null").computeStats().favoriteGameId)
+    }
+
+    @Test
+    fun achievements_allEightRespectExactTargetMinusOneAndTargetBoundaries() {
+        assertEquals("ثبت اولین پیروزی", JamBaziAchievementId.FIRST_VICTORY.descriptionFa)
+
+        fun progressFor(id: JamBaziAchievementId, stats: PlayerProfileStats): AchievementProgress =
+            PlayerStatsEngine.computeAchievements(stats).first { it.id == id }
+
+        val cases: List<Pair<JamBaziAchievementId, (Int) -> PlayerProfileStats>> = listOf(
+            JamBaziAchievementId.FIRST_VICTORY to { v -> PlayerProfileStats(totalWins = v) },
+            JamBaziAchievementId.WIN_STREAK_3 to { v -> PlayerProfileStats(bestWinStreak = v) },
+            JamBaziAchievementId.ALL_ROUNDER to { v -> PlayerProfileStats(uniqueGamesPlayedCount = v) },
+            JamBaziAchievementId.PARTY_HOST to { v -> PlayerProfileStats(passAndPlayMatchesCount = v) },
+            JamBaziAchievementId.HARD_AI_SLAYER to { v -> PlayerProfileStats(hardBotWinsCount = v) },
+            JamBaziAchievementId.CARD_MASTER to { v -> PlayerProfileStats(cardGameWinsCount = v) },
+            JamBaziAchievementId.SOCIAL_DETECTIVE to { v -> PlayerProfileStats(socialDetectiveMatchesCount = v) },
+            JamBaziAchievementId.VETERAN_PLAYER to { v -> PlayerProfileStats(totalMatches = v) }
+        )
+
+        assertEquals(JamBaziAchievementId.entries.size, cases.size)
+        for ((id, builder) in cases) {
+            val below = progressFor(id, builder(id.target - 1))
+            assertFalse("Expected $id locked at target - 1", below.isUnlocked)
+            assertEquals(id.target - 1, below.current)
+
+            val exact = progressFor(id, builder(id.target))
+            assertTrue("Expected $id unlocked at target", exact.isUnlocked)
+            assertEquals(id.target, exact.current)
+        }
     }
 
     @Test
@@ -179,7 +353,10 @@ class PlayerStatsAndAchievementsTest {
         val roundTripped = PlayerStatsArchiveJsonCodec.decode(PlayerStatsArchiveJsonCodec.encode(archive))
         val stats = roundTripped.computeStats()
         assertEquals(215, stats.totalMatches)
-        assertEquals(11, stats.totalWins)
+        // Odd indices <= 10 (1,3,5,7,9) plus 215 are SOLO_AI personal wins = 6; even indices are PASS_AND_PLAY group matches.
+        assertEquals(6, stats.totalWins)
+        assertEquals(108, stats.personalMatchesCount)
+        assertEquals(107, stats.groupMatchesCount)
         assertEquals(2, stats.uniqueGamesPlayedCount)
         assertEquals(1, stats.hardBotWinsCount)
         assertEquals(107, stats.passAndPlayMatchesCount)

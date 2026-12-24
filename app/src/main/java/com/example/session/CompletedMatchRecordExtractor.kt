@@ -2,6 +2,7 @@ package com.example.session
 
 import com.example.core.gameapi.GameRegistry
 import com.example.domain.model.BotDifficulty
+import com.example.domain.model.MatchOutcomeAttribution
 import com.example.domain.model.MatchPlayMode
 import com.example.domain.model.PartyMatchPlayerRecord
 import com.example.domain.model.PartyMatchRecord
@@ -145,12 +146,19 @@ object CompletedMatchRecordExtractor {
             winnerDisplayName = winnerDisplayName,
             playerCount = standings.size.coerceAtLeast(1),
             botDifficulty = if (mode == MatchPlayMode.SOLO_AI) activeBotDifficulty else null,
-            completedAtEpochMs = completedAtEpochMs
+            completedAtEpochMs = completedAtEpochMs,
+            attribution = if (didLocalWin) {
+                MatchOutcomeAttribution.PERSONAL_WIN
+            } else {
+                MatchOutcomeAttribution.PERSONAL_LOSS
+            }
         )
     }
 
     /**
-     * استخراج رکورد یکپارچه بازیکن از یک نشست Pass-and-Play پایان‌یافته.
+     * استخراج رکورد یکپارچه دورهمی از یک نشست Pass-and-Play پایان‌یافته.
+     * این مسابقات به صورت گروهی ([MatchOutcomeAttribution.GROUP_SHARED]) ثبت می‌شوند تا
+     * نرخ برد، نوار پیروزی و دستاوردهای برد شخصی مالک دستگاه را دستکاری نکنند.
      */
     fun extractPassAndPlayMatchRecord(
         matchId: String,
@@ -163,10 +171,8 @@ object CompletedMatchRecordExtractor {
         val extracted = extractGameStandings(snapshot)
         val standings = extracted?.second.orEmpty()
         val participants = extracted?.third.orEmpty()
-        val localOwnerId = orderedPlayerIds.firstOrNull()
 
         val winners = standings.filter { it.rank == 1 }
-        val didOwnerWin = localOwnerId != null && winners.any { it.playerId == localOwnerId }
         val winnerDisplayName = when {
             winners.isNotEmpty() -> winners.map { st ->
                 playerNames[st.playerId]
@@ -178,16 +184,32 @@ object CompletedMatchRecordExtractor {
             else -> "—"
         }.ifBlank { "—" }
 
+        val resolvedParticipants = when {
+            orderedPlayerIds.isNotEmpty() -> orderedPlayerIds.mapNotNull { id ->
+                (playerNames[id] ?: participants[id]?.displayName ?: id.value)
+                    .trim()
+                    .takeIf { it.isNotEmpty() }
+            }
+            standings.isNotEmpty() -> standings.mapNotNull { st ->
+                (playerNames[st.playerId] ?: participants[st.playerId]?.displayName ?: st.playerId.value)
+                    .trim()
+                    .takeIf { it.isNotEmpty() }
+            }
+            else -> emptyList()
+        }.distinct()
+
         val resolvedCount = maxOf(standings.size, orderedPlayerIds.size, 1)
         return PlayerMatchRecord(
             matchId = matchId,
             gameId = gameId,
             mode = MatchPlayMode.PASS_AND_PLAY,
-            didLocalPlayerWin = didOwnerWin,
+            didLocalPlayerWin = false,
             winnerDisplayName = winnerDisplayName,
             playerCount = resolvedCount,
             botDifficulty = null,
-            completedAtEpochMs = completedAtEpochMs
+            completedAtEpochMs = completedAtEpochMs,
+            attribution = MatchOutcomeAttribution.GROUP_SHARED,
+            participantNames = resolvedParticipants
         )
     }
 

@@ -87,10 +87,17 @@
 - کامپایل بسته دیباگ و اجرای آزمون‌ها (ویندوز): `gradlew.bat :app:assembleDebug :app:testDebugUnitTest :app:lintDebug --console=plain`
 - بررسی Release در CI بدون keystore انتشار: `./gradlew :app:compileReleaseKotlin :app:compileReleaseJavaWithJavac :app:mergeDexRelease :app:lintVitalRelease --console=plain`
 
-### ۲.۱ وضعیت به‌روز مجموعه آزمون مخزن (هم‌گام با `docs/PROJECT_STATUS.md` — فازهای ۲۵ تا ۳۷C)
-- شمارش واقعی فایل‌ها و متدها در مخزن: **۱۳۱ فایل `.kt` تست واحد/Robolectric (`۵۷۰` متد `@Test`؛ ۵۷۰/۵۷۰ موفق در ۱۳۰ suite XML، ۰ خطا، ۰ ناموفق، ۰ ردشده)** + **۱ فایل `androidTest` (`۱` متد `@Test`)**.
-- وضعیت ساخت، Lint و R8: `:app:compileReleaseKotlin` با **۰ خطا و ۰ هشدار**؛ `:app:lintDebug` با **۰ خطا، ۰ بحرانی و ۷۴ هشدار غیربحرانی**؛ `:app:compileReleaseJavaWithJavac`، `:app:mergeDexRelease`، `:app:lintVitalRelease` و `:app:assembleDebug` موفق (**۴۹٬۳۵۲٬۲۵۱ بایت**)؛ اجرای اختیاری `:app:minifyReleaseWithR8 -Pjambazi.enableMinify=true` (فاز ۳۶B) موفق (**`missing_rules.txt` ناموجود**، `mapping.prt` = **۹٬۵۹۱٬۹۹۸ بایت**، تک‌DEX `classes.dex` = **۸٬۷۰۲٬۷۹۲ بایت**).
-- بررسی انیمیشن‌های نامحدود در `app/src/main`: صفر مورد جدید `rememberInfiniteTransition` در فازهای ۲۵ تا ۳۷C (تنها مورد فعال پیشین: `SyncedCountdown.kt:124`).
+### ۲.۱ وضعیت به‌روز مجموعه آزمون مخزن (هم‌گام با `docs/PROJECT_STATUS.md` — فازهای ۲۵ تا ۳۹B)
+- شمارش واقعی فایل‌ها و متدها در مخزن: **۱۳۴ فایل `.kt` تست واحد/Robolectric (`۵۹۷` متد `@Test`؛ ۵۹۷/۵۹۷ موفق در ۱۳۳ suite XML، ۰ خطا، ۰ ناموفق، ۰ ردشده)** + **۱ فایل `androidTest` (`۱` متد `@Test`)**.
+- وضعیت ساخت، Lint و R8: `:app:compileReleaseKotlin` با **۰ خطا و ۰ هشدار**؛ `:app:lintVitalRelease` بدون خطا/هشدار (`No issues found.`)؛ `:app:lintDebug` با **۰ خطا، ۰ بحرانی و ۷۶ هشدار غیربحرانی** (۷۴ پایه + ۲ اطلاعیه `UseTomlInstead`/`NewerVersionAvailable` صرفاً برای `com.google.zxing:core:3.5.3` در `testImplementation`)؛ `:app:compileReleaseJavaWithJavac`، `:app:mergeDexRelease` و `:app:assembleDebug` موفق (**۴۹٬۲۰۰٬۱۰۲ بایت**)؛ اجرای اختیاری `:app:minifyReleaseWithR8 -Pjambazi.enableMinify=true` (فاز ۳۶B) موفق (**`missing_rules.txt` ناموجود**، `mapping.prt` = **۹٬۵۹۱٬۹۹۸ بایت**، تک‌DEX `classes.dex` = **۸٬۷۰۲٬۷۹۲ بایت**).
+- بررسی انیمیشن‌های نامحدود در فازهای ۳۹A و ۳۹B: صفر مورد `rememberInfiniteTransition` افزوده‌شده در `ui/tournament/*`، `HomeScreen.kt`، `PassAndPlayHostScreen.kt` و `AppRoot.kt`.
+- مجموعه‌های جدید فازهای ۳۹A و ۳۹B («جام دورهمی»):
+  - `PartyTournamentEngineTest` (**۱۰/۱۰ موفق**؛ سازگاری دقیق ظرفیت بازیکنان با `PASS_AND_PLAY_GAME_SPECS`، ترکیب تصادفی با بذر کنترل‌شده، امتیازدهی و رتبه‌بندی مراحل، رفت‌وبرگشت سریال‌سازی و بازیابی ایمن آرشیو DataStore)
+  - `PartyTournamentUiRobolectricTest` (**۵/۵ موفق**؛ بنر ورود صفحه خانه و نشان تورنمنت فعال، راه‌اندازی تورنمنت جدید، هاب و سکوی قهرمانی و بازگشت/ثبت خودکار و دستی نتیجه مرحله از Pass-and-Play با `semantics(mergeDescendants = true)`)
+- مجموعه‌های جدید و گسترش‌یافته فازهای ۳۸A و ۳۸B:
+  - `AndroidKeyStoreIdentityStoreRobolectricTest` (**۱۰/۱۰ موفق**؛ افزودن ۴ آزمون: نبود ارائه‌دهنده `AndroidKeyStore`، خطای `deleteEntry` و تشخیص alias یتیم خاموش، حذف سخت‌افزاری موفق و مشاهده پاک روی نمونه تازه، و اجرای `*OffMain` روی `ioDispatcher`)
+  - `RoomInviteQrZxingTest` (**۳/۳ موفق**؛ تأیید مستقل کدگذار بدون وابستگی تولیدی توسط `ZXing 3.5.3` برای کدهای فشرده `JB1-...`، متن UTF-8 فارسی و آدرس‌های مستقیم LAN با برابری دقیق رشته‌ای و بایتی)
+  - پوشش هدفمند فاز ۳۸A (**۵۵/۵۵ موفق**): `PlayerStatsAndAchievementsTest` (**۹/۹**)، `PlayerProfileAndStatsRobolectricTest` (**۴/۴**)، `PassAndPlayTimersAndViewModelTest` (**۸/۸**)، `PassAndPlayExpandedGamesTest` (**۶/۶**)، `PassAndPlayUiRobolectricTest` (**۷/۷**)، `PartyOrganizerModelsTest` (**۶/۶**)، `PartyOrganizerRobolectricTest` (**۴/۴**) و `HomeShellRobolectricTest` (**۱۱/۱۱**).
 - مجموعه‌های جدید و گسترش‌یافته فاز ۳۷C (گسترش Pass-and-Play به ۱۰ بازی):
   - `PassAndPlayExpandedGamesTest` (**۶/۶ موفق**؛ کدنیمز ۴..۱۰ نفر و `null` کلید در `OPERATIVE_GUESS`، اونو ۲..۸ نفر و بازماندن همان صندلی پس از اعلام اونو، هفت خبیث ۲..۶ نفر، و اعتبارسنجی دقیق ۲/۴ نفره و رد ۳ نفره در چهاربرگ)
   - `PassAndPlayUiRobolectricTest` (**۷/۷ موفق**؛ پرده حریم خصوصی و ورود به صفحات واقعی کدنیمز/اونو/هفت خبیث/چهاربرگ، پرش بین ۲ و ۴ در `PassAndPlaySetupSheet` چهاربرگ و نمایش `game_detail_pass_and_play_button` برای کدنیمز و اونو)

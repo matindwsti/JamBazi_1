@@ -19,9 +19,14 @@ import com.google.crypto.tink.integration.android.AndroidKeystoreKmsClient
 import com.google.crypto.tink.subtle.Ed25519Sign
 import java.security.KeyPairGenerator
 import java.security.KeyStore
+import java.security.KeyStoreException
+import java.security.NoSuchProviderException
 import java.security.SecureRandom
 import java.security.Signature
 import java.security.spec.ECGenParameterSpec
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 /**
  * فراهم‌کننده کلید اصلی AEAD برای پیچیدن (wrapping) کلیدهای Ed25519 در حال سکون.
@@ -46,6 +51,55 @@ class AndroidKeyStoreMasterAeadProvider : MasterKeyAeadProvider {
 }
 
 /**
+ * ارائه‌دهنده باز کردن `KeyStore` سخت‌افزاری اندروید برای جداسازی منطق حذف/بررسی از محیط آزمون JVM.
+ */
+fun interface AndroidKeyStoreProvider {
+    fun open(): KeyStore
+}
+
+/**
+ * پیاده‌سازی پیش‌فرض تولیدی برای باز کردن `AndroidKeyStore`.
+ */
+object DefaultAndroidKeyStoreProvider : AndroidKeyStoreProvider {
+    override fun open(): KeyStore =
+        KeyStore.getInstance(AndroidKeyStoreIdentityStore.ANDROID_KEYSTORE_PROVIDER).apply { load(null) }
+}
+
+/**
+ * نتیجه صریح عملیات حذف کلید هویت یا جفت‌کلید HPKE:
+ * - [Deleted]: حذف متادیتا (و در صورت وجود، ورودی سخت‌افزاری) با موفقیت تأیید شد.
+ * - [MetadataDeletedKeyStoreUnavailable]: متادیتا به‌صورت هم‌گام حذف شد اما ارائه‌دهنده
+ *   `AndroidKeyStore` در این محیط در دسترس نیست (مانند JVM/Robolectric بدون TEE).
+ * - [MetadataDeleteFailed]: ذخیره هم‌گام (`commit()`) برای پاک‌سازی متادیتا ناموفق بود.
+ * - [HardwareDeleteFailed]: ارائه‌دهنده `AndroidKeyStore` در دسترس بوده اما حذف یا بررسی
+ *   ورودی سخت‌افزاری ناموفق بوده یا alias پس از حذف همچنان باقی مانده است (وضعیت alias یتیم).
+ */
+sealed interface KeyDeletionResult {
+    val alias: String
+
+    data class Deleted(
+        override val alias: String,
+        val hardwareEntryRemoved: Boolean
+    ) : KeyDeletionResult
+
+    data class MetadataDeletedKeyStoreUnavailable(
+        override val alias: String,
+        val cause: Throwable
+    ) : KeyDeletionResult
+
+    data class MetadataDeleteFailed(
+        override val alias: String
+    ) : KeyDeletionResult
+
+    data class HardwareDeleteFailed(
+        override val alias: String,
+        val keystoreAlias: String,
+        val aliasStillPresent: Boolean,
+        val cause: Throwable? = null
+    ) : KeyDeletionResult
+}
+
+/**
  * آداپتور تولیدی اندروید برای [KeyStoreBackend] با ایزوله‌سازی کامل از موتور خالص `com.example.security`:
  *
  * 1. **حالت `ECDSA_P256` (هم‌راستا با `docs/PHASES.md` و `docs/ARCHITECTURE.md`):**
@@ -62,7 +116,9 @@ class AndroidKeyStoreIdentityStore(
     private val prefsName: String = DEFAULT_PREFS_NAME,
     private val masterKeyAlias: String = DEFAULT_MASTER_KEY_ALIAS,
     private val masterAeadProvider: MasterKeyAeadProvider = AndroidKeyStoreMasterAeadProvider(),
-    private val secureRandom: SecureRandom = SecureRandom()
+    private val secureRandom: SecureRandom = SecureRandom(),
+    private val keyStoreProvider: AndroidKeyStoreProvider = DefaultAndroidKeyStoreProvider,
+    private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO
 ) : KeyStoreBackend, HpkeKeyStoreBackend {
 
     private val prefs: SharedPreferences =
@@ -102,34 +158,113 @@ class AndroidKeyStoreIdentityStore(
     @Synchronized
     override fun hasIdentity(alias: String): Boolean {
         if (prefs.contains(algKey(alias))) return true
-        return try {
-            val ks = KeyStore.getInstance(ANDROID_KEYSTORE_PROVIDER).apply { load(null) }
-            ks.containsAlias(keystoreAliasFor(alias))
-        } catch (_: Exception) {
-            false
+        return when (val opened = openKeyStore()) {
+            is KeyStoreOpenOutcome.Available -> try {
+                opened.keyStore.containsAlias(keystoreAliasFor(alias))
+            } catch (_: Exception) {
+                false
+            }
+            is KeyStoreOpenOutcome.Unavailable,
+            is KeyStoreOpenOutcome.Failed -> false
         }
     }
 
+    override fun deleteIdentity(alias: String) {
+        when (val result = deleteIdentityWithResult(alias)) {
+            is KeyDeletionResult.Deleted,
+            is KeyDeletionResult.MetadataDeletedKeyStoreUnavailable -> Unit
+            is KeyDeletionResult.MetadataDeleteFailed -> throw IllegalStateException(
+                "Failed to synchronously delete identity metadata for alias '${result.alias}'"
+            )
+            is KeyDeletionResult.HardwareDeleteFailed -> throw IllegalStateException(
+                "Failed to delete AndroidKeyStore entry '${result.keystoreAlias}' for alias '${result.alias}' " +
+                    "(aliasStillPresent=${result.aliasStillPresent})",
+                result.cause
+            )
+        }
+    }
+
+    /**
+     * نسخه صریح و نتیجه-محور [deleteIdentity]:
+     * تفاوت «عدم وجود ارائه‌دهنده AndroidKeyStore» در محیط JVM/Robolectric را از
+     * «خطای واقعی حذف یا باقی‌ماندن alias سخت‌افزاری» تفکیک می‌کند و هرگز در صورت
+     * باقی‌ماندن alias پس از حذف، موفقیت جعلی برنمی‌گرداند.
+     */
     // Synchronous commit() is required so key deletion metadata is flushed to disk immediately
     // before returning; async apply() could leave stale entries across abrupt restarts.
     @SuppressLint("ApplySharedPref")
     @Synchronized
-    override fun deleteIdentity(alias: String) {
+    fun deleteIdentityWithResult(alias: String): KeyDeletionResult {
+        require(alias.isNotBlank()) { "Key alias must not be blank" }
         val committed = prefs.edit()
             .remove(algKey(alias))
             .remove(wrappedSeedKey(alias))
             .remove(pubKey(alias))
             .commit()
-        check(committed) { "Failed to synchronously delete identity metadata for alias '$alias'" }
-        try {
-            val ks = KeyStore.getInstance(ANDROID_KEYSTORE_PROVIDER).apply { load(null) }
-            val ksAlias = keystoreAliasFor(alias)
-            if (ks.containsAlias(ksAlias)) {
-                ks.deleteEntry(ksAlias)
-            }
-        } catch (_: Exception) {
-            // Keystore unavailable (e.g. JVM Robolectric without AndroidKeyStore provider)
+        if (!committed) {
+            return KeyDeletionResult.MetadataDeleteFailed(alias)
         }
+        return deleteHardwareIdentityAlias(alias)
+    }
+
+    private fun deleteHardwareIdentityAlias(alias: String): KeyDeletionResult {
+        val ksAlias = keystoreAliasFor(alias)
+        val keyStore = when (val opened = openKeyStore()) {
+            is KeyStoreOpenOutcome.Available -> opened.keyStore
+            is KeyStoreOpenOutcome.Unavailable -> {
+                return KeyDeletionResult.MetadataDeletedKeyStoreUnavailable(
+                    alias = alias,
+                    cause = opened.cause
+                )
+            }
+            is KeyStoreOpenOutcome.Failed -> {
+                // Provider exists (or failed unexpectedly while opening); fail closed as orphan-unknown.
+                return KeyDeletionResult.HardwareDeleteFailed(
+                    alias = alias,
+                    keystoreAlias = ksAlias,
+                    aliasStillPresent = true,
+                    cause = opened.cause
+                )
+            }
+        }
+
+        val existedBefore = try {
+            keyStore.containsAlias(ksAlias)
+        } catch (ex: Exception) {
+            return KeyDeletionResult.HardwareDeleteFailed(
+                alias = alias,
+                keystoreAlias = ksAlias,
+                aliasStillPresent = true,
+                cause = ex
+            )
+        }
+        if (!existedBefore) {
+            return KeyDeletionResult.Deleted(alias = alias, hardwareEntryRemoved = false)
+        }
+
+        var deleteError: Throwable? = null
+        try {
+            keyStore.deleteEntry(ksAlias)
+        } catch (ex: Exception) {
+            deleteError = ex
+        }
+
+        val aliasStillPresent = try {
+            keyStore.containsAlias(ksAlias)
+        } catch (ex: Exception) {
+            if (deleteError == null) deleteError = ex
+            true
+        }
+
+        if (deleteError != null || aliasStillPresent) {
+            return KeyDeletionResult.HardwareDeleteFailed(
+                alias = alias,
+                keystoreAlias = ksAlias,
+                aliasStillPresent = aliasStillPresent,
+                cause = deleteError
+            )
+        }
+        return KeyDeletionResult.Deleted(alias = alias, hardwareEntryRemoved = true)
     }
 
     @Synchronized
@@ -167,15 +302,73 @@ class AndroidKeyStoreIdentityStore(
         return parsed
     }
 
+    override fun deleteHpkeKeyPair(alias: String) {
+        when (val result = deleteHpkeKeyPairWithResult(alias)) {
+            is KeyDeletionResult.Deleted,
+            is KeyDeletionResult.MetadataDeletedKeyStoreUnavailable -> Unit
+            is KeyDeletionResult.MetadataDeleteFailed -> throw IllegalStateException(
+                "Failed to synchronously delete HPKE keypair metadata for alias '${result.alias}'"
+            )
+            is KeyDeletionResult.HardwareDeleteFailed -> throw IllegalStateException(
+                "Failed to delete HPKE keypair alias '${result.keystoreAlias}' for alias '${result.alias}'",
+                result.cause
+            )
+        }
+    }
+
+    /**
+     * جفت‌کلیدهای HPKE به‌صورت keyset رمزنگاری‌شده با کلید اصلی مشترک AEAD در `SharedPreferences`
+     * ذخیره می‌شوند؛ کلید اصلی مشترک نباید با حذف یک alias تکی پاک شود.
+     */
     // Synchronous commit() is required so deleted HPKE key material cannot reappear on restart.
     @SuppressLint("ApplySharedPref")
     @Synchronized
-    override fun deleteHpkeKeyPair(alias: String) {
+    fun deleteHpkeKeyPairWithResult(alias: String): KeyDeletionResult {
+        require(alias.isNotBlank()) { "HPKE key alias must not be blank" }
         val committed = prefs.edit()
             .remove(hpkeWrappedKey(alias))
             .remove(hpkePubKey(alias))
             .commit()
-        check(committed) { "Failed to synchronously delete HPKE keypair metadata for alias '$alias'" }
+        return if (committed) {
+            KeyDeletionResult.Deleted(alias = alias, hardwareEntryRemoved = false)
+        } else {
+            KeyDeletionResult.MetadataDeleteFailed(alias)
+        }
+    }
+
+    // --- Suspend off-main-thread entry points (keep blocking commit()/KeyStore calls off UI thread) ---
+
+    suspend fun getOrCreateIdentityOffMain(
+        alias: String,
+        algorithm: IdentityKeyAlgorithm = IdentityKeyAlgorithm.ED25519
+    ): DeviceIdentityHandle = withContext(ioDispatcher) {
+        getOrCreateIdentity(alias, algorithm)
+    }
+
+    suspend fun loadIdentityOffMain(alias: String): DeviceIdentityHandle? = withContext(ioDispatcher) {
+        loadIdentity(alias)
+    }
+
+    suspend fun hasIdentityOffMain(alias: String): Boolean = withContext(ioDispatcher) {
+        hasIdentity(alias)
+    }
+
+    suspend fun deleteIdentityOffMain(alias: String): KeyDeletionResult = withContext(ioDispatcher) {
+        deleteIdentityWithResult(alias)
+    }
+
+    suspend fun getOrCreateHpkeKeyPairOffMain(alias: String): PrivatePayloadSealer.HpkeRecipientKeyPair =
+        withContext(ioDispatcher) {
+            getOrCreateHpkeKeyPair(alias)
+        }
+
+    suspend fun loadHpkeKeyPairOffMain(alias: String): PrivatePayloadSealer.HpkeRecipientKeyPair? =
+        withContext(ioDispatcher) {
+            loadHpkeKeyPair(alias)
+        }
+
+    suspend fun deleteHpkeKeyPairOffMain(alias: String): KeyDeletionResult = withContext(ioDispatcher) {
+        deleteHpkeKeyPairWithResult(alias)
     }
 
     private fun createAndWrapEd25519(alias: String): DeviceIdentityHandle {
@@ -259,13 +452,15 @@ class AndroidKeyStoreIdentityStore(
         )
         return HardwareEcdsaIdentityHandle(
             keystoreAlias = ksAlias,
-            publicIdentity = publicIdentity
+            publicIdentity = publicIdentity,
+            keyStoreProvider = keyStoreProvider
         )
     }
 
     private fun loadHardwareBackedEcdsaP256(alias: String): DeviceIdentityHandle? {
+        val opened = openKeyStore()
+        val ks = (opened as? KeyStoreOpenOutcome.Available)?.keyStore ?: return null
         return try {
-            val ks = KeyStore.getInstance(ANDROID_KEYSTORE_PROVIDER).apply { load(null) }
             val ksAlias = keystoreAliasFor(alias)
             val entry = ks.getEntry(ksAlias, null) as? KeyStore.PrivateKeyEntry ?: return null
             val publicIdentity = PeerPublicIdentity.fromPublicKey(
@@ -274,19 +469,55 @@ class AndroidKeyStoreIdentityStore(
             )
             HardwareEcdsaIdentityHandle(
                 keystoreAlias = ksAlias,
-                publicIdentity = publicIdentity
+                publicIdentity = publicIdentity,
+                keyStoreProvider = keyStoreProvider
             )
         } catch (_: Exception) {
             null
         }
     }
 
+    private fun openKeyStore(): KeyStoreOpenOutcome = try {
+        KeyStoreOpenOutcome.Available(keyStoreProvider.open())
+    } catch (ex: NoSuchProviderException) {
+        KeyStoreOpenOutcome.Unavailable(ex)
+    } catch (ex: KeyStoreException) {
+        if (isProviderMissing(ex)) {
+            KeyStoreOpenOutcome.Unavailable(ex)
+        } else {
+            KeyStoreOpenOutcome.Failed(ex)
+        }
+    } catch (ex: Exception) {
+        KeyStoreOpenOutcome.Failed(ex)
+    }
+
+    private fun isProviderMissing(error: Throwable): Boolean {
+        var current: Throwable? = error
+        while (current != null) {
+            if (current is NoSuchProviderException) return true
+            // JDK KeyStore.getInstance("AndroidKeyStore") wraps NoSuchAlgorithmException in
+            // KeyStoreException when no provider registers the AndroidKeyStore type (JVM/Robolectric).
+            if (current is java.security.NoSuchAlgorithmException && error is KeyStoreException) {
+                return true
+            }
+            current = current.cause
+        }
+        return false
+    }
+
+    private sealed interface KeyStoreOpenOutcome {
+        data class Available(val keyStore: KeyStore) : KeyStoreOpenOutcome
+        data class Unavailable(val cause: Throwable) : KeyStoreOpenOutcome
+        data class Failed(val cause: Throwable) : KeyStoreOpenOutcome
+    }
+
     private class HardwareEcdsaIdentityHandle(
         private val keystoreAlias: String,
-        override val publicIdentity: PeerPublicIdentity
+        override val publicIdentity: PeerPublicIdentity,
+        private val keyStoreProvider: AndroidKeyStoreProvider
     ) : DeviceIdentityHandle {
         override fun sign(data: ByteArray): ByteArray {
-            val ks = KeyStore.getInstance(ANDROID_KEYSTORE_PROVIDER).apply { load(null) }
+            val ks = keyStoreProvider.open()
             val entry = ks.getEntry(keystoreAlias, null) as KeyStore.PrivateKeyEntry
             val signature = Signature.getInstance("SHA256withECDSA")
             signature.initSign(entry.privateKey)
@@ -311,6 +542,6 @@ class AndroidKeyStoreIdentityStore(
     companion object {
         const val DEFAULT_PREFS_NAME: String = "jambazi_encrypted_identity_store"
         const val DEFAULT_MASTER_KEY_ALIAS: String = "jambazi_identity_master_aead_v1"
-        private const val ANDROID_KEYSTORE_PROVIDER: String = "AndroidKeyStore"
+        internal const val ANDROID_KEYSTORE_PROVIDER: String = "AndroidKeyStore"
     }
 }

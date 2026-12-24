@@ -2,6 +2,12 @@ package com.example.ui.passandplay
 
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModelStore
+import com.example.domain.model.AppPreferences
+import com.example.domain.model.PlayerMatchRecord
+import com.example.domain.repository.AppPreferencesRepository
+import com.example.game.dotsandboxes.BoardEdge
+import com.example.game.dotsandboxes.DotsAndBoxesConstants
+import com.example.game.dotsandboxes.EdgeOrientation
 import com.example.game.mafia.MafiaConstants
 import com.example.game.mafia.MafiaPhase
 import com.example.game.mafia.MafiaRole
@@ -10,8 +16,20 @@ import com.example.game.spy.SpyRoundPhase
 import com.example.game.spy.SpySecretRole
 import com.example.governance.PlayerId
 import com.example.session.SyncedTimerKeys
+import com.example.ui.theme.AppThemeMode
+import java.io.IOException
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -332,5 +350,129 @@ class PassAndPlayTimersAndViewModelTest {
         assertEquals(false, restoredHandle.get<Boolean>(PassAndPlayViewModel.KEY_HAD_ACTIVE_MATCH))
         val afterCleanExitVm = PassAndPlayViewModel(restoredHandle)
         assertNull(afterCleanExitVm.processDeathNoticeGameId.value)
+    }
+
+    @Test
+    fun passAndPlayViewModel_immediateExitAndRematchCompletePersistence() = runBlocking {
+        val repo = RecordingAppPreferencesRepository()
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        try {
+            val vm = PassAndPlayViewModel(
+                savedStateHandle = SavedStateHandle(),
+                appPreferencesRepository = repo,
+                clockEpochMs = { 1_700_000_000_000L },
+                persistenceScope = scope
+            )
+
+            // (a) Immediate exit right after match finishes still persists in-flight write.
+            val gate1 = CompletableDeferred<Unit>()
+            repo.writeGate = gate1
+            vm.startMatch(DotsAndBoxesConstants.GAME_ID, listOf("سارا", "علی"), seed = 1L)
+            finishDotsAndBoxesMatch(vm.controller)
+            assertTrue(vm.uiState.value!!.isMatchFinished)
+            vm.exitSession()
+            assertNull(vm.uiState.value)
+            gate1.complete(Unit)
+            withTimeout(2_000L) {
+                while (repo.recorded.isEmpty()) kotlinx.coroutines.yield()
+            }
+            assertEquals(1, repo.recorded.size)
+            val firstMatchId = repo.recorded.first().matchId
+
+            // (b) Immediate rematch right after match finishes preserves previous finished record.
+            val gate2 = CompletableDeferred<Unit>()
+            repo.writeGate = gate2
+            vm.startMatch(DotsAndBoxesConstants.GAME_ID, listOf("سارا", "علی"), seed = 2L)
+            finishDotsAndBoxesMatch(vm.controller)
+            vm.rematch()
+            assertFalse(vm.uiState.value!!.isMatchFinished)
+            gate2.complete(Unit)
+            withTimeout(2_000L) {
+                while (repo.recorded.size < 2) kotlinx.coroutines.yield()
+            }
+            assertEquals(2, repo.recorded.size)
+            assertNotEquals(firstMatchId, repo.recorded[1].matchId)
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun passAndPlayViewModel_deduplicatesEmissionsAndRetriesAfterTransientFailure() = runBlocking {
+        val repo = RecordingAppPreferencesRepository()
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        try {
+            val vm = PassAndPlayViewModel(
+                savedStateHandle = SavedStateHandle(),
+                appPreferencesRepository = repo,
+                clockEpochMs = { 1_700_000_100_000L },
+                persistenceScope = scope
+            )
+
+            // Fail first write transiently -> matchId must NOT be marked recorded!
+            repo.failNextWrites = 1
+            vm.startMatch(DotsAndBoxesConstants.GAME_ID, listOf("سارا", "علی"), seed = 10L)
+            finishDotsAndBoxesMatch(vm.controller)
+            assertEquals(1, repo.attemptedWrites)
+            assertEquals(0, repo.recorded.size)
+
+            // Re-emitting finished state (via exitSession enqueue) retries and succeeds once.
+            vm.exitSession()
+            assertEquals(2, repo.attemptedWrites)
+            assertEquals(1, repo.recorded.size)
+
+            // Duplicate emissions for an already-persisted finished match stay idempotent.
+            vm.startMatch(DotsAndBoxesConstants.GAME_ID, listOf("مریم", "حسین"), seed = 11L)
+            finishDotsAndBoxesMatch(vm.controller)
+            val savedAfterFinish = repo.recorded.size
+            assertEquals(2, savedAfterFinish)
+            vm.exitSession()
+            assertEquals(savedAfterFinish, repo.recorded.size)
+            assertEquals(3, repo.attemptedWrites)
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    private fun finishDotsAndBoxesMatch(controller: PassAndPlaySessionController) {
+        val state0 = controller.uiState.value!!.snapshot.activeDotsAndBoxesState!!
+        val rows = state0.config.dotsRows
+        val cols = state0.config.dotsCols
+        for (r in 0 until rows) {
+            for (c in 0 until cols - 1) {
+                if (controller.uiState.value?.isMatchFinished == true) return
+                controller.claimDotsAndBoxesEdge(BoardEdge(EdgeOrientation.HORIZONTAL, r, c))
+            }
+        }
+        for (r in 0 until rows - 1) {
+            for (c in 0 until cols) {
+                if (controller.uiState.value?.isMatchFinished == true) return
+                controller.claimDotsAndBoxesEdge(BoardEdge(EdgeOrientation.VERTICAL, r, c))
+            }
+        }
+    }
+
+    private class RecordingAppPreferencesRepository : AppPreferencesRepository {
+        override val preferences: Flow<AppPreferences> = MutableStateFlow(AppPreferences())
+        val recorded = mutableListOf<PlayerMatchRecord>()
+        var attemptedWrites: Int = 0
+        var failNextWrites: Int = 0
+        var writeGate: CompletableDeferred<Unit>? = null
+
+        override suspend fun setThemeMode(mode: AppThemeMode) = Unit
+        override suspend fun setSoundEffectsEnabled(enabled: Boolean) = Unit
+        override suspend fun setHapticsEnabled(enabled: Boolean) = Unit
+
+        override suspend fun recordPlayerMatch(record: PlayerMatchRecord): Boolean {
+            attemptedWrites += 1
+            writeGate?.await()
+            if (failNextWrites > 0) {
+                failNextWrites -= 1
+                throw IOException("Transient DataStore write failure")
+            }
+            if (recorded.any { it.matchId == record.matchId }) return false
+            recorded.add(record)
+            return true
+        }
     }
 }

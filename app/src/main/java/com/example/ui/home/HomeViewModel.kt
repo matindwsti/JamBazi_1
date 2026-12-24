@@ -13,6 +13,7 @@ import com.example.domain.model.CardBackStyle
 import com.example.domain.model.ChaharBargTableStyle
 import com.example.domain.model.GameAnimationSpeed
 import com.example.domain.model.GlobalCardBackTheme
+import com.example.domain.model.PartyTournamentArchiveJsonCodec
 import com.example.domain.model.PlayerStatsArchiveJsonCodec
 import com.example.domain.model.SavedPartyRoster
 import com.example.domain.model.SavedPartyRostersJsonCodec
@@ -64,6 +65,7 @@ class HomeViewModel(
                         largeCardMode = prefs.largeCardMode,
                         playerStatsArchive = PlayerStatsArchiveJsonCodec.decode(prefs.playerStatsArchiveJson),
                         savedPartyRosters = SavedPartyRostersJsonCodec.decode(prefs.savedPartyRostersJson),
+                        partyTournamentArchive = PartyTournamentArchiveJsonCodec.decode(prefs.partyTournamentArchiveJson),
                         playerDisplayName = it.playerDisplayName.ifBlank { prefs.playerDisplayName },
                         playerAvatarToken = it.playerAvatarToken.ifBlank { prefs.playerAvatarToken }
                     )
@@ -125,6 +127,28 @@ class HomeViewModel(
 
     fun onOpenPlayerProfile() {
         _uiState.update { it.copy(destination = AppDestination.PlayerProfile) }
+    }
+
+    fun onOpenTournament() {
+        _uiState.update { current ->
+            val target = if (
+                current.partyTournamentArchive.activeTournament != null ||
+                current.partyTournamentArchive.completedHistory.isNotEmpty()
+            ) {
+                AppDestination.TournamentHub
+            } else {
+                AppDestination.TournamentSetup
+            }
+            current.copy(destination = target)
+        }
+    }
+
+    fun onOpenTournamentSetup() {
+        _uiState.update { it.copy(destination = AppDestination.TournamentSetup) }
+    }
+
+    fun onOpenTournamentHub() {
+        _uiState.update { it.copy(destination = AppDestination.TournamentHub) }
     }
 
     fun onClearPartyStats() {

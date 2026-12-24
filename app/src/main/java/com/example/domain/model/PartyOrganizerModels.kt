@@ -1,6 +1,14 @@
 package com.example.domain.model
 
+import java.security.SecureRandom
 import kotlin.random.Random
+
+/**
+ * یک بذر تصادفی واقعی برای قرعه‌کشی تولید می‌کند؛ اگر [initialSeed] در تست‌ها
+ * تزریق شده باشد همان مقدار قطعی برگردانده می‌شود.
+ */
+fun resolvePartyRandomSeed(initialSeed: Long? = null): Long =
+    initialSeed ?: SecureRandom().nextLong()
 
 /**
  * یک جمع ذخیره‌شده برای شروع سریع بازی تک‌گوشی و قرعه‌کشی/تیم‌بندی دورهمی.
@@ -389,8 +397,33 @@ data class PartyGameCandidate(
     val maxPlayers: Int,
     val supportsPassAndPlay: Boolean,
     val supportsSoloAi: Boolean,
-    val supportsLocalNetwork: Boolean = true
-)
+    val supportsLocalNetwork: Boolean = true,
+    val allowedPassAndPlayCounts: Set<Int>? = null,
+    val allowedSoloAiCounts: Set<Int>? = null,
+    val allowedLocalNetworkCounts: Set<Int>? = null
+) {
+    fun allowedCountsFor(mode: PartyFilterMode): Set<Int> {
+        val baseRange = if (minPlayers <= maxPlayers) (minPlayers..maxPlayers).toSet() else emptySet()
+        return when (mode) {
+            PartyFilterMode.PASS_AND_PLAY ->
+                if (!supportsPassAndPlay) emptySet()
+                else allowedPassAndPlayCounts ?: baseRange
+            PartyFilterMode.SOLO_AI ->
+                if (!supportsSoloAi) emptySet()
+                else allowedSoloAiCounts ?: baseRange
+            PartyFilterMode.LOCAL_NETWORK ->
+                if (!supportsLocalNetwork) emptySet()
+                else allowedLocalNetworkCounts ?: baseRange
+            PartyFilterMode.ALL ->
+                allowedCountsFor(PartyFilterMode.PASS_AND_PLAY) +
+                    allowedCountsFor(PartyFilterMode.SOLO_AI) +
+                    allowedCountsFor(PartyFilterMode.LOCAL_NETWORK)
+        }
+    }
+
+    fun supportsPlayerCount(playerCount: Int, mode: PartyFilterMode): Boolean =
+        playerCount in allowedCountsFor(mode)
+}
 
 /**
  * موتور انتخاب تصادفی و فیلتر بازی مناسب بر اساس تعداد بازیکنان و حالت اجرا.
@@ -403,14 +436,7 @@ object PartyGamePickerEngine {
     ): List<PartyGameCandidate> {
         val count = playerCount.coerceIn(1, 20)
         return candidates.filter { candidate ->
-            val countFits = count in candidate.minPlayers..candidate.maxPlayers
-            val modeFits = when (mode) {
-                PartyFilterMode.ALL -> true
-                PartyFilterMode.PASS_AND_PLAY -> candidate.supportsPassAndPlay
-                PartyFilterMode.SOLO_AI -> candidate.supportsSoloAi
-                PartyFilterMode.LOCAL_NETWORK -> candidate.supportsLocalNetwork
-            }
-            countFits && modeFits
+            candidate.supportsPlayerCount(count, mode)
         }
     }
 

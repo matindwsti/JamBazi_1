@@ -1,6 +1,6 @@
 # وضعیت فعلی پروژه «جمع‌بازی» (PROJECT_STATUS)
 
-> آخرین هم‌گام‌سازی: **۲۰۲۶-۱۲-۲۳** — نسخه `1.2.0` (`versionCode = 3`, `minSdk = 24`, `targetSdk = 36`)
+> آخرین هم‌گام‌سازی: **۲۰۲۶-۱۲-۲۴** — نسخه `1.2.0` (`versionCode = 3`, `minSdk = 24`, `targetSdk = 36`)
 
 این سند تصویر دقیق و صادقانه کدبیس فعلی را ثبت می‌کند و به‌عنوان نقطه مرجع پیش از ادامه بازآرایی یا انتشار عمومی نگهداری می‌شود.
 
@@ -34,7 +34,7 @@
 
 ---
 
-## ۳. وضعیت بازآرایی `LiveSessionRuntimeController` و فازهای ۲۵ تا ۳۷C
+## ۳. وضعیت بازآرایی `LiveSessionRuntimeController` و فازهای ۲۵ تا ۳۹B
 
 طول فعلی `app/src/main/java/com/example/session/LiveSessionRuntimeController.kt`: **۲٬۹۰۰ خط** (کاهش از ~**۶٬۵۰۳ خط**؛ بدون تغییر در پروتکل سیمی Raft، رمزنگاری HPKE/AEAD یا طرح Room). اکنون این کلاس صرفاً به‌عنوان نمای هماهنگ‌کننده (Actor/Transport/Governance Facade) عمل می‌کند.
 
@@ -124,17 +124,32 @@
   - پیاده‌سازی رانرهای ماژولار `PassAndPlayCardAndCodenamesRunners.kt` (`SeatHandoffTracker` یکنواخت + `generateEphemeralPassAndPlayKeys`) با بازاستفاده از ماشین‌های وضعیت و صفحات واقعی فاز ۳۷A/37B: **کدنیمز** (`۴..۱۰` نفر، نمایش کلید سرگروه فقط در `SPYMASTER_CLUE` پس از بازگشایی و `null` سخت‌گیرانه در `OPERATIVE_GUESS`)، **اونو** (`۲..۸` نفر)، **هفت خبیث** (`۲..۶` نفر) و **چهاربرگ** (**دقیقاً ۲ یا ۴ نفر** با `allowedPlayerCounts = listOf(2, 4)` و اعتبارسنجی `IllegalArgumentException`).
   - حفظ کامل پرده حریم خصوصی آنی، صفرسازی `salt` در `clearSecrets()` و تأیید ثبت خودکار آمار مسابقه برای هر ۴ بازی در `PassAndPlayViewModel` و `CompletedMatchRecordExtractor` (بدون تغییر کد آمار).
 
+- **فاز ۳۸A — تفکیک آمار دورهمی، ثبت ایمن مسابقه و دقت ظرفیت/بذر تصادفی:**
+  - تفکیک انتساب نتیجه در `PlayerStatsAndAchievements.kt` و `CompletedMatchRecordExtractor.kt` با `MatchOutcomeAttribution` (`PERSONAL_WIN` / `PERSONAL_LOSS` / `GROUP_SHARED`)، شمارنده‌های جداگانه شخصی/دورهمی و سازگاری عقب‌رو با JSON قدیمی؛ اصلاح نمایش تاریخچه و ادغام معنایی `semantics(mergeDescendants = true)` روی نشان نتیجه در `PlayerProfileAndStatsScreen.kt`.
+  - جایگزینی `collectLatest` با `collect` به‌همراه `Mutex` و `NonCancellable` در `PassAndPlayViewModel.kt` و `SessionViewModel.kt` تا ثبت آمار در خروج/شروع مجدد فوری از دست نرود یا تکرار نشود.
+  - هم‌ترازسازی دقیق ظرفیت بازیکنان به تفکیک حالت اجرا در `SoloAiGamePickerDialog.kt`، `PartyOrganizerModels.kt` و `PartyOrganizerSheet.kt` (چهاربرگ تک‌نفره/تک‌گوشی فقط `{2, 4}`) و استفاده از بذر پیش‌فرض `SecureRandom` (`resolvePartyRandomSeed`) در ابزار دورهمی و `PassAndPlaySetupSheet`.
+- **فاز ۳۸B — سخت‌سازی حذف `AndroidKeyStoreIdentityStore`، شفاف‌سازی مرز حافظه JVM و راستی‌آزمایی QR با ZXing:**
+  - افزودن `KeyDeletionResult` و `AndroidKeyStoreProvider` در `AndroidKeyStoreIdentityStore.kt` برای تفکیک صریح «نبود ارائه‌دهنده `AndroidKeyStore` در JVM/Robolectric» (شامل `NoSuchProviderException` و `KeyStoreException` دارای علت `NoSuchAlgorithmException`) از خطای واقعی حذف یا باقی‌ماندن alias یتیم (`HardwareDeleteFailed`)؛ افزودن پوشش‌های `suspend` (`*OffMain`) روی `Dispatchers.IO` با حفظ دوام `commit()` هم‌گام و سازگاری کامل فراخوان‌های هم‌گام پیشین.
+  - اصلاح ادبیات امنیتی در `docs/SECURITY.md` برای تفکیک صفرسازی آرایه‌های بایت خام (`seed`، `ephPriv`، `sharedSecret`، `salt`) از پاک‌کردن مرجع اشیای کپسوله‌شده Tink (`KeysetHandle` / `Ed25519Sign`) در حافظه JVM.
+  - افزودن `testImplementation("com.google.zxing:core:3.5.3")` (بدون هیچ تغییر در وابستگی‌های تولیدی) و آزمون `RoomInviteQrZxingTest` (**۳/۳ موفق**؛ تأیید برابری دقیق رشته‌ای و بایتی کدهای فشرده `JB1-...`، متن UTF-8 فارسی و آدرس‌های مستقیم LAN توسط `QRCodeReader`).
+- **فاز ۳۹A — موتور، امتیازدهی، سریال‌سازی و دوام DataStore «جام دورهمی»:**
+  - پیاده‌سازی `PartyTournamentModels.kt` و `PartyTournamentEngine.kt` با بازاستفاده مستقیم از ظرفیت دقیق هر بازی در `PASS_AND_PLAY_GAME_SPECS` (`PassAndPlayGamePickerDialog.kt`) تا هیچ بازی ناسازگاری وارد ترکیب تورنمنت نشود، تولید ترکیب تصادفی پیش‌فرض با `java.security.SecureRandom` و محاسبه دقیق جدول امتیاز و رتبه‌بندی.
+  - اتصال ذخیره‌سازی اتمی در `AppPreferencesKeys.kt`، `AppPreferences.kt`، `AppPreferencesRepository.kt`، `DataStoreAppPreferencesRepository.kt` و `InMemoryAppPreferencesRepository.kt` بدون هیچ تغییر در طرح Room یا وابستگی‌های Gradle.
+- **فاز ۳۹B — رابط کاربری «جام دورهمی» و پل رفت‌وبرگشت Pass-and-Play:**
+  - پیاده‌سازی `TournamentSharedUi.kt`، `TournamentRecordLegDialog.kt`، `PartyTournamentSetupScreen.kt` و `PartyTournamentHubScreen.kt` با بازاستفاده کامل از منطق فاز ۳۹A و افزودن مسیرهای `TournamentSetup` و `TournamentHub` در `AppDestination.kt`.
+  - افزودن بنر ورود اختصاصی در `HomeScreen.kt` (`home_tournament_tile` و `home_tournament_active_badge` با `semantics(mergeDescendants = true) {}`، بدون تغییر شبکه ۲×۲ `RoomActionsGrid`) و اتصال کامل چرخه اجرا و بازگشت در `AppRoot.kt`، `HomeViewModel.kt`، `HomeUiState.kt`، `PassAndPlayViewModel.kt` (`lastFinishedMatchRecord` و `captureCurrentFinishedMatchRecord()`) و `PassAndPlayHostScreen.kt` (`isTournamentLeg`، `tournamentLegBadgeFa` و متن خروج «بازگشت به جدول جام»).
+
 ---
 
 ## ۴. آمار دقیق آزمون‌ها و CI
 
-- **فایل‌های آزمون واحد/Robolectric (`app/src/test/`):** **۱۳۱ فایل `.kt`** — **۵۷۰** متد `@Test` (**۵۷۰/۵۷۰ موفق** در **۱۳۰ suite XML**، ۰ خطا، ۰ ناموفق، ۰ ردشده)
+- **فایل‌های آزمون واحد/Robolectric (`app/src/test/`):** **۱۳۴ فایل `.kt`** — **۵۹۷** متد `@Test` (**۵۹۷/۵۹۷ موفق** در **۱۳۳ suite XML**، ۰ خطا، ۰ ناموفق، ۰ ردشده)
 - **فایل‌های آزمون ابزارمند (`app/src/androidTest/`):** **۱ فایل `.kt`** — **۱** متد `@Test`
-- **کامپایل Release (`:app:compileReleaseKotlin`):** **۰ خطا، ۰ هشدار** (`:app:compileReleaseJavaWithJavac`، `:app:mergeDexRelease`، `:app:lintVitalRelease` و `:app:assembleDebug` موفق؛ بدون تغییر در وابستگی‌ها)
+- **کامپایل Release (`:app:compileReleaseKotlin`):** **۰ خطا، ۰ هشدار** (`:app:compileReleaseJavaWithJavac`، `:app:mergeDexRelease`، `:app:lintVitalRelease` با `No issues found.` و `:app:assembleDebug` موفق؛ صفر وابستگی تولیدی جدید)
 - **اجرای اختیاری R8 (`:app:minifyReleaseWithR8 -Pjambazi.enableMinify=true`):** **موفق** — `mapping.prt` (**۹٬۵۹۱٬۹۹۸ بایت**)، تک‌DEX `classes.dex` (**۸٬۷۰۲٬۷۹۲ بایت**)، `missing_rules.txt` ناموجود.
-- **Android Lint (`:app:lintDebug`):** **۰ خطا، ۰ خطای بحرانی، ۷۴ هشدار غیربحرانی**
-- **بررسی `rememberInfiniteTransition` در `app/src/main`:** صفر مورد جدید در فازهای ۲۵ تا ۳۷C (تنها مورد پیشین: `SyncedCountdown.kt:124`).
-- **خروجی APK دیباگ:** `app/build/outputs/apk/debug/app-debug.apk` (**۴۹٬۳۵۲٬۲۵۱ بایت**)
+- **Android Lint (`:app:lintDebug`):** **۰ خطا، ۰ خطای بحرانی، ۷۶ هشدار غیربحرانی** (۷۴ پایه + ۲ اطلاعیه `UseTomlInstead`/`NewerVersionAvailable` صرفاً برای `com.google.zxing:core:3.5.3` در `testImplementation`)
+- **بررسی `rememberInfiniteTransition` در فازهای ۳۹A و ۳۹B:** صفر مورد اضافه شده در `ui/tournament/*`، `HomeScreen.kt`، `PassAndPlayHostScreen.kt` و `AppRoot.kt`.
+- **خروجی APK دیباگ:** `app/build/outputs/apk/debug/app-debug.apk` (**۴۹٬۲۰۰٬۱۰۲ بایت**)
 - **CI (`.github/workflows/android-ci.yml`):**
   - اجرا: `:app:testDebugUnitTest :app:assembleDebug :app:lintDebug`
   - بررسی بدون امضای Release: `:app:compileReleaseKotlin :app:compileReleaseJavaWithJavac :app:mergeDexRelease :app:lintVitalRelease`

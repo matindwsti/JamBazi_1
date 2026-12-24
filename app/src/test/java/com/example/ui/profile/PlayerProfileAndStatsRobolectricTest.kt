@@ -117,6 +117,7 @@ class PlayerProfileAndStatsRobolectricTest {
         composeRule.onNodeWithTag("profile_stats_list")
             .performScrollToNode(hasTestTag("achievement_card_first_victory"))
         composeRule.onNodeWithTag("achievement_card_first_victory").assertIsDisplayed()
+        composeRule.onNodeWithText("ثبت اولین پیروزی").assertIsDisplayed()
 
         composeRule.onNodeWithTag("profile_stats_list")
             .performScrollToNode(hasTestTag("achievement_card_hard_ai_slayer"))
@@ -129,11 +130,14 @@ class PlayerProfileAndStatsRobolectricTest {
         composeRule.onNodeWithTag("profile_stats_list")
             .performScrollToNode(hasTestTag("profile_history_item_pnp_1"))
         composeRule.onNodeWithTag("profile_history_item_pnp_1").assertIsDisplayed()
+        composeRule.onNodeWithTag("profile_history_badge_pnp_1").assertTextContains("برنده: الهام")
         composeRule.onNodeWithText("تک‌گوشی").assertIsDisplayed()
+        composeRule.onNodeWithText("دورهمی روی یک گوشی • برنده: الهام", substring = true).assertIsDisplayed()
 
         composeRule.onNodeWithTag("profile_stats_list")
             .performScrollToNode(hasTestTag("profile_history_item_solo_1"))
         composeRule.onNodeWithTag("profile_history_item_solo_1").assertIsDisplayed()
+        composeRule.onNodeWithTag("profile_history_badge_solo_1").assertTextContains("برد")
         composeRule.onNodeWithText("سطح حرفه‌ای").assertIsDisplayed()
     }
 

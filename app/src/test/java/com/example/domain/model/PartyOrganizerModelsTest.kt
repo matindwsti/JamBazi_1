@@ -94,14 +94,55 @@ class PartyOrganizerModelsTest {
             mode = PartyFilterMode.PASS_AND_PLAY
         )
         assertTrue(fourPlayerPassAndPlay.isNotEmpty())
-        assertTrue(fourPlayerPassAndPlay.all { it.supportsPassAndPlay && 4 in it.minPlayers..it.maxPlayers })
+        assertTrue(fourPlayerPassAndPlay.all { it.supportsPlayerCount(4, PartyFilterMode.PASS_AND_PLAY) })
+        assertTrue(fourPlayerPassAndPlay.any { it.gameId == "chahar_barg" })
 
+        val twoPlayerPassAndPlay = PartyGamePickerEngine.eligibleGames(
+            candidates = candidates,
+            playerCount = 2,
+            mode = PartyFilterMode.PASS_AND_PLAY
+        )
+        assertTrue(twoPlayerPassAndPlay.any { it.gameId == "chahar_barg" })
+
+        // ChaharBarg Pass-and-Play and Solo AI allow ONLY {2, 4} (never 3).
+        val threePlayerPassAndPlay = PartyGamePickerEngine.eligibleGames(
+            candidates = candidates,
+            playerCount = 3,
+            mode = PartyFilterMode.PASS_AND_PLAY
+        )
+        assertTrue(threePlayerPassAndPlay.none { it.gameId == "chahar_barg" })
+
+        val threePlayerSoloAi = PartyGamePickerEngine.eligibleGames(
+            candidates = candidates,
+            playerCount = 3,
+            mode = PartyFilterMode.SOLO_AI
+        )
+        assertTrue(threePlayerSoloAi.none { it.gameId == "chahar_barg" })
+
+        // In ALL mode, a candidate restricted to {2, 4} across modes must also exclude 3.
+        val strictlyEvenCandidate = PartyGameCandidate(
+            gameId = "chahar_barg",
+            titleFa = "چهاربرگ",
+            minPlayers = 2,
+            maxPlayers = 4,
+            supportsPassAndPlay = true,
+            supportsSoloAi = true,
+            supportsLocalNetwork = false,
+            allowedPassAndPlayCounts = setOf(2, 4),
+            allowedSoloAiCounts = setOf(2, 4),
+            allowedLocalNetworkCounts = emptySet()
+        )
+        assertTrue(PartyGamePickerEngine.eligibleGames(listOf(strictlyEvenCandidate), 3, PartyFilterMode.ALL).isEmpty())
+        assertEquals(1, PartyGamePickerEngine.eligibleGames(listOf(strictlyEvenCandidate), 2, PartyFilterMode.ALL).size)
+        assertEquals(1, PartyGamePickerEngine.eligibleGames(listOf(strictlyEvenCandidate), 4, PartyFilterMode.ALL).size)
+
+        // All solo AI setup dialogs support 2..4 players (no 8-player solo AI mode exists).
         val eightPlayerSoloAi = PartyGamePickerEngine.eligibleGames(
             candidates = candidates,
             playerCount = 8,
             mode = PartyFilterMode.SOLO_AI
         )
-        assertEquals(setOf("uno", "haft_khabis"), eightPlayerSoloAi.map { it.gameId }.toSet())
+        assertTrue(eightPlayerSoloAi.isEmpty())
 
         val twelvePlayerSoloAi = PartyGamePickerEngine.eligibleGames(
             candidates = candidates,
@@ -123,6 +164,15 @@ class PartyOrganizerModelsTest {
 
         val single = listOf(firstPick)
         assertEquals(firstPick, PartyGamePickerEngine.pickRandomGame(single, seed = 1L, excludeGameId = firstPick.gameId))
+    }
+
+    @Test
+    fun resolvePartyRandomSeed_preservesInjectedSeedAndRandomizesDefault() {
+        assertEquals(12345L, resolvePartyRandomSeed(12345L))
+        assertEquals(12345L, resolvePartyRandomSeed(12345L))
+
+        val generated = (1..8).map { resolvePartyRandomSeed(null) }.toSet()
+        assertTrue("Expected distinct SecureRandom seeds across default draws, got $generated", generated.size >= 6)
     }
 
     @Test

@@ -20,6 +20,23 @@ enum class MatchPlayMode(
 }
 
 /**
+ * نحوه انتساب نتیجه مسابقه به آمار شخصی بازیکن روی دستگاه فعلی.
+ * مسابقات تک‌گوشی (Pass-and-Play) متعلق به کل جمع هستند و نباید آمار برد/باخت یا نوار پیروزی شخصی را تغییر دهند.
+ */
+enum class MatchOutcomeAttribution(
+    val wireCode: String
+) {
+    PERSONAL_WIN("PERSONAL_WIN"),
+    PERSONAL_LOSS("PERSONAL_LOSS"),
+    GROUP_SHARED("GROUP_SHARED");
+
+    companion object {
+        fun fromWireCode(raw: String?): MatchOutcomeAttribution? =
+            entries.firstOrNull { it.wireCode == raw }
+    }
+}
+
+/**
  * رکورد سبک و یکتای یک مسابقه تکمیل‌شده برای آمار و دستاوردهای آفلاین بازیکن.
  * این مدل کاملاً Kotlin خالص است و هیچ وابستگی به Android یا Room ندارد.
  */
@@ -31,8 +48,30 @@ data class PlayerMatchRecord(
     val winnerDisplayName: String,
     val playerCount: Int,
     val botDifficulty: BotDifficulty? = null,
-    val completedAtEpochMs: Long
-)
+    val completedAtEpochMs: Long,
+    val attribution: MatchOutcomeAttribution = defaultAttributionFor(mode, didLocalPlayerWin),
+    val participantNames: List<String> = emptyList()
+) {
+    val isSharedGroupMatch: Boolean
+        get() = attribution == MatchOutcomeAttribution.GROUP_SHARED
+
+    val countsForPersonalStats: Boolean
+        get() = attribution != MatchOutcomeAttribution.GROUP_SHARED
+
+    val isPersonalWin: Boolean
+        get() = attribution == MatchOutcomeAttribution.PERSONAL_WIN
+
+    companion object {
+        fun defaultAttributionFor(
+            mode: MatchPlayMode,
+            didLocalPlayerWin: Boolean
+        ): MatchOutcomeAttribution = when {
+            mode == MatchPlayMode.PASS_AND_PLAY -> MatchOutcomeAttribution.GROUP_SHARED
+            didLocalPlayerWin -> MatchOutcomeAttribution.PERSONAL_WIN
+            else -> MatchOutcomeAttribution.PERSONAL_LOSS
+        }
+    }
+}
 
 /**
  * آمار تجمیعی به تفکیک هر بازی.
@@ -41,7 +80,9 @@ data class PerGameStat(
     val gameId: String,
     val played: Int,
     val wins: Int,
-    val winRatePercent: Int
+    val winRatePercent: Int,
+    val personalPlayed: Int = played,
+    val groupPlayed: Int = 0
 )
 
 /**
@@ -50,6 +91,7 @@ data class PerGameStat(
  */
 data class PlayerLifetimeCounters(
     val evictedMatches: Int = 0,
+    val evictedPersonalMatches: Int = 0,
     val evictedWins: Int = 0,
     val evictedBestWinStreak: Int = 0,
     val evictedTrailingWinStreak: Int = 0,
@@ -59,6 +101,7 @@ data class PlayerLifetimeCounters(
     val evictedCardGameWins: Int = 0,
     val evictedSocialDetectiveMatches: Int = 0,
     val evictedPerGamePlayed: Map<String, Int> = emptyMap(),
+    val evictedPerGamePersonalPlayed: Map<String, Int> = emptyMap(),
     val evictedPerGameWins: Map<String, Int> = emptyMap(),
     val evictedUniqueGameIds: Set<String> = emptySet()
 )
@@ -78,11 +121,18 @@ data class PlayerStatsArchive(
         if (cleanId.isEmpty() || match.gameId.isBlank()) return this to false
         if (records.any { it.matchId == cleanId }) return this to false
 
+        val normalizedParticipants = match.participantNames
+            .map { it.trim() }
+            .filter { it.isNotEmpty() }
+        val normalizedAttribution = match.attribution
         val normalized = match.copy(
             matchId = cleanId,
             gameId = match.gameId.trim(),
+            didLocalPlayerWin = normalizedAttribution == MatchOutcomeAttribution.PERSONAL_WIN,
             winnerDisplayName = match.winnerDisplayName.trim().ifEmpty { "—" },
-            playerCount = match.playerCount.coerceAtLeast(1)
+            playerCount = match.playerCount.coerceAtLeast(1),
+            attribution = normalizedAttribution,
+            participantNames = normalizedParticipants
         )
 
         val combined = (records + normalized)
@@ -124,9 +174,11 @@ data class PlayerStatsArchive(
         ): PlayerLifetimeCounters {
             if (evicted.isEmpty()) return base
             val perGamePlayed = base.evictedPerGamePlayed.toMutableMap()
+            val perGamePersonalPlayed = base.evictedPerGamePersonalPlayed.toMutableMap()
             val perGameWins = base.evictedPerGameWins.toMutableMap()
             val uniqueGames = base.evictedUniqueGameIds.toMutableSet()
             var total = base.evictedMatches
+            var personalTotal = base.evictedPersonalMatches
             var wins = base.evictedWins
             var passAndPlay = base.evictedPassAndPlayMatches
             var localNetwork = base.evictedLocalNetworkMatches
@@ -146,24 +198,29 @@ data class PlayerStatsArchive(
                 if (r.mode == MatchPlayMode.PASS_AND_PLAY) passAndPlay += 1
                 if (r.mode == MatchPlayMode.LOCAL_NETWORK) localNetwork += 1
                 if (r.gameId in PlayerStatsEngine.SOCIAL_DETECTIVE_GAME_IDS) socialMatches += 1
-                if (r.didLocalPlayerWin) {
-                    wins += 1
-                    perGameWins[r.gameId] = (perGameWins[r.gameId] ?: 0) + 1
-                    if (r.mode == MatchPlayMode.SOLO_AI && r.botDifficulty == BotDifficulty.HARD) {
-                        hardBotWins += 1
+                if (r.countsForPersonalStats) {
+                    personalTotal += 1
+                    perGamePersonalPlayed[r.gameId] = (perGamePersonalPlayed[r.gameId] ?: 0) + 1
+                    if (r.isPersonalWin) {
+                        wins += 1
+                        perGameWins[r.gameId] = (perGameWins[r.gameId] ?: 0) + 1
+                        if (r.mode == MatchPlayMode.SOLO_AI && r.botDifficulty == BotDifficulty.HARD) {
+                            hardBotWins += 1
+                        }
+                        if (r.gameId in PlayerStatsEngine.CARD_GAME_IDS) {
+                            cardWins += 1
+                        }
+                        runningStreak += 1
+                        if (runningStreak > bestStreak) bestStreak = runningStreak
+                    } else {
+                        runningStreak = 0
                     }
-                    if (r.gameId in PlayerStatsEngine.CARD_GAME_IDS) {
-                        cardWins += 1
-                    }
-                    runningStreak += 1
-                    if (runningStreak > bestStreak) bestStreak = runningStreak
-                } else {
-                    runningStreak = 0
                 }
             }
 
             return PlayerLifetimeCounters(
                 evictedMatches = total,
+                evictedPersonalMatches = personalTotal,
                 evictedWins = wins,
                 evictedBestWinStreak = bestStreak,
                 evictedTrailingWinStreak = runningStreak,
@@ -173,6 +230,7 @@ data class PlayerStatsArchive(
                 evictedCardGameWins = cardWins,
                 evictedSocialDetectiveMatches = socialMatches,
                 evictedPerGamePlayed = perGamePlayed,
+                evictedPerGamePersonalPlayed = perGamePersonalPlayed,
                 evictedPerGameWins = perGameWins,
                 evictedUniqueGameIds = uniqueGames
             )
@@ -196,7 +254,9 @@ data class PlayerProfileStats(
     val hardBotWinsCount: Int = 0,
     val cardGameWinsCount: Int = 0,
     val socialDetectiveMatchesCount: Int = 0,
-    val perGameStats: Map<String, PerGameStat> = emptyMap()
+    val perGameStats: Map<String, PerGameStat> = emptyMap(),
+    val personalMatchesCount: Int = totalMatches,
+    val groupMatchesCount: Int = 0
 )
 
 /**
@@ -209,7 +269,7 @@ enum class JamBaziAchievementId(
 ) {
     FIRST_VICTORY(
         titleFa = "اولین پیروزی",
-        descriptionFa = "۱ برد در هر بازی",
+        descriptionFa = "ثبت اولین پیروزی",
         target = 1
     ),
     WIN_STREAK_3(
@@ -278,10 +338,12 @@ object PlayerStatsEngine {
     fun computeStats(archive: PlayerStatsArchive): PlayerProfileStats {
         val counters = archive.lifetimeCounters
         val perGamePlayed = counters.evictedPerGamePlayed.toMutableMap()
+        val perGamePersonalPlayed = counters.evictedPerGamePersonalPlayed.toMutableMap()
         val perGameWins = counters.evictedPerGameWins.toMutableMap()
         val uniqueGames = counters.evictedUniqueGameIds.toMutableSet()
 
         var totalMatches = counters.evictedMatches
+        var personalMatches = counters.evictedPersonalMatches
         var totalWins = counters.evictedWins
         var passAndPlayMatches = counters.evictedPassAndPlayMatches
         var localNetworkMatches = counters.evictedLocalNetworkMatches
@@ -303,31 +365,39 @@ object PlayerStatsEngine {
             if (match.mode == MatchPlayMode.LOCAL_NETWORK) localNetworkMatches += 1
             if (match.gameId in SOCIAL_DETECTIVE_GAME_IDS) socialMatches += 1
 
-            if (match.didLocalPlayerWin) {
-                totalWins += 1
-                perGameWins[match.gameId] = (perGameWins[match.gameId] ?: 0) + 1
-                if (match.mode == MatchPlayMode.SOLO_AI && match.botDifficulty == BotDifficulty.HARD) {
-                    hardBotWins += 1
+            if (match.countsForPersonalStats) {
+                personalMatches += 1
+                perGamePersonalPlayed[match.gameId] = (perGamePersonalPlayed[match.gameId] ?: 0) + 1
+                if (match.isPersonalWin) {
+                    totalWins += 1
+                    perGameWins[match.gameId] = (perGameWins[match.gameId] ?: 0) + 1
+                    if (match.mode == MatchPlayMode.SOLO_AI && match.botDifficulty == BotDifficulty.HARD) {
+                        hardBotWins += 1
+                    }
+                    if (match.gameId in CARD_GAME_IDS) {
+                        cardWins += 1
+                    }
+                    runningStreak += 1
+                    if (runningStreak > bestStreak) {
+                        bestStreak = runningStreak
+                    }
+                } else {
+                    runningStreak = 0
                 }
-                if (match.gameId in CARD_GAME_IDS) {
-                    cardWins += 1
-                }
-                runningStreak += 1
-                if (runningStreak > bestStreak) {
-                    bestStreak = runningStreak
-                }
-            } else {
-                runningStreak = 0
             }
         }
 
         val perGameStats = perGamePlayed.entries.associate { (gameId, played) ->
             val wins = perGameWins[gameId] ?: 0
+            val personalPlayed = (perGamePersonalPlayed[gameId] ?: 0).coerceIn(0, played)
+            val groupPlayed = (played - personalPlayed).coerceAtLeast(0)
             gameId to PerGameStat(
                 gameId = gameId,
                 played = played,
                 wins = wins,
-                winRatePercent = percentage(wins, played)
+                winRatePercent = percentage(wins, personalPlayed),
+                personalPlayed = personalPlayed,
+                groupPlayed = groupPlayed
             )
         }
 
@@ -340,10 +410,12 @@ object PlayerStatsEngine {
             .firstOrNull()
             ?.gameId
 
+        val groupMatchesCount = (totalMatches - personalMatches).coerceAtLeast(0)
+
         return PlayerProfileStats(
             totalMatches = totalMatches,
             totalWins = totalWins,
-            winRatePercent = percentage(totalWins, totalMatches),
+            winRatePercent = percentage(totalWins, personalMatches),
             currentWinStreak = runningStreak,
             bestWinStreak = bestStreak,
             favoriteGameId = favoriteGameId,
@@ -353,7 +425,9 @@ object PlayerStatsEngine {
             hardBotWinsCount = hardBotWins,
             cardGameWinsCount = cardWins,
             socialDetectiveMatchesCount = socialMatches,
-            perGameStats = perGameStats
+            perGameStats = perGameStats,
+            personalMatchesCount = personalMatches,
+            groupMatchesCount = groupMatchesCount
         )
     }
 
@@ -364,7 +438,7 @@ object PlayerStatsEngine {
         val partyHostCount = stats.passAndPlayMatchesCount + stats.localNetworkMatchesCount
         val resolvedCardWins = maxOf(
             stats.cardGameWinsCount,
-            records.count { it.didLocalPlayerWin && it.gameId in CARD_GAME_IDS }
+            records.count { it.isPersonalWin && it.gameId in CARD_GAME_IDS }
         )
         val resolvedSocialMatches = maxOf(
             stats.socialDetectiveMatchesCount,
@@ -373,7 +447,7 @@ object PlayerStatsEngine {
         val resolvedHardWins = maxOf(
             stats.hardBotWinsCount,
             records.count {
-                it.didLocalPlayerWin &&
+                it.isPersonalWin &&
                     it.mode == MatchPlayMode.SOLO_AI &&
                     it.botDifficulty == BotDifficulty.HARD
             }
@@ -441,6 +515,7 @@ object PlayerStatsArchiveJsonCodec {
         append("{\"v\":").append(SCHEMA_VERSION)
         append(",\"c\":{")
         append("\"m\":").append(c.evictedMatches)
+        append(",\"pm\":").append(c.evictedPersonalMatches)
         append(",\"w\":").append(c.evictedWins)
         append(",\"bs\":").append(c.evictedBestWinStreak)
         append(",\"ts\":").append(c.evictedTrailingWinStreak)
@@ -450,6 +525,7 @@ object PlayerStatsArchiveJsonCodec {
         append(",\"cw\":").append(c.evictedCardGameWins)
         append(",\"sd\":").append(c.evictedSocialDetectiveMatches)
         append(",\"gp\":").appendIntMap(c.evictedPerGamePlayed)
+        append(",\"gpp\":").appendIntMap(c.evictedPerGamePersonalPlayed)
         append(",\"gw\":").appendIntMap(c.evictedPerGameWins)
         append(",\"ug\":").appendStringArray(c.evictedUniqueGameIds.sorted())
         append("},\"r\":[")
@@ -459,8 +535,12 @@ object PlayerStatsArchiveJsonCodec {
             append(",\"g\":\"").appendEscaped(record.gameId).append('"')
             append(",\"md\":\"").appendEscaped(record.mode.wireCode).append('"')
             append(",\"win\":").append(record.didLocalPlayerWin)
+            append(",\"at\":\"").appendEscaped(record.attribution.wireCode).append('"')
             append(",\"wn\":\"").appendEscaped(record.winnerDisplayName).append('"')
             append(",\"pc\":").append(record.playerCount)
+            if (record.participantNames.isNotEmpty()) {
+                append(",\"pn\":").appendStringArray(record.participantNames)
+            }
             append(",\"bd\":")
             if (record.botDifficulty != null) {
                 append('"').appendEscaped(record.botDifficulty.wireCode).append('"')
@@ -479,17 +559,34 @@ object PlayerStatsArchiveJsonCodec {
             val root = MiniJsonParser(raw).parseValue() as? Map<*, *> ?: return PlayerStatsArchive()
             val countersMap = root["c"] as? Map<*, *>
             val counters = if (countersMap != null) {
+                val evictedMatches = countersMap.intOrZero("m")
+                val evictedPassAndPlay = countersMap.intOrZero("pp")
+                val evictedPerGamePlayed = countersMap.intMap("gp")
+                val evictedPersonalMatches = if (countersMap.containsKey("pm")) {
+                    countersMap.intOrZero("pm").coerceIn(0, evictedMatches)
+                } else {
+                    (evictedMatches - evictedPassAndPlay).coerceAtLeast(0)
+                }
+                val evictedPerGamePersonalPlayed = if (countersMap.containsKey("gpp")) {
+                    countersMap.intMap("gpp")
+                } else if (evictedPassAndPlay == 0) {
+                    evictedPerGamePlayed
+                } else {
+                    emptyMap()
+                }
                 PlayerLifetimeCounters(
-                    evictedMatches = countersMap.intOrZero("m"),
+                    evictedMatches = evictedMatches,
+                    evictedPersonalMatches = evictedPersonalMatches,
                     evictedWins = countersMap.intOrZero("w"),
                     evictedBestWinStreak = countersMap.intOrZero("bs"),
                     evictedTrailingWinStreak = countersMap.intOrZero("ts"),
-                    evictedPassAndPlayMatches = countersMap.intOrZero("pp"),
+                    evictedPassAndPlayMatches = evictedPassAndPlay,
                     evictedLocalNetworkMatches = countersMap.intOrZero("ln"),
                     evictedHardBotWins = countersMap.intOrZero("hw"),
                     evictedCardGameWins = countersMap.intOrZero("cw"),
                     evictedSocialDetectiveMatches = countersMap.intOrZero("sd"),
-                    evictedPerGamePlayed = countersMap.intMap("gp"),
+                    evictedPerGamePlayed = evictedPerGamePlayed,
+                    evictedPerGamePersonalPlayed = evictedPerGamePersonalPlayed,
                     evictedPerGameWins = countersMap.intMap("gw"),
                     evictedUniqueGameIds = countersMap.stringSet("ug")
                 )
@@ -506,8 +603,11 @@ object PlayerStatsArchiveJsonCodec {
                     if (id.isEmpty() || gameId.isEmpty() || !seenIds.add(id)) continue
                     val mode = MatchPlayMode.fromWireCode(obj["md"] as? String)
                     val didWin = obj["win"] as? Boolean ?: false
+                    val attribution = MatchOutcomeAttribution.fromWireCode(obj["at"] as? String)
+                        ?: PlayerMatchRecord.defaultAttributionFor(mode, didWin)
                     val winnerName = (obj["wn"] as? String)?.ifBlank { "—" } ?: "—"
                     val playerCount = obj.intOrZero("pc").coerceAtLeast(1)
+                    val participantNames = obj.stringList("pn")
                     val rawDiff = obj["bd"] as? String
                     val difficulty = rawDiff?.takeIf { it.isNotBlank() }?.let { BotDifficulty.fromWireCode(it) }
                     val completedAt = obj.longOrZero("ts")
@@ -516,11 +616,13 @@ object PlayerStatsArchiveJsonCodec {
                             matchId = id,
                             gameId = gameId,
                             mode = mode,
-                            didLocalPlayerWin = didWin,
+                            didLocalPlayerWin = attribution == MatchOutcomeAttribution.PERSONAL_WIN,
                             winnerDisplayName = winnerName,
                             playerCount = playerCount,
                             botDifficulty = difficulty,
-                            completedAtEpochMs = completedAt
+                            completedAtEpochMs = completedAt,
+                            attribution = attribution,
+                            participantNames = participantNames
                         )
                     )
                 }
@@ -594,6 +696,11 @@ object PlayerStatsArchiveJsonCodec {
     private fun Map<*, *>.stringSet(key: String): Set<String> {
         val raw = this[key] as? List<*> ?: return emptySet()
         return raw.mapNotNull { (it as? String)?.takeIf { s -> s.isNotBlank() } }.toSet()
+    }
+
+    private fun Map<*, *>.stringList(key: String): List<String> {
+        val raw = this[key] as? List<*> ?: return emptyList()
+        return raw.mapNotNull { (it as? String)?.trim()?.takeIf { s -> s.isNotEmpty() } }
     }
 
     private class MiniJsonParser(private val src: String) {

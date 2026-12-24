@@ -82,6 +82,7 @@ import com.example.domain.model.PartyGamePickerEngine
 import com.example.domain.model.PartyShuffleEngine
 import com.example.domain.model.SavedPartyRoster
 import com.example.domain.model.SavedPartyRostersJsonCodec
+import com.example.domain.model.resolvePartyRandomSeed
 import com.example.ui.home.PASS_AND_PLAY_GAME_OPTIONS
 import com.example.ui.home.SOLO_AI_GAME_OPTIONS
 
@@ -94,17 +95,35 @@ private enum class PartyOrganizerTab(
 }
 
 fun buildPartyGameCandidates(catalogGames: List<GameMetadata>): List<PartyGameCandidate> {
-    val passAndPlayIds = PASS_AND_PLAY_GAME_OPTIONS.mapTo(HashSet()) { it.gameId }
-    val soloAiIds = SOLO_AI_GAME_OPTIONS.mapTo(HashSet()) { it.gameId }
+    val passAndPlayById = PASS_AND_PLAY_GAME_OPTIONS.associateBy { it.gameId }
+    val soloAiById = SOLO_AI_GAME_OPTIONS.associateBy { it.gameId }
     return catalogGames.map { game ->
+        val pnpOption = passAndPlayById[game.id]
+        val soloOption = soloAiById[game.id]
+        val pnpAllowed = pnpOption?.let { opt ->
+            if (!opt.allowedPlayerCounts.isNullOrEmpty()) {
+                opt.allowedPlayerCounts.toSet()
+            } else {
+                (opt.minPlayers..opt.maxPlayers).toSet()
+            }
+        }
+        val soloAllowed = soloOption?.allowedPlayerCounts
+        val localNetworkAllowed = game.playerLimit.allowedCounts
+            ?.filter { it in game.playerLimit.minPlayers..game.playerLimit.maxPlayers }
+            ?.toSet()
+            ?: (game.playerLimit.minPlayers..game.playerLimit.maxPlayers).toSet()
+
         PartyGameCandidate(
             gameId = game.id,
             titleFa = game.titleFa,
             minPlayers = game.playerLimit.minPlayers,
             maxPlayers = game.playerLimit.maxPlayers,
-            supportsPassAndPlay = game.id in passAndPlayIds,
-            supportsSoloAi = game.id in soloAiIds,
-            supportsLocalNetwork = true
+            supportsPassAndPlay = pnpOption != null,
+            supportsSoloAi = soloOption != null,
+            supportsLocalNetwork = localNetworkAllowed.isNotEmpty(),
+            allowedPassAndPlayCounts = pnpAllowed,
+            allowedSoloAiCounts = soloAllowed,
+            allowedLocalNetworkCounts = localNetworkAllowed
         )
     }
 }
@@ -125,12 +144,12 @@ fun PartyOrganizerSheet(
     onLaunchSoloAi: ((gameId: String) -> Unit)? = null,
     onOpenGameDetail: ((gameId: String) -> Unit)? = null,
     onDismiss: () -> Unit,
-    initialSeed: Long = 104729L
+    initialSeed: Long? = null
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val candidates = remember(catalogGames) { buildPartyGameCandidates(catalogGames) }
     var activeTab by remember { mutableStateOf(PartyOrganizerTab.PICKER) }
-    var rollCounter by remember { mutableLongStateOf(initialSeed) }
+    var rollCounter by remember(initialSeed) { mutableLongStateOf(resolvePartyRandomSeed(initialSeed)) }
     var quickGuideGameId by remember { mutableStateOf<String?>(null) }
 
     // Picker state
@@ -583,6 +602,7 @@ private fun PartyGamePickerTabContent(
             if (candidate != null) {
                 PickedGameResultCard(
                     candidate = candidate,
+                    playerCount = playerCount,
                     preferredFilter = filterMode,
                     onOpenQuickGuide = { onOpenQuickGuide(candidate.gameId) },
                     onLaunchPassAndPlay = onLaunchPassAndPlay,
@@ -598,28 +618,37 @@ private fun PartyGamePickerTabContent(
 @Composable
 private fun PickedGameResultCard(
     candidate: PartyGameCandidate,
+    playerCount: Int,
     preferredFilter: PartyFilterMode,
     onOpenQuickGuide: () -> Unit,
     onLaunchPassAndPlay: ((String) -> Unit)?,
     onLaunchSoloAi: ((String) -> Unit)?,
     onOpenGameDetail: ((String) -> Unit)?
 ) {
+    val canPassAndPlayHere = candidate.supportsPlayerCount(playerCount, PartyFilterMode.PASS_AND_PLAY)
+    val canSoloAiHere = candidate.supportsPlayerCount(playerCount, PartyFilterMode.SOLO_AI)
+    val canLocalNetworkHere = candidate.supportsPlayerCount(playerCount, PartyFilterMode.LOCAL_NETWORK)
+
     val launchLabel: String
     val launchAction: (() -> Unit)?
     when {
-        preferredFilter == PartyFilterMode.SOLO_AI && candidate.supportsSoloAi && onLaunchSoloAi != null -> {
+        preferredFilter == PartyFilterMode.SOLO_AI && canSoloAiHere && onLaunchSoloAi != null -> {
             launchLabel = "شروع با ربات"
             launchAction = { onLaunchSoloAi(candidate.gameId) }
         }
-        preferredFilter == PartyFilterMode.PASS_AND_PLAY && candidate.supportsPassAndPlay && onLaunchPassAndPlay != null -> {
+        preferredFilter == PartyFilterMode.PASS_AND_PLAY && canPassAndPlayHere && onLaunchPassAndPlay != null -> {
             launchLabel = "شروع تک‌گوشی"
             launchAction = { onLaunchPassAndPlay(candidate.gameId) }
         }
-        candidate.supportsPassAndPlay && onLaunchPassAndPlay != null -> {
+        preferredFilter == PartyFilterMode.LOCAL_NETWORK && onOpenGameDetail != null -> {
+            launchLabel = "صفحه بازی"
+            launchAction = { onOpenGameDetail(candidate.gameId) }
+        }
+        canPassAndPlayHere && onLaunchPassAndPlay != null -> {
             launchLabel = "شروع تک‌گوشی"
             launchAction = { onLaunchPassAndPlay(candidate.gameId) }
         }
-        candidate.supportsSoloAi && onLaunchSoloAi != null -> {
+        canSoloAiHere && onLaunchSoloAi != null -> {
             launchLabel = "شروع با ربات"
             launchAction = { onLaunchSoloAi(candidate.gameId) }
         }
@@ -678,10 +707,18 @@ private fun PickedGameResultCard(
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                 verticalArrangement = Arrangement.spacedBy(4.dp)
             ) {
-                MiniModePill("${PersianDigits.format(candidate.minPlayers)} تا ${PersianDigits.format(candidate.maxPlayers)} نفر")
-                if (candidate.supportsPassAndPlay) MiniModePill("تک‌گوشی")
-                if (candidate.supportsSoloAi) MiniModePill("با ربات")
-                if (candidate.supportsLocalNetwork) MiniModePill("شبکه محلی")
+                val displayCounts = candidate.allowedCountsFor(preferredFilter).sorted()
+                val countLabel = if (displayCounts.size > 1 && displayCounts.last() - displayCounts.first() + 1 == displayCounts.size) {
+                    "${PersianDigits.format(displayCounts.first())} تا ${PersianDigits.format(displayCounts.last())} نفر"
+                } else if (displayCounts.isNotEmpty()) {
+                    displayCounts.joinToString("، ") { PersianDigits.format(it) } + " نفر"
+                } else {
+                    "${PersianDigits.format(candidate.minPlayers)} تا ${PersianDigits.format(candidate.maxPlayers)} نفر"
+                }
+                MiniModePill(countLabel)
+                if (canPassAndPlayHere) MiniModePill("تک‌گوشی")
+                if (canSoloAiHere) MiniModePill("با ربات")
+                if (canLocalNetworkHere) MiniModePill("شبکه محلی")
             }
 
             Row(

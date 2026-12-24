@@ -74,6 +74,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -511,7 +512,11 @@ private fun OverviewKpiGrid(
             KpiStatTile(
                 label = "کل بازی‌ها",
                 value = PersianDigits.format(stats.totalMatches),
-                subValue = "${PersianDigits.format(stats.totalWins)} برد",
+                subValue = if (stats.groupMatchesCount > 0) {
+                    "${PersianDigits.format(stats.totalWins)} برد شخصی • ${PersianDigits.format(stats.groupMatchesCount)} دورهمی"
+                } else {
+                    "${PersianDigits.format(stats.totalWins)} برد"
+                },
                 icon = Icons.Filled.SportsEsports,
                 accentColor = MaterialTheme.colorScheme.primary,
                 testTag = "profile_kpi_total_matches",
@@ -780,21 +785,38 @@ private fun PerGameBreakdownRow(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
+                val detailLine = when {
+                    stat.personalPlayed == 0 && stat.groupPlayed > 0 ->
+                        "${PersianDigits.format(stat.groupPlayed)} دست دورهمی"
+                    stat.groupPlayed > 0 ->
+                        "${PersianDigits.format(stat.personalPlayed)} شخصی • ${PersianDigits.format(stat.groupPlayed)} دورهمی • ${PersianDigits.format(stat.wins)} برد"
+                    else ->
+                        "${PersianDigits.format(stat.played)} دست بازی • ${PersianDigits.format(stat.wins)} برد"
+                }
                 Text(
-                    text = "${PersianDigits.format(stat.played)} دست بازی • ${PersianDigits.format(stat.wins)} برد",
+                    text = detailLine,
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
+            val isGroupOnly = stat.personalPlayed == 0 && stat.groupPlayed > 0
             Surface(
                 shape = CircleShape,
-                color = MaterialTheme.colorScheme.primaryContainer
+                color = if (isGroupOnly) {
+                    MaterialTheme.colorScheme.secondaryContainer
+                } else {
+                    MaterialTheme.colorScheme.primaryContainer
+                }
             ) {
                 Text(
-                    text = "${PersianDigits.format(stat.winRatePercent)}٪ برد",
+                    text = if (isGroupOnly) "دورهمی" else "${PersianDigits.format(stat.winRatePercent)}٪ برد",
                     style = MaterialTheme.typography.labelMedium,
                     fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onPrimaryContainer,
+                    color = if (isGroupOnly) {
+                        MaterialTheme.colorScheme.onSecondaryContainer
+                    } else {
+                        MaterialTheme.colorScheme.onPrimaryContainer
+                    },
                     modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
                 )
             }
@@ -853,16 +875,43 @@ private fun UnifiedMatchHistoryRow(
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f)
                 )
+                val isSharedGroup = record.isSharedGroupMatch
+                val isPersonalWin = record.isPersonalWin
+                val badgeBg = when {
+                    isPersonalWin -> SaffronGoldContainer
+                    isSharedGroup -> MaterialTheme.colorScheme.primaryContainer
+                    else -> MaterialTheme.colorScheme.surfaceVariant
+                }
+                val badgeBorder = when {
+                    isPersonalWin -> BorderStroke(1.dp, SaffronGold)
+                    isSharedGroup -> BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.35f))
+                    else -> null
+                }
+                val badgeFg = when {
+                    isPersonalWin -> SaffronGoldDarkContainer
+                    isSharedGroup -> MaterialTheme.colorScheme.onPrimaryContainer
+                    else -> MaterialTheme.colorScheme.onSurfaceVariant
+                }
+                val badgeLabel = when {
+                    isPersonalWin -> "برد"
+                    isSharedGroup -> "برنده: ${record.winnerDisplayName}"
+                    else -> "باخت"
+                }
                 Surface(
                     shape = CircleShape,
-                    color = if (record.didLocalPlayerWin) SaffronGoldContainer else MaterialTheme.colorScheme.surfaceVariant,
-                    border = if (record.didLocalPlayerWin) BorderStroke(1.dp, SaffronGold) else null
+                    color = badgeBg,
+                    border = badgeBorder,
+                    modifier = Modifier
+                        .semantics(mergeDescendants = true) {}
+                        .testTag("profile_history_badge_${record.matchId}")
                 ) {
                     Text(
-                        text = if (record.didLocalPlayerWin) "برد" else "پایان یافت",
+                        text = badgeLabel,
                         style = MaterialTheme.typography.labelSmall,
                         fontWeight = FontWeight.Bold,
-                        color = if (record.didLocalPlayerWin) SaffronGoldDarkContainer else MaterialTheme.colorScheme.onSurfaceVariant,
+                        color = badgeFg,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
                     )
                 }
@@ -897,8 +946,18 @@ private fun UnifiedMatchHistoryRow(
                         )
                     }
                 }
+                val summaryLine = if (record.isSharedGroupMatch) {
+                    val participantsSuffix = if (record.participantNames.isNotEmpty()) {
+                        " • ${record.participantNames.joinToString("، ")}"
+                    } else {
+                        ""
+                    }
+                    "دورهمی روی یک گوشی • برنده: ${record.winnerDisplayName} • ${PersianDigits.format(record.playerCount)} نفر$participantsSuffix • $timeLabel"
+                } else {
+                    "برنده: ${record.winnerDisplayName} • ${PersianDigits.format(record.playerCount)} نفر • $timeLabel"
+                }
                 Text(
-                    text = "برنده: ${record.winnerDisplayName} • ${PersianDigits.format(record.playerCount)} نفر • $timeLabel",
+                    text = summaryLine,
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(vertical = 3.dp)

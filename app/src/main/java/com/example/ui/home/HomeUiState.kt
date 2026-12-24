@@ -7,6 +7,7 @@ import com.example.domain.model.ChaharBargTableStyle
 import com.example.domain.model.GameAnimationSpeed
 import com.example.domain.model.GlobalCardBackTheme
 import com.example.domain.model.PartyMatchRecord
+import com.example.domain.model.PartyTournamentArchive
 import com.example.domain.model.PlayerStatsArchive
 import com.example.domain.model.SavedPartyRoster
 import com.example.domain.model.TableThemeOverride
@@ -34,5 +35,6 @@ data class HomeUiState(
     val playerAvatarToken: String = "",
     val playerStatsArchive: PlayerStatsArchive = PlayerStatsArchive(),
     val savedPartyRosters: List<SavedPartyRoster> = emptyList(),
+    val partyTournamentArchive: PartyTournamentArchive = PartyTournamentArchive(),
     val destination: AppDestination = AppDestination.Home
 )

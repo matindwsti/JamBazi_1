@@ -1,5 +1,32 @@
 # تاریخچه تغییرات (CHANGELOG)
 
+## [1.2.0-phase39] — فاز ۳۹ (A و B): «جام دورهمی» (موتور، ذخیره‌سازی DataStore، رابط کاربری و اتصال Pass-and-Play)
+
+### افزوده‌شده و اصلاح‌شده
+- **فاز ۳۹A — موتور دامنه، امتیازدهی، سریال‌سازی و دوام DataStore:**
+  - ایجاد `PartyTournamentModels.kt` و `PartyTournamentEngine.kt` با بازاستفاده از `PASS_AND_PLAY_GAME_SPECS` (`PassAndPlayGamePickerDialog.kt`) برای فیلتر دقیق سازگاری تعداد بازیکنان در ترکیب تورنمنت، تولید تصادفی ترکیب با `java.security.SecureRandom` و محاسبه رتبه‌بندی و سکوی قهرمانی.
+  - افزودن ذخیره‌سازی اتمی آرشیو تورنمنت در `AppPreferencesKeys.kt`، `AppPreferences.kt`، `AppPreferencesRepository.kt`، `DataStoreAppPreferencesRepository.kt` و `InMemoryAppPreferencesRepository.kt` (بدون تغییر طرح Room یا وابستگی‌های Gradle).
+  - افزودن `PartyTournamentEngineTest` (**۱۰/۱۰ موفق**).
+- **فاز ۳۹B — رابط کاربری Compose و پل رفت‌وبرگشت Pass-and-Play:**
+  - ایجاد `TournamentSharedUi.kt`، `TournamentRecordLegDialog.kt`، `PartyTournamentSetupScreen.kt` و `PartyTournamentHubScreen.kt` به‌همراه مسیرهای `TournamentSetup` و `TournamentHub` در `AppDestination.kt`.
+  - اتصال بنر ورود «جام دورهمی» در `HomeScreen.kt` (`home_tournament_tile` و `home_tournament_active_badge` با `semantics(mergeDescendants = true) {}` و حفظ شبکه ۲×۲ `RoomActionsGrid`) و همگام‌سازی آرشیو در `HomeUiState.kt` / `HomeViewModel.kt`.
+  - افزودن `lastFinishedMatchRecord` و `captureCurrentFinishedMatchRecord()` در `PassAndPlayViewModel.kt`، پارامترهای `isTournamentLeg` / `tournamentLegBadgeFa` و متن خروج «بازگشت به جدول جام» در `PassAndPlayHostScreen.kt` و هماهنگی رفت‌وبرگشت مراحل پایان‌یافته/نیمه‌تمام در `AppRoot.kt`.
+  - افزودن `PartyTournamentUiRobolectricTest` (**۵/۵ موفق**).
+- **راستی‌آزمایی:** **۱۳۴ فایل `.kt` آزمون واحد/Robolectric / ۵۹۷ متد `@Test` (۵۹۷/۵۹۷ موفق در ۱۳۳ suite XML، ۰ خطا، ۰ ناموفق، ۰ ردشده)**، `:app:compileReleaseKotlin` (**۰ خطا، ۰ هشدار**)، `:app:lintVitalRelease` (**`No issues found.`**)، `:app:lintDebug` (**۰ خطا، ۷۶ هشدار غیربحرانی**، بدون هشدار جدید)، `app-debug.apk` (**۴۹٬۲۰۰٬۱۰۲ بایت**).
+
+## [1.2.0-phase38] — فاز ۳۸ (A و B): تفکیک آمار دورهمی، سخت‌سازی حذف `AndroidKeyStore` و راستی‌آزمایی ZXing برای QR
+
+### افزوده‌شده و اصلاح‌شده
+- **فاز ۳۸A — آمار دقیق تک‌گوشی، هم‌زمانی ثبت مسابقه و ظرفیت/بذر تصادفی ابزار دورهمی:**
+  - افزودن `MatchOutcomeAttribution` (`PERSONAL_WIN` / `PERSONAL_LOSS` / `GROUP_SHARED`) و `participantNames` در `PlayerStatsAndAchievements.kt` و `CompletedMatchRecordExtractor.kt` با شمارنده‌های جداگانه شخصی/دورهمی و سازگاری عقب‌رو با JSON قدیمی؛ به‌روزرسانی ردیف تاریخچه و افزودن `Modifier.semantics(mergeDescendants = true) {}` روی نشان نتیجه در `PlayerProfileAndStatsScreen.kt`.
+  - جایگزینی `collectLatest` با `collect` به‌همراه `Mutex` و `NonCancellable` در `PassAndPlayViewModel.kt` و `SessionViewModel.kt` تا ثبت آمار در خروج/شروع مجدد فوری بدون از دست رفتن یا تکرار تکمیل شود.
+  - هم‌ترازسازی دقیق ظرفیت بازیکنان به تفکیک حالت اجرا در `SoloAiGamePickerDialog.kt`، `PartyOrganizerModels.kt` و `PartyOrganizerSheet.kt` (چهاربرگ تک‌نفره/تک‌گوشی فقط `{2, 4}`) و استفاده از بذر پیش‌فرض `SecureRandom` (`resolvePartyRandomSeed`) در ابزار دورهمی و `PassAndPlaySetupSheet`.
+- **فاز ۳۸B — سخت‌سازی حذف کلید در `AndroidKeyStoreIdentityStore`، دقت ادبیات امنیتی و آزمون مستقل ZXing:**
+  - افزودن `AndroidKeyStoreProvider` و `KeyDeletionResult` (`Deleted`، `MetadataDeletedKeyStoreUnavailable`، `MetadataDeleteFailed`، `HardwareDeleteFailed`) در `AndroidKeyStoreIdentityStore.kt` برای تفکیک صریح نبود ارائه‌دهنده در JVM/Robolectric (`NoSuchProviderException` / `KeyStoreException` ناشی از `NoSuchAlgorithmException`) از خطای واقعی حذف یا باقی‌ماندن alias سخت‌افزاری، همراه با متدهای `suspend` خارج از رشته UI (`*OffMain` روی `Dispatchers.IO`) و حفظ `commit()` هم‌گام و سازگاری فراخوان‌های پیشین.
+  - شفاف‌سازی تفاوت صفرسازی بایت‌های خام (`seed`/`ephPriv`/`sharedSecret`/`salt`) با قطع مرجع `KeysetHandle` در `docs/SECURITY.md`.
+  - افزودن وابستگی صرفاً تستی `testImplementation("com.google.zxing:core:3.5.3")` (بدون هیچ تغییر در وابستگی‌های تولیدی) و ایجاد `RoomInviteQrZxingTest` برای تأیید رمزگشایی کدهای فشرده `JB1-...`، متن‌های UTF-8 فارسی و آدرس‌های مستقیم LAN.
+- **راستی‌آزمایی:** **۱۳۲ فایل `.kt` آزمون واحد/Robolectric / ۵۸۲ متد `@Test` (۵۸۲/۵۸۲ موفق در ۱۳۱ suite XML، ۰ خطا، ۰ ناموفق، ۰ ردشده)**، `:app:compileReleaseKotlin` (**۰ خطا، ۰ هشدار**)، `:app:lintVitalRelease` (**`No issues found.`**)، `:app:lintDebug` (**۰ خطا، ۷۶ هشدار غیربحرانی**؛ +۲ اطلاعیه صرفاً برای `zxing:core:3.5.3` تستی)، `app-debug.apk` (**۴۸٬۷۹۲٬۴۵۷ بایت**).
+
 ## [1.2.0-phase37c] — فاز ۳۷C: گسترش Pass-and-Play آفلاین از ۶ به ۱۰ بازی (کدنیمز، اونو، هفت خبیث و چهاربرگ)
 
 ### افزوده‌شده و اصلاح‌شده

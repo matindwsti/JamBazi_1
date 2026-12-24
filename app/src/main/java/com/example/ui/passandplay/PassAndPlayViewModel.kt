@@ -7,15 +7,21 @@ import androidx.lifecycle.createSavedStateHandle
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
+import com.example.domain.model.PlayerMatchRecord
 import com.example.domain.repository.AppPreferencesRepository
 import com.example.session.CompletedMatchRecordExtractor
 import java.security.SecureRandom
 import java.util.UUID
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 
 /**
  * ViewModel owning [PassAndPlaySessionController] so single-device Pass-and-Play
@@ -28,7 +34,8 @@ import kotlinx.coroutines.launch
 class PassAndPlayViewModel(
     private val savedStateHandle: SavedStateHandle = SavedStateHandle(),
     private val appPreferencesRepository: AppPreferencesRepository? = null,
-    private val clockEpochMs: () -> Long = { System.currentTimeMillis() }
+    private val clockEpochMs: () -> Long = { System.currentTimeMillis() },
+    private val persistenceScope: CoroutineScope? = null
 ) : ViewModel() {
 
     val controller: PassAndPlaySessionController = PassAndPlaySessionController()
@@ -37,8 +44,14 @@ class PassAndPlayViewModel(
     private val _processDeathNoticeGameId = MutableStateFlow<String?>(null)
     val processDeathNoticeGameId: StateFlow<String?> = _processDeathNoticeGameId.asStateFlow()
 
+    private val _lastFinishedMatchRecord = MutableStateFlow<PlayerMatchRecord?>(null)
+    val lastFinishedMatchRecord: StateFlow<PlayerMatchRecord?> = _lastFinishedMatchRecord.asStateFlow()
+
+    private val persistenceMutex = Mutex()
+    private val recordedMatchIds = mutableSetOf<String>()
     private var activeMatchRunId: String? = null
-    private var lastRecordedMatchId: String? = null
+    private val effectivePersistenceScope: CoroutineScope
+        get() = persistenceScope ?: viewModelScope
 
     init {
         val hadActiveMatch = savedStateHandle.get<Boolean>(KEY_HAD_ACTIVE_MATCH) == true
@@ -47,10 +60,10 @@ class PassAndPlayViewModel(
             clearRecoveryFlags()
         }
         if (appPreferencesRepository != null) {
-            viewModelScope.launch {
-                controller.uiState.collectLatest { state ->
+            effectivePersistenceScope.launch {
+                controller.uiState.collect { state ->
                     if (state != null && state.isMatchFinished) {
-                        recordFinishedPassAndPlayMatchIfNeeded(state)
+                        recordFinishedPassAndPlayMatchIfNeeded(state, activeMatchRunId)
                     }
                 }
             }
@@ -62,7 +75,9 @@ class PassAndPlayViewModel(
         playerNames: List<String>,
         seed: Long = SecureRandom().nextLong()
     ) {
+        enqueuePendingFinishedMatchSnapshot()
         _processDeathNoticeGameId.value = null
+        _lastFinishedMatchRecord.value = null
         activeMatchRunId = UUID.randomUUID().toString()
         controller.startMatch(
             gameId = gameId,
@@ -74,6 +89,8 @@ class PassAndPlayViewModel(
     }
 
     fun rematch() {
+        enqueuePendingFinishedMatchSnapshot()
+        _lastFinishedMatchRecord.value = null
         activeMatchRunId = UUID.randomUUID().toString()
         controller.rematch()
         val activeGameId = controller.uiState.value?.gameId
@@ -84,7 +101,33 @@ class PassAndPlayViewModel(
         }
     }
 
+    /**
+     * استخراج همزمان نتیجه مسابقه فعلی در صورت پایان‌یافتن، تا بازگشت از مرحله «جام دورهمی»
+     * بدون وابستگی به زمان‌بندی collector انجام شود.
+     */
+    fun captureCurrentFinishedMatchRecord(): PlayerMatchRecord? {
+        val currentState = controller.uiState.value
+        if (currentState != null && currentState.isMatchFinished) {
+            val runId = activeMatchRunId ?: "finished"
+            val matchId = "pnp:${currentState.gameId}:$runId"
+            val record = CompletedMatchRecordExtractor.extractPassAndPlayMatchRecord(
+                matchId = matchId,
+                gameId = currentState.gameId,
+                snapshot = currentState.snapshot,
+                playerNames = currentState.playerNames,
+                orderedPlayerIds = currentState.playerIds,
+                completedAtEpochMs = clockEpochMs()
+            )
+            if (record != null) {
+                _lastFinishedMatchRecord.value = record
+                return record
+            }
+        }
+        return _lastFinishedMatchRecord.value
+    }
+
     fun exitSession() {
+        enqueuePendingFinishedMatchSnapshot()
         activeMatchRunId = null
         controller.exitSession()
         clearRecoveryFlags()
@@ -97,15 +140,28 @@ class PassAndPlayViewModel(
 
     override fun onCleared() {
         activeMatchRunId = null
+        _lastFinishedMatchRecord.value = null
         controller.clearSession()
         super.onCleared()
     }
 
-    private suspend fun recordFinishedPassAndPlayMatchIfNeeded(state: PassAndPlayUiState) {
-        val repo = appPreferencesRepository ?: return
+    private fun enqueuePendingFinishedMatchSnapshot() {
+        if (appPreferencesRepository == null) return
+        val currentState = controller.uiState.value ?: return
         val runId = activeMatchRunId ?: return
-        val matchId = "pnp:${state.gameId}:$runId"
-        if (matchId == lastRecordedMatchId) return
+        if (!currentState.isMatchFinished) return
+        effectivePersistenceScope.launch {
+            recordFinishedPassAndPlayMatchIfNeeded(currentState, runId)
+        }
+    }
+
+    private suspend fun recordFinishedPassAndPlayMatchIfNeeded(
+        state: PassAndPlayUiState,
+        runId: String?
+    ) {
+        val repo = appPreferencesRepository ?: return
+        val effectiveRunId = runId ?: return
+        val matchId = "pnp:${state.gameId}:$effectiveRunId"
         val record = CompletedMatchRecordExtractor.extractPassAndPlayMatchRecord(
             matchId = matchId,
             gameId = state.gameId,
@@ -114,8 +170,20 @@ class PassAndPlayViewModel(
             orderedPlayerIds = state.playerIds,
             completedAtEpochMs = clockEpochMs()
         ) ?: return
-        lastRecordedMatchId = matchId
-        runCatching { repo.recordPlayerMatch(record) }
+        _lastFinishedMatchRecord.value = record
+        persistenceMutex.withLock {
+            if (matchId in recordedMatchIds) return
+            try {
+                withContext(NonCancellable) {
+                    repo.recordPlayerMatch(record)
+                }
+                recordedMatchIds.add(matchId)
+            } catch (ce: CancellationException) {
+                throw ce
+            } catch (_: Throwable) {
+                // Leave matchId unmarked so a subsequent emission/retry can persist cleanly.
+            }
+        }
     }
 
     private fun clearRecoveryFlags() {

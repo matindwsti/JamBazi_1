@@ -280,7 +280,9 @@ fun PassAndPlayHostScreen(
     onChaharBargTableStyleSelected: (ChaharBargTableStyle) -> Unit = {},
     onTableThemeOverrideSelected: (TableThemeOverride) -> Unit = {},
     onCardBackThemeSelected: (GlobalCardBackTheme) -> Unit = {},
-    onLargeCardModeToggled: (Boolean) -> Unit = {}
+    onLargeCardModeToggled: (Boolean) -> Unit = {},
+    isTournamentLeg: Boolean = false,
+    tournamentLegBadgeFa: String? = null
 ) {
     var showExitConfirm by remember { mutableStateOf(false) }
     var isQuickSettingsOpen by remember { mutableStateOf(false) }
@@ -347,7 +349,8 @@ fun PassAndPlayHostScreen(
                     playerNames = uiState.playerNames,
                     onSelectPlayer = controller::selectActivePlayer,
                     onOpenQuickSettings = { isQuickSettingsOpen = true },
-                    onRequestExit = requestExit
+                    onRequestExit = requestExit,
+                    tournamentLegBadgeFa = if (isTournamentLeg) tournamentLegBadgeFa else null
                 )
 
                 Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
@@ -366,8 +369,22 @@ fun PassAndPlayHostScreen(
         AlertDialog(
             onDismissRequest = { showExitConfirm = false },
             modifier = Modifier.testTag("pnp_exit_dialog"),
-            title = { Text("خروج از دورهمی تک‌گوشی؟") },
-            text = { Text("با خروج، پیشرفت این دست ذخیره نمی‌شود و به صفحه خانه بازمی‌گردید.") },
+            title = {
+                Text(
+                    if (isTournamentLeg) "بازگشت به جدول جام؟" else "خروج از دورهمی تک‌گوشی؟"
+                )
+            },
+            text = {
+                Text(
+                    if (isTournamentLeg && uiState.isMatchFinished) {
+                        "برای ثبت نتیجه این مرحله در جدول «جام دورهمی»، بازگردید."
+                    } else if (isTournamentLeg) {
+                        "با خروج پیش از پایان بازی، این مرحله بدون تغییر در جدول جام باقی می‌ماند."
+                    } else {
+                        "با خروج، پیشرفت این دست ذخیره نمی‌شود و به صفحه خانه بازمی‌گردید."
+                    }
+                )
+            },
             confirmButton = {
                 Button(
                     onClick = {
@@ -375,14 +392,22 @@ fun PassAndPlayHostScreen(
                         onExitToHome()
                     },
                     colors = ButtonDefaults.buttonColors(
-                        containerColor = MaterialTheme.colorScheme.error,
-                        contentColor = MaterialTheme.colorScheme.onError
+                        containerColor = if (isTournamentLeg && uiState.isMatchFinished) {
+                            MaterialTheme.colorScheme.primary
+                        } else {
+                            MaterialTheme.colorScheme.error
+                        },
+                        contentColor = if (isTournamentLeg && uiState.isMatchFinished) {
+                            MaterialTheme.colorScheme.onPrimary
+                        } else {
+                            MaterialTheme.colorScheme.onError
+                        }
                     ),
                     modifier = Modifier
                         .heightIn(min = 48.dp)
                         .testTag("pnp_exit_confirm_button")
                 ) {
-                    Text("خروج به خانه")
+                    Text(if (isTournamentLeg) "بازگشت به جدول جام" else "خروج به خانه")
                 }
             },
             dismissButton = {
@@ -437,7 +462,8 @@ private fun PassAndPlayTurnStrip(
     playerNames: Map<com.example.governance.PlayerId, String>,
     onSelectPlayer: (com.example.governance.PlayerId) -> Unit,
     onOpenQuickSettings: () -> Unit,
-    onRequestExit: () -> Unit
+    onRequestExit: () -> Unit,
+    tournamentLegBadgeFa: String? = null
 ) {
     Surface(
         color = MaterialTheme.colorScheme.surfaceContainerHigh,
@@ -564,6 +590,25 @@ private fun PassAndPlayTurnStrip(
                                 .testTag("pnp_switch_player_${pid.value}")
                         )
                     }
+                }
+            }
+
+            if (!tournamentLegBadgeFa.isNullOrBlank()) {
+                Surface(
+                    shape = CircleShape,
+                    color = MaterialTheme.colorScheme.secondaryContainer,
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.secondary.copy(alpha = 0.4f)),
+                    modifier = Modifier.testTag("pnp_tournament_leg_badge")
+                ) {
+                    Text(
+                        text = tournamentLegBadgeFa,
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onSecondaryContainer,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 3.dp)
+                    )
                 }
             }
         }

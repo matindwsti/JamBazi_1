@@ -62,12 +62,17 @@ import com.example.transport.TransportMode
 import com.example.transport.TransportSelectionResult
 import com.example.ui.components.RoomInviteQrPayload
 import java.util.concurrent.atomic.AtomicLong
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 
 /**
  * وضعیت یکپارچه و واکنش‌گرای رابط کاربری نشست آفلاین (ساخت اتاق، پیوستن، لابی، امنیت SAS و گیم‌پلی زنده).
@@ -142,8 +147,10 @@ class SessionViewModel(
     private var presetsObserverJob: kotlinx.coroutines.Job? = null
     private var observedPresetGameId: String? = null
     private var lastSeenChatMessageId: String? = null
-    private var lastRecordedMatchKey: String? = null
-    private var lastRecordedPlayerMatchId: String? = null
+    private val partyStatsMutex = Mutex()
+    private val playerStatsMutex = Mutex()
+    private val recordedMatchKeys = mutableSetOf<String>()
+    private val recordedPlayerMatchIds = mutableSetOf<String>()
     private var currentBotDifficulty: BotDifficulty = BotDifficulty.MEDIUM
 
     private val _uiState = MutableStateFlow(
@@ -182,16 +189,27 @@ class SessionViewModel(
             }
         }
         viewModelScope.launch {
-            sessionGateway.snapshot.collectLatest { snap ->
+            sessionGateway.snapshot.collect { snap ->
                 val activeOrLobbyGameId = snap?.roomState?.settings?.selectedGameId ?: _uiState.value.selectedGameId
                 observePresetsForGame(activeOrLobbyGameId)
                 if (snap != null) {
                     if (partyStatsRepository != null) {
                         val finishedMatch = CompletedMatchRecordExtractor.extractIfFinished(snap, gameRegistry)
-                        if (finishedMatch != null && finishedMatch.matchKey != lastRecordedMatchKey) {
-                            lastRecordedMatchKey = finishedMatch.matchKey
+                        if (finishedMatch != null) {
                             viewModelScope.launch {
-                                runCatching { partyStatsRepository.recordCompletedMatch(finishedMatch) }
+                                partyStatsMutex.withLock {
+                                    if (finishedMatch.matchKey in recordedMatchKeys) return@withLock
+                                    try {
+                                        withContext(NonCancellable) {
+                                            partyStatsRepository.recordCompletedMatch(finishedMatch)
+                                        }
+                                        recordedMatchKeys.add(finishedMatch.matchKey)
+                                    } catch (ce: CancellationException) {
+                                        throw ce
+                                    } catch (_: Throwable) {
+                                        // Leave matchKey unmarked so a future emission can retry persistence.
+                                    }
+                                }
                             }
                         }
                     }
@@ -200,10 +218,21 @@ class SessionViewModel(
                             snapshot = snap,
                             activeBotDifficulty = currentBotDifficulty
                         )
-                        if (playerRecord != null && playerRecord.matchId != lastRecordedPlayerMatchId) {
-                            lastRecordedPlayerMatchId = playerRecord.matchId
+                        if (playerRecord != null) {
                             viewModelScope.launch {
-                                runCatching { appPreferencesRepository.recordPlayerMatch(playerRecord) }
+                                playerStatsMutex.withLock {
+                                    if (playerRecord.matchId in recordedPlayerMatchIds) return@withLock
+                                    try {
+                                        withContext(NonCancellable) {
+                                            appPreferencesRepository.recordPlayerMatch(playerRecord)
+                                        }
+                                        recordedPlayerMatchIds.add(playerRecord.matchId)
+                                    } catch (ce: CancellationException) {
+                                        throw ce
+                                    } catch (_: Throwable) {
+                                        // Leave matchId unmarked so a future emission can retry persistence.
+                                    }
+                                }
                             }
                         }
                     }
@@ -1845,7 +1874,6 @@ class SessionViewModel(
                 )
             }
             lastSeenChatMessageId = null
-            lastRecordedMatchKey = null
             sessionGateway.leaveRoomGracefully()
             _uiState.update { it.copy(isBusy = false, localErrorFa = null, statusMessageFa = null) }
             onLeftRoom()

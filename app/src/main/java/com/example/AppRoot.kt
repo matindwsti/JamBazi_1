@@ -11,11 +11,16 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
+import com.example.core.util.PersianDigits
+import com.example.domain.model.PartyTournamentEngine
+import com.example.domain.model.TournamentLegStatus
+import kotlinx.coroutines.launch
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.core.gameapi.DefaultGameRegistry
@@ -66,6 +71,10 @@ import com.example.ui.session.SessionViewModel
 import com.example.ui.settings.SettingsScreen
 import com.example.ui.stats.PartyStatsScreen
 import com.example.ui.theme.JamBaziTheme
+import com.example.ui.tournament.ActiveTournamentLegContext
+import com.example.ui.tournament.PartyTournamentHubScreen
+import com.example.ui.tournament.PartyTournamentSetupScreen
+import com.example.ui.tournament.PendingTournamentLegReturn
 
 /**
  * ریشه رابط کاربری «جمع‌بازی».
@@ -130,6 +139,9 @@ fun AppRoot(
     var selectedPassAndPlayGameId by remember { mutableStateOf<String?>(null) }
     var showPassAndPlaySetupQuickSettings by remember { mutableStateOf(false) }
     var showPartyOrganizerSheet by remember { mutableStateOf(false) }
+    var activeTournamentLeg by remember { mutableStateOf<ActiveTournamentLegContext?>(null) }
+    var pendingTournamentLegReturn by remember { mutableStateOf<PendingTournamentLegReturn?>(null) }
+    val tournamentScope = rememberCoroutineScope()
     val resolvedPassAndPlayViewModel = passAndPlayViewModel ?: viewModel(
         factory = PassAndPlayViewModel.factory(
             appPreferencesRepository = resolvedPreferencesRepository
@@ -179,12 +191,53 @@ fun AppRoot(
         )
     ) {
     JamBaziTheme(themeMode = homeState.themeMode) {
+        val activeTournament = homeState.partyTournamentArchive.activeTournament
+        val hasActiveUnfinishedTournament = activeTournament != null && !activeTournament.isFinished
+        val activeTournamentSubtitleFa = activeTournament?.takeIf { !it.isFinished }?.let { state ->
+            val resolvedCount = state.legs.count { it.status != TournamentLegStatus.PENDING }
+            val step = (resolvedCount + 1).coerceAtMost(state.legs.size)
+            "${state.titleFa} • مرحله ${PersianDigits.format(step)} از ${PersianDigits.format(state.legs.size)}"
+        }
+
         val activePassAndPlayState = passAndPlayState
         if (activePassAndPlayState != null) {
+            val currentLegContext = activeTournamentLeg
+            val legBadgeFa = currentLegContext?.let { ctx ->
+                val totalLegs = activeTournament?.takeIf { it.tournamentId == ctx.tournamentId }?.legs?.size
+                if (totalLegs != null) {
+                    "جام دورهمی • مرحله ${PersianDigits.format(ctx.legIndex + 1)} از ${PersianDigits.format(totalLegs)}"
+                } else {
+                    "مرحله جام دورهمی"
+                }
+            }
             PassAndPlayHostScreen(
                 uiState = activePassAndPlayState,
                 controller = resolvedPassAndPlayViewModel.controller,
-                onExitToHome = resolvedPassAndPlayViewModel::exitSession,
+                onExitToHome = {
+                    val finishingLeg = activeTournamentLeg
+                    if (finishingLeg != null) {
+                        val finishedRecord = resolvedPassAndPlayViewModel.captureCurrentFinishedMatchRecord()
+                        resolvedPassAndPlayViewModel.exitSession()
+                        activeTournamentLeg = null
+                        val tournament = homeState.partyTournamentArchive.activeTournament
+                        if (finishedRecord != null && tournament != null && tournament.tournamentId == finishingLeg.tournamentId) {
+                            val (winnerIds, noteFa) = PartyTournamentEngine.extractWinnersFromPassAndPlayMatch(
+                                matchRecord = finishedRecord,
+                                tournamentPlayers = tournament.players
+                            )
+                            pendingTournamentLegReturn = PendingTournamentLegReturn(
+                                tournamentId = finishingLeg.tournamentId,
+                                legIndex = finishingLeg.legIndex,
+                                gameId = finishingLeg.gameId,
+                                extractedWinnerIds = winnerIds,
+                                summaryNoteFa = noteFa
+                            )
+                        }
+                        resolvedHomeViewModel.onOpenTournamentHub()
+                    } else {
+                        resolvedPassAndPlayViewModel.exitSession()
+                    }
+                },
                 inGamePreferences = inGamePreferences,
                 onAnimationSpeedSelected = resolvedHomeViewModel::onAnimationSpeedSelected,
                 onSoundEffectsToggled = resolvedHomeViewModel::onSoundEffectsToggled,
@@ -194,7 +247,9 @@ fun AppRoot(
                 onChaharBargTableStyleSelected = resolvedHomeViewModel::onChaharBargTableStyleSelected,
                 onTableThemeOverrideSelected = resolvedHomeViewModel::onTableThemeOverrideSelected,
                 onCardBackThemeSelected = resolvedHomeViewModel::onCardBackThemeSelected,
-                onLargeCardModeToggled = resolvedHomeViewModel::onLargeCardModeToggled
+                onLargeCardModeToggled = resolvedHomeViewModel::onLargeCardModeToggled,
+                isTournamentLeg = currentLegContext != null,
+                tournamentLegBadgeFa = legBadgeFa
             )
         } else {
         when (val destination = homeState.destination) {
@@ -209,7 +264,10 @@ fun AppRoot(
                     onOpenPlayerProfile = resolvedHomeViewModel::onOpenPlayerProfile,
                     onOpenPartyOrganizer = { showPartyOrganizerSheet = true },
                     onOpenSoloAiPicker = { showSoloAiPicker = true },
-                    onOpenPassAndPlayPicker = { showPassAndPlayPicker = true }
+                    onOpenPassAndPlayPicker = { showPassAndPlayPicker = true },
+                    onOpenTournament = resolvedHomeViewModel::onOpenTournament,
+                    hasActiveTournament = hasActiveUnfinishedTournament,
+                    activeTournamentSubtitleFa = activeTournamentSubtitleFa
                 )
             }
             AppDestination.PartyStats -> {
@@ -231,6 +289,67 @@ fun AppRoot(
                         resolvedHomeViewModel.findGameMetadata(gameId)?.titleFa
                             ?: PlayerStatsEngine.gameTitleFa(gameId)
                     }
+                )
+            }
+            AppDestination.TournamentSetup -> {
+                PartyTournamentSetupScreen(
+                    savedRosters = homeState.savedPartyRosters,
+                    hasCompletedHistory = homeState.partyTournamentArchive.completedHistory.isNotEmpty(),
+                    onCreateTournament = { created ->
+                        tournamentScope.launch {
+                            resolvedPreferencesRepository.saveActiveTournament(created)
+                        }
+                        pendingTournamentLegReturn = null
+                        resolvedHomeViewModel.onOpenTournamentHub()
+                    },
+                    onOpenHistory = resolvedHomeViewModel::onOpenTournamentHub,
+                    onNavigateBack = resolvedHomeViewModel::onNavigateHome
+                )
+            }
+            AppDestination.TournamentHub -> {
+                PartyTournamentHubScreen(
+                    archive = homeState.partyTournamentArchive,
+                    pendingLegReturn = pendingTournamentLegReturn,
+                    onConsumePendingLegReturn = { pendingTournamentLegReturn = null },
+                    onLaunchLeg = { tournamentId, legIndex, gameId, playerNames ->
+                        pendingTournamentLegReturn = null
+                        activeTournamentLeg = ActiveTournamentLegContext(
+                            tournamentId = tournamentId,
+                            legIndex = legIndex,
+                            gameId = gameId
+                        )
+                        resolvedPassAndPlayViewModel.startMatch(
+                            gameId = gameId,
+                            playerNames = playerNames
+                        )
+                    },
+                    onRecordLegResult = { legIndex, winnerIds, runnerUpIds, noteFa ->
+                        tournamentScope.launch {
+                            resolvedPreferencesRepository.recordTournamentLegResult(
+                                legIndex = legIndex,
+                                winnerPlayerIds = winnerIds,
+                                runnerUpPlayerIds = runnerUpIds,
+                                summaryNoteFa = noteFa
+                            )
+                        }
+                    },
+                    onSkipLeg = { legIndex ->
+                        tournamentScope.launch {
+                            resolvedPreferencesRepository.skipTournamentLeg(legIndex = legIndex)
+                        }
+                    },
+                    onAbandonTournament = {
+                        pendingTournamentLegReturn = null
+                        activeTournamentLeg = null
+                        tournamentScope.launch {
+                            resolvedPreferencesRepository.abandonActiveTournament()
+                        }
+                    },
+                    onStartNewTournament = {
+                        pendingTournamentLegReturn = null
+                        resolvedHomeViewModel.onOpenTournamentSetup()
+                    },
+                    onNavigateBack = resolvedHomeViewModel::onNavigateHome
                 )
             }
             AppDestination.Settings -> {
@@ -327,7 +446,10 @@ fun AppRoot(
                         onOpenPlayerProfile = resolvedHomeViewModel::onOpenPlayerProfile,
                         onOpenPartyOrganizer = { showPartyOrganizerSheet = true },
                         onOpenSoloAiPicker = { showSoloAiPicker = true },
-                        onOpenPassAndPlayPicker = { showPassAndPlayPicker = true }
+                        onOpenPassAndPlayPicker = { showPassAndPlayPicker = true },
+                        onOpenTournament = resolvedHomeViewModel::onOpenTournament,
+                        hasActiveTournament = hasActiveUnfinishedTournament,
+                        activeTournamentSubtitleFa = activeTournamentSubtitleFa
                     )
                 }
             }

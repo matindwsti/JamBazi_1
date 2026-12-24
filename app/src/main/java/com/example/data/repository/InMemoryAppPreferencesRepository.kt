@@ -4,8 +4,13 @@ import com.example.domain.model.AppPreferences
 import com.example.domain.model.BotDifficulty
 import com.example.domain.model.CardBackStyle
 import com.example.domain.model.ChaharBargTableStyle
+import com.example.domain.model.CompletedTournamentSummary
 import com.example.domain.model.GameAnimationSpeed
 import com.example.domain.model.GlobalCardBackTheme
+import com.example.domain.model.PartyTournamentArchive
+import com.example.domain.model.PartyTournamentArchiveJsonCodec
+import com.example.domain.model.PartyTournamentEngine
+import com.example.domain.model.PartyTournamentState
 import com.example.domain.model.PlayerMatchRecord
 import com.example.domain.model.PlayerStatsArchiveJsonCodec
 import com.example.domain.model.SavedPartyRoster
@@ -16,6 +21,7 @@ import com.example.ui.theme.AppThemeMode
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 
 /**
@@ -27,6 +33,8 @@ class InMemoryAppPreferencesRepository(
 
     private val state = MutableStateFlow(initial)
     override val preferences: Flow<AppPreferences> = state.asStateFlow()
+    override val partyTournamentArchive: Flow<PartyTournamentArchive> = state
+        .map { prefs -> PartyTournamentArchiveJsonCodec.decode(prefs.partyTournamentArchiveJson) }
 
     override suspend fun setThemeMode(mode: AppThemeMode) {
         state.update { it.copy(themeMode = mode) }
@@ -115,6 +123,88 @@ class InMemoryAppPreferencesRepository(
             val existing = SavedPartyRostersJsonCodec.decode(current.savedPartyRostersJson)
             val updated = SavedPartyRostersJsonCodec.delete(existing, rosterId)
             current.copy(savedPartyRostersJson = SavedPartyRostersJsonCodec.encode(updated))
+        }
+    }
+
+    override suspend fun saveActiveTournament(tournament: PartyTournamentState) {
+        state.update { current ->
+            val archive = PartyTournamentArchiveJsonCodec.decode(current.partyTournamentArchiveJson)
+            val base = archive.copy(activeTournament = tournament)
+            val updated = if (tournament.isFinished) {
+                base.withArchivedSummary(PartyTournamentEngine.toCompletedSummary(tournament))
+            } else {
+                base
+            }
+            current.copy(partyTournamentArchiveJson = PartyTournamentArchiveJsonCodec.encode(updated))
+        }
+    }
+
+    override suspend fun updateActiveTournament(
+        transform: (PartyTournamentState?) -> PartyTournamentState?
+    ): PartyTournamentState? {
+        var resultState: PartyTournamentState? = null
+        state.update { current ->
+            val archive = PartyTournamentArchiveJsonCodec.decode(current.partyTournamentArchiveJson)
+            val nextActive = transform(archive.activeTournament)
+            resultState = nextActive
+            val base = archive.copy(activeTournament = nextActive)
+            val updated = if (nextActive != null && nextActive.isFinished) {
+                base.withArchivedSummary(PartyTournamentEngine.toCompletedSummary(nextActive))
+            } else {
+                base
+            }
+            current.copy(partyTournamentArchiveJson = PartyTournamentArchiveJsonCodec.encode(updated))
+        }
+        return resultState
+    }
+
+    override suspend fun recordTournamentLegResult(
+        legIndex: Int,
+        winnerPlayerIds: List<String>,
+        runnerUpPlayerIds: List<String>,
+        summaryNoteFa: String,
+        nowEpochMs: Long
+    ): PartyTournamentState? = updateActiveTournament { current ->
+        current?.let { st ->
+            PartyTournamentEngine.recordLegResult(
+                state = st,
+                legIndex = legIndex,
+                winnerPlayerIds = winnerPlayerIds,
+                runnerUpPlayerIds = runnerUpPlayerIds,
+                summaryNoteFa = summaryNoteFa,
+                nowEpochMs = nowEpochMs
+            )
+        }
+    }
+
+    override suspend fun skipTournamentLeg(
+        legIndex: Int,
+        nowEpochMs: Long
+    ): PartyTournamentState? = updateActiveTournament { current ->
+        current?.let { st ->
+            PartyTournamentEngine.skipLeg(
+                state = st,
+                legIndex = legIndex,
+                nowEpochMs = nowEpochMs
+            )
+        }
+    }
+
+    override suspend fun archiveAndClearActiveTournament(summary: CompletedTournamentSummary) {
+        state.update { current ->
+            val archive = PartyTournamentArchiveJsonCodec.decode(current.partyTournamentArchiveJson)
+            val updated = archive
+                .withArchivedSummary(summary)
+                .copy(activeTournament = null)
+            current.copy(partyTournamentArchiveJson = PartyTournamentArchiveJsonCodec.encode(updated))
+        }
+    }
+
+    override suspend fun abandonActiveTournament() {
+        state.update { current ->
+            val archive = PartyTournamentArchiveJsonCodec.decode(current.partyTournamentArchiveJson)
+            val updated = archive.copy(activeTournament = null)
+            current.copy(partyTournamentArchiveJson = PartyTournamentArchiveJsonCodec.encode(updated))
         }
     }
 }

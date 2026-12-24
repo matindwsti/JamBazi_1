@@ -72,6 +72,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -150,7 +151,10 @@ fun HomeScreen(
     onOpenPartyOrganizer: (() -> Unit)? = null,
     onStartSoloChaharBarg: ((botCount: Int, config: ChaharBargConfig) -> Unit)? = null,
     onOpenSoloAiPicker: (() -> Unit)? = null,
-    onOpenPassAndPlayPicker: (() -> Unit)? = null
+    onOpenPassAndPlayPicker: (() -> Unit)? = null,
+    onOpenTournament: (() -> Unit)? = null,
+    hasActiveTournament: Boolean = false,
+    activeTournamentSubtitleFa: String? = null
 ) {
     var showSoloDialog by remember { mutableStateOf(false) }
     val sortedGames = remember(uiState.catalogGames) {
@@ -246,6 +250,16 @@ fun HomeScreen(
                         onSoloClick = resolvedSoloClick,
                         onPassAndPlayClick = onOpenPassAndPlayPicker
                     )
+                }
+
+                if (onOpenTournament != null) {
+                    item(key = "tournament_entry") {
+                        TournamentEntryBannerTile(
+                            hasActiveTournament = hasActiveTournament,
+                            activeSubtitleFa = activeTournamentSubtitleFa,
+                            onClick = onOpenTournament
+                        )
+                    }
                 }
 
                 item(key = "catalog_header") {
@@ -652,6 +666,104 @@ private fun HomeActionTile(
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis
                 )
+            }
+        }
+    }
+}
+
+@Composable
+private fun TournamentEntryBannerTile(
+    hasActiveTournament: Boolean,
+    activeSubtitleFa: String?,
+    onClick: () -> Unit
+) {
+    val obsidianDark = com.example.ui.theme.NightBackground
+    val obsidianDeep = com.example.ui.theme.NightSurface
+    val goldAccent = com.example.ui.theme.SaffronGoldLight
+    val emeraldTint = com.example.ui.theme.CardSelectionEmerald
+
+    Card(
+        onClick = onClick,
+        shape = RoundedCornerShape(20.dp),
+        border = BorderStroke(
+            width = if (hasActiveTournament) 1.5.dp else 1.dp,
+            color = if (hasActiveTournament) goldAccent.copy(alpha = 0.8f) else goldAccent.copy(alpha = 0.35f)
+        ),
+        elevation = CardDefaults.cardElevation(defaultElevation = 3.dp),
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = 68.dp)
+            .testTag("home_tournament_tile")
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(
+                    Brush.horizontalGradient(
+                        colors = listOf(
+                            obsidianDark,
+                            obsidianDeep,
+                            emeraldTint.copy(alpha = 0.28f)
+                        )
+                    )
+                )
+                .padding(horizontal = 14.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(42.dp)
+                    .clip(CircleShape)
+                    .background(goldAccent.copy(alpha = 0.18f)),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = Icons.Filled.EmojiEvents,
+                    contentDescription = null,
+                    tint = goldAccent,
+                    modifier = Modifier.size(23.dp)
+                )
+            }
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(2.dp)
+            ) {
+                Text(
+                    text = "جام دورهمی",
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.Bold,
+                    color = Color.White,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    text = activeSubtitleFa?.takeIf { it.isNotBlank() }
+                        ?: "تورنمنت چندبازی با جدول امتیاز و سکوی قهرمانی",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = com.example.ui.theme.NightOnSurfaceSecondary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+            if (hasActiveTournament) {
+                Surface(
+                    shape = CircleShape,
+                    color = goldAccent.copy(alpha = 0.22f),
+                    border = BorderStroke(1.dp, goldAccent.copy(alpha = 0.6f)),
+                    modifier = Modifier
+                        .semantics(mergeDescendants = true) {}
+                        .testTag("home_tournament_active_badge")
+                ) {
+                    Text(
+                        text = "ادامه جام فعال",
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = goldAccent,
+                        maxLines = 1,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                    )
+                }
             }
         }
     }

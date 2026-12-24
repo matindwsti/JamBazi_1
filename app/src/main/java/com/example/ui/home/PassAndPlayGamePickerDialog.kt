@@ -70,8 +70,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.core.util.PersianDigits
+import com.example.domain.model.PASS_AND_PLAY_GAME_SPECS
 import com.example.domain.model.PartyShuffleEngine
 import com.example.domain.model.SavedPartyRoster
+import com.example.domain.model.resolvePartyRandomSeed
 import com.example.game.chaharbarg.ChaharBargConstants
 import com.example.game.codenames.CodenamesConstants
 import com.example.game.dotsandboxes.DotsAndBoxesConstants
@@ -131,107 +133,86 @@ data class PassAndPlayGameOption(
         counts.joinToString("، ") { PersianDigits.format(it) } + " نفر"
 }
 
+private fun buildPassAndPlayOption(
+    gameId: String,
+    mode: PassAndPlayMode,
+    descriptionFa: String,
+    icon: ImageVector
+): PassAndPlayGameOption {
+    val spec = PASS_AND_PLAY_GAME_SPECS.first { it.gameId == gameId }
+    return PassAndPlayGameOption(
+        gameId = spec.gameId,
+        titleFa = spec.titleFa,
+        minPlayers = spec.minPlayers,
+        maxPlayers = spec.maxPlayers,
+        defaultPlayers = spec.defaultPlayers,
+        mode = mode,
+        descriptionFa = descriptionFa,
+        icon = icon,
+        allowedPlayerCounts = spec.allowedPlayerCounts
+    )
+}
+
 val PASS_AND_PLAY_GAME_OPTIONS: List<PassAndPlayGameOption> = listOf(
-    PassAndPlayGameOption(
+    buildPassAndPlayOption(
         gameId = MenschConstants.GAME_ID,
-        titleFa = "منچ",
-        minPlayers = 2,
-        maxPlayers = 4,
-        defaultPlayers = 4,
         mode = PassAndPlayMode.TABLETOP_TURN_BASED,
         descriptionFa = "تاس‌ریختن و حرکت مهره‌ها به نوبت روی یک تخته مشترک",
         icon = Icons.Filled.Casino
     ),
-    PassAndPlayGameOption(
+    buildPassAndPlayOption(
         gameId = DotsAndBoxesConstants.GAME_ID,
-        titleFa = "نقطه و خط",
-        minPlayers = 2,
-        maxPlayers = 4,
-        defaultPlayers = 2,
         mode = PassAndPlayMode.TABLETOP_TURN_BASED,
         descriptionFa = "کشیدن خط‌ها به نوبت و تصاحب بیشترین مربع‌ها",
         icon = Icons.Filled.GridOn
     ),
-    PassAndPlayGameOption(
+    buildPassAndPlayOption(
         gameId = MafiaConstants.GAME_ID,
-        titleFa = "مافیا",
-        minPlayers = 5,
-        maxPlayers = 12,
-        defaultPlayers = 6,
         mode = PassAndPlayMode.PASS_WITH_ROLE_SHIELD,
         descriptionFa = "چرخاندن گوشی با محافظ نقش برای شهروندان و مافیا بدون راوی",
         icon = Icons.Filled.DarkMode
     ),
-    PassAndPlayGameOption(
+    buildPassAndPlayOption(
         gameId = SpyConstants.GAME_ID,
-        titleFa = "جاسوس",
-        minPlayers = 3,
-        maxPlayers = 12,
-        defaultPlayers = 4,
         mode = PassAndPlayMode.PASS_WITH_ROLE_SHIELD,
         descriptionFa = "نمایش محرمانه مکان یا کارت جاسوس به هر بازیکن",
         icon = Icons.Filled.VisibilityOff
     ),
-    PassAndPlayGameOption(
+    buildPassAndPlayOption(
         gameId = KhafashiConstants.GAME_ID,
-        titleFa = "خفاشی",
-        minPlayers = 3,
-        maxPlayers = 12,
-        defaultPlayers = 4,
         mode = PassAndPlayMode.PASS_WITH_ROLE_SHIELD,
         descriptionFa = "دورهمی سریع و پرخنده با چرخش نوبت و قوانین پنهان",
         icon = Icons.Filled.NotificationsActive
     ),
-    PassAndPlayGameOption(
+    buildPassAndPlayOption(
         gameId = YogiConstants.GAME_ID,
-        titleFa = "یوگی",
-        minPlayers = 2,
-        maxPlayers = 10,
-        defaultPlayers = 3,
         mode = PassAndPlayMode.PASS_WITH_ROLE_SHIELD,
         descriptionFa = "کشیدن کارت حرکتی و چالش تعادل با نمایش محرمانه",
         icon = Icons.Filled.SelfImprovement
     ),
-    PassAndPlayGameOption(
+    buildPassAndPlayOption(
         gameId = CodenamesConstants.GAME_ID,
-        titleFa = "کدنیمز",
-        minPlayers = 4,
-        maxPlayers = 10,
-        defaultPlayers = 4,
         mode = PassAndPlayMode.PASS_WITH_ROLE_SHIELD,
         descriptionFa = "نمایش محرمانه نقشه برای سرگروه و تابلوی مشترک حدس برای تیم‌ها",
         icon = Icons.Filled.GridView
     ),
-    PassAndPlayGameOption(
+    buildPassAndPlayOption(
         gameId = UnoConstants.GAME_ID,
-        titleFa = "اونو",
-        minPlayers = 2,
-        maxPlayers = 8,
-        defaultPlayers = 4,
         mode = PassAndPlayMode.PASS_WITH_ROLE_SHIELD,
         descriptionFa = "چرخش گوشی با پرده حریم خصوصی برای نمایش دست هر بازیکن",
         icon = Icons.Filled.Style
     ),
-    PassAndPlayGameOption(
+    buildPassAndPlayOption(
         gameId = HaftKhabisConstants.GAME_ID,
-        titleFa = "هفت خبیث",
-        minPlayers = 2,
-        maxPlayers = 6,
-        defaultPlayers = 4,
         mode = PassAndPlayMode.PASS_WITH_ROLE_SHIELD,
         descriptionFa = "بازی کارتی سریع با نمایش محرمانه دست در هر نوبت",
         icon = Icons.Filled.Layers
     ),
-    PassAndPlayGameOption(
+    buildPassAndPlayOption(
         gameId = ChaharBargConstants.GAME_ID,
-        titleFa = "چهاربرگ",
-        minPlayers = 2,
-        maxPlayers = 4,
-        defaultPlayers = 4,
         mode = PassAndPlayMode.PASS_WITH_ROLE_SHIELD,
         descriptionFa = "پاسور کلاسیک ایرانی با محافظت از دست هر بازیکن (۲ یا ۴ نفر)",
-        icon = Icons.Filled.ViewCarousel,
-        allowedPlayerCounts = listOf(2, 4)
+        icon = Icons.Filled.ViewCarousel
     )
 )
 
@@ -456,7 +437,8 @@ fun PassAndPlaySetupSheet(
     onStartPassAndPlayMatch: ((gameId: String, playerNames: List<String>) -> Unit)? = null,
     onOpenQuickSettings: (() -> Unit)? = null,
     savedRosters: List<SavedPartyRoster> = emptyList(),
-    onSaveRoster: ((name: String, playerNames: List<String>) -> Unit)? = null
+    onSaveRoster: ((name: String, playerNames: List<String>) -> Unit)? = null,
+    initialSeed: Long? = null
 ) {
     val option = remember(gameId) {
         PASS_AND_PLAY_GAME_OPTIONS.firstOrNull { it.gameId == gameId }
@@ -473,7 +455,9 @@ fun PassAndPlaySetupSheet(
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     var showQuickGuide by remember(option.gameId) { mutableStateOf(false) }
     var showSaveRosterDialog by remember(option.gameId) { mutableStateOf(false) }
-    var shuffleCounter by remember(option.gameId) { mutableLongStateOf(202605L) }
+    var shuffleCounter by remember(option.gameId, initialSeed) {
+        mutableLongStateOf(resolvePartyRandomSeed(initialSeed))
+    }
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
