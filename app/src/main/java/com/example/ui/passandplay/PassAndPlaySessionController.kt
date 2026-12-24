@@ -35,9 +35,13 @@ import com.example.game.mensch.MenschConfig
 import com.example.game.mensch.MenschConstants
 import com.example.game.mensch.MenschPhase
 import com.example.game.mensch.MenschStateMachine
+import com.example.domain.model.BotDifficulty
+import com.example.game.bot.BotPlayerCatalog
 import com.example.game.pantomime.PantomimeCategory
 import com.example.game.pantomime.PantomimeConstants
 import com.example.game.pantomime.PantomimeDifficulty
+import com.example.game.snakesandladders.SnakesAndLaddersConstants
+import com.example.game.snakesandladders.SnakesAndLaddersRulesConfig
 import com.example.game.spy.SpyCommand
 import com.example.game.spy.SpyConstants
 import com.example.game.spy.SpyPrivateRoleCard
@@ -110,6 +114,11 @@ class PassAndPlaySessionController {
     private var haftKhabisRunner: PassAndPlayHaftKhabisRunner? = null
     private var chaharBargRunner: PassAndPlayChaharBargRunner? = null
     private var pantomimeRunner: PassAndPlayPantomimeRunner? = null
+    private var snakesAndLaddersRunner: PassAndPlaySnakesAndLaddersRunner? = null
+    private var isSoloAiMode: Boolean = false
+    private var activeBotPlayerIds: Set<PlayerId> = emptySet()
+    private var activeBotDifficulty: BotDifficulty? = null
+    private var lastSnakesRulesConfig: SnakesAndLaddersRulesConfig = SnakesAndLaddersRulesConfig()
 
     fun startMatch(
         gameId: String,
@@ -295,16 +304,103 @@ class PassAndPlaySessionController {
                     onErrorFa = { lastErrorFa = it }
                 )
             }
+            SnakesAndLaddersConstants.GAME_ID -> {
+                require(cleanNames.size in SnakesAndLaddersConstants.MIN_PLAYERS..SnakesAndLaddersConstants.MAX_PLAYERS) {
+                    "بازی «مار و پله» برای ۲ تا ۴ بازیکن مجاز است."
+                }
+                val rulesConfig = lastSnakesRulesConfig
+                snakesAndLaddersRunner = PassAndPlaySnakesAndLaddersRunner(
+                    participantsList = snapshotsList,
+                    matchSeed = matchSeed,
+                    orderedPlayerIds = ids,
+                    rulesConfig = rulesConfig,
+                    nextContext = ::nextContext,
+                    nextActionId = ::nextActionId,
+                    onOutcome = ::applyOutcome
+                )
+            }
             else -> throw IllegalArgumentException("Unsupported Pass-and-Play gameId: $gameId")
         }
 
         publishSnapshot()
     }
 
+    /**
+     * شروع بازی تک‌نفره «مار و پله» با ۱ تا ۳ ربات هوشمند بدون نیاز به تغییر `LiveSessionRuntimeController`.
+     */
+    fun startSoloSnakesAndLaddersMatch(
+        botCount: Int,
+        rulesConfig: SnakesAndLaddersRulesConfig = SnakesAndLaddersRulesConfig(),
+        botDifficulty: BotDifficulty = BotDifficulty.MEDIUM,
+        humanDisplayName: String = "شما",
+        seed: Long = SecureRandom().nextLong()
+    ) {
+        val safeBotCount = botCount.coerceIn(1, SnakesAndLaddersConstants.MAX_PLAYERS - 1)
+        clearState()
+        val cleanHumanName = humanDisplayName.replace('\r', ' ').replace('\n', ' ').trim()
+            .ifEmpty { "شما" }
+            .take(24)
+        val humanId = PlayerId("pnp_human")
+        val bots = BotPlayerCatalog.catalog.take(safeBotCount)
+        val ids = listOf(humanId) + bots.map { it.playerId }
+        val namesMap = buildMap<PlayerId, String> {
+            put(humanId, cleanHumanName)
+            bots.forEach { put(it.playerId, it.displayNameFa) }
+        }
+        val snapshotsList = ids.mapIndexed { idx, pid ->
+            GameParticipantSnapshot(
+                playerId = pid,
+                displayName = namesMap[pid] ?: pid.value,
+                joinOrder = (idx + 1).toLong(),
+                status = ParticipantStatus.ACTIVE
+            )
+        }
+
+        activeGameId = SnakesAndLaddersConstants.GAME_ID
+        currentSeed = seed
+        roomId = RoomId("solo-snakes-and-ladders")
+        logicalClockMs = 10_000L
+        commandSeq = 1L
+        orderedPlayerIds = ids
+        playerNamesById = namesMap
+        participantSnapshots = snapshotsList.associateBy { it.playerId }
+        isSoloAiMode = true
+        activeBotPlayerIds = bots.map { it.playerId }.toSet()
+        activeBotDifficulty = botDifficulty
+        lastSnakesRulesConfig = rulesConfig
+
+        val matchSeed = ByteBuffer.allocate(8).putLong(seed).array()
+        snakesAndLaddersRunner = PassAndPlaySnakesAndLaddersRunner(
+            participantsList = snapshotsList,
+            matchSeed = matchSeed,
+            orderedPlayerIds = ids,
+            rulesConfig = rulesConfig,
+            botPlayerIds = activeBotPlayerIds,
+            botDifficulty = botDifficulty,
+            nextContext = ::nextContext,
+            nextActionId = ::nextActionId,
+            onOutcome = ::applyOutcome
+        )
+
+        publishSnapshot()
+    }
+
     fun rematch() {
         val gameId = activeGameId ?: return
-        val names = orderedPlayerIds.map { playerNamesById[it] ?: it.value }
         val nextSeed = currentSeed + 0x9E3779B97F4A7C15UL.toLong()
+        if (isSoloAiMode && gameId == SnakesAndLaddersConstants.GAME_ID) {
+            val botCount = activeBotPlayerIds.size.coerceIn(1, SnakesAndLaddersConstants.MAX_PLAYERS - 1)
+            val humanName = orderedPlayerIds.firstOrNull()?.let { playerNamesById[it] } ?: "شما"
+            startSoloSnakesAndLaddersMatch(
+                botCount = botCount,
+                rulesConfig = lastSnakesRulesConfig,
+                botDifficulty = activeBotDifficulty ?: BotDifficulty.MEDIUM,
+                humanDisplayName = humanName,
+                seed = nextSeed
+            )
+            return
+        }
+        val names = orderedPlayerIds.map { playerNamesById[it] ?: it.value }
         startMatch(gameId = gameId, playerNames = names, seed = nextSeed)
     }
 
@@ -887,6 +983,26 @@ class PassAndPlaySessionController {
         publishSnapshot()
     }
 
+    // ---- Snakes & Ladders ----
+
+    fun rollSnakesAndLaddersDice() {
+        snakesAndLaddersRunner?.rollDice() ?: return
+        publishSnapshot()
+    }
+
+    fun chooseSnakesAndLaddersSwapTarget(targetPlayerId: String?) {
+        snakesAndLaddersRunner?.chooseSwapTarget(targetPlayerId) ?: return
+        publishSnapshot()
+    }
+
+    fun stepSnakesAndLaddersBotTurn(): Boolean {
+        val applied = snakesAndLaddersRunner?.stepBotTurn() ?: return false
+        if (applied) {
+            publishSnapshot()
+        }
+        return applied
+    }
+
     // ---- Internal Helpers ----
 
     private data class RoutingDecision(
@@ -946,6 +1062,8 @@ class PassAndPlaySessionController {
             ChaharBargConstants.GAME_ID -> chaharBargRunner?.computeRouting(unlockedSecretContextKey)?.toDecision()
                 ?: RoutingDecision(defaultPid)
             PantomimeConstants.GAME_ID -> pantomimeRunner?.computeRouting(unlockedSecretContextKey)?.toDecision()
+                ?: RoutingDecision(defaultPid)
+            SnakesAndLaddersConstants.GAME_ID -> snakesAndLaddersRunner?.computeRouting()?.toDecision()
                 ?: RoutingDecision(defaultPid)
             else -> RoutingDecision(defaultPid)
         }
@@ -1173,6 +1291,7 @@ class PassAndPlaySessionController {
             activeChaharBargState = chaharBargRunner?.state,
             localChaharBargHand = localChaharBargHand,
             activePantomimeState = pantomimeRunner?.state,
+            activeSnakesAndLaddersState = snakesAndLaddersRunner?.state,
             currentMonotonicMs = logicalClockMs,
             syncedTimerRemainingMsByKey = computeSyncedTimerRemainingMs(gameId)
         )
@@ -1188,7 +1307,10 @@ class PassAndPlaySessionController {
             switchablePlayerIds = routing.switchablePlayerIds,
             snapshot = snapshot,
             errorFa = lastErrorFa,
-            isMatchFinished = routing.isMatchFinished
+            isMatchFinished = routing.isMatchFinished,
+            isSoloAiMode = isSoloAiMode,
+            botPlayerIds = activeBotPlayerIds,
+            botDifficulty = activeBotDifficulty
         )
     }
 
@@ -1274,6 +1396,10 @@ class PassAndPlaySessionController {
         haftKhabisRunner = null
         chaharBargRunner = null
         pantomimeRunner = null
+        snakesAndLaddersRunner = null
+        isSoloAiMode = false
+        activeBotPlayerIds = emptySet()
+        activeBotDifficulty = null
         unlockedSecretContextKey = null
         selectedActivePlayerOverride = null
         lastErrorFa = null

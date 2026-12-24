@@ -71,6 +71,7 @@ import com.example.game.mensch.MenschPhase
 import com.example.game.pantomime.PantomimeCategory
 import com.example.game.pantomime.PantomimeDifficulty
 import com.example.game.pantomime.PantomimePhase
+import com.example.game.snakesandladders.SnakesAndLaddersPhase
 import com.example.game.uno.UnoCardColor
 import com.example.game.uno.UnoConfig
 import com.example.game.uno.UnoConstants
@@ -124,6 +125,7 @@ import com.example.ui.mensch.MenschGameplayScreen
 import com.example.ui.mensch.MenschResultsScreen
 import com.example.ui.mensch.MenschSettingsSheet
 import com.example.ui.pantomime.PantomimeGameplayScreen
+import com.example.ui.snakesandladders.SnakesAndLaddersGameplayScreen
 import com.example.ui.spy.SpyDealingPendingScreen
 import com.example.ui.spy.SpyDiscussionScreen
 import com.example.ui.spy.SpyRoleRevealScreen
@@ -255,6 +257,8 @@ fun LiveSessionScreen(
     onRecordPantomimeFoul: () -> Unit = {},
     onSkipPantomimeTurn: () -> Unit = {},
     onNextPantomimeTurn: () -> Unit = {},
+    onRollSnakesAndLaddersDice: () -> Unit = {},
+    onChooseSnakesAndLaddersSwapTarget: (String?) -> Unit = {},
     onSaveGamePreset: ((gameId: String, presetNameFa: String, schemaVersion: Int, entries: Map<String, String>) -> Unit)? = null,
     onDeleteGamePreset: ((Long) -> Unit)? = null,
     isChatSheetOpen: Boolean = false,
@@ -324,6 +328,7 @@ fun LiveSessionScreen(
     val ygState = snapshot.activeYogiState
     val menschState = snapshot.activeMenschState
     val pantomimeState = snapshot.activePantomimeState
+    val snakesState = snapshot.activeSnakesAndLaddersState
 
     val resolvedReplaySoloMatch = onReplaySoloMatch ?: onReplaySoloChaharBargMatch
     LiveGameplayFeedbackEffect(
@@ -383,7 +388,8 @@ fun LiveSessionScreen(
             khState?.phase == KhafashiPhase.MATCH_FINISHED ||
             ygState?.phase == YogiPhase.MATCH_FINISHED ||
             menschState?.phase == MenschPhase.MATCH_OVER ||
-            pantomimeState?.phase == PantomimePhase.MATCH_FINISHED
+            pantomimeState?.phase == PantomimePhase.MATCH_FINISHED ||
+            snakesState?.phase == SnakesAndLaddersPhase.MATCH_FINISHED
         )
 
     var isQuickSettingsOpen by remember { mutableStateOf(false) }
@@ -692,6 +698,18 @@ fun LiveSessionScreen(
             onRecordFoul = onRecordPantomimeFoul,
             onSkipTurn = onSkipPantomimeTurn,
             onNextTurn = onNextPantomimeTurn,
+            onRematch = onReturnToLobby,
+            onExit = onLeaveRoomGracefully,
+            modifier = modifier
+        )
+    } else if (room.phase == RoomPhase.IN_MATCH && snakesState != null) {
+        SnakesAndLaddersGameplayScreen(
+            state = snakesState,
+            localPlayerId = snapshot.localPlayerId,
+            isSharedDevice = false,
+            errorFa = uiState.effectiveErrorFa,
+            onRollDice = onRollSnakesAndLaddersDice,
+            onChooseSwapTarget = onChooseSnakesAndLaddersSwapTarget,
             onRematch = onReturnToLobby,
             onExit = onLeaveRoomGracefully,
             modifier = modifier

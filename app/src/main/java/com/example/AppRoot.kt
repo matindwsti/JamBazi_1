@@ -34,6 +34,7 @@ import com.example.game.dotsandboxes.DotsAndBoxesConstants
 import com.example.game.haftkhabis.HaftKhabisConstants
 import com.example.game.hokm.HokmConstants
 import com.example.game.mensch.MenschConstants
+import com.example.game.snakesandladders.SnakesAndLaddersConstants
 import com.example.game.uno.UnoConstants
 import com.example.session.JamBaziSessionManager
 import com.example.session.SessionGateway
@@ -57,6 +58,7 @@ import com.example.ui.home.PassAndPlayGamePickerDialog
 import com.example.ui.home.PassAndPlaySetupSheet
 import com.example.ui.home.SoloAiGamePickerDialog
 import com.example.ui.mensch.SoloMenschSetupDialog
+import com.example.ui.snakesandladders.SoloSnakesAndLaddersSetupDialog
 import com.example.ui.navigation.AppDestination
 import com.example.ui.passandplay.PassAndPlayHostScreen
 import com.example.ui.passandplay.PassAndPlayViewModel
@@ -430,6 +432,15 @@ fun AppRoot(
                                 onEnteredSession = resolvedHomeViewModel::onOpenLiveSession
                             )
                         },
+                        onStartSoloSnakesAndLadders = { botCount, config, difficulty ->
+                            resolvedHomeViewModel.onBotDifficultySelected(difficulty)
+                            resolvedPassAndPlayViewModel.startSoloSnakesAndLaddersMatch(
+                                botCount = botCount,
+                                rulesConfig = config,
+                                botDifficulty = difficulty,
+                                humanDisplayName = sessionState.displayNameInput.trim().ifEmpty { "شما" }
+                            )
+                        },
                         onStartPassAndPlay = if (PASS_AND_PLAY_GAME_OPTIONS.any { it.gameId == game.id }) {
                             { selectedPassAndPlayGameId = game.id }
                         } else {
@@ -612,6 +623,22 @@ fun AppRoot(
                             botCount = botCount,
                             config = config,
                             onEnteredSession = resolvedHomeViewModel::onOpenLiveSession
+                        )
+                    },
+                    onDismiss = { selectedSoloGameId = null }
+                )
+            }
+            SnakesAndLaddersConstants.GAME_ID -> {
+                SoloSnakesAndLaddersSetupDialog(
+                    initialDifficulty = homeState.botDifficulty,
+                    onStartSoloMatch = { botCount, config, difficulty ->
+                        selectedSoloGameId = null
+                        resolvedHomeViewModel.onBotDifficultySelected(difficulty)
+                        resolvedPassAndPlayViewModel.startSoloSnakesAndLaddersMatch(
+                            botCount = botCount,
+                            rulesConfig = config,
+                            botDifficulty = difficulty,
+                            humanDisplayName = sessionState.displayNameInput.trim().ifEmpty { "شما" }
                         )
                     },
                     onDismiss = { selectedSoloGameId = null }
@@ -840,6 +867,8 @@ private fun LiveSessionScreenRoute(
         onRecordPantomimeFoul = resolvedSessionViewModel::recordPantomimeFoul,
         onSkipPantomimeTurn = resolvedSessionViewModel::skipPantomimeTurn,
         onNextPantomimeTurn = resolvedSessionViewModel::advancePantomimeNextTurn,
+        onRollSnakesAndLaddersDice = resolvedSessionViewModel::rollSnakesAndLaddersDice,
+        onChooseSnakesAndLaddersSwapTarget = resolvedSessionViewModel::chooseSnakesAndLaddersSwapTarget,
         onSaveGamePreset = resolvedSessionViewModel::saveGameConfigPreset,
         onDeleteGamePreset = resolvedSessionViewModel::deleteGameConfigPreset,
         isChatSheetOpen = sessionState.isChatSheetOpen,

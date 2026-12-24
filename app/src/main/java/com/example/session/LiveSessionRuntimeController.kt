@@ -41,6 +41,7 @@ import com.example.game.mensch.MenschMatchState
 import com.example.game.pantomime.PantomimeCategory
 import com.example.game.pantomime.PantomimeDifficulty
 import com.example.game.pantomime.PantomimeState
+import com.example.game.snakesandladders.SnakesAndLaddersState
 import com.example.game.uno.UnoCardColor
 import com.example.game.uno.UnoConfig
 import com.example.game.uno.UnoConstants
@@ -322,7 +323,8 @@ class LiveSessionRuntimeController(
         onRoundFlushed = { roundIndex -> flushedRounds += roundIndex },
         mafiaState = { stateMachine?.activeGameStateAs(MafiaMatchState::class.java) },
         dealerHpkePublicKey = { verifiedHpkePublicKeys[it] },
-        pantomimeState = { stateMachine?.activeGameStateAs(PantomimeState::class.java) }
+        pantomimeState = { stateMachine?.activeGameStateAs(PantomimeState::class.java) },
+        snakesAndLaddersState = { stateMachine?.activeGameStateAs(SnakesAndLaddersState::class.java) }
     )
     private val lastBotGovProposedMs = HashMap<String, Long>()
     private var joiningAsGuest: Boolean = false
@@ -1100,6 +1102,14 @@ class LiveSessionRuntimeController(
 
     suspend fun advancePantomimeNextTurn(): Result<ActionId> = onActor {
         gameCommandHandler.advancePantomimeNextTurn()
+    }
+
+    suspend fun rollSnakesAndLaddersDice(): Result<ActionId> = onActor {
+        gameCommandHandler.rollSnakesAndLaddersDice()
+    }
+
+    suspend fun chooseSnakesAndLaddersSwapTarget(targetPlayerId: String?): Result<ActionId> = onActor {
+        gameCommandHandler.chooseSnakesAndLaddersSwapTarget(targetPlayerId)
     }
 
     suspend fun completeKhafashiCountStep(expectedStep: Int): Result<ActionId> = onActor {
@@ -2849,6 +2859,15 @@ class LiveSessionRuntimeController(
         }
     }
 
+    private fun currentSnakesAndLaddersState(): SnakesAndLaddersState? {
+        val sm = stateMachine ?: return null
+        return if (sm.activeGameId != null) {
+            sm.activeGameStateAs(SnakesAndLaddersState::class.java)
+        } else {
+            sm.lastCompletedGameStateAs(SnakesAndLaddersState::class.java)
+        }
+    }
+
     private fun nextActionId(prefix: String): ActionId =
         ActionId("$prefix-${localPeerId.value.take(20)}-${actionSeq.incrementAndGet()}")
 
@@ -2901,6 +2920,7 @@ class LiveSessionRuntimeController(
                 localMafiaRoleCard = mafiaDriver.localRoleCard(),
                 localMafiaDetectiveReports = mafiaDriver.localDetectiveReports(),
                 activePantomimeState = currentPantomimeState(),
+                activeSnakesAndLaddersState = currentSnakesAndLaddersState(),
                 verifiedHpkeKeyCount = verifiedHpkePublicKeys.size,
                 localDraftSnapshot = localDraftController.snapshot(),
                 technicalRaftLeaderId = raftNode?.leaderId,

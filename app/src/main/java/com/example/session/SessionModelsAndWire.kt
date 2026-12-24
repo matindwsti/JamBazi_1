@@ -18,6 +18,7 @@ import com.example.game.mafia.MafiaPrivateDetectiveReport
 import com.example.game.mafia.MafiaPrivateRoleCard
 import com.example.game.mensch.MenschMatchState
 import com.example.game.pantomime.PantomimeState
+import com.example.game.snakesandladders.SnakesAndLaddersState
 import com.example.game.spy.SpyMatchState
 import com.example.game.spy.SpyPrivateRoleCard
 import com.example.game.uno.UnoLocalCardEntry
@@ -227,6 +228,7 @@ data class LiveSessionUiSnapshot(
     val localMafiaRoleCard: MafiaPrivateRoleCard? = null,
     val localMafiaDetectiveReports: List<MafiaPrivateDetectiveReport> = emptyList(),
     val activePantomimeState: PantomimeState? = null,
+    val activeSnakesAndLaddersState: SnakesAndLaddersState? = null,
     val verifiedHpkeKeyCount: Int = 0,
     val localDraftSnapshot: LocalPrivateDraftSnapshot? = null,
     val technicalRaftLeaderId: RaftNodeId? = null,

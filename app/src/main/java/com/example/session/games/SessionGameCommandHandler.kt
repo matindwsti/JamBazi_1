@@ -52,6 +52,10 @@ import com.example.game.pantomime.PantomimeConstants
 import com.example.game.pantomime.PantomimeDifficulty
 import com.example.game.pantomime.PantomimePhase
 import com.example.game.pantomime.PantomimeState
+import com.example.game.snakesandladders.SnakesAndLaddersBinaryCodec
+import com.example.game.snakesandladders.SnakesAndLaddersCommand
+import com.example.game.snakesandladders.SnakesAndLaddersPhase
+import com.example.game.snakesandladders.SnakesAndLaddersState
 import com.example.game.spy.SpyBinaryCodec
 import com.example.game.spy.SpyCommand
 import com.example.game.spy.SpyMatchState
@@ -107,7 +111,8 @@ internal class SessionGameCommandHandler(
     private val onRoundFlushed: (roundIndex: Int) -> Unit,
     private val mafiaState: () -> MafiaMatchState? = { null },
     private val dealerHpkePublicKey: (PlayerId) -> HpkePublicKey? = { null },
-    private val pantomimeState: () -> PantomimeState? = { null }
+    private val pantomimeState: () -> PantomimeState? = { null },
+    private val snakesAndLaddersState: () -> SnakesAndLaddersState? = { null }
 ) {
 
     // -------------------------------------------------------------------------
@@ -1403,6 +1408,41 @@ internal class SessionGameCommandHandler(
             nowLogicalMs = maxOf(pm.lastEventLogicalMs + 1L, nowMs())
         )
         return dispatch(ActionId("pm-next-${pm.matchId}-t${pm.turnNumber}"), PantomimeBinaryCodec.encodeToEnvelope(cmd))
+    }
+
+    // -------------------------------------------------------------------------
+    // Snakes & Ladders
+    // -------------------------------------------------------------------------
+
+    fun rollSnakesAndLaddersDice(): Result<ActionId> {
+        val sl = snakesAndLaddersState()
+            ?: return Result.failure(IllegalStateException("مسابقه فعال «مار و پله» وجود ندارد."))
+        if (sl.phase != SnakesAndLaddersPhase.AWAITING_ROLL) {
+            return Result.failure(IllegalStateException("در حال حاضر نوبت ریختن تاس نیست."))
+        }
+        val cmd = SnakesAndLaddersCommand.RollDice(actorPlayerId = localPlayerId)
+        val matchNo = completedMatchCount()
+        val actionId = ActionId(
+            "sl-roll-${activeRoomId()?.value}-m$matchNo-t${sl.turnNumber}-s${sl.rngStep}-${localPlayerId.value.take(20)}"
+        )
+        return dispatch(actionId, SnakesAndLaddersBinaryCodec.encodeToEnvelope(cmd))
+    }
+
+    fun chooseSnakesAndLaddersSwapTarget(targetPlayerId: String?): Result<ActionId> {
+        val sl = snakesAndLaddersState()
+            ?: return Result.failure(IllegalStateException("مسابقه فعال «مار و پله» وجود ندارد."))
+        if (sl.phase != SnakesAndLaddersPhase.AWAITING_SWAP_CHOICE) {
+            return Result.failure(IllegalStateException("در حال حاضر نوبت انتخاب هدف جابه‌جایی نیست."))
+        }
+        val cmd = SnakesAndLaddersCommand.ChooseSwapTarget(
+            actorPlayerId = localPlayerId,
+            targetPlayerId = targetPlayerId
+        )
+        val matchNo = completedMatchCount()
+        val actionId = ActionId(
+            "sl-swap-${activeRoomId()?.value}-m$matchNo-t${sl.turnNumber}-s${sl.rngStep}-${localPlayerId.value.take(20)}"
+        )
+        return dispatch(actionId, SnakesAndLaddersBinaryCodec.encodeToEnvelope(cmd))
     }
 
     private fun dispatch(actionId: ActionId, envelope: VersionedPayloadEnvelope): Result<ActionId> {

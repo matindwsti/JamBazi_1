@@ -704,6 +704,7 @@ fun GuideMiniVisualCanvas(
                     GuideVisualKind.MEMORY_NUMBER_RING -> drawMemoryNumberRingVisual()
                     GuideVisualKind.YOGI_POSE_CARDS -> drawYogiPoseCardsVisual(tertiary)
                     GuideVisualKind.THEATER_SPOTLIGHT_MASKS -> drawTheaterSpotlightMasksVisual()
+                    GuideVisualKind.SNAKES_AND_LADDERS_BOARD -> drawSnakesAndLaddersVisual()
                 }
             }
 
@@ -813,6 +814,7 @@ private fun guideBackdropColors(
     GuideVisualKind.MEMORY_NUMBER_RING -> listOf(Color(0xFF172554), Color(0xFF312E81))
     GuideVisualKind.YOGI_POSE_CARDS -> listOf(primary.copy(alpha = 0.85f), secondary.copy(alpha = 0.85f))
     GuideVisualKind.THEATER_SPOTLIGHT_MASKS -> listOf(Color(0xFF3E0D20), Color(0xFF1A0710))
+    GuideVisualKind.SNAKES_AND_LADDERS_BOARD -> listOf(Color(0xFF1C3B2E), Color(0xFF2B1A10))
 }
 
 private fun DrawScope.drawMiniPlayingCard(
@@ -1171,4 +1173,71 @@ private fun DrawScope.drawTheaterSpotlightMasksVisual() {
         )
     }
 }
+
+private fun DrawScope.drawSnakesAndLaddersVisual() {
+    val cx = size.width / 2f
+    val cy = size.height / 2f
+    val boardW = 136.dp.toPx()
+    val boardH = 62.dp.toPx()
+    val left = cx - boardW / 2f
+    val top = cy - boardH / 2f
+    val cols = 6
+    val rows = 3
+    val cw = boardW / cols
+    val ch = boardH / rows
+    for (r in 0 until rows) {
+        for (c in 0 until cols) {
+            val fill = if ((r + c) % 2 == 0) Color(0xFFF3E6C8) else Color(0xFF2F6F55)
+            drawRect(
+                color = fill,
+                topLeft = Offset(left + c * cw, top + r * ch),
+                size = Size(cw, ch)
+            )
+        }
+    }
+    drawRoundRect(
+        color = Color(0xFFD9A441),
+        topLeft = Offset(left, top),
+        size = Size(boardW, boardH),
+        cornerRadius = CornerRadius(6.dp.toPx(), 6.dp.toPx()),
+        style = Stroke(width = 2.dp.toPx())
+    )
+    // Diagonal wooden ladder on left
+    val lx1 = left + cw * 1.1f
+    val ly1 = top + boardH - 6.dp.toPx()
+    val lx2 = left + cw * 2.5f
+    val ly2 = top + 6.dp.toPx()
+    val railColor = Color(0xFFE5B24C)
+    drawLine(Color(0xFF5A371E), Offset(lx1, ly1), Offset(lx2, ly2), 4.dp.toPx(), StrokeCap.Round)
+    drawLine(Color(0xFF5A371E), Offset(lx1 + 10.dp.toPx(), ly1), Offset(lx2 + 10.dp.toPx(), ly2), 4.dp.toPx(), StrokeCap.Round)
+    drawLine(railColor, Offset(lx1, ly1), Offset(lx2, ly2), 2.2.dp.toPx(), StrokeCap.Round)
+    drawLine(railColor, Offset(lx1 + 10.dp.toPx(), ly1), Offset(lx2 + 10.dp.toPx(), ly2), 2.2.dp.toPx(), StrokeCap.Round)
+    for (i in 1..3) {
+        val t = i / 4f
+        val rx = lx1 + (lx2 - lx1) * t
+        val ry = ly1 + (ly2 - ly1) * t
+        drawLine(Color(0xFFF7D88A), Offset(rx, ry), Offset(rx + 10.dp.toPx(), ry), 1.8.dp.toPx(), StrokeCap.Round)
+    }
+    // Curved coral/emerald snake on right
+    val snakePath = Path().apply {
+        moveTo(left + cw * 4.2f, top + 10.dp.toPx())
+        cubicTo(
+            left + cw * 5.6f, top + 18.dp.toPx(),
+            left + cw * 3.6f, top + 38.dp.toPx(),
+            left + cw * 5.2f, top + boardH - 8.dp.toPx()
+        )
+    }
+    drawPath(snakePath, color = Color(0xFF1F8A5E), style = Stroke(width = 5.5.dp.toPx(), cap = StrokeCap.Round))
+    drawPath(
+        snakePath,
+        color = Color(0xFFE26658),
+        style = Stroke(width = 2.dp.toPx(), cap = StrokeCap.Round, pathEffect = PathEffect.dashPathEffect(floatArrayOf(6f, 6f)))
+    )
+    drawCircle(Color(0xFF1B7650), radius = 5.dp.toPx(), center = Offset(left + cw * 4.2f, top + 10.dp.toPx()))
+    drawCircle(Color(0xFFFDE047), radius = 1.4.dp.toPx(), center = Offset(left + cw * 4.1f, top + 9.dp.toPx()))
+    // Shield special badge on middle tile
+    drawCircle(Color(0xFF38BDF8), radius = 7.dp.toPx(), center = Offset(cx, cy))
+    drawCircle(Color.White, radius = 3.5.dp.toPx(), center = Offset(cx, cy))
+}
+
 

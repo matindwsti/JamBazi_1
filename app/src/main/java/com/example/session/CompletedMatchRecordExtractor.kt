@@ -30,6 +30,8 @@ import com.example.game.mensch.MenschConstants
 import com.example.game.mensch.MenschPhase
 import com.example.game.pantomime.PantomimeConstants
 import com.example.game.pantomime.PantomimePhase
+import com.example.game.snakesandladders.SnakesAndLaddersConstants
+import com.example.game.snakesandladders.SnakesAndLaddersPhase
 import com.example.game.spy.SpyConstants
 import com.example.game.spy.SpyRoundPhase
 import com.example.game.uno.UnoConstants
@@ -78,6 +80,8 @@ object CompletedMatchRecordExtractor {
                 Triple(MafiaConstants.GAME_ID, snapshot.activeMafiaState.standings, snapshot.activeMafiaState.participants)
             snapshot.activePantomimeState?.phase == PantomimePhase.MATCH_FINISHED ->
                 Triple(PantomimeConstants.GAME_ID, snapshot.activePantomimeState.playerStandings, snapshot.activePantomimeState.participants)
+            snapshot.activeSnakesAndLaddersState?.phase == SnakesAndLaddersPhase.MATCH_FINISHED ->
+                Triple(SnakesAndLaddersConstants.GAME_ID, snapshot.activeSnakesAndLaddersState.standings, snapshot.activeSnakesAndLaddersState.participants)
             else -> null
         }
 
@@ -170,7 +174,10 @@ object CompletedMatchRecordExtractor {
         snapshot: LiveSessionUiSnapshot,
         playerNames: Map<PlayerId, String>,
         orderedPlayerIds: List<PlayerId>,
-        completedAtEpochMs: Long = System.currentTimeMillis()
+        completedAtEpochMs: Long = System.currentTimeMillis(),
+        isSoloAi: Boolean = false,
+        botDifficulty: BotDifficulty? = null,
+        humanPlayerId: PlayerId? = null
     ): PlayerMatchRecord? {
         val extracted = extractGameStandings(snapshot)
         val standings = extracted?.second.orEmpty()
@@ -203,16 +210,22 @@ object CompletedMatchRecordExtractor {
         }.distinct()
 
         val resolvedCount = maxOf(standings.size, orderedPlayerIds.size, 1)
+        val effectiveHumanId = humanPlayerId ?: orderedPlayerIds.firstOrNull()
+        val didHumanWin = isSoloAi && effectiveHumanId != null && winners.any { it.playerId == effectiveHumanId }
         return PlayerMatchRecord(
             matchId = matchId,
             gameId = gameId,
-            mode = MatchPlayMode.PASS_AND_PLAY,
-            didLocalPlayerWin = false,
+            mode = if (isSoloAi) MatchPlayMode.SOLO_AI else MatchPlayMode.PASS_AND_PLAY,
+            didLocalPlayerWin = didHumanWin,
             winnerDisplayName = winnerDisplayName,
             playerCount = resolvedCount,
-            botDifficulty = null,
+            botDifficulty = if (isSoloAi) (botDifficulty ?: BotDifficulty.MEDIUM) else null,
             completedAtEpochMs = completedAtEpochMs,
-            attribution = MatchOutcomeAttribution.GROUP_SHARED,
+            attribution = when {
+                !isSoloAi -> MatchOutcomeAttribution.GROUP_SHARED
+                didHumanWin -> MatchOutcomeAttribution.PERSONAL_WIN
+                else -> MatchOutcomeAttribution.PERSONAL_LOSS
+            },
             participantNames = resolvedParticipants
         )
     }
@@ -246,6 +259,8 @@ object CompletedMatchRecordExtractor {
             Triple(MafiaConstants.GAME_ID, snapshot.activeMafiaState.standings, snapshot.activeMafiaState.participants)
         snapshot.activePantomimeState?.phase == PantomimePhase.MATCH_FINISHED ->
             Triple(PantomimeConstants.GAME_ID, snapshot.activePantomimeState.playerStandings, snapshot.activePantomimeState.participants)
+        snapshot.activeSnakesAndLaddersState?.phase == SnakesAndLaddersPhase.MATCH_FINISHED ->
+            Triple(SnakesAndLaddersConstants.GAME_ID, snapshot.activeSnakesAndLaddersState.standings, snapshot.activeSnakesAndLaddersState.participants)
         else -> null
     }
 }

@@ -1860,6 +1860,24 @@ class SessionViewModel(
         }
     }
 
+    fun rollSnakesAndLaddersDice() {
+        viewModelScope.launch {
+            val res = sessionGateway.rollSnakesAndLaddersDice()
+            if (res.isFailure) {
+                _uiState.update { it.copy(localErrorFa = res.exceptionOrNull()?.message) }
+            }
+        }
+    }
+
+    fun chooseSnakesAndLaddersSwapTarget(targetPlayerId: String?) {
+        viewModelScope.launch {
+            val res = sessionGateway.chooseSnakesAndLaddersSwapTarget(targetPlayerId)
+            if (res.isFailure) {
+                _uiState.update { it.copy(localErrorFa = res.exceptionOrNull()?.message) }
+            }
+        }
+    }
+
     fun startMatch() {
         viewModelScope.launch {
             val res = sessionGateway.startGame()

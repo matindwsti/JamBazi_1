@@ -66,13 +66,17 @@ import com.example.game.mensch.MenschConfig
 import com.example.game.mensch.MenschConstants
 import com.example.game.uno.UnoConfig
 import com.example.game.uno.UnoConstants
+import com.example.domain.model.BotDifficulty
 import com.example.domain.model.GameQuickGuideCatalog
+import com.example.game.snakesandladders.SnakesAndLaddersConstants
+import com.example.game.snakesandladders.SnakesAndLaddersRulesConfig
 import com.example.ui.chaharbarg.SoloChaharBargSetupDialog
 import com.example.ui.components.GameQuickGuideSheet
 import com.example.ui.components.SafeGameArtworkImage
 import com.example.ui.hokm.SoloHokmSetupDialog
 import com.example.ui.home.PASS_AND_PLAY_GAME_OPTIONS
 import com.example.ui.mensch.SoloMenschSetupDialog
+import com.example.ui.snakesandladders.SoloSnakesAndLaddersSetupDialog
 
 /**
  * صفحه جزئیات و قوانین بازی که به‌صورت کاملاً خودتوصیف از [GameMetadata] ساخته می‌شود
@@ -91,6 +95,7 @@ fun GameDetailScreen(
     onStartSoloDotsAndBoxes: ((botCount: Int, config: DotsAndBoxesConfig) -> Unit)? = null,
     onStartSoloHokm: ((botCount: Int, config: HokmConfig) -> Unit)? = null,
     onStartSoloMensch: ((botCount: Int, config: MenschConfig) -> Unit)? = null,
+    onStartSoloSnakesAndLadders: ((botCount: Int, config: SnakesAndLaddersRulesConfig, difficulty: BotDifficulty) -> Unit)? = null,
     onStartPassAndPlay: (() -> Unit)? = null
 ) {
     var showSoloDialog by remember { mutableStateOf(false) }
@@ -213,6 +218,7 @@ fun GameDetailScreen(
                     DotsAndBoxesConstants.GAME_ID -> onStartSoloDotsAndBoxes != null
                     HokmConstants.GAME_ID -> onStartSoloHokm != null
                     MenschConstants.GAME_ID -> onStartSoloMensch != null
+                    SnakesAndLaddersConstants.GAME_ID -> onStartSoloSnakesAndLadders != null
                     else -> false
                 }
                 if (supportsSolo) {
@@ -223,6 +229,7 @@ fun GameDetailScreen(
                         DotsAndBoxesConstants.GAME_ID -> "بازی تک‌نفره با هوش مصنوعی (نقطه و خط)"
                         HokmConstants.GAME_ID -> "بازی تک‌نفره با هوش مصنوعی (حکم)"
                         MenschConstants.GAME_ID -> "بازی تک‌نفره با هوش مصنوعی (منچ)"
+                        SnakesAndLaddersConstants.GAME_ID -> "بازی تک‌نفره با هوش مصنوعی (مار و پله)"
                         else -> "بازی تک‌نفره با هوش مصنوعی"
                     }
                     item(key = "start_solo_bot_cta") {
@@ -397,6 +404,15 @@ fun GameDetailScreen(
                     onStartSoloMatch = { botCount, config ->
                         showSoloDialog = false
                         onStartSoloMensch(botCount, config)
+                    },
+                    onDismiss = { showSoloDialog = false }
+                )
+            }
+            SnakesAndLaddersConstants.GAME_ID -> if (onStartSoloSnakesAndLadders != null) {
+                SoloSnakesAndLaddersSetupDialog(
+                    onStartSoloMatch = { botCount, config, difficulty ->
+                        showSoloDialog = false
+                        onStartSoloSnakesAndLadders(botCount, config, difficulty)
                     },
                     onDismiss = { showSoloDialog = false }
                 )

@@ -33,6 +33,7 @@ import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material.icons.filled.PhoneAndroid
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Remove
+import androidx.compose.material.icons.filled.Route
 import androidx.compose.material.icons.filled.SelfImprovement
 import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material.icons.filled.Shuffle
@@ -83,6 +84,7 @@ import com.example.game.khafashi.KhafashiConstants
 import com.example.game.mafia.MafiaConstants
 import com.example.game.mensch.MenschConstants
 import com.example.game.pantomime.PantomimeConstants
+import com.example.game.snakesandladders.SnakesAndLaddersConstants
 import com.example.game.spy.SpyConstants
 import com.example.game.uno.UnoConstants
 import com.example.game.yogi.YogiConstants
@@ -221,6 +223,12 @@ val PASS_AND_PLAY_GAME_OPTIONS: List<PassAndPlayGameOption> = listOf(
         mode = PassAndPlayMode.PASS_WITH_ROLE_SHIELD,
         descriptionFa = "نبرد پرخنده تیمی اجرای بی‌کلام واژگان فارسی با تایمر و پرده حریم خصوصی",
         icon = Icons.Filled.TheaterComedy
+    ),
+    buildPassAndPlayOption(
+        gameId = SnakesAndLaddersConstants.GAME_ID,
+        mode = PassAndPlayMode.TABLETOP_TURN_BASED,
+        descriptionFa = "صفحه ۱۰×۱۰ کلاسیک و چالشی با پله‌های طلایی، مارها و تاس نوبتی",
+        icon = Icons.Filled.Route
     )
 )
 

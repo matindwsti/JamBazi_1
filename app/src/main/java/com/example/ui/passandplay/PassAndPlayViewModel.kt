@@ -7,8 +7,11 @@ import androidx.lifecycle.createSavedStateHandle
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
+import com.example.domain.model.BotDifficulty
 import com.example.domain.model.PlayerMatchRecord
 import com.example.domain.repository.AppPreferencesRepository
+import com.example.game.snakesandladders.SnakesAndLaddersConstants
+import com.example.game.snakesandladders.SnakesAndLaddersRulesConfig
 import com.example.session.CompletedMatchRecordExtractor
 import java.security.SecureRandom
 import java.util.UUID
@@ -88,6 +91,28 @@ class PassAndPlayViewModel(
         savedStateHandle[KEY_LAST_GAME_ID] = gameId
     }
 
+    fun startSoloSnakesAndLaddersMatch(
+        botCount: Int,
+        rulesConfig: SnakesAndLaddersRulesConfig = SnakesAndLaddersRulesConfig(),
+        botDifficulty: BotDifficulty = BotDifficulty.MEDIUM,
+        humanDisplayName: String = "شما",
+        seed: Long = SecureRandom().nextLong()
+    ) {
+        enqueuePendingFinishedMatchSnapshot()
+        _processDeathNoticeGameId.value = null
+        _lastFinishedMatchRecord.value = null
+        activeMatchRunId = UUID.randomUUID().toString()
+        controller.startSoloSnakesAndLaddersMatch(
+            botCount = botCount,
+            rulesConfig = rulesConfig,
+            botDifficulty = botDifficulty,
+            humanDisplayName = humanDisplayName,
+            seed = seed
+        )
+        savedStateHandle[KEY_HAD_ACTIVE_MATCH] = true
+        savedStateHandle[KEY_LAST_GAME_ID] = SnakesAndLaddersConstants.GAME_ID
+    }
+
     fun rematch() {
         enqueuePendingFinishedMatchSnapshot()
         _lastFinishedMatchRecord.value = null
@@ -116,7 +141,10 @@ class PassAndPlayViewModel(
                 snapshot = currentState.snapshot,
                 playerNames = currentState.playerNames,
                 orderedPlayerIds = currentState.playerIds,
-                completedAtEpochMs = clockEpochMs()
+                completedAtEpochMs = clockEpochMs(),
+                isSoloAi = currentState.isSoloAiMode,
+                botDifficulty = currentState.botDifficulty,
+                humanPlayerId = currentState.playerIds.firstOrNull()
             )
             if (record != null) {
                 _lastFinishedMatchRecord.value = record
@@ -168,7 +196,10 @@ class PassAndPlayViewModel(
             snapshot = state.snapshot,
             playerNames = state.playerNames,
             orderedPlayerIds = state.playerIds,
-            completedAtEpochMs = clockEpochMs()
+            completedAtEpochMs = clockEpochMs(),
+            isSoloAi = state.isSoloAiMode,
+            botDifficulty = state.botDifficulty,
+            humanPlayerId = state.playerIds.firstOrNull()
         ) ?: return
         _lastFinishedMatchRecord.value = record
         persistenceMutex.withLock {

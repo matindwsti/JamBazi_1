@@ -110,6 +110,8 @@ import com.example.game.mafia.MafiaConfig
 import com.example.game.mafia.MafiaConstants
 import com.example.game.mensch.MenschConfig
 import com.example.game.mensch.MenschConstants
+import com.example.game.snakesandladders.SnakesAndLaddersConstants
+import com.example.game.snakesandladders.SnakesAndLaddersRulesConfig
 import com.example.game.spy.SpyConfig
 import com.example.game.spy.SpyConstants
 import com.example.game.uno.UnoConfig
@@ -217,6 +219,10 @@ fun RoomLobbyScreen(
     val menschConfig = remember(room.settings?.customOptions, selectedGameId) {
         MenschConfig.fromRawConfigMap(room.settings?.customOptions.orEmpty())
             .getOrElse { MenschConfig() }
+    }
+    val snakesConfig = remember(room.settings?.customOptions, selectedGameId) {
+        SnakesAndLaddersRulesConfig.fromRawConfigMap(room.settings?.customOptions.orEmpty())
+            .getOrElse { SnakesAndLaddersRulesConfig() }
     }
     val mafiaConfig = remember(room.settings?.customOptions, selectedGameId) {
         MafiaConfig.fromRawConfigMap(room.settings?.customOptions.orEmpty())
@@ -609,6 +615,7 @@ fun RoomLobbyScreen(
                             val isKhafashi = selectedGameId == KhafashiConstants.GAME_ID
                             val isYogi = selectedGameId == YogiConstants.GAME_ID
                             val isMensch = selectedGameId == MenschConstants.GAME_ID
+                            val isSnakesAndLadders = selectedGameId == SnakesAndLaddersConstants.GAME_ID
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 verticalAlignment = Alignment.CenterVertically,
@@ -617,6 +624,7 @@ fun RoomLobbyScreen(
                                 Column(modifier = Modifier.weight(1f)) {
                                     Text(
                                         text = "بازی انتخاب‌شده: ${selectedGameMeta?.titleFa ?: when {
+                                            isSnakesAndLadders -> "مار و پله"
                                             isMensch -> "منچ"
                                             isYogi -> "یوگی"
                                             isKhafashi -> "خفاشی"
@@ -633,6 +641,15 @@ fun RoomLobbyScreen(
                                         style = MaterialTheme.typography.titleMedium
                                     )
                                     when {
+                                        isSnakesAndLadders -> {
+                                            val extraSixText = if (snakesConfig.extraTurnOnSix) "تاس جایزه با ۶" else "تک‌تاس"
+                                            Text(
+                                                text = "حالت «${snakesConfig.mode.titleFa}» • صفحه ۱۰×۱۰ • ${snakesConfig.finishRule.titleFa} • $extraSixText",
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                modifier = Modifier.testTag("lobby_snakes_and_ladders_summary")
+                                            )
+                                        }
                                         isMensch -> {
                                             val threeRollsText = if (menschConfig.threeRollsWhenEmpty) "۳ تاس در زمین خالی" else "تک‌تاس"
                                             val safeText = if (menschConfig.safeStartSquares) "خانه شروع امن" else "زدن در همه خانه‌ها"
@@ -844,34 +861,36 @@ fun RoomLobbyScreen(
                                         }
                                     }
                                 }
-                                FilledTonalButton(
-                                    onClick = onOpenGameSettings,
-                                    enabled = canEditSettings,
+                                if (!isSnakesAndLadders) {
+                                    FilledTonalButton(
+                                        onClick = onOpenGameSettings,
+                                        enabled = canEditSettings,
                                         modifier = Modifier
-                                        .heightIn(min = 48.dp)
-                                        .testTag(
-                                            when {
-                                                isMensch -> "open_mensch_settings_button"
-                                                isYogi -> "open_yogi_settings_button"
-                                                isKhafashi -> "open_khafashi_settings_button"
-                                                isHokm -> "open_hokm_settings_button"
-                                                isChaharBarg -> "open_chahar_barg_settings_button"
-                                                isHaftKhabis -> "open_haft_khabis_settings_button"
-                                                isUno -> "open_uno_settings_button"
-                                                isCodenames -> "open_codenames_settings_button"
-                                                isSpy -> "open_spy_settings_button"
-                                                isDotsAndBoxes -> "open_dots_and_boxes_settings_button"
-                                                else -> "open_esm_famil_settings_button"
-                                            }
+                                            .heightIn(min = 48.dp)
+                                            .testTag(
+                                                when {
+                                                    isMensch -> "open_mensch_settings_button"
+                                                    isYogi -> "open_yogi_settings_button"
+                                                    isKhafashi -> "open_khafashi_settings_button"
+                                                    isHokm -> "open_hokm_settings_button"
+                                                    isChaharBarg -> "open_chahar_barg_settings_button"
+                                                    isHaftKhabis -> "open_haft_khabis_settings_button"
+                                                    isUno -> "open_uno_settings_button"
+                                                    isCodenames -> "open_codenames_settings_button"
+                                                    isSpy -> "open_spy_settings_button"
+                                                    isDotsAndBoxes -> "open_dots_and_boxes_settings_button"
+                                                    else -> "open_esm_famil_settings_button"
+                                                }
+                                            )
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Filled.Tune,
+                                            contentDescription = null,
+                                            modifier = Modifier.size(18.dp)
                                         )
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Filled.Tune,
-                                        contentDescription = null,
-                                        modifier = Modifier.size(18.dp)
-                                    )
-                                    Spacer(modifier = Modifier.width(6.dp))
-                                    Text("تنظیمات بازی")
+                                        Spacer(modifier = Modifier.width(6.dp))
+                                        Text("تنظیمات بازی")
+                                    }
                                 }
                             }
 

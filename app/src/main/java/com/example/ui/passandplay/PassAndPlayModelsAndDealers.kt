@@ -1,6 +1,7 @@
 package com.example.ui.passandplay
 
 import com.example.core.util.PersianDigits
+import com.example.domain.model.BotDifficulty
 import com.example.game.core.GameParticipantSnapshot
 import com.example.game.core.HiddenDealContext
 import com.example.game.core.HiddenStateCommitment
@@ -56,7 +57,10 @@ data class PassAndPlayUiState(
     val switchablePlayerIds: List<PlayerId> = emptyList(),
     val snapshot: LiveSessionUiSnapshot,
     val errorFa: String? = null,
-    val isMatchFinished: Boolean = false
+    val isMatchFinished: Boolean = false,
+    val isSoloAiMode: Boolean = false,
+    val botPlayerIds: Set<PlayerId> = emptySet(),
+    val botDifficulty: BotDifficulty? = null
 ) {
     val activePlayerName: String
         get() = playerNames[activePlayerId] ?: activePlayerId.value

@@ -16,7 +16,8 @@ enum class GuideVisualKind {
     CODENAMES_KEYCARD,
     MEMORY_NUMBER_RING,
     YOGI_POSE_CARDS,
-    THEATER_SPOTLIGHT_MASKS
+    THEATER_SPOTLIGHT_MASKS,
+    SNAKES_AND_LADDERS_BOARD
 }
 
 /**
@@ -636,6 +637,48 @@ object GameQuickGuideCatalog {
                 ),
                 correctOptionIndex = 0,
                 explanationFa = "تعویض واژه فقط در مرحله پیش‌نمایش اجراکننده (پیش از شروع تایمر) و حداکثر یک بار در هر نوبت مجاز است."
+            )
+        ),
+        GameQuickGuide(
+            gameId = "snakes_and_ladders",
+            titleFa = "مار و پله",
+            estimatedReadSeconds = 30,
+            goalFa = "با تاس‌ریختن روی صفحه مارپیچی ۱۰×۱۰ زودتر از همه مهره خود را به خانه ۱۰۰ برسانید.",
+            steps = listOf(
+                GameGuideStep(
+                    stepNumber = 1,
+                    badgeFa = "حرکت",
+                    titleFa = "مسیر مارپیچی ۱ تا ۱۰۰ و تاس ۶",
+                    summaryFa = "مسیر از گوشه پایین-چپ (خانه ۱) به صورت مارپیچی تا گوشه بالا-چپ (خانه ۱۰۰) بالا می‌رود. پله‌ها شما را به بالا می‌برند و مارها به پایین سر می‌خورند.",
+                    concreteExampleFa = "اگر روی خانه ۲۸ بایستید، پله بزرگ شما را یک‌باره تا خانه ۸۴ بالا می‌برد! آوردن سه ۶ پیاپی هم نوبت را می‌سوزاند.",
+                    visualKind = GuideVisualKind.SNAKES_AND_LADDERS_BOARD
+                ),
+                GameGuideStep(
+                    stepNumber = 2,
+                    badgeFa = "چالشی",
+                    titleFa = "۸ خانه ویژه حالت چالشی دورهمی",
+                    summaryFa = "در حالت «چالشی دورهمی» چهار نوع خانه ویژه فعال می‌شوند: سپر ضد مار (حداکثر ۲ سپر)، تاس جایزه، جابه‌جایی تاکتیکی با یک حریف و توقف یک نوبت.",
+                    concreteExampleFa = "اگر سپر داشته باشید و روی سر مار فرود بیایید، سپر به‌صورت خودکار مصرف می‌شود و در همان خانه می‌مانید!",
+                    visualKind = GuideVisualKind.SNAKES_AND_LADDERS_BOARD
+                ),
+                GameGuideStep(
+                    stepNumber = 3,
+                    badgeFa = "پایان",
+                    titleFa = "رسیدن دقیق به خانه ۱۰۰",
+                    summaryFa = "در قانون «برگشت از ۱۰۰» عدد اضافی تاس مهره را به عقب برمی‌گرداند؛ در «توقف برای عدد دقیق» تا آوردن عدد دقیق در جای خود می‌مانید.",
+                    concreteExampleFa = "روی خانه ۹۸ اگر تاس ۵ بیاورید، در قانون برگشت به خانه ۹۷ می‌روید.",
+                    visualKind = GuideVisualKind.SNAKES_AND_LADDERS_BOARD
+                )
+            ),
+            proTipFa = "در حالت چالشی دورهمی، خانه «جابه‌جایی تاکتیکی» را وقتی عقب هستید با نفر اول استفاده کنید تا نتیجه بازی زیر و رو شود!",
+            quickCheck = GameGuideQuickCheck(
+                questionFa = "اگر در حالت چالشی دورهمی سپر ضد مار داشته باشید و روی سر یک مار فرود بیایید چه می‌شود؟",
+                optionsFa = listOf(
+                    "سپر مصرف می‌شود و از سر خوردن روی مار در امان می‌مانید",
+                    "هم به دم مار می‌روید و هم سپرتان از بین می‌رود"
+                ),
+                correctOptionIndex = 0,
+                explanationFa = "سپر ضد مار به‌صورت خودکار یک نیش مار را خنثی می‌کند و مهره شما را روی همان خانه نگه می‌دارد."
             )
         )
     )

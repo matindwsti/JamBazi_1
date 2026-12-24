@@ -87,10 +87,14 @@
 - کامپایل بسته دیباگ و اجرای آزمون‌ها (ویندوز): `gradlew.bat :app:assembleDebug :app:testDebugUnitTest :app:lintDebug --console=plain`
 - بررسی Release در CI بدون keystore انتشار: `./gradlew :app:compileReleaseKotlin :app:compileReleaseJavaWithJavac :app:mergeDexRelease :app:lintVitalRelease --console=plain`
 
-### ۲.۱ وضعیت به‌روز مجموعه آزمون مخزن (هم‌گام با `docs/PROJECT_STATUS.md` — فازهای ۲۵ تا ۴۰C)
-- شمارش واقعی فایل‌ها و متدها در مخزن: **۱۳۷ فایل `.kt` تست واحد/Robolectric (`۶۰۹` متد `@Test`؛ ۶۰۹/۶۰۹ موفق در ۱۳۶ suite XML، ۰ خطا، ۰ ناموفق، ۰ ردشده)** + **۱ فایل `androidTest` (`۱` متد `@Test`)**.
-- وضعیت ساخت، Lint و R8: `:app:compileReleaseKotlin` با **۰ خطا و ۰ هشدار**؛ `:app:lintVitalRelease` **موفق**؛ `:app:lintDebug` با **۰ خطا، ۰ بحرانی و ۷۷ هشدار غیربحرانی** (۷۴ پایه + ۲ اطلاعیه `com.google.zxing:core:3.5.3` تستی + ۱ پیشنهاد `VectorRaster` روی `bg_card_pantomime.xml`)؛ `:app:compileReleaseJavaWithJavac`، `:app:mergeDexRelease` و `:app:assembleDebug` موفق (**۵۱٬۲۲۵٬۹۲۰ بایت**)؛ اجرای اختیاری `:app:minifyReleaseWithR8 -Pjambazi.enableMinify=true` (فاز ۳۶B) موفق (**`missing_rules.txt` ناموجود**، `mapping.prt` = **۹٬۵۹۱٬۹۹۸ بایت**، تک‌DEX `classes.dex` = **۸٬۷۰۲٬۷۹۲ بایت**).
-- بررسی انیمیشن‌های نامحدود در فاز ۴۰: صفر مورد `rememberInfiniteTransition` افزوده‌شده در `game/pantomime/*`، `ui/pantomime/*` و `PassAndPlayPantomimeRunner.kt`.
+### ۲.۱ وضعیت به‌روز مجموعه آزمون مخزن (هم‌گام با `docs/PROJECT_STATUS.md` — فازهای ۲۵ تا ۴۱C)
+- شمارش واقعی فایل‌ها و متدها در مخزن: **۱۴۰ فایل `.kt` تست واحد/Robolectric (`۶۲۵` متد `@Test`؛ ۶۲۵/۶۲۵ موفق در ۱۳۹ suite XML، ۰ خطا، ۰ ناموفق، ۰ ردشده)** + **۱ فایل `androidTest` (`۱` متد `@Test`)**.
+- وضعیت ساخت، Lint و R8: `:app:compileReleaseKotlin` با **۰ خطا و ۰ هشدار**؛ `:app:lintVitalRelease` **موفق**؛ `:app:lintDebug` با **۰ خطا، ۰ بحرانی و ۷۷ هشدار غیربحرانی** (بدون هیچ هشدار جدید در فاز ۴۱)؛ `:app:compileReleaseJavaWithJavac`، `:app:mergeDexRelease` و `:app:assembleDebug` موفق (**۵۱٬۸۰۲٬۰۴۵ بایت**)؛ اجرای اختیاری `:app:minifyReleaseWithR8 -Pjambazi.enableMinify=true` (فاز ۳۶B) موفق (**`missing_rules.txt` ناموجود**، `mapping.prt` = **۹٬۵۹۱٬۹۹۸ بایت**، تک‌DEX `classes.dex` = **۸٬۷۰۲٬۷۹۲ بایت**).
+- بررسی انیمیشن‌های نامحدود در فاز ۴۱: صفر مورد `rememberInfiniteTransition` افزوده‌شده در `game/snakesandladders/*`، `ui/snakesandladders/*` و `PassAndPlaySnakesAndLaddersRunner.kt`.
+- مجموعه‌های جدید فازهای ۴۱A، ۴۱B و ۴۱C («مار و پله»):
+  - `SnakesAndLaddersStateMachineAndCodecTest` (**۹/۹ موفق**؛ هندسه مارپیچی ۱۰×۱۰، ۸ پله/۸ مار/۸ خانه ویژه، `CLASSIC`/`PARTY_CHALLENGE`، قوانین `BOUNCE_BACK`/`EXACT_STAY`، سه ۶ پیاپی، ربات ۳ سطحی و کدک باینری `JBSL`)
+  - `SnakesAndLaddersUiRobolectricTest` (**۶/۶ موفق**؛ تخته ۱۰×۱۰ LTR، بنر شناور، پنجره جابه‌جایی تاکتیکی، راه‌اندازی Solo-AI، Pass-and-Play و خلاصه بازی)
+  - `SnakesAndLaddersLanSessionTest` (**۱/۱ موفق**؛ ۲ گره واقعی TCP روی `127.0.0.1` در حالت `PARTY_CHALLENGE` شامل `RollDice`، `ChooseSwapTarget`، همگرایی `MATCH_FINISHED`، استخراج آمار و بازگشت به لابی)
 - مجموعه‌های جدید فازهای ۴۰A، ۴۰B و ۴۰C («پانتومیم»):
   - `PantomimeStateMachineAndWordBankTest` (**۸/۸ موفق**؛ یکتایی ۲۴۰ عبارت فارسی در ۸ دسته × ۳ سطح دشواری، کدک باینری `JBPM` و گذارهای ماشین وضعیت)
   - `PantomimeUiRobolectricTest` (**۳/۳ موفق**؛ عدم نشت واژه برای غیر-مجری در حالت LAN، پرده حریم خصوصی و دکمه مشاهده در Pass-and-Play و ثبت خطا)

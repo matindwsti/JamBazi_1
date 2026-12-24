@@ -289,7 +289,7 @@ class MenschStateMachineTest {
                 val evt = sm.state.lastMoveEvent!!
                 if (evt.capturedPlayerId != null) {
                     captureObserved = true
-                    val victimId = evt.capturedPlayerId!!
+                    val victimId = evt.capturedPlayerId
                     val victimIdx = evt.capturedPawnIndex!!
                     assertEquals(PawnPosition.HomeBase, sm.state.pawnsByPlayer.getValue(victimId)[victimIdx])
                     assertEquals(evtBeforeCaptures + 1, sm.state.capturesByPlayer[actor])

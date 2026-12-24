@@ -1,5 +1,18 @@
 # تاریخچه تغییرات (CHANGELOG)
 
+## [1.2.0-phase41] — فاز ۴۱ (A، B و C): بازی چهاردهم «مار و پله» (کاتالوگ ۱۳→۱۴، Pass-and-Play ۱۱→۱۲، Solo-AI ۶→۷)
+
+### افزوده‌شده و اصلاح‌شده
+- **فاز ۴۱A — هسته خالص، تخته ۱۰×۱۰، ربات و کدک `JBSL`:**
+  - پیاده‌سازی `SnakesAndLaddersStateMachine`، `SnakesAndLaddersBoard` (هندسه مارپیچی ۱۰×۱۰، ۸ پله، ۸ مار و ۸ خانه ویژه مجزا در حالت چالشی دورهمی: سپر ضد مار، تاس جایزه، جابه‌جایی تاکتیکی، توقف یک نوبت)، حالت‌های `CLASSIC` و `PARTY_CHALLENGE`، قوانین پایان `BOUNCE_BACK` / `EXACT_STAY`، سوختن نوبت با سه ۶ پیاپی، ربات ۳ سطحی قطعی `SnakesAndLaddersBot` و کدک باینری سخت‌گیرانه `JBSL`.
+- **فاز ۴۱B — رابط تخته ۱۰×۱۰، اثر هنری، Solo-AI، Pass-and-Play، راهنمای سریع و تورنمنت:**
+  - افزودن `bg_card_snakes_and_ladders.xml`، پس‌زمینه رومیزی، راهنمای سریع ۱۴ بازی، تخته ۱۰×۱۰ قفل‌شده LTR با `Compose Canvas` (`SnakesAndLaddersVisuals`، `SnakesAndLaddersGameplayScreen` با بنر شناور `zIndex(8f)` و پنجره جابه‌جایی تاکتیکی)، `SoloSnakesAndLaddersSetupDialog` و `PassAndPlaySnakesAndLaddersRunner`.
+  - ثبت `snakes_and_ladders` به‌عنوان بازی #۱۴ در `DefaultGameRegistry`، #۱۲ در `PASS_AND_PLAY_GAME_SPECS` و #۷ در `SOLO_AI_GAME_OPTIONS` با اتصال به «جام دورهمی» و `CompletedMatchRecordExtractor`.
+- **فاز ۴۱C — اتصال کامل LAN، خلاصه لابی و آزمون TCP واقعی:**
+  - افزودن هوک‌های حداقلی LAN در `LiveSessionRuntimeController`، `SessionSnapshotBuilder`، `JamBaziSessionManager`، `SessionViewModel` و `AppRoot` (`LiveSessionScreenRoute`)، افزودن خلاصه فارسی `lobby_snakes_and_ladders_summary` در `RoomLobbyScreen` (و مخفی‌سازی دکمه ناسازگار تنظیمات اسم‌فامیل برای مار و پله)، و رفع هشدار `!!` غیرضروری در `MenschStateMachineTest.kt:292`.
+  - افزودن `SnakesAndLaddersLanSessionTest` (**۱/۱ موفق** — ۲ گره زنده TCP در حالت `PARTY_CHALLENGE` با `RollDice`، `ChooseSwapTarget`، همگرایی `MATCH_FINISHED`، استخراج آمار و بازگشت به لابی).
+- **راستی‌آزمایی:** **۱۴۰ فایل `.kt` آزمون واحد/Robolectric / ۶۲۵ متد `@Test` (۶۲۵/۶۲۵ موفق در ۱۳۹ suite XML، ۰ خطا، ۰ ناموفق، ۰ ردشده)**، `:app:compileReleaseKotlin` (**۰ خطا، ۰ هشدار**)، `:app:lintVitalRelease` (**موفق**)، `:app:lintDebug` (**۰ خطا، ۷۷ هشدار غیربحرانی**، بدون هیچ هشدار جدید در فاز ۴۱)، `app-debug.apk` (**۵۱٬۸۰۲٬۰۴۵ بایت**)، **۰** مورد `rememberInfiniteTransition` در فایل‌های فاز ۴۱.
+
 ## [1.2.0-phase40] — فاز ۴۰ (A، B و C): بازی سیزدهم «پانتومیم» (کاتالوگ ۱۲→۱۳ و Pass-and-Play ۱۰→۱۱)
 
 ### افزوده‌شده و اصلاح‌شده

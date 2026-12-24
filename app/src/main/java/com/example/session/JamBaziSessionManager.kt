@@ -289,6 +289,10 @@ interface SessionGateway {
         Result.failure(UnsupportedOperationException("skipPantomimeTurn not implemented"))
     suspend fun advancePantomimeNextTurn(): Result<Unit> =
         Result.failure(UnsupportedOperationException("advancePantomimeNextTurn not implemented"))
+    suspend fun rollSnakesAndLaddersDice(): Result<Unit> =
+        Result.failure(UnsupportedOperationException("rollSnakesAndLaddersDice not implemented"))
+    suspend fun chooseSnakesAndLaddersSwapTarget(targetPlayerId: String?): Result<Unit> =
+        Result.failure(UnsupportedOperationException("chooseSnakesAndLaddersSwapTarget not implemented"))
     suspend fun completeMatchReturnToLobby(gameId: String? = null): Result<Unit>
 
     suspend fun proposeOrCastEarlyTermination(
@@ -1035,6 +1039,14 @@ class JamBaziSessionManager(
 
     override suspend fun advancePantomimeNextTurn(): Result<Unit> =
         activeController?.advancePantomimeNextTurn()?.map {}
+            ?: Result.failure(IllegalStateException("نشست فعالی وجود ندارد."))
+
+    override suspend fun rollSnakesAndLaddersDice(): Result<Unit> =
+        activeController?.rollSnakesAndLaddersDice()?.map {}
+            ?: Result.failure(IllegalStateException("نشست فعالی وجود ندارد."))
+
+    override suspend fun chooseSnakesAndLaddersSwapTarget(targetPlayerId: String?): Result<Unit> =
+        activeController?.chooseSnakesAndLaddersSwapTarget(targetPlayerId)?.map {}
             ?: Result.failure(IllegalStateException("نشست فعالی وجود ندارد."))
 
     override suspend fun completeMatchReturnToLobby(gameId: String?): Result<Unit> =

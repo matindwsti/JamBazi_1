@@ -16,30 +16,33 @@ class PartyTournamentEngineTest {
     fun eligiblePassAndPlayGameIds_matchExactPerPlayerCountRules() {
         val twoPlayers = PartyTournamentEngine.eligiblePassAndPlayGameIds(2).toSet()
         assertEquals(
-            setOf("mensch", "dots_and_boxes", "yogi", "uno", "haft_khabis", "chahar_barg"),
+            setOf("mensch", "dots_and_boxes", "yogi", "uno", "haft_khabis", "chahar_barg", "snakes_and_ladders"),
             twoPlayers
         )
         assertTrue("chahar_barg" in twoPlayers)
+        assertTrue("snakes_and_ladders" in twoPlayers)
         assertFalse("codenames" in twoPlayers)
         assertFalse("mafia" in twoPlayers)
 
         val threePlayers = PartyTournamentEngine.eligiblePassAndPlayGameIds(3).toSet()
         assertEquals(
-            setOf("mensch", "dots_and_boxes", "spy", "khafashi", "yogi", "uno", "haft_khabis"),
+            setOf("mensch", "dots_and_boxes", "spy", "khafashi", "yogi", "uno", "haft_khabis", "snakes_and_ladders"),
             threePlayers
         )
         assertFalse("chahar_barg must be excluded for 3 players", "chahar_barg" in threePlayers)
         assertFalse("codenames must be excluded for 3 players", "codenames" in threePlayers)
+        assertTrue("snakes_and_ladders" in threePlayers)
         assertFalse("mafia" in threePlayers)
 
         val fourPlayers = PartyTournamentEngine.eligiblePassAndPlayGameIds(4).toSet()
         assertEquals(
-            setOf("mensch", "dots_and_boxes", "spy", "khafashi", "yogi", "codenames", "uno", "haft_khabis", "chahar_barg", "pantomime"),
+            setOf("mensch", "dots_and_boxes", "spy", "khafashi", "yogi", "codenames", "uno", "haft_khabis", "chahar_barg", "pantomime", "snakes_and_ladders"),
             fourPlayers
         )
         assertTrue("chahar_barg" in fourPlayers)
         assertTrue("codenames" in fourPlayers)
         assertTrue("pantomime" in fourPlayers)
+        assertTrue("snakes_and_ladders" in fourPlayers)
         assertFalse("mafia" in fourPlayers)
 
         val sixPlayers = PartyTournamentEngine.eligiblePassAndPlayGameIds(6).toSet()

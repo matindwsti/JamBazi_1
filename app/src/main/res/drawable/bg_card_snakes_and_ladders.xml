@@ -1,0 +1,167 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="200dp"
+    android:height="140dp"
+    android:viewportWidth="200"
+    android:viewportHeight="140">
+
+    <!-- Warm Persian walnut & emerald tabletop backdrop -->
+    <path android:pathData="M0,0h200v140h-200z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:type="linear"
+                android:startX="0"
+                android:startY="0"
+                android:endX="200"
+                android:endY="140">
+                <item android:offset="0" android:color="#FF1E130B" />
+                <item android:offset="0.52" android:color="#FF173E30" />
+                <item android:offset="1" android:color="#FF2B190E" />
+            </gradient>
+        </aapt:attr>
+    </path>
+
+    <!-- Subtle golden tabletop glow -->
+    <path android:pathData="M100,12 A66,66 0 1,1 99.9,12 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:type="radial"
+                android:centerX="100"
+                android:centerY="70"
+                android:gradientRadius="68">
+                <item android:offset="0" android:color="#33F4C96B" />
+                <item android:offset="0.7" android:color="#10E5A93C" />
+                <item android:offset="1" android:color="#00000000" />
+            </gradient>
+        </aapt:attr>
+    </path>
+
+    <!-- Tilted miniature wooden board -->
+    <group
+        android:pivotX="98"
+        android:pivotY="72"
+        android:rotation="-5">
+        <path
+            android:fillColor="#44000000"
+            android:pathData="M34,26 L166,26 C170,26 173,29 173,33 L173,115 C173,119 170,122 166,122 L34,122 C30,122 27,119 27,115 L27,33 C27,29 30,26 34,26 Z" />
+        <path
+            android:fillColor="#FF5A371E"
+            android:strokeColor="#FFD9A441"
+            android:strokeWidth="2"
+            android:pathData="M30,22 L162,22 C166,22 169,25 169,29 L169,111 C169,115 166,118 162,118 L30,118 C26,118 23,115 23,111 L23,29 C23,25 26,22 30,22 Z" />
+
+        <!-- Checkerboard wood/emerald/ivory tiles (5x3 stylized board section) -->
+        <path android:fillColor="#FFF4E8CE" android:pathData="M29,28h26.8v28h-26.8z" />
+        <path android:fillColor="#FF2E6F56" android:pathData="M55.8,28h26.8v28h-26.8z" />
+        <path android:fillColor="#FFF4E8CE" android:pathData="M82.6,28h26.8v28h-26.8z" />
+        <path android:fillColor="#FFDC9F3A" android:pathData="M109.4,28h26.8v28h-26.8z" />
+        <path android:fillColor="#FF2E6F56" android:pathData="M136.2,28h26.8v28h-26.8z" />
+
+        <path android:fillColor="#FF2E6F56" android:pathData="M29,56h26.8v28h-26.8z" />
+        <path android:fillColor="#FFF4E8CE" android:pathData="M55.8,56h26.8v28h-26.8z" />
+        <path android:fillColor="#FF1F5844" android:pathData="M82.6,56h26.8v28h-26.8z" />
+        <path android:fillColor="#FFF4E8CE" android:pathData="M109.4,56h26.8v28h-26.8z" />
+        <path android:fillColor="#FFDC9F3A" android:pathData="M136.2,56h26.8v28h-26.8z" />
+
+        <path android:fillColor="#FFD47A4B" android:pathData="M29,84h26.8v28h-26.8z" />
+        <path android:fillColor="#FF2E6F56" android:pathData="M55.8,84h26.8v28h-26.8z" />
+        <path android:fillColor="#FFF4E8CE" android:pathData="M82.6,84h26.8v28h-26.8z" />
+        <path android:fillColor="#FF2E6F56" android:pathData="M109.4,84h26.8v28h-26.8z" />
+        <path android:fillColor="#FFF4E8CE" android:pathData="M136.2,84h26.8v28h-26.8z" />
+
+        <!-- Diagonal golden wooden ladder -->
+        <path
+            android:fillColor="#00000000"
+            android:strokeColor="#FF523015"
+            android:strokeWidth="4.2"
+            android:strokeLineCap="round"
+            android:pathData="M45,103 L85,35 M61,108 L101,40" />
+        <path
+            android:fillColor="#00000000"
+            android:strokeColor="#FFE5B24C"
+            android:strokeWidth="2.4"
+            android:strokeLineCap="round"
+            android:pathData="M45,103 L85,35 M61,108 L101,40" />
+        <!-- Ladder rungs -->
+        <path
+            android:fillColor="#00000000"
+            android:strokeColor="#FF523015"
+            android:strokeWidth="3.2"
+            android:strokeLineCap="round"
+            android:pathData="M50,94 L66,99 M58,80 L74,85 M66,66 L82,71 M74,52 L90,57 M81,41 L97,46" />
+        <path
+            android:fillColor="#00000000"
+            android:strokeColor="#FFF7D88A"
+            android:strokeWidth="1.6"
+            android:strokeLineCap="round"
+            android:pathData="M50,94 L66,99 M58,80 L74,85 M66,66 L82,71 M74,52 L90,57 M81,41 L97,46" />
+
+        <!-- Coiled emerald & coral snake curving downward -->
+        <path
+            android:fillColor="#00000000"
+            android:strokeColor="#4D0A0604"
+            android:strokeWidth="10"
+            android:strokeLineCap="round"
+            android:pathData="M119,39 C144,44 148,66 126,72 C104,78 106,99 138,105" />
+        <path
+            android:fillColor="#00000000"
+            android:strokeColor="#FF1F8A5E"
+            android:strokeWidth="7.8"
+            android:strokeLineCap="round"
+            android:pathData="M118,37 C143,42 147,64 125,70 C103,76 105,97 137,103" />
+        <!-- Coral diamond stripe pattern -->
+        <path
+            android:fillColor="#00000000"
+            android:strokeColor="#FFE26658"
+            android:strokeWidth="3.2"
+            android:strokeLineCap="round"
+            android:pathData="M126,40 L129,43 M140,54 L138,58 M124,70 L120,72 M111,83 L113,88 M125,99 L131,101" />
+        <!-- Snake head -->
+        <path
+            android:fillColor="#FF1B7650"
+            android:strokeColor="#FF114B32"
+            android:strokeWidth="1.2"
+            android:pathData="M112,30 C118,28 125,31 124,38 C123,43 116,44 111,40 C108,37 108,32 112,30 Z" />
+        <!-- Snake eyes -->
+        <path android:fillColor="#FFFDE047" android:pathData="M114,34 A1.8,1.8 0 1,1 113.9,34 Z" />
+        <path android:fillColor="#FFFDE047" android:pathData="M119.5,35 A1.8,1.8 0 1,1 119.4,35 Z" />
+        <!-- Forked coral tongue -->
+        <path
+            android:fillColor="#00000000"
+            android:strokeColor="#FFEF4444"
+            android:strokeWidth="1.4"
+            android:strokeLineCap="round"
+            android:pathData="M109,35 L103,33 M105,34 L102,37" />
+    </group>
+
+    <!-- Tactile ivory die showing 6 in front corner -->
+    <group
+        android:pivotX="162"
+        android:pivotY="102"
+        android:rotation="14">
+        <path
+            android:fillColor="#44000000"
+            android:pathData="M148,88 L178,88 C182,88 185,91 185,95 L185,121 C185,125 182,128 178,128 L148,128 C144,128 141,125 141,121 L141,95 C141,91 144,88 148,88 Z" />
+        <path
+            android:fillColor="#FFFFFBF0"
+            android:strokeColor="#FFD6BA80"
+            android:strokeWidth="1.5"
+            android:pathData="M146,84 L176,84 C180,84 183,87 183,91 L183,117 C183,121 180,124 176,124 L146,124 C142,124 139,121 139,117 L139,91 C139,87 142,84 146,84 Z" />
+        <path android:fillColor="#FF1F2937" android:pathData="M150,92 A2.5,2.5 0 1,1 149.9,92 Z" />
+        <path android:fillColor="#FF1F2937" android:pathData="M172,92 A2.5,2.5 0 1,1 171.9,92 Z" />
+        <path android:fillColor="#FF1F2937" android:pathData="M150,104 A2.5,2.5 0 1,1 149.9,104 Z" />
+        <path android:fillColor="#FF1F2937" android:pathData="M172,104 A2.5,2.5 0 1,1 171.9,104 Z" />
+        <path android:fillColor="#FF1F2937" android:pathData="M150,116 A2.5,2.5 0 1,1 149.9,116 Z" />
+        <path android:fillColor="#FF1F2937" android:pathData="M172,116 A2.5,2.5 0 1,1 171.9,116 Z" />
+    </group>
+
+    <!-- Subtle ruby & sapphire game pawns near bottom-left -->
+    <path android:fillColor="#44000000" android:pathData="M24,116 A8,3.2 0 1,1 23.9,116 Z" />
+    <path android:fillColor="#FFD93848" android:strokeColor="#FFFFF5E1" android:strokeWidth="1.2" android:pathData="M19,114 C19,106 23,103 24,103 C25,103 29,106 29,114 Z" />
+    <path android:fillColor="#FFE55362" android:strokeColor="#FFFFF5E1" android:strokeWidth="1.1" android:pathData="M24,96 A4.5,4.5 0 1,1 23.9,96 Z" />
+
+    <!-- Subtle golden sparkles -->
+    <path android:fillColor="#CCF5D78A" android:pathData="M34,20 L35.2,23.2 L38.4,24.4 L35.2,25.6 L34,28.8 L32.8,25.6 L29.6,24.4 L32.8,23.2 Z" />
+    <path android:fillColor="#B3F5D78A" android:pathData="M174,26 L175,28.4 L177.4,29.4 L175,30.4 L174,32.8 L173,30.4 L170.6,29.4 L173,28.4 Z" />
+</vector>

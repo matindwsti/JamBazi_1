@@ -21,6 +21,7 @@ import androidx.compose.material.icons.filled.Bolt
 import androidx.compose.material.icons.filled.Casino
 import androidx.compose.material.icons.filled.GridOn
 import androidx.compose.material.icons.filled.Layers
+import androidx.compose.material.icons.filled.Route
 import androidx.compose.material.icons.filled.SmartToy
 import androidx.compose.material.icons.filled.Style
 import androidx.compose.material.icons.filled.ViewCarousel
@@ -45,6 +46,7 @@ import com.example.game.dotsandboxes.DotsAndBoxesConstants
 import com.example.game.haftkhabis.HaftKhabisConstants
 import com.example.game.hokm.HokmConstants
 import com.example.game.mensch.MenschConstants
+import com.example.game.snakesandladders.SnakesAndLaddersConstants
 import com.example.game.uno.UnoConstants
 import com.example.ui.session.BotDifficultyPillRow
 
@@ -103,11 +105,18 @@ val SOLO_AI_GAME_OPTIONS: List<SoloAiGameOption> = listOf(
         playerCountFa = "۲ تا ۴ نفره",
         descriptionFa = "وصل‌کردن نقطه‌ها و تصاحب مربع‌های بیشتر",
         icon = Icons.Filled.GridOn
+    ),
+    SoloAiGameOption(
+        gameId = SnakesAndLaddersConstants.GAME_ID,
+        titleFa = "مار و پله",
+        playerCountFa = "۲ تا ۴ نفره",
+        descriptionFa = "مسابقه کلاسیک یا چالشی روی صفحه ۱۰×۱۰ با ربات",
+        icon = Icons.Filled.Route
     )
 )
 
 /**
- * پنجره انتخاب یکی از ۶ بازی دارای ربات آفلاین برای شروع فوری بازی تک‌نفره.
+ * پنجره انتخاب یکی از ۷ بازی دارای ربات آفلاین برای شروع فوری بازی تک‌نفره.
  */
 @Composable
 fun SoloAiGamePickerDialog(

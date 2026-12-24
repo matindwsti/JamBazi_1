@@ -15,8 +15,8 @@ class GameRegistryTest {
         assertTrue(emptyRegistry.catalogGames().isEmpty())
 
         val prodRegistry = DefaultGameRegistry.create()
-        assertEquals(13, prodRegistry.allVerifiedPlugins().size)
-        assertEquals(13, prodRegistry.catalogGames().size)
+        assertEquals(14, prodRegistry.allVerifiedPlugins().size)
+        assertEquals(14, prodRegistry.catalogGames().size)
         val byId = prodRegistry.catalogGames().associateBy { it.id }
         val hokm = byId.getValue("hokm")
         assertEquals("حکم", hokm.titleFa)
@@ -75,6 +75,12 @@ class GameRegistryTest {
         assertTrue(PluginCapability.TEAMS in pantomime.capabilities)
         assertTrue(PluginCapability.TIMED_PHASES in pantomime.capabilities)
         assertTrue(PluginCapability.HIDDEN_INFORMATION in pantomime.capabilities)
+        val snakes = requireNotNull(byId["snakes_and_ladders"])
+        assertEquals("مار و پله", snakes.titleFa)
+        assertEquals(PluginReleaseStatus.PRODUCTION_READY, snakes.releaseStatus)
+        assertEquals(GameCategory.STRATEGY, snakes.category)
+        assertEquals(2, snakes.playerLimit.minPlayers)
+        assertEquals(4, snakes.playerLimit.maxPlayers)
     }
 
     @Test

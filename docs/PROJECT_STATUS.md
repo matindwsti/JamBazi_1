@@ -6,7 +6,7 @@
 
 ---
 
-## ۱. ماتریس بازی‌های ثبت‌شده در `DefaultGameRegistry` (۱۳ بازی)
+## ۱. ماتریس بازی‌های ثبت‌شده در `DefaultGameRegistry` (۱۴ بازی)
 
 | # | شناسه (`GAME_ID`) | نام فارسی | ربات آفلاین (تک‌نفره / لابی) | محدوده بازیکن |
 |---|---|---|---|---|
@@ -16,15 +16,16 @@
 | ۴ | `haft_khabis` | هفت خبیث | **بله** (`HaftKhabisBotAi`) | ۲ تا ۱۰ نفره (تک‌نفره ۲ تا ۴) |
 | ۵ | `uno` | اونو (۵ حالت) | **بله** (`UnoBotAi`) | ۲ تا ۱۰ نفره (تک‌نفره ۲ تا ۴) |
 | ۶ | `dots_and_boxes` | نقطه و خط | **بله** (`DotsAndBoxesBotAi`) | ۲ تا ۶ نفره (تک‌نفره ۲ تا ۴) |
-| ۷ | `esm_famil` | اسم فامیل | خیر (چندنفره انسانی) | ۲ تا ۱۲ نفره |
-| ۸ | `spy` | جاسوس | خیر (چندنفره انسانی) | ۳ تا ۱۲ نفره |
-| ۹ | `codenames` | کدنیمز | خیر (چندنفره انسانی) | ۲ تا ۱۲ نفره |
-| ۱۰ | `khafashi` | خفاشی / Biss 20 | خیر (چندنفره انسانی) | ۲ تا ۱۲ نفره |
-| ۱۱ | `yogi` | یوگی | خیر (چندنفره انسانی) | ۲ تا ۱۲ نفره |
-| ۱۲ | `mafia` | مافیا بدون راوی | خیر (چندنفره انسانی) | ۵ تا ۱۲ نفره |
-| ۱۳ | `pantomime` | پانتومیم | خیر (چندنفره انسانی) | ۴ تا ۱۲ نفره (۲ تا ۴ تیم) |
+| ۷ | `snakes_and_ladders` | مار و پله | **بله** (`SnakesAndLaddersBot`) | ۲ تا ۴ نفره |
+| ۸ | `esm_famil` | اسم فامیل | خیر (چندنفره انسانی) | ۲ تا ۱۲ نفره |
+| ۹ | `spy` | جاسوس | خیر (چندنفره انسانی) | ۳ تا ۱۲ نفره |
+| ۱۰ | `codenames` | کدنیمز | خیر (چندنفره انسانی) | ۲ تا ۱۲ نفره |
+| ۱۱ | `khafashi` | خفاشی / Biss 20 | خیر (چندنفره انسانی) | ۲ تا ۱۲ نفره |
+| ۱۲ | `yogi` | یوگی | خیر (چندنفره انسانی) | ۲ تا ۱۲ نفره |
+| ۱۳ | `mafia` | مافیا بدون راوی | خیر (چندنفره انسانی) | ۵ تا ۱۲ نفره |
+| ۱۴ | `pantomime` | پانتومیم | خیر (چندنفره انسانی) | ۴ تا ۱۲ نفره (۲ تا ۴ تیم) |
 
-**خلاصه:** **۱۳ بازی** در `DefaultGameRegistry.create()` ثبت شده‌اند؛ **۶ بازی** دارای هوش مصنوعی آفلاین هستند و **۷ بازی** صرفاً چندنفره انسانی‌اند. Pass-and-Play نیز از ۱۰ به **۱۱ بازی** گسترش یافته است.
+**خلاصه:** **۱۴ بازی** در `DefaultGameRegistry.create()` ثبت شده‌اند؛ **۷ بازی** دارای هوش مصنوعی آفلاین هستند (Solo-AI از ۶ به **۷ بازی** افزایش یافت) و **۷ بازی** صرفاً چندنفره انسانی‌اند. Pass-and-Play نیز از ۱۱ به **۱۲ بازی** گسترش یافته است.
 
 ---
 
@@ -35,7 +36,7 @@
 
 ---
 
-## ۳. وضعیت بازآرایی `LiveSessionRuntimeController` و فازهای ۲۵ تا ۴۰C
+## ۳. وضعیت بازآرایی `LiveSessionRuntimeController` و فازهای ۲۵ تا ۴۱C
 
 طول فعلی `app/src/main/java/com/example/session/LiveSessionRuntimeController.kt`: حدود **۲٬۹۶۰ خط** (کاهش از ~**۶٬۵۰۳ خط**؛ بدون تغییر در پروتکل سیمی Raft، رمزنگاری HPKE/AEAD یا طرح Room). اکنون این کلاس صرفاً به‌عنوان نمای هماهنگ‌کننده (Actor/Transport/Governance Facade) عمل می‌کند.
 
@@ -147,18 +148,24 @@
 - **فاز ۴۰C — اتصال کامل LAN، آزمون TCP ۴ گره‌ای و جمع‌بندی انتشار:**
   - افزودن هوک‌های حداقلی LAN در `LiveSessionRuntimeController`، `SessionSnapshotBuilder`، `SessionTimerCoordinator` (`SyncedTimerKeys.PANTOMIME_TURN`)، `SessionGameCommandHandler`، `JamBaziSessionManager` و `SessionViewModel`، به‌همراه استخراج `LiveSessionScreenRoute` در `AppRoot.kt` برای ماندن زیر سقف بایت‌کد ۶۴KB و افزودن `PantomimeLanSessionTest` (۴ گره واقعی TCP).
   - رفع رگرسیون چیدمان `RoomLobbyScreen` (تفکیک `item("game_card")` از `item("game_summary_card")` برای حفظ دیدپذیری خلاصه بازی با ۱۳+ بازی روی صفحه‌های فشرده) و هم‌ترازسازی اسکرول در `HaftKhabisUiRobolectricTest`، `UnoUiRobolectricTest` و `ChaharBargUiRobolectricTest`، به‌همراه رفع ۲ هشدار Kotlin Release در `PantomimeGamePlugin.kt:30` و `PantomimeGameplayScreen.kt:633`.
+- **فاز ۴۱A — موتور خالص «مار و پله» (`snakes_and_ladders`)، تخته ۱۰×۱۰، ربات و کدک `JBSL`:**
+  - پیاده‌سازی `SnakesAndLaddersStateMachine`، `SnakesAndLaddersBoard` (هندسه مارپیچی ۱۰×۱۰، ۸ پله، ۸ مار و ۸ خانه ویژه مجزای `PARTY_CHALLENGE`: سپر ضد مار، تاس جایزه، جابه‌جایی تاکتیکی، توقف یک نوبت)، حالت‌های `CLASSIC` و `PARTY_CHALLENGE`، قوانین `BOUNCE_BACK` / `EXACT_STAY`، سوختن نوبت با سه ۶ پیاپی، ربات ۳ سطحی قطعی `SnakesAndLaddersBot` و کدک باینری سخت‌گیرانه `JBSL`.
+- **فاز ۴۱B — رابط تخته ۱۰×۱۰، اثر هنری، راهنمای سریع، Solo-AI، Pass-and-Play و تورنمنت:**
+  - افزودن `bg_card_snakes_and_ladders.xml`، پس‌زمینه رومیزی، راهنمای سریع ۱۴ بازی، تخته ۱۰×۱۰ قفل‌شده LTR با `Compose Canvas` (`SnakesAndLaddersVisuals`، `SnakesAndLaddersGameplayScreen` با بنر شناور `zIndex(8f)` و پنجره جابه‌جایی تاکتیکی)، `SoloSnakesAndLaddersSetupDialog`، `PassAndPlaySnakesAndLaddersRunner` و ثبت بازی #۱۴ در `DefaultGameRegistry`، #۱۲ در `PASS_AND_PLAY_GAME_SPECS` و #۷ در `SOLO_AI_GAME_OPTIONS` به‌همراه اتصال به «جام دورهمی» و ثبت آمار.
+- **فاز ۴۱C — اتصال کامل LAN و آزمون TCP واقعی:**
+  - افزودن هوک‌های حداقلی LAN در `LiveSessionRuntimeController`، `SessionSnapshotBuilder`، `JamBaziSessionManager`، `SessionViewModel`، `AppRoot` (`LiveSessionScreenRoute`) و خلاصه فارسی `RoomLobbyScreen` (`lobby_snakes_and_ladders_summary`)، رفع هشدار `!!` غیرضروری در `MenschStateMachineTest.kt:292` و افزودن `SnakesAndLaddersLanSessionTest` (آزمون ۲ گره TCP واقعی در حالت `PARTY_CHALLENGE` با `RollDice`، `ChooseSwapTarget`، همگرایی `MATCH_FINISHED`، استخراج آمار و بازگشت به لابی).
 
 ---
 
 ## ۴. آمار دقیق آزمون‌ها و CI
 
-- **فایل‌های آزمون واحد/Robolectric (`app/src/test/`):** **۱۳۷ فایل `.kt`** — **۶۰۹** متد `@Test` (**۶۰۹/۶۰۹ موفق** در **۱۳۶ suite XML**، ۰ خطا، ۰ ناموفق، ۰ ردشده)
+- **فایل‌های آزمون واحد/Robolectric (`app/src/test/`):** **۱۴۰ فایل `.kt`** — **۶۲۵** متد `@Test` (**۶۲۵/۶۲۵ موفق** در **۱۳۹ suite XML**، ۰ خطا، ۰ ناموفق، ۰ ردشده)
 - **فایل‌های آزمون ابزارمند (`app/src/androidTest/`):** **۱ فایل `.kt`** — **۱** متد `@Test`
 - **کامپایل Release (`:app:compileReleaseKotlin`):** **۰ خطا، ۰ هشدار** (`:app:compileReleaseJavaWithJavac`، `:app:mergeDexRelease`، `:app:lintVitalRelease` و `:app:assembleDebug` موفق؛ صفر وابستگی تولیدی جدید)
 - **اجرای اختیاری R8 (`:app:minifyReleaseWithR8 -Pjambazi.enableMinify=true`):** **موفق** — `mapping.prt` (**۹٬۵۹۱٬۹۹۸ بایت**)، تک‌DEX `classes.dex` (**۸٬۷۰۲٬۷۹۲ بایت**)، `missing_rules.txt` ناموجود.
-- **Android Lint (`:app:lintDebug`):** **۰ خطا، ۰ خطای بحرانی، ۷۷ هشدار غیربحرانی** (۷۴ پایه + ۲ اطلاعیه `com.google.zxing:core:3.5.3` تستی + ۱ پیشنهاد `VectorRaster` روی `bg_card_pantomime.xml`)
-- **بررسی `rememberInfiniteTransition` در فاز ۴۰:** صفر مورد اضافه شده در `game/pantomime/*`، `ui/pantomime/*` و `PassAndPlayPantomimeRunner.kt`.
-- **خروجی APK دیباگ:** `app/build/outputs/apk/debug/app-debug.apk` (**۵۱٬۲۲۵٬۹۲۰ بایت**)
+- **Android Lint (`:app:lintDebug`):** **۰ خطا، ۰ خطای بحرانی، ۷۷ هشدار غیربحرانی** (بدون هیچ هشدار جدید در فاز ۴۱)
+- **بررسی `rememberInfiniteTransition` در فاز ۴۱:** صفر مورد اضافه شده در `game/snakesandladders/*`، `ui/snakesandladders/*` و `PassAndPlaySnakesAndLaddersRunner.kt`.
+- **خروجی APK دیباگ:** `app/build/outputs/apk/debug/app-debug.apk` (**۵۱٬۸۰۲٬۰۴۵ بایت**)
 - **CI (`.github/workflows/android-ci.yml`):**
   - اجرا: `:app:testDebugUnitTest :app:assembleDebug :app:lintDebug`
   - بررسی بدون امضای Release: `:app:compileReleaseKotlin :app:compileReleaseJavaWithJavac :app:mergeDexRelease :app:lintVitalRelease`

@@ -89,6 +89,8 @@ import com.example.game.mensch.MenschConstants
 import com.example.game.mensch.MenschPhase
 import com.example.game.pantomime.PantomimeConstants
 import com.example.game.pantomime.PantomimePhase
+import com.example.game.snakesandladders.SnakesAndLaddersConstants
+import com.example.game.snakesandladders.SnakesAndLaddersPhase
 import com.example.game.spy.SpyConstants
 import com.example.game.spy.SpyRoundPhase
 import com.example.game.uno.UnoConstants
@@ -116,6 +118,7 @@ import com.example.ui.mafia.MafiaGameplayAndResultsScreen
 import com.example.ui.mensch.MenschGameplayScreen
 import com.example.ui.mensch.MenschResultsScreen
 import com.example.ui.pantomime.PantomimeGameplayScreen
+import com.example.ui.snakesandladders.SnakesAndLaddersGameplayScreen
 import com.example.ui.session.InGamePreferencesUiState
 import com.example.ui.session.InGameQuickSettingsSheet
 import com.example.ui.spy.SpyDealingPendingScreen
@@ -316,6 +319,25 @@ fun PassAndPlayHostScreen(
                     controller.tickLogicalClock(deltaMs)
                 }
             }
+        }
+    }
+
+    val isSnakesBotTurn = uiState.gameId == SnakesAndLaddersConstants.GAME_ID &&
+        uiState.isSoloAiMode &&
+        !uiState.isMatchFinished &&
+        uiState.activePlayerId in uiState.botPlayerIds
+    LaunchedEffect(
+        lifecycleOwner,
+        isSnakesBotTurn,
+        uiState.snapshot.activeSnakesAndLaddersState?.turnNumber,
+        uiState.snapshot.activeSnakesAndLaddersState?.rngStep,
+        uiState.snapshot.activeSnakesAndLaddersState?.phase,
+        controller
+    ) {
+        if (!isSnakesBotTurn) return@LaunchedEffect
+        lifecycleOwner.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+            delay(650L)
+            controller.stepSnakesAndLaddersBotTurn()
         }
     }
 
@@ -957,6 +979,21 @@ private fun PassAndPlayGameContent(
                 onRecordFoul = { controller.recordPantomimeFoul() },
                 onSkipTurn = controller::skipPantomimeTurn,
                 onNextTurn = controller::advancePantomimeNextTurn,
+                onRematch = controller::rematch,
+                onExit = if (isFinished) onExitToHome else onRequestExit
+            )
+        }
+        SnakesAndLaddersConstants.GAME_ID -> {
+            val state = snapshot.activeSnakesAndLaddersState ?: return
+            val isFinished = state.phase == SnakesAndLaddersPhase.MATCH_FINISHED
+            SnakesAndLaddersGameplayScreen(
+                state = state,
+                localPlayerId = uiState.playerIds.firstOrNull() ?: uiState.activePlayerId,
+                isSharedDevice = !uiState.isSoloAiMode,
+                botPlayerIds = uiState.botPlayerIds,
+                errorFa = uiState.errorFa,
+                onRollDice = controller::rollSnakesAndLaddersDice,
+                onChooseSwapTarget = controller::chooseSnakesAndLaddersSwapTarget,
                 onRematch = controller::rematch,
                 onExit = if (isFinished) onExitToHome else onRequestExit
             )
