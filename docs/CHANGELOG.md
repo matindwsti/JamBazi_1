@@ -10,6 +10,7 @@
   - **راستی‌آزمایی ساخت و Lint (در ۳ اجرای مجزا):** `app-release-unsigned.apk` (**۶.۹۷ MB**)، `app-release.aab` (**۱۳.۸۵ MB**)، `app-debug.apk` (**۲۶.۹۴ MB**)، `:app:lintDebug` (**۰ خطا، ۷۶ هشدار**)، و **۳۲/۳۲** آزمون رگرسیون UI/کاتالوگ/کدک موفق.
 - **فاز ۴۶B — چک‌لیست انتشار و هم‌گام‌سازی مستندات:**
   - ایجاد `docs/RELEASE_CHECKLIST.md` (راهنمای `keytool`، `keystore.properties`، دستورهای مجزای Release/Lint، استقرار `JamBaziRelayServerCli` و چک‌لیست میدانی روی گوشی واقعی) و هم‌گام‌سازی `README.md`، `PROJECT_STATUS.md`، `CHANGELOG.md` و `TEST_PLAN.md`.
+  - افزودن تسک بدون‌وابستگی `:app:packageRelayServerJar` (`3.25 MB`، خالص JVM) و بسته استقرار تولیدی `deploy/relay/` (Docker + Nginx TLS stream + systemd).
 
 ## [1.2.0-phase45] — فاز ۴۵ (A، B و C): اتاق‌های آنلاین اینترنتی با کد ۶رقمی و رله بدون دانش (`JBRL`)
 

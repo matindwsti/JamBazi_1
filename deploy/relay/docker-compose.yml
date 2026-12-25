@@ -1,0 +1,31 @@
+services:
+  relay:
+    build: .
+    container_name: jambazi-relay
+    restart: unless-stopped
+    environment:
+      RELAY_HOST: "0.0.0.0"
+      RELAY_PORT: "7443"
+      RELAY_MAX_ROOMS: "256"
+    expose:
+      - "7443"
+    networks:
+      - internal
+
+  tls-proxy:
+    image: nginx:alpine
+    container_name: jambazi-relay-tls
+    restart: unless-stopped
+    depends_on:
+      - relay
+    ports:
+      - "7443:7443"
+    volumes:
+      - ./nginx-stream-tls.conf:/etc/nginx/nginx.conf:ro
+      - /etc/letsencrypt:/etc/letsencrypt:ro
+    networks:
+      - internal
+
+networks:
+  internal:
+    driver: bridge

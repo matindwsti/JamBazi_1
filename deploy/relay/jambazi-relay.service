@@ -1,0 +1,26 @@
+[Unit]
+Description=JamBazi Zero-Knowledge JBRL Online Relay Server
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=jambazi
+Group=jambazi
+WorkingDirectory=/opt/jambazi-relay
+Environment=RELAY_HOST=127.0.0.1
+Environment=RELAY_PORT=7443
+Environment=RELAY_MAX_ROOMS=256
+ExecStart=/usr/bin/java -Xmx256m -jar /opt/jambazi-relay/jambazi-relay-server.jar
+Restart=always
+RestartSec=3
+
+# Hardening
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+MemoryMax=384M
+
+[Install]
+WantedBy=multi-user.target

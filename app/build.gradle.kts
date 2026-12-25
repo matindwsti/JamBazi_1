@@ -197,3 +197,55 @@ dependencies {
   "ksp"(libs.androidx.room.compiler)
   // "ksp"(libs.moshi.kotlin.codegen)
 }
+
+// Standalone zero-knowledge JBRL relay server fat JAR (pure JVM, zero new plugins/dependencies).
+tasks.register<org.gradle.jvm.tasks.Jar>("packageRelayServerJar") {
+  group = "distribution"
+  description = "Packages the standalone pure-JVM JamBazi zero-knowledge JBRL relay server fat JAR."
+  dependsOn("compileReleaseKotlin")
+
+  archiveFileName.set("jambazi-relay-server.jar")
+  destinationDirectory.set(layout.buildDirectory.dir("libs"))
+  duplicatesStrategy = DuplicatesStrategy.EXCLUDE
+
+  val releaseClassesDir = layout.buildDirectory.dir(
+    "intermediates/built_in_kotlinc/release/compileReleaseKotlin/classes"
+  )
+  from(releaseClassesDir) {
+    include(
+      "com/example/transport/relay/RelayProtocolCodec*.class",
+      "com/example/transport/relay/RelayPacket*.class",
+      "com/example/transport/relay/RelayProtocolException*.class",
+      "com/example/transport/relay/RelayErrorCode*.class",
+      "com/example/transport/relay/JamBaziRelayServer*.class",
+      "com/example/transport/relay/RelayRoom*.class",
+      "com/example/transport/relay/RelayServerStats*.class",
+      "com/example/transport/PeerEndpointAddress*.class"
+    )
+  }
+
+  val runtimeDeps = configurations.named("releaseRuntimeClasspath").map { cfg ->
+    cfg.resolve().filter { jar ->
+      val name = jar.name
+      (name.startsWith("kotlin-stdlib-") || name.startsWith("kotlinx-coroutines-core-jvm-")) &&
+        name.endsWith(".jar")
+    }.map { zipTree(it) }
+  }
+  from(runtimeDeps) {
+    exclude(
+      "META-INF/*.SF",
+      "META-INF/*.DSA",
+      "META-INF/*.RSA",
+      "META-INF/MANIFEST.MF",
+      "DebugProbesKt.bin"
+    )
+  }
+
+  manifest {
+    attributes(
+      "Main-Class" to "com.example.transport.relay.JamBaziRelayServerCliKt",
+      "Implementation-Title" to "JamBazi Zero-Knowledge Relay Server",
+      "Implementation-Version" to (android.defaultConfig.versionName ?: "1.3.0")
+    )
+  }
+}

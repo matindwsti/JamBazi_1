@@ -55,11 +55,12 @@ $env:ANDROID_HOME = "C:\Users\user\AppData\Local\Android\Sdk"
 
 سرور رله بدون دانش (`JBRL`) هیچ دسترسی به متن ساده بازی ندارد و تمام رمزنگاری `HPKE / AEAD JBS1` در گوشی‌ها انجام می‌شود.
 
-- اجرای سرور رله روی پورت `7443` پشت پراکسی معکوس TLS (مثل Caddy یا Nginx):
-```bash
-java -cp app-release-cli.jar com.example.transport.relay.JamBaziRelayServerCliKt \
-  --host 0.0.0.0 --port 7443 --max-rooms 256
+- **ساخت JAR مستقل (خالص JVM، `3.25 MB`):**
+```powershell
+.\gradlew.bat :app:packageRelayServerJar --offline --console=plain
 ```
+  خروجی در `app/build/libs/jambazi-relay-server.jar` ساخته می‌شود.
+- **اجرا و استقرار:** برای اجرای محلی یا استقرار تولیدی با **Docker + Nginx TLS stream** یا **systemd**، به [deploy/relay/README.md](../deploy/relay/README.md) مراجعه کنید.
 - در اپلیکیشن (بخش **اتاق آنلاین ← کد ۶رقمی**)، نشانی را به شکل `tls://<your-domain>:7443` وارد کنید.
 
 ---
