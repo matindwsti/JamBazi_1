@@ -41,6 +41,7 @@ import com.example.game.mensch.MenschConfig
 import com.example.game.mensch.MenschConstants
 import com.example.game.pantomime.PantomimeCategory
 import com.example.game.pantomime.PantomimeDifficulty
+import com.example.game.sheryadetnare.ReciteJudgeOutcome
 import com.example.game.spy.SpyConfig
 import com.example.game.spy.SpyConstants
 import com.example.game.uno.UnoCardColor
@@ -1872,6 +1873,42 @@ class SessionViewModel(
     fun chooseSnakesAndLaddersSwapTarget(targetPlayerId: String?) {
         viewModelScope.launch {
             val res = sessionGateway.chooseSnakesAndLaddersSwapTarget(targetPlayerId)
+            if (res.isFailure) {
+                _uiState.update { it.copy(localErrorFa = res.exceptionOrNull()?.message) }
+            }
+        }
+    }
+
+    fun useSherYadetNareHint() {
+        viewModelScope.launch {
+            val res = sessionGateway.useSherYadetNareHint()
+            if (res.isFailure) {
+                _uiState.update { it.copy(localErrorFa = res.exceptionOrNull()?.message) }
+            }
+        }
+    }
+
+    fun submitSherYadetNareChoice(optionIndex: Int) {
+        viewModelScope.launch {
+            val res = sessionGateway.submitSherYadetNareChoice(optionIndex)
+            if (res.isFailure) {
+                _uiState.update { it.copy(localErrorFa = res.exceptionOrNull()?.message) }
+            }
+        }
+    }
+
+    fun judgeSherYadetNareRecite(outcome: ReciteJudgeOutcome) {
+        viewModelScope.launch {
+            val res = sessionGateway.judgeSherYadetNareRecite(outcome)
+            if (res.isFailure) {
+                _uiState.update { it.copy(localErrorFa = res.exceptionOrNull()?.message) }
+            }
+        }
+    }
+
+    fun advanceSherYadetNareNextTurn() {
+        viewModelScope.launch {
+            val res = sessionGateway.advanceSherYadetNareNextTurn()
             if (res.isFailure) {
                 _uiState.update { it.copy(localErrorFa = res.exceptionOrNull()?.message) }
             }

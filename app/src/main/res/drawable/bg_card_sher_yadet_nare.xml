@@ -1,0 +1,193 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="200dp"
+    android:height="140dp"
+    android:viewportWidth="200"
+    android:viewportHeight="140">
+
+    <!-- Deep Persian lapis-obsidian & turquoise poetry-night backdrop -->
+    <path android:pathData="M0,0h200v140h-200z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:type="linear"
+                android:startX="0"
+                android:startY="0"
+                android:endX="200"
+                android:endY="140">
+                <item android:offset="0" android:color="#FF0D1B38" />
+                <item android:offset="0.52" android:color="#FF123C4A" />
+                <item android:offset="1" android:color="#FF1A1426" />
+            </gradient>
+        </aapt:attr>
+    </path>
+
+    <!-- Warm candlelit antique gold aura behind the open divan -->
+    <path android:pathData="M100,8 A72,62 0 1,1 99.9,8 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:type="radial"
+                android:centerX="100"
+                android:centerY="70"
+                android:gradientRadius="72">
+                <item android:offset="0" android:color="#40F4C96B" />
+                <item android:offset="0.62" android:color="#16D9A441" />
+                <item android:offset="1" android:color="#00000000" />
+            </gradient>
+        </aapt:attr>
+    </path>
+
+    <!-- Ornate Persian pointed arch (Mehrab / Shamseh frame) -->
+    <path
+        android:fillColor="#220A2540"
+        android:strokeColor="#FFD9A441"
+        android:strokeWidth="1.8"
+        android:pathData="M30,126 L30,54 C30,30 62,14 100,8 C138,14 170,30 170,54 L170,126 Z" />
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#883BB4B8"
+        android:strokeWidth="1"
+        android:pathData="M36,122 L36,56 C36,35 66,20 100,15 C134,20 164,35 164,56 L164,122 Z" />
+
+    <!-- Top shamseh jewel -->
+    <path
+        android:fillColor="#FF2CA6A4"
+        android:strokeColor="#FFF7D88A"
+        android:strokeWidth="1.1"
+        android:pathData="M100,12 L106,18 L100,24 L94,18 Z" />
+
+    <!-- Subtle golden stars -->
+    <path android:fillColor="#DDF7D88A" android:pathData="M48,26 L49.1,28.8 L52,29.9 L49.1,31 L48,33.8 L46.9,31 L44,29.9 L46.9,28.8 Z" />
+    <path android:fillColor="#CCF7D88A" android:pathData="M154,28 L155.1,30.6 L157.8,31.6 L155.1,32.6 L154,35.2 L152.9,32.6 L150.2,31.6 L152.9,30.6 Z" />
+    <path android:fillColor="#9964D8D6" android:pathData="M20,44 A1.6,1.6 0 1,1 19.9,44 Z" />
+    <path android:fillColor="#99F7D88A" android:pathData="M182,42 A1.5,1.5 0 1,1 181.9,42 Z" />
+
+    <!-- Open illuminated manuscript (Divan) tilted gently -->
+    <group
+        android:pivotX="100"
+        android:pivotY="78"
+        android:rotation="-2">
+        <!-- Shadow -->
+        <path
+            android:fillColor="#55000000"
+            android:pathData="M44,50 L100,56 L156,50 L160,112 C136,108 116,110 100,118 C84,110 64,108 40,112 Z" />
+        <!-- Leather cover (deep burgundy-teal binding) -->
+        <path
+            android:fillColor="#FF134B54"
+            android:strokeColor="#FFD9A441"
+            android:strokeWidth="1.6"
+            android:pathData="M42,46 L100,52 L158,46 L162,108 C138,104 116,106 100,114 C84,106 62,104 38,108 Z" />
+        <!-- Left parchment page -->
+        <path
+            android:fillColor="#FFF8EED5"
+            android:strokeColor="#FFC89D4A"
+            android:strokeWidth="0.9"
+            android:pathData="M46,42 C66,40 84,42 100,50 L100,108 C84,101 66,99 43,102 Z" />
+        <!-- Right parchment page -->
+        <path
+            android:fillColor="#FFFFF6E3"
+            android:strokeColor="#FFC89D4A"
+            android:strokeWidth="0.9"
+            android:pathData="M154,42 C134,40 116,42 100,50 L100,108 C116,101 134,99 157,102 Z" />
+        <!-- Illuminated turquoise header medallions inside pages -->
+        <path
+            android:fillColor="#FF1C6B74"
+            android:strokeColor="#FFD9A441"
+            android:strokeWidth="0.8"
+            android:pathData="M53,49 L91,53 L91,60 L53,56 Z" />
+        <path
+            android:fillColor="#FF1C6B74"
+            android:strokeColor="#FFD9A441"
+            android:strokeWidth="0.8"
+            android:pathData="M109,53 L147,49 L147,56 L109,60 Z" />
+
+        <!-- Stylized Persian calligraphy couplet lines on left page -->
+        <path
+            android:fillColor="#00000000"
+            android:strokeColor="#FF3D2E20"
+            android:strokeWidth="2.1"
+            android:strokeLineCap="round"
+            android:pathData="M54,67 C62,65 70,68 78,66 L90,68" />
+        <path
+            android:fillColor="#00000000"
+            android:strokeColor="#FF5A4530"
+            android:strokeWidth="1.9"
+            android:strokeLineCap="round"
+            android:pathData="M53,77 C64,75 73,79 88,77" />
+        <path
+            android:fillColor="#00000000"
+            android:strokeColor="#FF3D2E20"
+            android:strokeWidth="2"
+            android:strokeLineCap="round"
+            android:pathData="M52,88 C62,86 72,89 89,87" />
+
+        <!-- Stylized calligraphy couplet lines on right page with golden highlight blank -->
+        <path
+            android:fillColor="#00000000"
+            android:strokeColor="#FF3D2E20"
+            android:strokeWidth="2.1"
+            android:strokeLineCap="round"
+            android:pathData="M110,68 C122,65 134,68 146,66" />
+        <!-- Highlighted missing-word pill -->
+        <path
+            android:fillColor="#38E5A93C"
+            android:strokeColor="#FFD9A441"
+            android:strokeWidth="1"
+            android:pathData="M112,74 L132,72 C133.5,72 134.5,73 134.5,74.5 L134.5,78.5 C134.5,80 133.5,81 132,81 L112,82 C110.5,82 109.5,81 109.5,79.5 L109.5,76 C109.5,74.8 110.5,74 112,74 Z" />
+        <path
+            android:fillColor="#00000000"
+            android:strokeColor="#FF5A4530"
+            android:strokeWidth="1.9"
+            android:strokeLineCap="round"
+            android:pathData="M137,77 L146,76" />
+        <path
+            android:fillColor="#00000000"
+            android:strokeColor="#FF3D2E20"
+            android:strokeWidth="2"
+            android:strokeLineCap="round"
+            android:pathData="M111,88 C123,86 135,89 147,87" />
+        <!-- Ribbon bookmark -->
+        <path
+            android:fillColor="#FFD44F4F"
+            android:pathData="M98,106 L102,106 L102,124 L100,120 L98,124 Z" />
+    </group>
+
+    <!-- Classical Persian golden reed pen (Ghelam) crossing right corner -->
+    <group
+        android:pivotX="158"
+        android:pivotY="90"
+        android:rotation="32">
+        <path
+            android:fillColor="#44000000"
+            android:pathData="M156,36 L163,36 L162,106 L159.5,118 L157,106 Z" />
+        <path
+            android:fillColor="#FFE2B153"
+            android:strokeColor="#FF6B4316"
+            android:strokeWidth="1.1"
+            android:pathData="M154,34 L161,34 L160,104 L157.5,116 L155,104 Z" />
+        <!-- Pen nib ink slit -->
+        <path
+            android:fillColor="#FF1F2937"
+            android:pathData="M155,104 L160,104 L157.5,116 Z" />
+        <path
+            android:fillColor="#00000000"
+            android:strokeColor="#FFF7E3A8"
+            android:strokeWidth="0.9"
+            android:pathData="M157.5,105 L157.5,113" />
+    </group>
+
+    <!-- Small lapis inkwell at lower-left -->
+    <path
+        android:fillColor="#44000000"
+        android:pathData="M34,116 A11,4 0 1,1 33.9,116 Z" />
+    <path
+        android:fillColor="#FF1E5B70"
+        android:strokeColor="#FFD9A441"
+        android:strokeWidth="1.2"
+        android:pathData="M24,104 L44,104 C46,104 47,106 46,112 C45,116 42,117 34,117 C26,117 23,116 22,112 C21,106 22,104 24,104 Z" />
+    <path
+        android:fillColor="#FF0D2B38"
+        android:strokeColor="#FFF7D88A"
+        android:strokeWidth="1"
+        android:pathData="M28,100 L40,100 L40,104 L28,104 Z" />
+</vector>

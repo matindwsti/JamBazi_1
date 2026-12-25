@@ -13,7 +13,7 @@ class GameQuickGuideCatalogTest {
     fun allRegisteredGames_haveCompleteQuickGuide() {
         val registry = DefaultGameRegistry.create()
         val registeredIds = registry.catalogGames().map { it.id }.toSet()
-        assertEquals("Expected 14 registered games", 14, registeredIds.size)
+        assertEquals("Expected 15 registered games", 15, registeredIds.size)
 
         val allGuides = GameQuickGuideCatalog.allGuides()
         assertEquals(registeredIds.size, allGuides.size)

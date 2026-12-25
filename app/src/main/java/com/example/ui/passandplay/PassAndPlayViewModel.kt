@@ -10,6 +10,10 @@ import androidx.lifecycle.viewmodel.viewModelFactory
 import com.example.domain.model.BotDifficulty
 import com.example.domain.model.PlayerMatchRecord
 import com.example.domain.repository.AppPreferencesRepository
+import com.example.game.mafia.MafiaConstants
+import com.example.game.mafia.narrator.MafiaNarratorConfig
+import com.example.game.sheryadetnare.SherYadetNareConstants
+import com.example.game.sheryadetnare.SherYadetNareRulesConfig
 import com.example.game.snakesandladders.SnakesAndLaddersConstants
 import com.example.game.snakesandladders.SnakesAndLaddersRulesConfig
 import com.example.session.CompletedMatchRecordExtractor
@@ -113,6 +117,66 @@ class PassAndPlayViewModel(
         savedStateHandle[KEY_LAST_GAME_ID] = SnakesAndLaddersConstants.GAME_ID
     }
 
+    fun startSherYadetNareMatch(
+        playerNames: List<String>,
+        rulesConfig: SherYadetNareRulesConfig = SherYadetNareRulesConfig(),
+        seed: Long = SecureRandom().nextLong()
+    ) {
+        enqueuePendingFinishedMatchSnapshot()
+        _processDeathNoticeGameId.value = null
+        _lastFinishedMatchRecord.value = null
+        activeMatchRunId = UUID.randomUUID().toString()
+        controller.startSherYadetNareMatch(
+            playerNames = playerNames,
+            rulesConfig = rulesConfig,
+            seed = seed
+        )
+        savedStateHandle[KEY_HAD_ACTIVE_MATCH] = true
+        savedStateHandle[KEY_LAST_GAME_ID] = SherYadetNareConstants.GAME_ID
+    }
+
+    fun startSoloSherYadetNareMatch(
+        botCount: Int,
+        rulesConfig: SherYadetNareRulesConfig = SherYadetNareRulesConfig(),
+        botDifficulty: BotDifficulty = BotDifficulty.MEDIUM,
+        humanDisplayName: String = "شما",
+        seed: Long = SecureRandom().nextLong()
+    ) {
+        enqueuePendingFinishedMatchSnapshot()
+        _processDeathNoticeGameId.value = null
+        _lastFinishedMatchRecord.value = null
+        activeMatchRunId = UUID.randomUUID().toString()
+        controller.startSoloSherYadetNareMatch(
+            botCount = botCount,
+            rulesConfig = rulesConfig,
+            botDifficulty = botDifficulty,
+            humanDisplayName = humanDisplayName,
+            seed = seed
+        )
+        savedStateHandle[KEY_HAD_ACTIVE_MATCH] = true
+        savedStateHandle[KEY_LAST_GAME_ID] = SherYadetNareConstants.GAME_ID
+    }
+
+    fun startMafiaNarratorMatch(
+        playerNames: List<String>,
+        narratorName: String = "راوی",
+        config: MafiaNarratorConfig = MafiaNarratorConfig(),
+        seed: Long = SecureRandom().nextLong()
+    ) {
+        enqueuePendingFinishedMatchSnapshot()
+        _processDeathNoticeGameId.value = null
+        _lastFinishedMatchRecord.value = null
+        activeMatchRunId = UUID.randomUUID().toString()
+        controller.startMafiaNarratorMatch(
+            playerNames = playerNames,
+            narratorName = narratorName,
+            config = config,
+            seed = seed
+        )
+        savedStateHandle[KEY_HAD_ACTIVE_MATCH] = true
+        savedStateHandle[KEY_LAST_GAME_ID] = MafiaConstants.GAME_ID
+    }
+
     fun rematch() {
         enqueuePendingFinishedMatchSnapshot()
         _lastFinishedMatchRecord.value = null
@@ -144,7 +208,8 @@ class PassAndPlayViewModel(
                 completedAtEpochMs = clockEpochMs(),
                 isSoloAi = currentState.isSoloAiMode,
                 botDifficulty = currentState.botDifficulty,
-                humanPlayerId = currentState.playerIds.firstOrNull()
+                humanPlayerId = currentState.playerIds.firstOrNull(),
+                mafiaNarratorState = currentState.activeMafiaNarratorState
             )
             if (record != null) {
                 _lastFinishedMatchRecord.value = record
@@ -199,7 +264,8 @@ class PassAndPlayViewModel(
             completedAtEpochMs = clockEpochMs(),
             isSoloAi = state.isSoloAiMode,
             botDifficulty = state.botDifficulty,
-            humanPlayerId = state.playerIds.firstOrNull()
+            humanPlayerId = state.playerIds.firstOrNull(),
+            mafiaNarratorState = state.activeMafiaNarratorState
         ) ?: return
         _lastFinishedMatchRecord.value = record
         persistenceMutex.withLock {

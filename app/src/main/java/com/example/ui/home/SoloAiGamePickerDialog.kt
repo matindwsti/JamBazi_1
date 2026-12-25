@@ -17,6 +17,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
+import androidx.compose.material.icons.filled.AutoStories
 import androidx.compose.material.icons.filled.Bolt
 import androidx.compose.material.icons.filled.Casino
 import androidx.compose.material.icons.filled.GridOn
@@ -46,6 +47,7 @@ import com.example.game.dotsandboxes.DotsAndBoxesConstants
 import com.example.game.haftkhabis.HaftKhabisConstants
 import com.example.game.hokm.HokmConstants
 import com.example.game.mensch.MenschConstants
+import com.example.game.sheryadetnare.SherYadetNareConstants
 import com.example.game.snakesandladders.SnakesAndLaddersConstants
 import com.example.game.uno.UnoConstants
 import com.example.ui.session.BotDifficultyPillRow
@@ -112,6 +114,13 @@ val SOLO_AI_GAME_OPTIONS: List<SoloAiGameOption> = listOf(
         playerCountFa = "۲ تا ۴ نفره",
         descriptionFa = "مسابقه کلاسیک یا چالشی روی صفحه ۱۰×۱۰ با ربات",
         icon = Icons.Filled.Route
+    ),
+    SoloAiGameOption(
+        gameId = SherYadetNareConstants.GAME_ID,
+        titleFa = "شعر یادت نره",
+        playerCountFa = "۲ تا ۴ نفره",
+        descriptionFa = "یادآوری ابیات کلاسیک فارسی با ۱۵۰ بیت اصیل و ربات ۳ سطحی",
+        icon = Icons.Filled.AutoStories
     )
 )
 

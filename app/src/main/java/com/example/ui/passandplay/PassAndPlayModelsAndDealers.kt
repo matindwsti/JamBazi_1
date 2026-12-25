@@ -20,6 +20,7 @@ import com.example.game.mafia.MafiaPrivateDetectiveReport
 import com.example.game.mafia.MafiaPrivateRoleCard
 import com.example.game.mafia.MafiaRevealPayloadCodec
 import com.example.game.mafia.MafiaRole
+import com.example.game.mafia.narrator.MafiaNarratorState
 import com.example.game.spy.SpyCommand
 import com.example.game.spy.SpyConfig
 import com.example.game.spy.SpyConstants
@@ -60,13 +61,26 @@ data class PassAndPlayUiState(
     val isMatchFinished: Boolean = false,
     val isSoloAiMode: Boolean = false,
     val botPlayerIds: Set<PlayerId> = emptySet(),
-    val botDifficulty: BotDifficulty? = null
+    val botDifficulty: BotDifficulty? = null,
+    val activeMafiaNarratorState: MafiaNarratorState? = null,
+    val narratorTimerRemainingSec: Int? = null,
+    val narratorTimerRunning: Boolean = false
 ) {
     val activePlayerName: String
-        get() = playerNames[activePlayerId] ?: activePlayerId.value
+        get() = if (activePlayerId == PassAndPlayMafiaNarratorRunner.NARRATOR_PLAYER_ID) {
+            activeMafiaNarratorState?.narratorName ?: "راوی"
+        } else {
+            playerNames[activePlayerId] ?: activePlayerId.value
+        }
 
     val pendingPrivacyPlayerName: String?
-        get() = pendingPrivacyHandoffForPlayerId?.let { playerNames[it] ?: it.value }
+        get() = pendingPrivacyHandoffForPlayerId?.let { id ->
+            if (id == PassAndPlayMafiaNarratorRunner.NARRATOR_PLAYER_ID) {
+                activeMafiaNarratorState?.narratorName ?: "راوی"
+            } else {
+                playerNames[id] ?: id.value
+            }
+        }
 }
 
 /**

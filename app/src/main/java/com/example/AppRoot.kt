@@ -34,6 +34,7 @@ import com.example.game.dotsandboxes.DotsAndBoxesConstants
 import com.example.game.haftkhabis.HaftKhabisConstants
 import com.example.game.hokm.HokmConstants
 import com.example.game.mensch.MenschConstants
+import com.example.game.sheryadetnare.SherYadetNareConstants
 import com.example.game.snakesandladders.SnakesAndLaddersConstants
 import com.example.game.uno.UnoConstants
 import com.example.session.JamBaziSessionManager
@@ -58,6 +59,7 @@ import com.example.ui.home.PassAndPlayGamePickerDialog
 import com.example.ui.home.PassAndPlaySetupSheet
 import com.example.ui.home.SoloAiGamePickerDialog
 import com.example.ui.mensch.SoloMenschSetupDialog
+import com.example.ui.sheryadetnare.SoloSherYadetNareSetupDialog
 import com.example.ui.snakesandladders.SoloSnakesAndLaddersSetupDialog
 import com.example.ui.navigation.AppDestination
 import com.example.ui.passandplay.PassAndPlayHostScreen
@@ -441,6 +443,15 @@ fun AppRoot(
                                 humanDisplayName = sessionState.displayNameInput.trim().ifEmpty { "شما" }
                             )
                         },
+                        onStartSoloSherYadetNare = { botCount, config, difficulty ->
+                            resolvedHomeViewModel.onBotDifficultySelected(difficulty)
+                            resolvedPassAndPlayViewModel.startSoloSherYadetNareMatch(
+                                botCount = botCount,
+                                rulesConfig = config,
+                                botDifficulty = difficulty,
+                                humanDisplayName = sessionState.displayNameInput.trim().ifEmpty { "شما" }
+                            )
+                        },
                         onStartPassAndPlay = if (PASS_AND_PLAY_GAME_OPTIONS.any { it.gameId == game.id }) {
                             { selectedPassAndPlayGameId = game.id }
                         } else {
@@ -644,6 +655,22 @@ fun AppRoot(
                     onDismiss = { selectedSoloGameId = null }
                 )
             }
+            SherYadetNareConstants.GAME_ID -> {
+                SoloSherYadetNareSetupDialog(
+                    initialDifficulty = homeState.botDifficulty,
+                    onStartSoloMatch = { botCount, config, difficulty ->
+                        selectedSoloGameId = null
+                        resolvedHomeViewModel.onBotDifficultySelected(difficulty)
+                        resolvedPassAndPlayViewModel.startSoloSherYadetNareMatch(
+                            botCount = botCount,
+                            rulesConfig = config,
+                            botDifficulty = difficulty,
+                            humanDisplayName = sessionState.displayNameInput.trim().ifEmpty { "شما" }
+                        )
+                    },
+                    onDismiss = { selectedSoloGameId = null }
+                )
+            }
         }
         if (showPassAndPlayPicker) {
             PassAndPlayGamePickerDialog(
@@ -669,6 +696,23 @@ fun AppRoot(
                     resolvedPassAndPlayViewModel.startMatch(
                         gameId = gameId,
                         playerNames = playerNames
+                    )
+                },
+                onStartMafiaNarratorMatch = { playerNames, narratorName, config ->
+                    selectedPassAndPlayGameId = null
+                    showPassAndPlaySetupQuickSettings = false
+                    resolvedPassAndPlayViewModel.startMafiaNarratorMatch(
+                        playerNames = playerNames,
+                        narratorName = narratorName,
+                        config = config
+                    )
+                },
+                onStartSherYadetNareMatch = { playerNames, config ->
+                    selectedPassAndPlayGameId = null
+                    showPassAndPlaySetupQuickSettings = false
+                    resolvedPassAndPlayViewModel.startSherYadetNareMatch(
+                        playerNames = playerNames,
+                        rulesConfig = config
                     )
                 },
                 onOpenQuickSettings = { showPassAndPlaySetupQuickSettings = true },
@@ -869,6 +913,10 @@ private fun LiveSessionScreenRoute(
         onNextPantomimeTurn = resolvedSessionViewModel::advancePantomimeNextTurn,
         onRollSnakesAndLaddersDice = resolvedSessionViewModel::rollSnakesAndLaddersDice,
         onChooseSnakesAndLaddersSwapTarget = resolvedSessionViewModel::chooseSnakesAndLaddersSwapTarget,
+        onUseSherYadetNareHint = resolvedSessionViewModel::useSherYadetNareHint,
+        onSubmitSherYadetNareChoice = resolvedSessionViewModel::submitSherYadetNareChoice,
+        onJudgeSherYadetNareRecite = resolvedSessionViewModel::judgeSherYadetNareRecite,
+        onNextSherYadetNareTurn = resolvedSessionViewModel::advanceSherYadetNareNextTurn,
         onSaveGamePreset = resolvedSessionViewModel::saveGameConfigPreset,
         onDeleteGamePreset = resolvedSessionViewModel::deleteGameConfigPreset,
         isChatSheetOpen = sessionState.isChatSheetOpen,

@@ -17,7 +17,8 @@ enum class GuideVisualKind {
     MEMORY_NUMBER_RING,
     YOGI_POSE_CARDS,
     THEATER_SPOTLIGHT_MASKS,
-    SNAKES_AND_LADDERS_BOARD
+    SNAKES_AND_LADDERS_BOARD,
+    ILLUMINATED_POETRY_DIVAN
 }
 
 /**
@@ -150,7 +151,7 @@ object GameQuickGuideCatalog {
                     visualKind = GuideVisualKind.NIGHT_ROLE_SHIELD
                 )
             ),
-            proTipFa = "اگر کارآگاه یا دکتر هستید، بدون داشتن دلیل محکم در روز اول نقشتان را فاش نکنید تا هدف مستقیم شلیک مافیا نشوید.",
+            proTipFa = "اگر کارآگاه یا دکتر هستید، بدون داشتن دلیل محکم در روز اول نقشتان را فاش نکنید تا هدف مستقیم شلیک مافیا نشوید. در حالت تک‌گوشی می‌توانید از گزینه «با راوی (دستیار گاد)» برای مدیریت کلاسیک شب و روز توسط یک نفر هم استفاده کنید.",
             quickCheck = GameGuideQuickCheck(
                 questionFa = "اگر کارآگاه استعلام «پدرخوانده» را بگیرد، نتیجه محرمانه چه نمایش می‌دهد؟",
                 optionsFa = listOf(
@@ -679,6 +680,48 @@ object GameQuickGuideCatalog {
                 ),
                 correctOptionIndex = 0,
                 explanationFa = "سپر ضد مار به‌صورت خودکار یک نیش مار را خنثی می‌کند و مهره شما را روی همان خانه نگه می‌دارد."
+            )
+        ),
+        GameQuickGuide(
+            gameId = "sher_yadet_nare",
+            titleFa = "شعر یادت نره",
+            estimatedReadSeconds = 30,
+            goalFa = "ابیات کلاسیک ادب فارسی را با دقت و پشتکار کامل کنید تا بیشترین امتیاز را بگیرید.",
+            steps = listOf(
+                GameGuideStep(
+                    stepNumber = 1,
+                    badgeFa = "دو حالت",
+                    titleFa = "۴گزینه‌ای رقابتی یا خواندن شفاهی",
+                    summaryFa = "در حالت ۴گزینه‌ای رقابتی عبارت جاافتاده را از میان ۴ گزینه می‌یابید. در حالت دورهمی و خواندن شفاهی ادامه بیت را در جمع می‌خوانید و گروه داوری می‌کند.",
+                    concreteExampleFa = "«بنی‌آدم اعضای یکدیگرند / که در آفرینش ز یک «......» » — گزینه درست: گوهرند.",
+                    visualKind = GuideVisualKind.ILLUMINATED_POETRY_DIVAN
+                ),
+                GameGuideStep(
+                    stepNumber = 2,
+                    badgeFa = "راهنما",
+                    titleFa = "راهنمای ۵۰/۵۰ و سرنخ ادبی",
+                    summaryFa = "هر بازیکن در شروع ۲ راهنما دارد. در حالت ۴گزینه‌ای ۲ گزینه نادرست حذف می‌شوند و در حالت شفاهی سرنخ ادبی و حرف نخست آشکار می‌شود (با ۷۰٪ امتیاز بیت).",
+                    concreteExampleFa = "در بیت ۲۰ امتیازی اگر با راهنما درست پاسخ دهید، ۱۴ امتیاز پایه به جای ۲۰ امتیاز می‌گیرید.",
+                    visualKind = GuideVisualKind.ILLUMINATED_POETRY_DIVAN
+                ),
+                GameGuideStep(
+                    stepNumber = 3,
+                    badgeFa = "امتیاز",
+                    titleFa = "سختی پلکانی و پاداش زنجیره",
+                    summaryFa = "دور اول ابیات آشنا (۱۰ امتیاز)، دور دوم متوسط (۲۰ امتیاز) و از دور سوم چالشی (۳۰ امتیاز) نمایش داده می‌شوند. از دومین پاسخ درست پیاپی +۵ امتیاز زنجیره می‌گیرید.",
+                    concreteExampleFa = "سه پاسخ درست پیاپی روی ابیات آشنا، متوسط و چالشی بدون راهنما ۷۰ امتیاز می‌سازد!",
+                    visualKind = GuideVisualKind.ILLUMINATED_POETRY_DIVAN
+                )
+            ),
+            proTipFa = "راهنمای ۵۰/۵۰ را برای دورهای سوم به بعد (ابیات چالشی ۳۰ امتیازی) نگه دارید تا بیشترین سود امتیازی را ببرید.",
+            quickCheck = GameGuideQuickCheck(
+                questionFa = "اگر روی یک بیت ۲۰ امتیازی از راهنمای ۵۰/۵۰ استفاده کنید و درست پاسخ دهید، چند امتیاز پایه می‌گیرید؟",
+                optionsFa = listOf(
+                    "۱۴ امتیاز (۷۰٪ امتیاز بیت)",
+                    "۲۰ امتیاز کامل"
+                ),
+                correctOptionIndex = 0,
+                explanationFa = "استفاده از راهنما در «شعر یادت نره» باعث دریافت ۷۰٪ امتیاز پایه بیت می‌شود (۷ از ۱۰، ۱۴ از ۲۰، و ۲۱ از ۳۰)."
             )
         )
     )

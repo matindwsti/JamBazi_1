@@ -34,6 +34,10 @@ import com.example.game.pantomime.PantomimeBinaryCodec
 import com.example.game.pantomime.PantomimeCommand
 import com.example.game.pantomime.PantomimePhase
 import com.example.game.pantomime.PantomimeState
+import com.example.game.sheryadetnare.SherYadetNareBinaryCodec
+import com.example.game.sheryadetnare.SherYadetNareCommand
+import com.example.game.sheryadetnare.SherYadetNarePhase
+import com.example.game.sheryadetnare.SherYadetNareState
 import com.example.game.spy.SpyBinaryCodec
 import com.example.game.spy.SpyCommand
 import com.example.game.spy.SpyMatchState
@@ -79,7 +83,8 @@ internal data class SessionTimerInput(
     val khafashi: KhafashiMatchState? = null,
     val yogi: YogiMatchState? = null,
     val mafia: MafiaMatchState? = null,
-    val pantomime: PantomimeState? = null
+    val pantomime: PantomimeState? = null,
+    val sherYadetNare: SherYadetNareState? = null
 )
 
 /**
@@ -361,6 +366,23 @@ internal class SessionTimerCoordinator {
                 instanceKey = "pm:${pm.matchId}:t${pm.turnNumber}:$pmStarted",
                 remoteStartedAtMs = pmStarted,
                 durationMs = pmDurationMs,
+                nowMs = nowMs
+            )
+        }
+
+        val syn = input.sherYadetNare
+        val synStarted = syn?.turnStartedAtLogicalMs
+        val synDeadline = syn?.turnDeadlineLogicalMs
+        if (syn != null &&
+            syn.phase == SherYadetNarePhase.AWAITING_ANSWER &&
+            synStarted != null &&
+            synDeadline != null
+        ) {
+            val synDurationMs = (synDeadline - synStarted).coerceAtLeast(0L)
+            result[SyncedTimerKeys.SHER_YADET_NARE_TURN] = localAnchoredRemainingMs(
+                instanceKey = "syn:${syn.matchId}:t${syn.turnNumber}:$synStarted",
+                remoteStartedAtMs = synStarted,
+                durationMs = synDurationMs,
                 nowMs = nowMs
             )
         }
@@ -807,6 +829,38 @@ internal class SessionTimerCoordinator {
                         PantomimeBinaryCodec.encodeToEnvelope(
                             PantomimeCommand.ExpireTurnTimer(
                                 expectedTurnNumber = pm.turnNumber,
+                                logicalNowMs = effectiveNow
+                            )
+                        )
+                    )
+                }
+            }
+        }
+
+        val syn = input.sherYadetNare
+        val synStarted = syn?.turnStartedAtLogicalMs
+        val synDeadline = syn?.turnDeadlineLogicalMs
+        if (syn != null &&
+            syn.phase == SherYadetNarePhase.AWAITING_ANSWER &&
+            synStarted != null &&
+            synDeadline != null
+        ) {
+            val synDurationMs = (synDeadline - synStarted).coerceAtLeast(0L)
+            if (localAnchoredRemainingMs(
+                    instanceKey = "syn:${syn.matchId}:t${syn.turnNumber}:$synStarted",
+                    remoteStartedAtMs = synStarted,
+                    durationMs = synDurationMs,
+                    nowMs = nowMs
+                ) == 0L
+            ) {
+                val actionId = ActionId("syn-timeout-${syn.matchId}-t${syn.turnNumber}")
+                if (!isActionApplied(actionId)) {
+                    val effectiveNow = maxOf(nowMs, synDeadline)
+                    proposeCommand(
+                        actionId,
+                        SherYadetNareBinaryCodec.encodeToEnvelope(
+                            SherYadetNareCommand.ExpireTurnTimer(
+                                expectedTurnNumber = syn.turnNumber,
                                 logicalNowMs = effectiveNow
                             )
                         )

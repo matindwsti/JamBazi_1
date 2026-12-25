@@ -30,6 +30,7 @@ import com.example.game.mafia.MafiaPhase
 import com.example.game.mafia.MafiaPrivateDetectiveReport
 import com.example.game.mafia.MafiaPrivateRoleCard
 import com.example.game.mafia.MafiaStateMachine
+import com.example.game.mafia.narrator.MafiaNarratorConfig
 import com.example.game.mensch.MenschCommand
 import com.example.game.mensch.MenschConfig
 import com.example.game.mensch.MenschConstants
@@ -40,6 +41,9 @@ import com.example.game.bot.BotPlayerCatalog
 import com.example.game.pantomime.PantomimeCategory
 import com.example.game.pantomime.PantomimeConstants
 import com.example.game.pantomime.PantomimeDifficulty
+import com.example.game.sheryadetnare.ReciteJudgeOutcome
+import com.example.game.sheryadetnare.SherYadetNareConstants
+import com.example.game.sheryadetnare.SherYadetNareRulesConfig
 import com.example.game.snakesandladders.SnakesAndLaddersConstants
 import com.example.game.snakesandladders.SnakesAndLaddersRulesConfig
 import com.example.game.spy.SpyCommand
@@ -115,10 +119,15 @@ class PassAndPlaySessionController {
     private var chaharBargRunner: PassAndPlayChaharBargRunner? = null
     private var pantomimeRunner: PassAndPlayPantomimeRunner? = null
     private var snakesAndLaddersRunner: PassAndPlaySnakesAndLaddersRunner? = null
+    private var sherYadetNareRunner: PassAndPlaySherYadetNareRunner? = null
+    private var mafiaNarratorRunner: PassAndPlayMafiaNarratorRunner? = null
     private var isSoloAiMode: Boolean = false
     private var activeBotPlayerIds: Set<PlayerId> = emptySet()
     private var activeBotDifficulty: BotDifficulty? = null
     private var lastSnakesRulesConfig: SnakesAndLaddersRulesConfig = SnakesAndLaddersRulesConfig()
+    private var lastSherRulesConfig: SherYadetNareRulesConfig = SherYadetNareRulesConfig()
+    private var lastNarratorName: String = "راوی"
+    private var lastNarratorConfig: MafiaNarratorConfig = MafiaNarratorConfig()
 
     fun startMatch(
         gameId: String,
@@ -319,6 +328,20 @@ class PassAndPlaySessionController {
                     onOutcome = ::applyOutcome
                 )
             }
+            SherYadetNareConstants.GAME_ID -> {
+                require(cleanNames.size in SherYadetNareConstants.MIN_PLAYERS..SherYadetNareConstants.MAX_PLAYERS) {
+                    "بازی «شعر یادت نره» برای ۲ تا ۱۰ بازیکن مجاز است."
+                }
+                sherYadetNareRunner = PassAndPlaySherYadetNareRunner(
+                    participantsList = snapshotsList,
+                    matchSeed = matchSeed,
+                    orderedPlayerIds = ids,
+                    rulesConfig = lastSherRulesConfig,
+                    nextContext = ::nextContext,
+                    nextActionId = ::nextActionId,
+                    onOutcome = ::applyOutcome
+                )
+            }
             else -> throw IllegalArgumentException("Unsupported Pass-and-Play gameId: $gameId")
         }
 
@@ -385,6 +408,162 @@ class PassAndPlaySessionController {
         publishSnapshot()
     }
 
+    /**
+     * شروع بازی «شعر یادت نره» با انتخاب حالت (۴گزینه‌ای یا خواندن شفاهی) و تعداد دور روی یک گوشی.
+     */
+    fun startSherYadetNareMatch(
+        playerNames: List<String>,
+        rulesConfig: SherYadetNareRulesConfig = SherYadetNareRulesConfig(),
+        seed: Long = SecureRandom().nextLong()
+    ) {
+        clearState()
+        val cleanNames = sanitizePassAndPlayPlayerNames(playerNames)
+        require(cleanNames.size in SherYadetNareConstants.MIN_PLAYERS..SherYadetNareConstants.MAX_PLAYERS) {
+            "بازی «شعر یادت نره» برای ۲ تا ۱۰ بازیکن مجاز است."
+        }
+        activeGameId = SherYadetNareConstants.GAME_ID
+        currentSeed = seed
+        roomId = RoomId("pnp-sher-yadet-nare")
+        logicalClockMs = 10_000L
+        commandSeq = 1L
+
+        val ids = cleanNames.indices.map { PlayerId("pnp_$it") }
+        orderedPlayerIds = ids
+        playerNamesById = ids.zip(cleanNames).toMap()
+        val snapshotsList = ids.mapIndexed { idx, pid ->
+            GameParticipantSnapshot(
+                playerId = pid,
+                displayName = cleanNames[idx],
+                joinOrder = (idx + 1).toLong(),
+                status = ParticipantStatus.ACTIVE
+            )
+        }
+        participantSnapshots = snapshotsList.associateBy { it.playerId }
+        lastSherRulesConfig = rulesConfig
+
+        val matchSeed = ByteBuffer.allocate(8).putLong(seed).array()
+        sherYadetNareRunner = PassAndPlaySherYadetNareRunner(
+            participantsList = snapshotsList,
+            matchSeed = matchSeed,
+            orderedPlayerIds = ids,
+            rulesConfig = rulesConfig,
+            nextContext = ::nextContext,
+            nextActionId = ::nextActionId,
+            onOutcome = ::applyOutcome
+        )
+
+        publishSnapshot()
+    }
+
+    /**
+     * شروع بازی تک‌نفره «شعر یادت نره» با ۱ تا ۳ ربات هوشمند بدون نیاز به تغییر `LiveSessionRuntimeController`.
+     */
+    fun startSoloSherYadetNareMatch(
+        botCount: Int,
+        rulesConfig: SherYadetNareRulesConfig = SherYadetNareRulesConfig(),
+        botDifficulty: BotDifficulty = BotDifficulty.MEDIUM,
+        humanDisplayName: String = "شما",
+        seed: Long = SecureRandom().nextLong()
+    ) {
+        val safeBotCount = botCount.coerceIn(1, 3)
+        clearState()
+        val cleanHumanName = humanDisplayName.replace('\r', ' ').replace('\n', ' ').trim()
+            .ifEmpty { "شما" }
+            .take(24)
+        val humanId = PlayerId("pnp_human")
+        val bots = BotPlayerCatalog.catalog.take(safeBotCount)
+        val ids = listOf(humanId) + bots.map { it.playerId }
+        val namesMap = buildMap<PlayerId, String> {
+            put(humanId, cleanHumanName)
+            bots.forEach { put(it.playerId, it.displayNameFa) }
+        }
+        val snapshotsList = ids.mapIndexed { idx, pid ->
+            GameParticipantSnapshot(
+                playerId = pid,
+                displayName = namesMap[pid] ?: pid.value,
+                joinOrder = (idx + 1).toLong(),
+                status = ParticipantStatus.ACTIVE
+            )
+        }
+
+        activeGameId = SherYadetNareConstants.GAME_ID
+        currentSeed = seed
+        roomId = RoomId("solo-sher-yadet-nare")
+        logicalClockMs = 10_000L
+        commandSeq = 1L
+        orderedPlayerIds = ids
+        playerNamesById = namesMap
+        participantSnapshots = snapshotsList.associateBy { it.playerId }
+        isSoloAiMode = true
+        activeBotPlayerIds = bots.map { it.playerId }.toSet()
+        activeBotDifficulty = botDifficulty
+        lastSherRulesConfig = rulesConfig
+
+        val matchSeed = ByteBuffer.allocate(8).putLong(seed).array()
+        sherYadetNareRunner = PassAndPlaySherYadetNareRunner(
+            participantsList = snapshotsList,
+            matchSeed = matchSeed,
+            orderedPlayerIds = ids,
+            rulesConfig = rulesConfig,
+            botPlayerIds = activeBotPlayerIds,
+            botDifficulty = botDifficulty,
+            nextContext = ::nextContext,
+            nextActionId = ::nextActionId,
+            onOutcome = ::applyOutcome
+        )
+
+        publishSnapshot()
+    }
+
+    /**
+     * شروع بازی «مافیا با راوی (دستیار گاد)» روی یک گوشی بدون نیاز به HPKE یا تغییر حالت پیش‌فرض بدون راوی.
+     */
+    fun startMafiaNarratorMatch(
+        playerNames: List<String>,
+        narratorName: String = "راوی",
+        config: MafiaNarratorConfig = MafiaNarratorConfig(),
+        seed: Long = SecureRandom().nextLong()
+    ) {
+        clearState()
+        val cleanNames = sanitizePassAndPlayPlayerNames(playerNames)
+        require(cleanNames.size >= 5) { "حالت با راوی مافیا حداقل به ۵ بازیکن نیاز دارد." }
+        val cleanNarratorName = narratorName.replace('\r', ' ').replace('\n', ' ').trim()
+            .ifEmpty { "راوی" }
+            .take(24)
+
+        activeGameId = MafiaConstants.GAME_ID
+        currentSeed = seed
+        roomId = RoomId("pnp-mafia-narrator")
+        logicalClockMs = 10_000L
+        commandSeq = 1L
+
+        val ids = cleanNames.indices.map { PlayerId("pnp_$it") }
+        orderedPlayerIds = ids
+        playerNamesById = ids.zip(cleanNames).toMap()
+        val snapshotsList = ids.mapIndexed { idx, pid ->
+            GameParticipantSnapshot(
+                playerId = pid,
+                displayName = cleanNames[idx],
+                joinOrder = (idx + 1).toLong(),
+                status = ParticipantStatus.ACTIVE
+            )
+        }
+        participantSnapshots = snapshotsList.associateBy { it.playerId }
+        lastNarratorName = cleanNarratorName
+        lastNarratorConfig = config
+
+        mafiaNarratorRunner = PassAndPlayMafiaNarratorRunner(
+            orderedPlayerIds = ids,
+            playerNames = cleanNames,
+            narratorName = cleanNarratorName,
+            config = config,
+            seed = seed,
+            onErrorFa = { lastErrorFa = it }
+        )
+
+        publishSnapshot()
+    }
+
     fun rematch() {
         val gameId = activeGameId ?: return
         val nextSeed = currentSeed + 0x9E3779B97F4A7C15UL.toLong()
@@ -396,6 +575,37 @@ class PassAndPlaySessionController {
                 rulesConfig = lastSnakesRulesConfig,
                 botDifficulty = activeBotDifficulty ?: BotDifficulty.MEDIUM,
                 humanDisplayName = humanName,
+                seed = nextSeed
+            )
+            return
+        }
+        if (isSoloAiMode && gameId == SherYadetNareConstants.GAME_ID) {
+            val botCount = activeBotPlayerIds.size.coerceIn(1, 3)
+            val humanName = orderedPlayerIds.firstOrNull()?.let { playerNamesById[it] } ?: "شما"
+            startSoloSherYadetNareMatch(
+                botCount = botCount,
+                rulesConfig = lastSherRulesConfig,
+                botDifficulty = activeBotDifficulty ?: BotDifficulty.MEDIUM,
+                humanDisplayName = humanName,
+                seed = nextSeed
+            )
+            return
+        }
+        if (gameId == SherYadetNareConstants.GAME_ID) {
+            val names = orderedPlayerIds.map { playerNamesById[it] ?: it.value }
+            startSherYadetNareMatch(
+                playerNames = names,
+                rulesConfig = lastSherRulesConfig,
+                seed = nextSeed
+            )
+            return
+        }
+        if (gameId == MafiaConstants.GAME_ID && mafiaNarratorRunner != null) {
+            val names = orderedPlayerIds.map { playerNamesById[it] ?: it.value }
+            startMafiaNarratorMatch(
+                playerNames = names,
+                narratorName = lastNarratorName,
+                config = lastNarratorConfig,
                 seed = nextSeed
             )
             return
@@ -421,6 +631,14 @@ class PassAndPlaySessionController {
 
         logicalClockMs += deltaMs
 
+        val narrator = if (gameId == MafiaConstants.GAME_ID) mafiaNarratorRunner else null
+        if (narrator != null) {
+            if (narrator.tickTimer(deltaMs)) {
+                publishSnapshot()
+            }
+            return
+        }
+
         // Process at most MAX_TIMEOUT_STEPS transitions per tick to prevent runaway loops,
         // and stop immediately if a transition locks the screen behind a privacy handoff curtain.
         repeat(MAX_TIMEOUT_STEPS) {
@@ -430,6 +648,7 @@ class PassAndPlaySessionController {
                 MafiaConstants.GAME_ID -> expireMafiaTimersIfDue()
                 SpyConstants.GAME_ID -> expireSpyTimersIfDue()
                 PantomimeConstants.GAME_ID -> pantomimeRunner?.expireTimerIfDue(logicalClockMs) ?: false
+                SherYadetNareConstants.GAME_ID -> sherYadetNareRunner?.expireTimerIfDue(logicalClockMs) ?: false
                 else -> false
             }
             if (!transitioned) return@repeat
@@ -447,6 +666,86 @@ class PassAndPlaySessionController {
         val pendingContext = computeRouting().secretContextKey ?: return
         unlockedSecretContextKey = pendingContext
         lastErrorFa = null
+        publishSnapshot()
+    }
+
+    // ---- Mafia Narrator (God-Mode) Actions ----
+
+    fun confirmNarratorCurrentPlayerSawRole() {
+        val runner = mafiaNarratorRunner ?: return
+        runner.confirmCurrentPlayerSawRole()
+        publishSnapshot()
+    }
+
+    fun recordNarratorMafiaTarget(targetPlayerId: String?) {
+        val runner = mafiaNarratorRunner ?: return
+        runner.recordMafiaTarget(targetPlayerId)
+        publishSnapshot()
+    }
+
+    fun recordNarratorDoctorSave(targetPlayerId: String?) {
+        val runner = mafiaNarratorRunner ?: return
+        runner.recordDoctorSave(targetPlayerId)
+        publishSnapshot()
+    }
+
+    fun recordNarratorDetectiveQuery(targetPlayerId: String?) {
+        val runner = mafiaNarratorRunner ?: return
+        runner.recordDetectiveQuery(targetPlayerId)
+        publishSnapshot()
+    }
+
+    fun advanceNarratorAfterDetective() {
+        val runner = mafiaNarratorRunner ?: return
+        runner.advanceAfterDetective()
+        publishSnapshot()
+    }
+
+    fun recordNarratorSniperAction(targetPlayerId: String?) {
+        val runner = mafiaNarratorRunner ?: return
+        runner.recordSniperAction(targetPlayerId)
+        publishSnapshot()
+    }
+
+    fun proceedNarratorFromMorningToDay() {
+        val runner = mafiaNarratorRunner ?: return
+        runner.proceedFromMorningToDay()
+        publishSnapshot()
+    }
+
+    fun toggleNarratorDiscussionTimer() {
+        val runner = mafiaNarratorRunner ?: return
+        runner.toggleDiscussionTimer()
+        publishSnapshot()
+    }
+
+    fun startNarratorDefenseTimerPreset() {
+        val runner = mafiaNarratorRunner ?: return
+        runner.startDefenseTimerPreset()
+        publishSnapshot()
+    }
+
+    fun resetNarratorDiscussionTimer() {
+        val runner = mafiaNarratorRunner ?: return
+        runner.resetDiscussionTimer()
+        publishSnapshot()
+    }
+
+    fun startNarratorDayVoting() {
+        val runner = mafiaNarratorRunner ?: return
+        runner.startDayVoting()
+        publishSnapshot()
+    }
+
+    fun adjustNarratorDayVote(targetPlayerId: String, delta: Int) {
+        val runner = mafiaNarratorRunner ?: return
+        runner.adjustDayVote(targetPlayerId, delta)
+        publishSnapshot()
+    }
+
+    fun resolveNarratorDayElimination(eliminatedPlayerId: String?) {
+        val runner = mafiaNarratorRunner ?: return
+        runner.resolveDayElimination(eliminatedPlayerId)
         publishSnapshot()
     }
 
@@ -1003,6 +1302,36 @@ class PassAndPlaySessionController {
         return applied
     }
 
+    // ---- Sher Yadet Nare ----
+
+    fun useSherYadetNareHint() {
+        sherYadetNareRunner?.useHint(logicalClockMs) ?: return
+        publishSnapshot()
+    }
+
+    fun submitSherYadetNareChoice(optionIndex: Int) {
+        sherYadetNareRunner?.submitChoice(optionIndex, logicalClockMs) ?: return
+        publishSnapshot()
+    }
+
+    fun judgeSherYadetNareRecite(outcome: ReciteJudgeOutcome) {
+        sherYadetNareRunner?.judgeRecite(outcome, logicalClockMs) ?: return
+        publishSnapshot()
+    }
+
+    fun advanceSherYadetNareNextTurn() {
+        sherYadetNareRunner?.advanceNextTurn(logicalClockMs) ?: return
+        publishSnapshot()
+    }
+
+    fun stepSherYadetNareBotTurn(): Boolean {
+        val applied = sherYadetNareRunner?.stepBotTurn(logicalClockMs) ?: return false
+        if (applied) {
+            publishSnapshot()
+        }
+        return applied
+    }
+
     // ---- Internal Helpers ----
 
     private data class RoutingDecision(
@@ -1051,7 +1380,8 @@ class PassAndPlaySessionController {
                     isMatchFinished = st?.phase == YogiPhase.MATCH_FINISHED
                 )
             }
-            MafiaConstants.GAME_ID -> computeMafiaRouting(defaultPid)
+            MafiaConstants.GAME_ID -> mafiaNarratorRunner?.computeRouting(unlockedSecretContextKey)?.toDecision()
+                ?: computeMafiaRouting(defaultPid)
             SpyConstants.GAME_ID -> computeSpyRouting(defaultPid)
             CodenamesConstants.GAME_ID -> codenamesRunner?.computeRouting(unlockedSecretContextKey)?.toDecision()
                 ?: RoutingDecision(defaultPid)
@@ -1064,6 +1394,8 @@ class PassAndPlaySessionController {
             PantomimeConstants.GAME_ID -> pantomimeRunner?.computeRouting(unlockedSecretContextKey)?.toDecision()
                 ?: RoutingDecision(defaultPid)
             SnakesAndLaddersConstants.GAME_ID -> snakesAndLaddersRunner?.computeRouting()?.toDecision()
+                ?: RoutingDecision(defaultPid)
+            SherYadetNareConstants.GAME_ID -> sherYadetNareRunner?.computeRouting()?.toDecision()
                 ?: RoutingDecision(defaultPid)
             else -> RoutingDecision(defaultPid)
         }
@@ -1292,6 +1624,7 @@ class PassAndPlaySessionController {
             localChaharBargHand = localChaharBargHand,
             activePantomimeState = pantomimeRunner?.state,
             activeSnakesAndLaddersState = snakesAndLaddersRunner?.state,
+            activeSherYadetNareState = sherYadetNareRunner?.state,
             currentMonotonicMs = logicalClockMs,
             syncedTimerRemainingMsByKey = computeSyncedTimerRemainingMs(gameId)
         )
@@ -1310,7 +1643,10 @@ class PassAndPlaySessionController {
             isMatchFinished = routing.isMatchFinished,
             isSoloAiMode = isSoloAiMode,
             botPlayerIds = activeBotPlayerIds,
-            botDifficulty = activeBotDifficulty
+            botDifficulty = activeBotDifficulty,
+            activeMafiaNarratorState = mafiaNarratorRunner?.state,
+            narratorTimerRemainingSec = mafiaNarratorRunner?.timerRemainingSec,
+            narratorTimerRunning = mafiaNarratorRunner?.isTimerRunning == true
         )
     }
 
@@ -1397,6 +1733,8 @@ class PassAndPlaySessionController {
         chaharBargRunner = null
         pantomimeRunner = null
         snakesAndLaddersRunner = null
+        sherYadetNareRunner = null
+        mafiaNarratorRunner = null
         isSoloAiMode = false
         activeBotPlayerIds = emptySet()
         activeBotDifficulty = null
@@ -1586,6 +1924,12 @@ class PassAndPlaySessionController {
             val remaining = pantomimeRunner?.state?.remainingTurnMs(logicalClockMs)
             if (remaining != null) {
                 mapOf(SyncedTimerKeys.PANTOMIME_TURN to remaining)
+            } else emptyMap()
+        }
+        SherYadetNareConstants.GAME_ID -> {
+            val remaining = sherYadetNareRunner?.state?.remainingTurnMs(logicalClockMs)
+            if (remaining != null) {
+                mapOf(SyncedTimerKeys.SHER_YADET_NARE_TURN to remaining)
             } else emptyMap()
         }
         else -> emptyMap()

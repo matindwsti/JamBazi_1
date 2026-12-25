@@ -26,10 +26,14 @@ import com.example.game.khafashi.KhafashiConstants
 import com.example.game.khafashi.KhafashiPhase
 import com.example.game.mafia.MafiaConstants
 import com.example.game.mafia.MafiaPhase
+import com.example.game.mafia.narrator.MafiaNarratorState
+import com.example.game.mafia.narrator.NarratorPhase
 import com.example.game.mensch.MenschConstants
 import com.example.game.mensch.MenschPhase
 import com.example.game.pantomime.PantomimeConstants
 import com.example.game.pantomime.PantomimePhase
+import com.example.game.sheryadetnare.SherYadetNareConstants
+import com.example.game.sheryadetnare.SherYadetNarePhase
 import com.example.game.snakesandladders.SnakesAndLaddersConstants
 import com.example.game.snakesandladders.SnakesAndLaddersPhase
 import com.example.game.spy.SpyConstants
@@ -82,6 +86,8 @@ object CompletedMatchRecordExtractor {
                 Triple(PantomimeConstants.GAME_ID, snapshot.activePantomimeState.playerStandings, snapshot.activePantomimeState.participants)
             snapshot.activeSnakesAndLaddersState?.phase == SnakesAndLaddersPhase.MATCH_FINISHED ->
                 Triple(SnakesAndLaddersConstants.GAME_ID, snapshot.activeSnakesAndLaddersState.standings, snapshot.activeSnakesAndLaddersState.participants)
+            snapshot.activeSherYadetNareState?.phase == SherYadetNarePhase.MATCH_FINISHED ->
+                Triple(SherYadetNareConstants.GAME_ID, snapshot.activeSherYadetNareState.standings, snapshot.activeSherYadetNareState.participants)
             else -> null
         }
 
@@ -177,8 +183,46 @@ object CompletedMatchRecordExtractor {
         completedAtEpochMs: Long = System.currentTimeMillis(),
         isSoloAi: Boolean = false,
         botDifficulty: BotDifficulty? = null,
-        humanPlayerId: PlayerId? = null
+        humanPlayerId: PlayerId? = null,
+        mafiaNarratorState: MafiaNarratorState? = null
     ): PlayerMatchRecord? {
+        if (gameId == MafiaConstants.GAME_ID &&
+            mafiaNarratorState != null &&
+            mafiaNarratorState.phase == NarratorPhase.MATCH_FINISHED
+        ) {
+            val winnerFaction = mafiaNarratorState.winnerFaction
+            val winnerNames = if (winnerFaction != null) {
+                mafiaNarratorState.players
+                    .filter { it.faction == winnerFaction }
+                    .map { it.displayName.trim() }
+                    .filter { it.isNotEmpty() }
+                    .distinct()
+            } else {
+                emptyList()
+            }
+            val winnerDisplayName = when {
+                winnerNames.isNotEmpty() -> winnerNames.joinToString(" و ")
+                winnerFaction != null -> "تیم ${winnerFaction.titleFa}"
+                else -> "—"
+            }.ifBlank { "—" }
+            val resolvedParticipants = mafiaNarratorState.players
+                .map { it.displayName.trim() }
+                .filter { it.isNotEmpty() }
+                .distinct()
+            return PlayerMatchRecord(
+                matchId = matchId,
+                gameId = gameId,
+                mode = MatchPlayMode.PASS_AND_PLAY,
+                didLocalPlayerWin = false,
+                winnerDisplayName = winnerDisplayName,
+                playerCount = maxOf(mafiaNarratorState.players.size, orderedPlayerIds.size, 1),
+                botDifficulty = null,
+                completedAtEpochMs = completedAtEpochMs,
+                attribution = MatchOutcomeAttribution.GROUP_SHARED,
+                participantNames = resolvedParticipants
+            )
+        }
+
         val extracted = extractGameStandings(snapshot)
         val standings = extracted?.second.orEmpty()
         val participants = extracted?.third.orEmpty()
@@ -261,6 +305,8 @@ object CompletedMatchRecordExtractor {
             Triple(PantomimeConstants.GAME_ID, snapshot.activePantomimeState.playerStandings, snapshot.activePantomimeState.participants)
         snapshot.activeSnakesAndLaddersState?.phase == SnakesAndLaddersPhase.MATCH_FINISHED ->
             Triple(SnakesAndLaddersConstants.GAME_ID, snapshot.activeSnakesAndLaddersState.standings, snapshot.activeSnakesAndLaddersState.participants)
+        snapshot.activeSherYadetNareState?.phase == SherYadetNarePhase.MATCH_FINISHED ->
+            Triple(SherYadetNareConstants.GAME_ID, snapshot.activeSherYadetNareState.standings, snapshot.activeSherYadetNareState.participants)
         else -> null
     }
 }

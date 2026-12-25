@@ -56,6 +56,11 @@ import com.example.game.snakesandladders.SnakesAndLaddersBinaryCodec
 import com.example.game.snakesandladders.SnakesAndLaddersCommand
 import com.example.game.snakesandladders.SnakesAndLaddersPhase
 import com.example.game.snakesandladders.SnakesAndLaddersState
+import com.example.game.sheryadetnare.ReciteJudgeOutcome
+import com.example.game.sheryadetnare.SherYadetNareBinaryCodec
+import com.example.game.sheryadetnare.SherYadetNareCommand
+import com.example.game.sheryadetnare.SherYadetNarePhase
+import com.example.game.sheryadetnare.SherYadetNareState
 import com.example.game.spy.SpyBinaryCodec
 import com.example.game.spy.SpyCommand
 import com.example.game.spy.SpyMatchState
@@ -112,7 +117,8 @@ internal class SessionGameCommandHandler(
     private val mafiaState: () -> MafiaMatchState? = { null },
     private val dealerHpkePublicKey: (PlayerId) -> HpkePublicKey? = { null },
     private val pantomimeState: () -> PantomimeState? = { null },
-    private val snakesAndLaddersState: () -> SnakesAndLaddersState? = { null }
+    private val snakesAndLaddersState: () -> SnakesAndLaddersState? = { null },
+    private val sherYadetNareState: () -> SherYadetNareState? = { null }
 ) {
 
     // -------------------------------------------------------------------------
@@ -1443,6 +1449,74 @@ internal class SessionGameCommandHandler(
             "sl-swap-${activeRoomId()?.value}-m$matchNo-t${sl.turnNumber}-s${sl.rngStep}-${localPlayerId.value.take(20)}"
         )
         return dispatch(actionId, SnakesAndLaddersBinaryCodec.encodeToEnvelope(cmd))
+    }
+
+    // -------------------------------------------------------------------------
+    // Sher Yadet Nare
+    // -------------------------------------------------------------------------
+
+    fun useSherYadetNareHint(nowLogicalMs: Long): Result<ActionId> {
+        val syn = sherYadetNareState()
+            ?: return Result.failure(IllegalStateException("مسابقه فعال «شعر یادت نره» وجود ندارد."))
+        if (syn.phase != SherYadetNarePhase.AWAITING_ANSWER) {
+            return Result.failure(IllegalStateException("در حال حاضر امکان استفاده از راهنما نیست."))
+        }
+        val cmd = SherYadetNareCommand.UseHint(actorPlayerId = localPlayerId, nowLogicalMs = nowLogicalMs)
+        val matchNo = completedMatchCount()
+        val actionId = ActionId(
+            "syn-hint-${activeRoomId()?.value}-m$matchNo-t${syn.turnNumber}-${localPlayerId.value.take(20)}"
+        )
+        return dispatch(actionId, SherYadetNareBinaryCodec.encodeToEnvelope(cmd))
+    }
+
+    fun submitSherYadetNareChoice(optionIndex: Int, nowLogicalMs: Long): Result<ActionId> {
+        val syn = sherYadetNareState()
+            ?: return Result.failure(IllegalStateException("مسابقه فعال «شعر یادت نره» وجود ندارد."))
+        if (syn.phase != SherYadetNarePhase.AWAITING_ANSWER) {
+            return Result.failure(IllegalStateException("در حال حاضر امکان ثبت پاسخ نیست."))
+        }
+        val cmd = SherYadetNareCommand.SubmitChoice(
+            actorPlayerId = localPlayerId,
+            optionIndex = optionIndex,
+            nowLogicalMs = nowLogicalMs
+        )
+        val matchNo = completedMatchCount()
+        val actionId = ActionId(
+            "syn-choice-${activeRoomId()?.value}-m$matchNo-t${syn.turnNumber}-${localPlayerId.value.take(20)}"
+        )
+        return dispatch(actionId, SherYadetNareBinaryCodec.encodeToEnvelope(cmd))
+    }
+
+    fun judgeSherYadetNareRecite(outcome: ReciteJudgeOutcome, nowLogicalMs: Long): Result<ActionId> {
+        val syn = sherYadetNareState()
+            ?: return Result.failure(IllegalStateException("مسابقه فعال «شعر یادت نره» وجود ندارد."))
+        if (syn.phase != SherYadetNarePhase.AWAITING_ANSWER) {
+            return Result.failure(IllegalStateException("در حال حاضر امکان داوری شفاهی نیست."))
+        }
+        val cmd = SherYadetNareCommand.JudgeReciteOutcome(
+            judgePlayerId = localPlayerId,
+            outcome = outcome,
+            nowLogicalMs = nowLogicalMs
+        )
+        val matchNo = completedMatchCount()
+        val actionId = ActionId(
+            "syn-judge-${activeRoomId()?.value}-m$matchNo-t${syn.turnNumber}-${localPlayerId.value.take(20)}"
+        )
+        return dispatch(actionId, SherYadetNareBinaryCodec.encodeToEnvelope(cmd))
+    }
+
+    fun advanceSherYadetNareNextTurn(nowLogicalMs: Long): Result<ActionId> {
+        val syn = sherYadetNareState()
+            ?: return Result.failure(IllegalStateException("مسابقه فعال «شعر یادت نره» وجود ندارد."))
+        if (syn.phase != SherYadetNarePhase.TURN_REVEAL) {
+            return Result.failure(IllegalStateException("در حال حاضر امکان رفتن به نوبت بعدی نیست."))
+        }
+        val cmd = SherYadetNareCommand.AdvanceNextTurn(actorPlayerId = localPlayerId, nowLogicalMs = nowLogicalMs)
+        val matchNo = completedMatchCount()
+        val actionId = ActionId(
+            "syn-next-${activeRoomId()?.value}-m$matchNo-t${syn.turnNumber}-${localPlayerId.value.take(20)}"
+        )
+        return dispatch(actionId, SherYadetNareBinaryCodec.encodeToEnvelope(cmd))
     }
 
     private fun dispatch(actionId: ActionId, envelope: VersionedPayloadEnvelope): Result<ActionId> {

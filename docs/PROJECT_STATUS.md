@@ -1,12 +1,12 @@
 # وضعیت فعلی پروژه «جمع‌بازی» (PROJECT_STATUS)
 
-> آخرین هم‌گام‌سازی: **۲۰۲۶-۱۲-۲۴** — نسخه `1.2.0` (`versionCode = 3`, `minSdk = 24`, `targetSdk = 36`)
+> آخرین هم‌گام‌سازی: **۲۰۲۶-۱۲-۲۵** — نسخه `1.2.0` (`versionCode = 3`, `minSdk = 24`, `targetSdk = 36`)
 
 این سند تصویر دقیق و صادقانه کدبیس فعلی را ثبت می‌کند و به‌عنوان نقطه مرجع پیش از ادامه بازآرایی یا انتشار عمومی نگهداری می‌شود.
 
 ---
 
-## ۱. ماتریس بازی‌های ثبت‌شده در `DefaultGameRegistry` (۱۴ بازی)
+## ۱. ماتریس بازی‌های ثبت‌شده در `DefaultGameRegistry` (۱۵ بازی)
 
 | # | شناسه (`GAME_ID`) | نام فارسی | ربات آفلاین (تک‌نفره / لابی) | محدوده بازیکن |
 |---|---|---|---|---|
@@ -17,15 +17,16 @@
 | ۵ | `uno` | اونو (۵ حالت) | **بله** (`UnoBotAi`) | ۲ تا ۱۰ نفره (تک‌نفره ۲ تا ۴) |
 | ۶ | `dots_and_boxes` | نقطه و خط | **بله** (`DotsAndBoxesBotAi`) | ۲ تا ۶ نفره (تک‌نفره ۲ تا ۴) |
 | ۷ | `snakes_and_ladders` | مار و پله | **بله** (`SnakesAndLaddersBot`) | ۲ تا ۴ نفره |
-| ۸ | `esm_famil` | اسم فامیل | خیر (چندنفره انسانی) | ۲ تا ۱۲ نفره |
-| ۹ | `spy` | جاسوس | خیر (چندنفره انسانی) | ۳ تا ۱۲ نفره |
-| ۱۰ | `codenames` | کدنیمز | خیر (چندنفره انسانی) | ۲ تا ۱۲ نفره |
-| ۱۱ | `khafashi` | خفاشی / Biss 20 | خیر (چندنفره انسانی) | ۲ تا ۱۲ نفره |
-| ۱۲ | `yogi` | یوگی | خیر (چندنفره انسانی) | ۲ تا ۱۲ نفره |
-| ۱۳ | `mafia` | مافیا بدون راوی | خیر (چندنفره انسانی) | ۵ تا ۱۲ نفره |
-| ۱۴ | `pantomime` | پانتومیم | خیر (چندنفره انسانی) | ۴ تا ۱۲ نفره (۲ تا ۴ تیم) |
+| ۸ | `sher_yadet_nare` | شعر یادت نره | **بله** (`SherYadetNareBot`) | ۲ تا ۱۰ نفره (تک‌نفره با ۱ تا ۳ ربات) |
+| ۹ | `esm_famil` | اسم فامیل | خیر (چندنفره انسانی) | ۲ تا ۱۲ نفره |
+| ۱۰ | `spy` | جاسوس | خیر (چندنفره انسانی) | ۳ تا ۱۲ نفره |
+| ۱۱ | `codenames` | کدنیمز | خیر (چندنفره انسانی) | ۲ تا ۱۲ نفره |
+| ۱۲ | `khafashi` | خفاشی / Biss 20 | خیر (چندنفره انسانی) | ۲ تا ۱۲ نفره |
+| ۱۳ | `yogi` | یوگی | خیر (چندنفره انسانی) | ۲ تا ۱۲ نفره |
+| ۱۴ | `mafia` | مافیا بدون راوی | خیر (چندنفره انسانی) | ۵ تا ۱۲ نفره |
+| ۱۵ | `pantomime` | پانتومیم | خیر (چندنفره انسانی) | ۴ تا ۱۲ نفره (۲ تا ۴ تیم) |
 
-**خلاصه:** **۱۴ بازی** در `DefaultGameRegistry.create()` ثبت شده‌اند؛ **۷ بازی** دارای هوش مصنوعی آفلاین هستند (Solo-AI از ۶ به **۷ بازی** افزایش یافت) و **۷ بازی** صرفاً چندنفره انسانی‌اند. Pass-and-Play نیز از ۱۱ به **۱۲ بازی** گسترش یافته است.
+**خلاصه:** **۱۵ بازی** در `DefaultGameRegistry.create()` ثبت شده‌اند؛ **۸ بازی** دارای هوش مصنوعی آفلاین هستند (Solo-AI از ۷ به **۸ بازی** افزایش یافت) و **۷ بازی** صرفاً چندنفره انسانی‌اند. Pass-and-Play نیز از ۱۲ به **۱۳ بازی** گسترش یافته است.
 
 ---
 
@@ -36,7 +37,7 @@
 
 ---
 
-## ۳. وضعیت بازآرایی `LiveSessionRuntimeController` و فازهای ۲۵ تا ۴۱C
+## ۳. وضعیت بازآرایی `LiveSessionRuntimeController` و فازهای ۲۵ تا ۴۳C
 
 طول فعلی `app/src/main/java/com/example/session/LiveSessionRuntimeController.kt`: حدود **۲٬۹۶۰ خط** (کاهش از ~**۶٬۵۰۳ خط**؛ بدون تغییر در پروتکل سیمی Raft، رمزنگاری HPKE/AEAD یا طرح Room). اکنون این کلاس صرفاً به‌عنوان نمای هماهنگ‌کننده (Actor/Transport/Governance Facade) عمل می‌کند.
 
@@ -154,18 +155,30 @@
   - افزودن `bg_card_snakes_and_ladders.xml`، پس‌زمینه رومیزی، راهنمای سریع ۱۴ بازی، تخته ۱۰×۱۰ قفل‌شده LTR با `Compose Canvas` (`SnakesAndLaddersVisuals`، `SnakesAndLaddersGameplayScreen` با بنر شناور `zIndex(8f)` و پنجره جابه‌جایی تاکتیکی)، `SoloSnakesAndLaddersSetupDialog`، `PassAndPlaySnakesAndLaddersRunner` و ثبت بازی #۱۴ در `DefaultGameRegistry`، #۱۲ در `PASS_AND_PLAY_GAME_SPECS` و #۷ در `SOLO_AI_GAME_OPTIONS` به‌همراه اتصال به «جام دورهمی» و ثبت آمار.
 - **فاز ۴۱C — اتصال کامل LAN و آزمون TCP واقعی:**
   - افزودن هوک‌های حداقلی LAN در `LiveSessionRuntimeController`، `SessionSnapshotBuilder`، `JamBaziSessionManager`، `SessionViewModel`، `AppRoot` (`LiveSessionScreenRoute`) و خلاصه فارسی `RoomLobbyScreen` (`lobby_snakes_and_ladders_summary`)، رفع هشدار `!!` غیرضروری در `MenschStateMachineTest.kt:292` و افزودن `SnakesAndLaddersLanSessionTest` (آزمون ۲ گره TCP واقعی در حالت `PARTY_CHALLENGE` با `RollDice`، `ChooseSwapTarget`، همگرایی `MATCH_FINISHED`، استخراج آمار و بازگشت به لابی).
+- **فاز ۴۲A — موتور خالص «حالت راوی اختیاری مافیا» (God-Mode):**
+  - پیاده‌سازی `MafiaNarratorModels.kt` و `MafiaNarratorEngine.kt` برای ۵ تا ۱۲ بازیکن (توزیع متوازن پدرخوانده/مافیا/دکتر/کارآگاه/تک‌تیرانداز اختیاری/شهروند، بذر پیش‌فرض `SecureRandom` و بذر قطعی آزمون، عبور خودکار نقش‌های شبانه حذف‌شده، سقف خودنجاتی دکتر، استعلام منفی پدرخوانده برای کارآگاه، قانون خطای شلیک تک‌تیرانداز، تفکیک گزارش صبح عمومی و یادداشت محرمانه راوی، رأی‌گیری روز و تشخیص برنده) بدون تغییر در `MafiaStateMachine` بدون راوی، پروتکل‌های Raft/HPKE یا `LiveSessionRuntimeController`.
+- **فاز ۴۲B — داشبورد راوی، انتخابگر حالت Pass-and-Play و پل آمار/تورنمنت:**
+  - پیاده‌سازی داشبورد ۹ مرحله‌ای Noir-Crimson (`MafiaNarratorVisuals.kt` و `MafiaNarratorScreen.kt`) با کشوی نقش‌ها (`narrator_roles_peek_toggle`) و یادداشت محرمانه صبح (`narrator_private_notes_toggle`) پنهان به‌صورت پیش‌فرض، ادغام معنایی نشان نتیجه کارآگاه (`narrator_detective_result_badge`)، و رانر `PassAndPlayMafiaNarratorRunner.kt` (پرده حریم خصوصی هر صندلی در پخش نقش + یک پرده تحویل یک‌باره به راوی + گذر خودکار در عبور از استعلام کارآگاه + تایمر منطقی گفتگو/دفاعیه).
+  - افزودن انتخابگر حالت مافیا در `PassAndPlaySetupSheet` (پیش‌فرض «بدون راوی (خودکار)»)، به‌روزرسانی نکته راهنمای سریع `"mafia"` در `GameQuickGuideCatalog.kt` و اتصال استخراج نتایج گروهی (`PASS_AND_PLAY` / `GROUP_SHARED`) به `CompletedMatchRecordExtractor` و `PartyTournamentEngine`.
+- **فاز ۴۳A — موتور خالص «شعر یادت نره» (`sher_yadet_nare`)، بانک ۱۵۰ بیت و کدک `JBSY`:**
+  - پیاده‌سازی `SherYadetNareModels`، `PersianPoetryBank` (**۱۵۰ بیت و ضرب‌المثل منظوم کلاسیک فارسی بدون کپی‌رایت** — ۵ مجموعه × ۳ سطح دشواری × ۱۰ بیت)، `SherYadetNareCommandsAndCodec` (`JBSY`)، `SherYadetNareStateMachine` (حالت `MISSING_WORD_CHOICE` ۳۰ ثانیه‌ای با راهنمای ۵۰/۵۰ و پاداش +۵ رگه برد، و حالت `PARTY_RECITE` ۴۵ ثانیه‌ای با راهنمای سرنخ و امتیازدهی داور)، ربات ۳ سطحی `SherYadetNareBot` و `SherYadetNareGamePlugin`.
+- **فاز ۴۳B — رابط تذهیب، اثر هنری، راهنمای سریع ۱۵ بازی، Solo-AI #8 و Pass-and-Play #13:**
+  - افزودن `bg_card_sher_yadet_nare.xml`، پس‌زمینه `ILLUMINATED_POETRY_DIVAN`، راهنمای سریع ۱۵ بازی، رابط فارسی RTL (`SherYadetNareVisuals.kt`، `SherYadetNareGameplayScreen.kt`)، `SoloSherYadetNareSetupDialog.kt` و `PassAndPlaySherYadetNareRunner.kt`؛ ثبت بازی #۱۵ در `DefaultGameRegistry`، #۸ در `SOLO_AI_GAME_OPTIONS` و #۱۳ در `PASS_AND_PLAY_GAME_SPECS` با اتصال به «جام دورهمی» و `CompletedMatchRecordExtractor`.
+- **فاز ۴۳C — اتصال کامل LAN، تایمر همگام و آزمون TCP دو گره‌ای:**
+  - افزودن هوک‌های حداقلی LAN و تایمر همگام در `SessionSnapshotBuilder.kt`، `SessionTimerCoordinator.kt` (`SyncedTimerKeys.SHER_YADET_NARE_TURN` و فرمان رهبرمحور `SherYadetNareCommand.ExpireTurnTimer`)، `LiveSessionRuntimeController.kt`، `JamBaziSessionManager.kt`، `SessionViewModel.kt`، `AppRoot.kt` (`LiveSessionScreenRoute`) و `RoomLobbyScreen.kt` (`lobby_sher_yadet_nare_summary`، مخفی‌سازی دکمه تنظیمات برای `sher_yadet_nare` و شبکه `chunked(4)` ۱۵ بازی).
+  - افزودن `SherYadetNareLanSessionTest` (آزمون ۲ گره زنده `LiveSessionRuntimeController` روی TCP واقعی برای تایمر همگام، همگام‌سازی راهنما، انتخاب‌ها، همگرایی، استخراج آمار `PartyMatchRecord`/`PlayerMatchRecord` و بازگشت به لابی).
 
 ---
 
 ## ۴. آمار دقیق آزمون‌ها و CI
 
-- **فایل‌های آزمون واحد/Robolectric (`app/src/test/`):** **۱۴۰ فایل `.kt`** — **۶۲۵** متد `@Test` (**۶۲۵/۶۲۵ موفق** در **۱۳۹ suite XML**، ۰ خطا، ۰ ناموفق، ۰ ردشده)
+- **فایل‌های آزمون واحد/Robolectric (`app/src/test/`):** **۱۴۵ فایل `.kt`** — **۶۵۱** متد `@Test` (**۶۵۱/۶۵۱ موفق** در **۱۴۴ suite XML**، ۰ خطا، ۰ ناموفق، ۰ ردشده)
 - **فایل‌های آزمون ابزارمند (`app/src/androidTest/`):** **۱ فایل `.kt`** — **۱** متد `@Test`
 - **کامپایل Release (`:app:compileReleaseKotlin`):** **۰ خطا، ۰ هشدار** (`:app:compileReleaseJavaWithJavac`، `:app:mergeDexRelease`، `:app:lintVitalRelease` و `:app:assembleDebug` موفق؛ صفر وابستگی تولیدی جدید)
 - **اجرای اختیاری R8 (`:app:minifyReleaseWithR8 -Pjambazi.enableMinify=true`):** **موفق** — `mapping.prt` (**۹٬۵۹۱٬۹۹۸ بایت**)، تک‌DEX `classes.dex` (**۸٬۷۰۲٬۷۹۲ بایت**)، `missing_rules.txt` ناموجود.
-- **Android Lint (`:app:lintDebug`):** **۰ خطا، ۰ خطای بحرانی، ۷۷ هشدار غیربحرانی** (بدون هیچ هشدار جدید در فاز ۴۱)
-- **بررسی `rememberInfiniteTransition` در فاز ۴۱:** صفر مورد اضافه شده در `game/snakesandladders/*`، `ui/snakesandladders/*` و `PassAndPlaySnakesAndLaddersRunner.kt`.
-- **خروجی APK دیباگ:** `app/build/outputs/apk/debug/app-debug.apk` (**۵۱٬۸۰۲٬۰۴۵ بایت**)
+- **Android Lint (`:app:lintDebug`):** **۰ خطا، ۰ خطای بحرانی، ۷۷ هشدار غیربحرانی** (۰ هشدار جدید در فاز ۴۳ شامل `bg_card_sher_yadet_nare.xml`)
+- **بررسی `rememberInfiniteTransition` در فاز ۴۳:** صفر مورد اضافه شده در `game/sheryadetnare/*`، `ui/sheryadetnare/*` و `PassAndPlaySherYadetNareRunner.kt`.
+- **خروجی APK دیباگ:** `app/build/outputs/apk/debug/app-debug.apk` (**۵۱٬۴۷۶٬۴۶۲ بایت**)
 - **CI (`.github/workflows/android-ci.yml`):**
   - اجرا: `:app:testDebugUnitTest :app:assembleDebug :app:lintDebug`
   - بررسی بدون امضای Release: `:app:compileReleaseKotlin :app:compileReleaseJavaWithJavac :app:mergeDexRelease :app:lintVitalRelease`
@@ -179,7 +192,7 @@
 1. **`applicationId` موقت:** هنوز مقدار `com.aistudio.jambazi.kqvmpx` در `app/build.gradle.kts` قرار دارد و باید پیش از انتشار در استورها نهایی شود.
 2. **کوچک‌سازی R8 پیش‌فرض غیرفعال است (اختیاری تأییدشده):** پرچم `jambazi.enableMinify` در `buildTypes.release` به‌صورت پیش‌فرض `false` است، اما اجرای خشک واقعی با `-Pjambazi.enableMinify=true` در فاز ۳۶B با **۰ `missing_rules.txt`** و تک‌DEX (`8,702,792` بایت) تأیید شد؛ پیش از فعال‌سازی پیش‌فرض، آزمون دودی روی دستگاه فیزیکی توصیه می‌شود.
 3. **امضای Release:** فایل `my-upload-key.jks` در مخزن وجود ندارد؛ بنابراین ساخت امضاشده (`:app:assembleRelease` / `:app:bundleRelease`) در CI نیازمند تنظیم GitHub Secrets شامل `KEYSTORE_BASE64`، `STORE_PASSWORD` و `KEY_PASSWORD` (همراه با `keyAlias = "upload"` تعریف‌شده در `app/build.gradle.kts`) است.
-4. **هشدارهای غیربحرانی باقی‌مانده Lint:** `:app:lintDebug` با **۰ خطا** و **۷۴ هشدار** (عمدتاً به‌روزرسانی وابستگی‌ها/آیکون‌ها/منابع استفاده نشده) عبور می‌کند.
+4. **هشدارهای غیربحرانی باقی‌مانده Lint:** `:app:lintDebug` با **۰ خطا** و **۷۷ هشدار** (عمدتاً به‌روزرسانی وابستگی‌ها/آیکون‌ها/منابع استفاده نشده) عبور می‌کند.
 5. **نام قالب پیش‌فرض مانیفست:** `Theme.MyApplication` در `AndroidManifest.xml` و `themes.xml` هنوز نام قالب اولیه پروژه است.
 6. **آزمون دستگاه‌های فیزیکی متعدد:** آزمون شبکه واقعی چندگوشی (Wi-Fi/Hotspot/Bluetooth) با ۲ تا ۱۲ دستگاه واقعی خارج از محیط ابری است و باید پیش از انتشار عمومی کامل اجرا شود.
 

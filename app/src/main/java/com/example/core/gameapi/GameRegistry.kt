@@ -84,6 +84,7 @@ object DefaultGameRegistry {
         registry.register(com.example.game.mafia.MafiaGamePlugin())
         registry.register(com.example.game.pantomime.PantomimeGamePlugin())
         registry.register(com.example.game.snakesandladders.SnakesAndLaddersGamePlugin())
+        registry.register(com.example.game.sheryadetnare.SherYadetNareGamePlugin())
         return registry
     }
 }

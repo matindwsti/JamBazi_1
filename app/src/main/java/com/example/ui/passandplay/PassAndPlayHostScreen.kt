@@ -89,6 +89,8 @@ import com.example.game.mensch.MenschConstants
 import com.example.game.mensch.MenschPhase
 import com.example.game.pantomime.PantomimeConstants
 import com.example.game.pantomime.PantomimePhase
+import com.example.game.sheryadetnare.SherYadetNareConstants
+import com.example.game.sheryadetnare.SherYadetNarePhase
 import com.example.game.snakesandladders.SnakesAndLaddersConstants
 import com.example.game.snakesandladders.SnakesAndLaddersPhase
 import com.example.game.spy.SpyConstants
@@ -108,6 +110,7 @@ import com.example.ui.components.GameQuickGuideSheet
 import com.example.ui.components.GameTableAtmosphere
 import com.example.ui.dotsandboxes.DotsAndBoxesGameplayScreen
 import com.example.ui.dotsandboxes.DotsAndBoxesResultsScreen
+import com.example.ui.sheryadetnare.SherYadetNareGameplayScreen
 import com.example.ui.haftkhabis.HaftKhabisDealingPendingScreen
 import com.example.ui.haftkhabis.HaftKhabisGameplayScreen
 import com.example.ui.haftkhabis.HaftKhabisResultsScreen
@@ -115,6 +118,8 @@ import com.example.ui.home.PASS_AND_PLAY_GAME_OPTIONS
 import com.example.ui.khafashi.KhafashiGameplayScreen
 import com.example.ui.khafashi.KhafashiResultsScreen
 import com.example.ui.mafia.MafiaGameplayAndResultsScreen
+import com.example.ui.mafia.narrator.MafiaNarratorScreen
+import com.example.game.mafia.narrator.NarratorPhase
 import com.example.ui.mensch.MenschGameplayScreen
 import com.example.ui.mensch.MenschResultsScreen
 import com.example.ui.pantomime.PantomimeGameplayScreen
@@ -303,7 +308,8 @@ fun PassAndPlayHostScreen(
     val pendingPlayerId = uiState.pendingPrivacyHandoffForPlayerId
     val isTimedPassAndPlayGame = uiState.gameId == MafiaConstants.GAME_ID ||
         uiState.gameId == SpyConstants.GAME_ID ||
-        uiState.gameId == PantomimeConstants.GAME_ID
+        uiState.gameId == PantomimeConstants.GAME_ID ||
+        uiState.gameId == SherYadetNareConstants.GAME_ID
     val isTimerRunning = isTimedPassAndPlayGame && !uiState.isMatchFinished && pendingPlayerId == null
     val lifecycleOwner = LocalLifecycleOwner.current
     LaunchedEffect(lifecycleOwner, isTimerRunning, uiState.gameId, controller) {
@@ -338,6 +344,31 @@ fun PassAndPlayHostScreen(
         lifecycleOwner.repeatOnLifecycle(Lifecycle.State.RESUMED) {
             delay(650L)
             controller.stepSnakesAndLaddersBotTurn()
+        }
+    }
+
+    val sherStateForBot = uiState.snapshot.activeSherYadetNareState
+    val isSherBotTurn = uiState.gameId == SherYadetNareConstants.GAME_ID &&
+        uiState.isSoloAiMode &&
+        !uiState.isMatchFinished &&
+        sherStateForBot != null &&
+        when (sherStateForBot.phase) {
+            SherYadetNarePhase.AWAITING_ANSWER -> sherStateForBot.activePlayerId in uiState.botPlayerIds
+            SherYadetNarePhase.TURN_REVEAL -> sherStateForBot.lastTurnRecord?.actorPlayerId in uiState.botPlayerIds
+            SherYadetNarePhase.MATCH_FINISHED -> false
+        }
+    LaunchedEffect(
+        lifecycleOwner,
+        isSherBotTurn,
+        sherStateForBot?.turnNumber,
+        sherStateForBot?.phase,
+        sherStateForBot?.usedHintThisTurn,
+        controller
+    ) {
+        if (!isSherBotTurn) return@LaunchedEffect
+        lifecycleOwner.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+            delay(750L)
+            controller.stepSherYadetNareBotTurn()
         }
     }
 
@@ -698,22 +729,48 @@ private fun PassAndPlayGameContent(
             }
         }
         MafiaConstants.GAME_ID -> {
-            val state = snapshot.activeMafiaState ?: return
-            MafiaGameplayAndResultsScreen(
-                snapshot = snapshot,
-                mafiaState = state,
-                onAcknowledgeRoleSeen = controller::acknowledgeMafiaRoleSeen,
-                onAdvanceDiscussion = controller::advanceMafiaDiscussion,
-                onCastDayVote = controller::castMafiaDayVote,
-                onFinishDefense = controller::finishMafiaDefense,
-                onCastEliminationVote = controller::castMafiaEliminationVote,
-                onSubmitNightAction = controller::submitMafiaNightAction,
-                onAdvanceMorningReport = controller::advanceMafiaMorningReport,
-                onReturnToLobby = controller::rematch,
-                onProposeEarlyTermination = noop,
-                onCastEarlyTerminationVote = noopBool,
-                onRequestLeaveRoom = onRequestExit
-            )
+            val narratorState = uiState.activeMafiaNarratorState
+            if (narratorState != null) {
+                val isFinished = narratorState.phase == NarratorPhase.MATCH_FINISHED
+                MafiaNarratorScreen(
+                    state = narratorState,
+                    timerRemainingSec = uiState.narratorTimerRemainingSec,
+                    isTimerRunning = uiState.narratorTimerRunning,
+                    errorFa = uiState.errorFa,
+                    onConfirmCurrentPlayerSawRole = controller::confirmNarratorCurrentPlayerSawRole,
+                    onRecordMafiaTarget = controller::recordNarratorMafiaTarget,
+                    onRecordDoctorSave = controller::recordNarratorDoctorSave,
+                    onRecordDetectiveQuery = controller::recordNarratorDetectiveQuery,
+                    onAdvanceAfterDetective = controller::advanceNarratorAfterDetective,
+                    onRecordSniperAction = controller::recordNarratorSniperAction,
+                    onProceedFromMorningToDay = controller::proceedNarratorFromMorningToDay,
+                    onToggleDiscussionTimer = controller::toggleNarratorDiscussionTimer,
+                    onStartDefenseTimerPreset = controller::startNarratorDefenseTimerPreset,
+                    onResetDiscussionTimer = controller::resetNarratorDiscussionTimer,
+                    onStartDayVoting = controller::startNarratorDayVoting,
+                    onAdjustDayVote = controller::adjustNarratorDayVote,
+                    onResolveDayElimination = controller::resolveNarratorDayElimination,
+                    onRematch = controller::rematch,
+                    onExit = if (isFinished) onExitToHome else onRequestExit
+                )
+            } else {
+                val state = snapshot.activeMafiaState ?: return
+                MafiaGameplayAndResultsScreen(
+                    snapshot = snapshot,
+                    mafiaState = state,
+                    onAcknowledgeRoleSeen = controller::acknowledgeMafiaRoleSeen,
+                    onAdvanceDiscussion = controller::advanceMafiaDiscussion,
+                    onCastDayVote = controller::castMafiaDayVote,
+                    onFinishDefense = controller::finishMafiaDefense,
+                    onCastEliminationVote = controller::castMafiaEliminationVote,
+                    onSubmitNightAction = controller::submitMafiaNightAction,
+                    onAdvanceMorningReport = controller::advanceMafiaMorningReport,
+                    onReturnToLobby = controller::rematch,
+                    onProposeEarlyTermination = noop,
+                    onCastEarlyTerminationVote = noopBool,
+                    onRequestLeaveRoom = onRequestExit
+                )
+            }
         }
         SpyConstants.GAME_ID -> {
             val state = snapshot.activeSpyState ?: return
@@ -995,6 +1052,24 @@ private fun PassAndPlayGameContent(
                 onRollDice = controller::rollSnakesAndLaddersDice,
                 onChooseSwapTarget = controller::chooseSnakesAndLaddersSwapTarget,
                 onRematch = controller::rematch,
+                onExit = if (isFinished) onExitToHome else onRequestExit
+            )
+        }
+        SherYadetNareConstants.GAME_ID -> {
+            val state = snapshot.activeSherYadetNareState ?: return
+            val isFinished = state.phase == SherYadetNarePhase.MATCH_FINISHED
+            val canAct = !uiState.isSoloAiMode || state.activePlayerId !in uiState.botPlayerIds
+            SherYadetNareGameplayScreen(
+                state = state,
+                logicalNowMs = snapshot.currentMonotonicMs,
+                localPlayerId = uiState.playerIds.firstOrNull() ?: uiState.activePlayerId,
+                canActThisTurn = canAct,
+                botPlayerIds = uiState.botPlayerIds,
+                onUseHint = controller::useSherYadetNareHint,
+                onSubmitChoice = controller::submitSherYadetNareChoice,
+                onJudgeRecite = controller::judgeSherYadetNareRecite,
+                onNextTurn = controller::advanceSherYadetNareNextTurn,
+                onPlayAgain = controller::rematch,
                 onExit = if (isFinished) onExitToHome else onRequestExit
             )
         }

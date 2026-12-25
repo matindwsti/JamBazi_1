@@ -705,6 +705,7 @@ fun GuideMiniVisualCanvas(
                     GuideVisualKind.YOGI_POSE_CARDS -> drawYogiPoseCardsVisual(tertiary)
                     GuideVisualKind.THEATER_SPOTLIGHT_MASKS -> drawTheaterSpotlightMasksVisual()
                     GuideVisualKind.SNAKES_AND_LADDERS_BOARD -> drawSnakesAndLaddersVisual()
+                    GuideVisualKind.ILLUMINATED_POETRY_DIVAN -> drawIlluminatedPoetryVisual()
                 }
             }
 
@@ -815,6 +816,7 @@ private fun guideBackdropColors(
     GuideVisualKind.YOGI_POSE_CARDS -> listOf(primary.copy(alpha = 0.85f), secondary.copy(alpha = 0.85f))
     GuideVisualKind.THEATER_SPOTLIGHT_MASKS -> listOf(Color(0xFF3E0D20), Color(0xFF1A0710))
     GuideVisualKind.SNAKES_AND_LADDERS_BOARD -> listOf(Color(0xFF1C3B2E), Color(0xFF2B1A10))
+    GuideVisualKind.ILLUMINATED_POETRY_DIVAN -> listOf(Color(0xFF0E2340), Color(0xFF123E4B))
 }
 
 private fun DrawScope.drawMiniPlayingCard(
@@ -1239,5 +1241,90 @@ private fun DrawScope.drawSnakesAndLaddersVisual() {
     drawCircle(Color(0xFF38BDF8), radius = 7.dp.toPx(), center = Offset(cx, cy))
     drawCircle(Color.White, radius = 3.5.dp.toPx(), center = Offset(cx, cy))
 }
+
+private fun DrawScope.drawIlluminatedPoetryVisual() {
+    val cx = size.width / 2f
+    val cy = size.height / 2f
+    val bookW = 112.dp.toPx()
+    val bookH = 62.dp.toPx()
+    val left = cx - bookW / 2f
+    val top = cy - bookH / 2f
+    // Outer turquoise-gold cover
+    drawRoundRect(
+        color = Color(0xFF14525C),
+        topLeft = Offset(left - 4.dp.toPx(), top - 3.dp.toPx()),
+        size = Size(bookW + 8.dp.toPx(), bookH + 6.dp.toPx()),
+        cornerRadius = CornerRadius(7.dp.toPx(), 7.dp.toPx())
+    )
+    drawRoundRect(
+        color = Color(0xFFE0B354),
+        topLeft = Offset(left - 4.dp.toPx(), top - 3.dp.toPx()),
+        size = Size(bookW + 8.dp.toPx(), bookH + 6.dp.toPx()),
+        cornerRadius = CornerRadius(7.dp.toPx(), 7.dp.toPx()),
+        style = Stroke(width = 1.6.dp.toPx())
+    )
+    // Parchment spread
+    drawRoundRect(
+        color = Color(0xFFFAF0D8),
+        topLeft = Offset(left, top),
+        size = Size(bookW, bookH),
+        cornerRadius = CornerRadius(4.dp.toPx(), 4.dp.toPx())
+    )
+    // Center spine crease
+    drawLine(
+        color = Color(0xFFBFA167),
+        start = Offset(cx, top),
+        end = Offset(cx, top + bookH),
+        strokeWidth = 1.6.dp.toPx()
+    )
+    // Decorative lines on left page
+    for (i in 0..2) {
+        val y = top + 16.dp.toPx() + i * 14.dp.toPx()
+        drawLine(
+            color = Color(0xFF4A3724),
+            start = Offset(left + 10.dp.toPx(), y),
+            end = Offset(cx - 8.dp.toPx(), y),
+            strokeWidth = 2.2.dp.toPx(),
+            cap = StrokeCap.Round
+        )
+    }
+    // Right page lines with golden blank pill
+    drawLine(
+        color = Color(0xFF4A3724),
+        start = Offset(cx + 8.dp.toPx(), top + 16.dp.toPx()),
+        end = Offset(left + bookW - 10.dp.toPx(), top + 16.dp.toPx()),
+        strokeWidth = 2.2.dp.toPx(),
+        cap = StrokeCap.Round
+    )
+    drawRoundRect(
+        color = Color(0x55E5A93C),
+        topLeft = Offset(cx + 8.dp.toPx(), top + 25.dp.toPx()),
+        size = Size(28.dp.toPx(), 9.dp.toPx()),
+        cornerRadius = CornerRadius(4.dp.toPx(), 4.dp.toPx())
+    )
+    drawRoundRect(
+        color = Color(0xFFD9A441),
+        topLeft = Offset(cx + 8.dp.toPx(), top + 25.dp.toPx()),
+        size = Size(28.dp.toPx(), 9.dp.toPx()),
+        cornerRadius = CornerRadius(4.dp.toPx(), 4.dp.toPx()),
+        style = Stroke(width = 1.dp.toPx())
+    )
+    drawLine(
+        color = Color(0xFF4A3724),
+        start = Offset(cx + 8.dp.toPx(), top + 44.dp.toPx()),
+        end = Offset(left + bookW - 10.dp.toPx(), top + 44.dp.toPx()),
+        strokeWidth = 2.2.dp.toPx(),
+        cap = StrokeCap.Round
+    )
+    // Gold reed pen accent
+    drawLine(
+        color = Color(0xFFE5B24C),
+        start = Offset(left + bookW - 4.dp.toPx(), top - 6.dp.toPx()),
+        end = Offset(left + bookW - 18.dp.toPx(), top + bookH - 8.dp.toPx()),
+        strokeWidth = 3.2.dp.toPx(),
+        cap = StrokeCap.Round
+    )
+}
+
 
 

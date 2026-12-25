@@ -15,8 +15,8 @@ class GameRegistryTest {
         assertTrue(emptyRegistry.catalogGames().isEmpty())
 
         val prodRegistry = DefaultGameRegistry.create()
-        assertEquals(14, prodRegistry.allVerifiedPlugins().size)
-        assertEquals(14, prodRegistry.catalogGames().size)
+        assertEquals(15, prodRegistry.allVerifiedPlugins().size)
+        assertEquals(15, prodRegistry.catalogGames().size)
         val byId = prodRegistry.catalogGames().associateBy { it.id }
         val hokm = byId.getValue("hokm")
         assertEquals("حکم", hokm.titleFa)
@@ -81,6 +81,13 @@ class GameRegistryTest {
         assertEquals(GameCategory.STRATEGY, snakes.category)
         assertEquals(2, snakes.playerLimit.minPlayers)
         assertEquals(4, snakes.playerLimit.maxPlayers)
+        val sher = requireNotNull(byId["sher_yadet_nare"])
+        assertEquals("شعر یادت نره", sher.titleFa)
+        assertEquals(PluginReleaseStatus.PRODUCTION_READY, sher.releaseStatus)
+        assertEquals(GameCategory.WORD, sher.category)
+        assertEquals(2, sher.playerLimit.minPlayers)
+        assertEquals(10, sher.playerLimit.maxPlayers)
+        assertTrue(PluginCapability.TIMED_PHASES in sher.capabilities)
     }
 
     @Test

@@ -71,6 +71,8 @@ import com.example.game.mensch.MenschPhase
 import com.example.game.pantomime.PantomimeCategory
 import com.example.game.pantomime.PantomimeDifficulty
 import com.example.game.pantomime.PantomimePhase
+import com.example.game.sheryadetnare.ReciteJudgeOutcome
+import com.example.game.sheryadetnare.SherYadetNarePhase
 import com.example.game.snakesandladders.SnakesAndLaddersPhase
 import com.example.game.uno.UnoCardColor
 import com.example.game.uno.UnoConfig
@@ -107,6 +109,7 @@ import com.example.ui.esmfamil.EsmFamilWritingScreen
 import com.example.ui.feedback.JamBaziSoundEffect
 import com.example.ui.feedback.LocalJamBaziFeedback
 import com.example.ui.feedback.rememberTabletopHaptics
+import com.example.ui.sheryadetnare.SherYadetNareGameplayScreen
 import com.example.ui.stats.PartyStatsBody
 import com.example.ui.haftkhabis.HaftKhabisDealingPendingScreen
 import com.example.ui.haftkhabis.HaftKhabisGameplayScreen
@@ -259,6 +262,10 @@ fun LiveSessionScreen(
     onNextPantomimeTurn: () -> Unit = {},
     onRollSnakesAndLaddersDice: () -> Unit = {},
     onChooseSnakesAndLaddersSwapTarget: (String?) -> Unit = {},
+    onUseSherYadetNareHint: () -> Unit = {},
+    onSubmitSherYadetNareChoice: (Int) -> Unit = {},
+    onJudgeSherYadetNareRecite: (ReciteJudgeOutcome) -> Unit = {},
+    onNextSherYadetNareTurn: () -> Unit = {},
     onSaveGamePreset: ((gameId: String, presetNameFa: String, schemaVersion: Int, entries: Map<String, String>) -> Unit)? = null,
     onDeleteGamePreset: ((Long) -> Unit)? = null,
     isChatSheetOpen: Boolean = false,
@@ -329,6 +336,7 @@ fun LiveSessionScreen(
     val menschState = snapshot.activeMenschState
     val pantomimeState = snapshot.activePantomimeState
     val snakesState = snapshot.activeSnakesAndLaddersState
+    val sherState = snapshot.activeSherYadetNareState
 
     val resolvedReplaySoloMatch = onReplaySoloMatch ?: onReplaySoloChaharBargMatch
     LiveGameplayFeedbackEffect(
@@ -389,7 +397,8 @@ fun LiveSessionScreen(
             ygState?.phase == YogiPhase.MATCH_FINISHED ||
             menschState?.phase == MenschPhase.MATCH_OVER ||
             pantomimeState?.phase == PantomimePhase.MATCH_FINISHED ||
-            snakesState?.phase == SnakesAndLaddersPhase.MATCH_FINISHED
+            snakesState?.phase == SnakesAndLaddersPhase.MATCH_FINISHED ||
+            sherState?.phase == SherYadetNarePhase.MATCH_FINISHED
         )
 
     var isQuickSettingsOpen by remember { mutableStateOf(false) }
@@ -711,6 +720,20 @@ fun LiveSessionScreen(
             onRollDice = onRollSnakesAndLaddersDice,
             onChooseSwapTarget = onChooseSnakesAndLaddersSwapTarget,
             onRematch = onReturnToLobby,
+            onExit = onLeaveRoomGracefully,
+            modifier = modifier
+        )
+    } else if (room.phase == RoomPhase.IN_MATCH && sherState != null) {
+        SherYadetNareGameplayScreen(
+            state = sherState,
+            logicalNowMs = snapshot.currentMonotonicMs,
+            localPlayerId = snapshot.localPlayerId,
+            canActThisTurn = sherState.activePlayerId == snapshot.localPlayerId,
+            onUseHint = onUseSherYadetNareHint,
+            onSubmitChoice = onSubmitSherYadetNareChoice,
+            onJudgeRecite = onJudgeSherYadetNareRecite,
+            onNextTurn = onNextSherYadetNareTurn,
+            onPlayAgain = onReturnToLobby,
             onExit = onLeaveRoomGracefully,
             modifier = modifier
         )

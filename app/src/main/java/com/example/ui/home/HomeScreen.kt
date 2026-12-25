@@ -90,6 +90,7 @@ import com.example.game.khafashi.KhafashiConstants
 import com.example.game.mafia.MafiaConstants
 import com.example.game.mensch.MenschConstants
 import com.example.game.pantomime.PantomimeConstants
+import com.example.game.sheryadetnare.SherYadetNareConstants
 import com.example.game.snakesandladders.SnakesAndLaddersConstants
 import com.example.game.spy.SpyConstants
 import com.example.game.uno.UnoConstants
@@ -109,6 +110,7 @@ private val HOME_POPULARITY_ORDER: List<String> = listOf(
     CodenamesConstants.GAME_ID,
     DotsAndBoxesConstants.GAME_ID,
     SnakesAndLaddersConstants.GAME_ID,
+    SherYadetNareConstants.GAME_ID,
     PantomimeConstants.GAME_ID,
     KhafashiConstants.GAME_ID,
     YogiConstants.GAME_ID

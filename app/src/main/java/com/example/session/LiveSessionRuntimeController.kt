@@ -41,6 +41,8 @@ import com.example.game.mensch.MenschMatchState
 import com.example.game.pantomime.PantomimeCategory
 import com.example.game.pantomime.PantomimeDifficulty
 import com.example.game.pantomime.PantomimeState
+import com.example.game.sheryadetnare.ReciteJudgeOutcome
+import com.example.game.sheryadetnare.SherYadetNareState
 import com.example.game.snakesandladders.SnakesAndLaddersState
 import com.example.game.uno.UnoCardColor
 import com.example.game.uno.UnoConfig
@@ -324,7 +326,8 @@ class LiveSessionRuntimeController(
         mafiaState = { stateMachine?.activeGameStateAs(MafiaMatchState::class.java) },
         dealerHpkePublicKey = { verifiedHpkePublicKeys[it] },
         pantomimeState = { stateMachine?.activeGameStateAs(PantomimeState::class.java) },
-        snakesAndLaddersState = { stateMachine?.activeGameStateAs(SnakesAndLaddersState::class.java) }
+        snakesAndLaddersState = { stateMachine?.activeGameStateAs(SnakesAndLaddersState::class.java) },
+        sherYadetNareState = { stateMachine?.activeGameStateAs(SherYadetNareState::class.java) }
     )
     private val lastBotGovProposedMs = HashMap<String, Long>()
     private var joiningAsGuest: Boolean = false
@@ -1110,6 +1113,22 @@ class LiveSessionRuntimeController(
 
     suspend fun chooseSnakesAndLaddersSwapTarget(targetPlayerId: String?): Result<ActionId> = onActor {
         gameCommandHandler.chooseSnakesAndLaddersSwapTarget(targetPlayerId)
+    }
+
+    suspend fun useSherYadetNareHint(): Result<ActionId> = onActor {
+        gameCommandHandler.useSherYadetNareHint(clock.nowMs())
+    }
+
+    suspend fun submitSherYadetNareChoice(optionIndex: Int): Result<ActionId> = onActor {
+        gameCommandHandler.submitSherYadetNareChoice(optionIndex, clock.nowMs())
+    }
+
+    suspend fun judgeSherYadetNareRecite(outcome: ReciteJudgeOutcome): Result<ActionId> = onActor {
+        gameCommandHandler.judgeSherYadetNareRecite(outcome, clock.nowMs())
+    }
+
+    suspend fun advanceSherYadetNareNextTurn(): Result<ActionId> = onActor {
+        gameCommandHandler.advanceSherYadetNareNextTurn(clock.nowMs())
     }
 
     suspend fun completeKhafashiCountStep(expectedStep: Int): Result<ActionId> = onActor {
@@ -2089,7 +2108,8 @@ class LiveSessionRuntimeController(
             khafashi = currentKhafashiState(),
             yogi = currentYogiState(),
             mafia = currentMafiaState(),
-            pantomime = currentPantomimeState()
+            pantomime = currentPantomimeState(),
+            sherYadetNare = currentSherYadetNareState()
         )
     }
 
@@ -2110,7 +2130,8 @@ class LiveSessionRuntimeController(
             khafashi = sm.activeGameStateAs(KhafashiMatchState::class.java),
             yogi = sm.activeGameStateAs(YogiMatchState::class.java),
             mafia = sm.activeGameStateAs(MafiaMatchState::class.java),
-            pantomime = sm.activeGameStateAs(PantomimeState::class.java)
+            pantomime = sm.activeGameStateAs(PantomimeState::class.java),
+            sherYadetNare = sm.activeGameStateAs(SherYadetNareState::class.java)
         )
     }
 
@@ -2868,6 +2889,15 @@ class LiveSessionRuntimeController(
         }
     }
 
+    private fun currentSherYadetNareState(): SherYadetNareState? {
+        val sm = stateMachine ?: return null
+        return if (sm.activeGameId != null) {
+            sm.activeGameStateAs(SherYadetNareState::class.java)
+        } else {
+            sm.lastCompletedGameStateAs(SherYadetNareState::class.java)
+        }
+    }
+
     private fun nextActionId(prefix: String): ActionId =
         ActionId("$prefix-${localPeerId.value.take(20)}-${actionSeq.incrementAndGet()}")
 
@@ -2921,6 +2951,7 @@ class LiveSessionRuntimeController(
                 localMafiaDetectiveReports = mafiaDriver.localDetectiveReports(),
                 activePantomimeState = currentPantomimeState(),
                 activeSnakesAndLaddersState = currentSnakesAndLaddersState(),
+                activeSherYadetNareState = currentSherYadetNareState(),
                 verifiedHpkeKeyCount = verifiedHpkePublicKeys.size,
                 localDraftSnapshot = localDraftController.snapshot(),
                 technicalRaftLeaderId = raftNode?.leaderId,

@@ -8,6 +8,7 @@ import com.example.game.khafashi.KhafashiConstants
 import com.example.game.mafia.MafiaConstants
 import com.example.game.mensch.MenschConstants
 import com.example.game.pantomime.PantomimeConstants
+import com.example.game.sheryadetnare.SherYadetNareConstants
 import com.example.game.snakesandladders.SnakesAndLaddersConstants
 import com.example.game.spy.SpyConstants
 import com.example.game.uno.UnoConstants
@@ -150,6 +151,14 @@ val PASS_AND_PLAY_GAME_SPECS: List<PassAndPlayGameSpec> = listOf(
         maxPlayers = SnakesAndLaddersConstants.MAX_PLAYERS,
         defaultPlayers = SnakesAndLaddersConstants.MIN_PLAYERS,
         category = TournamentGameCategory.BOARD_STRATEGY
+    ),
+    PassAndPlayGameSpec(
+        gameId = SherYadetNareConstants.GAME_ID,
+        titleFa = "شعر یادت نره",
+        minPlayers = SherYadetNareConstants.MIN_PLAYERS,
+        maxPlayers = SherYadetNareConstants.MAX_PLAYERS,
+        defaultPlayers = SherYadetNareConstants.MIN_PLAYERS,
+        category = TournamentGameCategory.WORD_TEAM
     )
 )
 

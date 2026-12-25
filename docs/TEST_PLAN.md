@@ -87,10 +87,17 @@
 - کامپایل بسته دیباگ و اجرای آزمون‌ها (ویندوز): `gradlew.bat :app:assembleDebug :app:testDebugUnitTest :app:lintDebug --console=plain`
 - بررسی Release در CI بدون keystore انتشار: `./gradlew :app:compileReleaseKotlin :app:compileReleaseJavaWithJavac :app:mergeDexRelease :app:lintVitalRelease --console=plain`
 
-### ۲.۱ وضعیت به‌روز مجموعه آزمون مخزن (هم‌گام با `docs/PROJECT_STATUS.md` — فازهای ۲۵ تا ۴۱C)
-- شمارش واقعی فایل‌ها و متدها در مخزن: **۱۴۰ فایل `.kt` تست واحد/Robolectric (`۶۲۵` متد `@Test`؛ ۶۲۵/۶۲۵ موفق در ۱۳۹ suite XML، ۰ خطا، ۰ ناموفق، ۰ ردشده)** + **۱ فایل `androidTest` (`۱` متد `@Test`)**.
-- وضعیت ساخت، Lint و R8: `:app:compileReleaseKotlin` با **۰ خطا و ۰ هشدار**؛ `:app:lintVitalRelease` **موفق**؛ `:app:lintDebug` با **۰ خطا، ۰ بحرانی و ۷۷ هشدار غیربحرانی** (بدون هیچ هشدار جدید در فاز ۴۱)؛ `:app:compileReleaseJavaWithJavac`، `:app:mergeDexRelease` و `:app:assembleDebug` موفق (**۵۱٬۸۰۲٬۰۴۵ بایت**)؛ اجرای اختیاری `:app:minifyReleaseWithR8 -Pjambazi.enableMinify=true` (فاز ۳۶B) موفق (**`missing_rules.txt` ناموجود**، `mapping.prt` = **۹٬۵۹۱٬۹۹۸ بایت**، تک‌DEX `classes.dex` = **۸٬۷۰۲٬۷۹۲ بایت**).
-- بررسی انیمیشن‌های نامحدود در فاز ۴۱: صفر مورد `rememberInfiniteTransition` افزوده‌شده در `game/snakesandladders/*`، `ui/snakesandladders/*` و `PassAndPlaySnakesAndLaddersRunner.kt`.
+### ۲.۱ وضعیت به‌روز مجموعه آزمون مخزن (هم‌گام با `docs/PROJECT_STATUS.md` — فازهای ۲۵ تا ۴۳C)
+- شمارش واقعی فایل‌ها و متدها در مخزن: **۱۴۵ فایل `.kt` تست واحد/Robolectric (`۶۵۱` متد `@Test`؛ ۶۵۱/۶۵۱ موفق در ۱۴۴ suite XML، ۰ خطا، ۰ ناموفق، ۰ ردشده)** + **۱ فایل `androidTest` (`۱` متد `@Test`)**.
+- وضعیت ساخت، Lint و R8: `:app:compileReleaseKotlin` با **۰ خطا و ۰ هشدار**؛ `:app:lintVitalRelease` **موفق (۰ خطا)**؛ `:app:lintDebug` با **۰ خطا، ۰ بحرانی و ۷۷ هشدار غیربحرانی** (۰ هشدار جدید در فاز ۴۳ شامل `bg_card_sher_yadet_nare.xml`)؛ `:app:compileReleaseJavaWithJavac`، `:app:mergeDexRelease` و `:app:assembleDebug` موفق (**۵۱٬۴۷۶٬۴۶۲ بایت**)؛ اجرای اختیاری `:app:minifyReleaseWithR8 -Pjambazi.enableMinify=true` (فاز ۳۶B) موفق (**`missing_rules.txt` ناموجود**، `mapping.prt` = **۹٬۵۹۱٬۹۹۸ بایت**، تک‌DEX `classes.dex` = **۸٬۷۰۲٬۷۹۲ بایت**).
+- بررسی انیمیشن‌های نامحدود در فاز ۴۳: صفر مورد `rememberInfiniteTransition` افزوده‌شده در `game/sheryadetnare/*`، `ui/sheryadetnare/*` و `PassAndPlaySherYadetNareRunner.kt`.
+- مجموعه‌های جدید فازهای ۴۳A، ۴۳B و ۴۳C («شعر یادت نره»):
+  - `SherYadetNareEngineAndBankTest` (**۷/۷ موفق**؛ ۱۵۰ بیت و ضرب‌المثل منظوم در ۵ مجموعه × ۳ سطح × ۱۰، حالت‌های `MISSING_WORD_CHOICE` و `PARTY_RECITE`، راهنمای ۵۰/۵۰ و سرنخ، پاداش +۵ رگه برد، ربات ۳ سطحی و کدک باینری `JBSY`)
+  - `SherYadetNareUiRobolectricTest` (**۴/۴ موفق**؛ رابط تذهیب فارسی RTL، گیم‌پلی چندگزینه‌ای و خوانش دورهمی، `SoloSherYadetNareSetupDialog`، `PassAndPlaySherYadetNareRunner` و ادغام کاتالوگ/راهنمای سریع)
+  - `SherYadetNareLanSessionTest` (**۱/۱ موفق**؛ ۲ گره زنده `LiveSessionRuntimeController` روی TCP واقعی با تایمر همگام `SyncedTimerKeys.SHER_YADET_NARE_TURN`، تکرار راهنما، انتخاب‌ها، همگرایی، استخراج `PartyMatchRecord`/`PlayerMatchRecord` و بازگشت به لابی)
+- مجموعه‌های جدید فازهای ۴۲A و ۴۲B («حالت راوی اختیاری مافیا»):
+  - `MafiaNarratorEngineTest` (**۱۰/۱۰ موفق**؛ توزیع متوازن ۵..۱۲ نفر، بذر `SecureRandom` و قطعی، عبور خودکار نقش‌های شبانه حذف‌شده، سقف خودنجاتی دکتر، استعلام منفی پدرخوانده، خطای شلیک تک‌تیرانداز، تفکیک گزارش صبح عمومی/خصوصی، رأی‌گیری روز و تشخیص برنده)
+  - `MafiaNarratorUiRobolectricTest` (**۴/۴ موفق** در `360×640dp`, `@Config(sdk = [36])`؛ پیش‌فرض بدون راوی و تغییر به راوی در `PassAndPlaySetupSheet`، پرده حریم خصوصی هر بازیکن و تحویل یک‌باره به راوی، نشان نتیجه کارآگاه، مخفی‌بودن پیش‌فرض یادداشت محرمانه صبح، رد/ثبت حذف روز و استخراج دقیق در `CompletedMatchRecordExtractor` و `PartyTournamentEngine`)
 - مجموعه‌های جدید فازهای ۴۱A، ۴۱B و ۴۱C («مار و پله»):
   - `SnakesAndLaddersStateMachineAndCodecTest` (**۹/۹ موفق**؛ هندسه مارپیچی ۱۰×۱۰، ۸ پله/۸ مار/۸ خانه ویژه، `CLASSIC`/`PARTY_CHALLENGE`، قوانین `BOUNCE_BACK`/`EXACT_STAY`، سه ۶ پیاپی، ربات ۳ سطحی و کدک باینری `JBSL`)
   - `SnakesAndLaddersUiRobolectricTest` (**۶/۶ موفق**؛ تخته ۱۰×۱۰ LTR، بنر شناور، پنجره جابه‌جایی تاکتیکی، راه‌اندازی Solo-AI، Pass-and-Play و خلاصه بازی)

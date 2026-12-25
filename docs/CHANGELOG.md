@@ -1,5 +1,33 @@
 # تاریخچه تغییرات (CHANGELOG)
 
+## [1.2.0-phase43] — فاز ۴۳ (A، B و C): بازی پانزدهم «شعر یادت نره» (کاتالوگ ۱۴→۱۵، Pass-and-Play ۱۲→۱۳، Solo-AI ۷→۸)
+
+### افزوده‌شده و اصلاح‌شده
+- **فاز ۴۳A — هسته خالص، بانک ۱۵۰ بیت فارسی، ربات ۳ سطحی و کدک `JBSY`:**
+  - پیاده‌سازی `SherYadetNareModels`، `PersianPoetryBank` (**۱۵۰ بیت و ضرب‌المثل منظوم کلاسیک فارسی بدون کپی‌رایت**: ۵ مجموعه × ۳ سطح دشواری × ۱۰ بیت)، `SherYadetNareCommandsAndCodec` (`JBSY`)، `SherYadetNareStateMachine` (حالت `MISSING_WORD_CHOICE` ۳۰ ثانیه‌ای با راهنمای ۵۰/۵۰ و پاداش +۵ رگه برد، و حالت `PARTY_RECITE` ۴۵ ثانیه‌ای با راهنمای سرنخ و امتیازدهی داور)، ربات ۳ سطحی `SherYadetNareBot` و `SherYadetNareGamePlugin`.
+  - افزودن `SherYadetNareEngineAndBankTest` (**۷/۷ موفق**).
+- **فاز ۴۳B — رابط تذهیب فارسی، اثر هنری، راهنمای سریع ۱۵ بازی، Solo-AI #8، Pass-and-Play #13 و تورنمنت:**
+  - افزودن `bg_card_sher_yadet_nare.xml`، پس‌زمینه `ILLUMINATED_POETRY_DIVAN`، راهنمای سریع ۱۵ بازی، `SherYadetNareVisuals.kt`، `SherYadetNareGameplayScreen.kt`، `SoloSherYadetNareSetupDialog.kt` و `PassAndPlaySherYadetNareRunner.kt`.
+  - ثبت `sher_yadet_nare` به‌عنوان بازی #۱۵ در `DefaultGameRegistry`، #۸ در `SOLO_AI_GAME_OPTIONS` و #۱۳ در `PASS_AND_PLAY_GAME_SPECS` با اتصال به «جام دورهمی» و `CompletedMatchRecordExtractor` و هم‌ترازسازی ۱۲ فایل تست (از جمله ۷ آزمون بازیابی SQLite).
+  - افزودن `SherYadetNareUiRobolectricTest` (**۴/۴ موفق**).
+- **فاز ۴۳C — اتصال کامل LAN، تایمر همگام و آزمون TCP دو گره‌ای:**
+  - افزودن هوک‌های حداقلی LAN و تایمر همگام در `SessionSnapshotBuilder.kt`، `SessionTimerCoordinator.kt` (`SyncedTimerKeys.SHER_YADET_NARE_TURN` و فرمان رهبرمحور `SherYadetNareCommand.ExpireTurnTimer`)، `LiveSessionRuntimeController.kt`، `JamBaziSessionManager.kt`، `SessionViewModel.kt`، `AppRoot.kt` (`LiveSessionScreenRoute`) و `RoomLobbyScreen.kt` (`lobby_sher_yadet_nare_summary`، مخفی‌سازی دکمه تنظیمات برای `sher_yadet_nare` و شبکه `chunked(4)` ۱۵ بازی).
+  - افزودن `SherYadetNareLanSessionTest` (**۱/۱ موفق** — ۲ گره زنده `LiveSessionRuntimeController` روی TCP واقعی با تایمر همگام، همگام‌سازی راهنما، انتخاب‌ها، همگرایی، استخراج `PartyMatchRecord`/`PlayerMatchRecord` و بازگشت به لابی).
+- **راستی‌آزمایی:** **۱۴۵ فایل `.kt` آزمون واحد/Robolectric / ۶۵۱ متد `@Test` (۶۵۱/۶۵۱ موفق در ۱۴۴ suite XML، ۰ خطا، ۰ ناموفق، ۰ ردشده)** + **۱ فایل `androidTest` / ۱ `@Test`**، `:app:compileReleaseKotlin` (**۰ خطا، ۰ هشدار**)، `:app:lintVitalRelease` (**موفق، ۰ خطا**)، `:app:lintDebug` (**۰ خطا، ۷۷ هشدار غیربحرانی**، ۰ هشدار جدید روی فایل‌های فاز ۴۳ شامل `bg_card_sher_yadet_nare.xml`)، `app-debug.apk` (**۵۱٬۴۷۶٬۴۶۲ بایت**)، **۰** مورد `rememberInfiniteTransition` در فایل‌های فاز ۴۳.
+
+## [1.2.0-phase42] — فاز ۴۲ (A و B): حالت راوی اختیاری مافیا (God-Mode)
+
+### افزوده‌شده و اصلاح‌شده
+- **فاز ۴۲A — هسته خالص حالت راوی مافیا:**
+  - پیاده‌سازی `MafiaNarratorModels.kt` و `MafiaNarratorEngine.kt` برای ۵ تا ۱۲ بازیکن (توزیع متوازن پدرخوانده/مافیا/دکتر/کارآگاه/تک‌تیرانداز اختیاری/شهروند، بذر پیش‌فرض `SecureRandom` و بذر قطعی آزمون، عبور خودکار نقش‌های شبانه حذف‌شده، سقف خودنجاتی دکتر، استعلام منفی پدرخوانده برای کارآگاه، قانون خطای شلیک تک‌تیرانداز، تفکیک گزارش صبح عمومی و یادداشت محرمانه راوی، رأی‌گیری روز و تشخیص برنده).
+  - افزودن `MafiaNarratorEngineTest` (**۱۰/۱۰ موفق**) بدون تغییر در `MafiaStateMachine` بدون راوی، `LiveSessionRuntimeController`، Raft یا HPKE.
+- **فاز ۴۲B — داشبورد Noir-Crimson، انتخابگر حالت Pass-and-Play و پل آمار/تورنمنت:**
+  - پیاده‌سازی `MafiaNarratorVisuals.kt` و `MafiaNarratorScreen.kt` (۹ فاز کامل با کشوی نقش‌های `narrator_roles_peek_toggle` و یادداشت محرمانه صبح `narrator_private_notes_toggle` پنهان به‌صورت پیش‌فرض، ادغام معنایی `narrator_detective_result_badge`، شمارنده رأی ۴۸dp+ و بازپخش/خروج).
+  - افزودن `PassAndPlayMafiaNarratorRunner.kt` (پرده حریم خصوصی هر صندلی در پخش نقش + یک پرده تحویل یک‌باره به راوی در ورود به شب ۱ + عبور خودکار در انصراف استعلام کارآگاه + تایمر منطقی گفتگو/دفاعیه)، اتصال به `PassAndPlayModelsAndDealers`، `PassAndPlaySessionController`، `PassAndPlayViewModel`، `PassAndPlayHostScreen` و `AppRoot`.
+  - افزودن انتخابگر حالت مافیا در `PassAndPlaySetupSheet` (پیش‌فرض «بدون راوی (خودکار)»)، نکته راهنمای سریع `"mafia"` در `GameQuickGuideCatalog.kt` و استخراج رکوردهای گروهی (`PASS_AND_PLAY` / `GROUP_SHARED`) در `CompletedMatchRecordExtractor` برای «جام دورهمی».
+  - افزودن `MafiaNarratorUiRobolectricTest` (**۴/۴ موفق** در `360×640dp`, `@Config(sdk = [36])`).
+- **راستی‌آزمایی:** **۱۴۲ فایل `.kt` آزمون واحد/Robolectric / ۶۳۹ متد `@Test` (۶۳۹/۶۳۹ موفق در ۱۴۱ suite XML، ۰ خطا، ۰ ناموفق، ۰ ردشده)** + **۱ فایل `androidTest` / ۱ `@Test`**، `:app:compileReleaseKotlin` (**۰ خطا، ۰ هشدار**)، `:app:lintVitalRelease` (**موفق**)، `:app:lintDebug` (**۰ خطا، ۷۷ هشدار غیربحرانی**، ۰ هشدار جدید روی فایل‌های فاز ۴۲)، `app-debug.apk` (**۴۹٬۱۲۹٬۶۹۳ بایت**)، **۰** مورد `rememberInfiniteTransition` در فایل‌های فاز ۴۲.
+
 ## [1.2.0-phase41] — فاز ۴۱ (A، B و C): بازی چهاردهم «مار و پله» (کاتالوگ ۱۳→۱۴، Pass-and-Play ۱۱→۱۲، Solo-AI ۶→۷)
 
 ### افزوده‌شده و اصلاح‌شده

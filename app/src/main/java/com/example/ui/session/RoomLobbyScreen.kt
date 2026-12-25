@@ -110,6 +110,8 @@ import com.example.game.mafia.MafiaConfig
 import com.example.game.mafia.MafiaConstants
 import com.example.game.mensch.MenschConfig
 import com.example.game.mensch.MenschConstants
+import com.example.game.sheryadetnare.SherYadetNareConstants
+import com.example.game.sheryadetnare.SherYadetNareRulesConfig
 import com.example.game.snakesandladders.SnakesAndLaddersConstants
 import com.example.game.snakesandladders.SnakesAndLaddersRulesConfig
 import com.example.game.spy.SpyConfig
@@ -223,6 +225,10 @@ fun RoomLobbyScreen(
     val snakesConfig = remember(room.settings?.customOptions, selectedGameId) {
         SnakesAndLaddersRulesConfig.fromRawConfigMap(room.settings?.customOptions.orEmpty())
             .getOrElse { SnakesAndLaddersRulesConfig() }
+    }
+    val sherConfig = remember(room.settings?.customOptions, selectedGameId) {
+        SherYadetNareRulesConfig.fromRawConfigMap(room.settings?.customOptions.orEmpty())
+            .getOrElse { SherYadetNareRulesConfig() }
     }
     val mafiaConfig = remember(room.settings?.customOptions, selectedGameId) {
         MafiaConfig.fromRawConfigMap(room.settings?.customOptions.orEmpty())
@@ -616,6 +622,7 @@ fun RoomLobbyScreen(
                             val isYogi = selectedGameId == YogiConstants.GAME_ID
                             val isMensch = selectedGameId == MenschConstants.GAME_ID
                             val isSnakesAndLadders = selectedGameId == SnakesAndLaddersConstants.GAME_ID
+                            val isSherYadetNare = selectedGameId == SherYadetNareConstants.GAME_ID
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 verticalAlignment = Alignment.CenterVertically,
@@ -624,6 +631,7 @@ fun RoomLobbyScreen(
                                 Column(modifier = Modifier.weight(1f)) {
                                     Text(
                                         text = "بازی انتخاب‌شده: ${selectedGameMeta?.titleFa ?: when {
+                                            isSherYadetNare -> "شعر یادت نره"
                                             isSnakesAndLadders -> "مار و پله"
                                             isMensch -> "منچ"
                                             isYogi -> "یوگی"
@@ -641,6 +649,15 @@ fun RoomLobbyScreen(
                                         style = MaterialTheme.typography.titleMedium
                                     )
                                     when {
+                                        isSherYadetNare -> {
+                                            val hintsText = "${PersianDigits.format(sherConfig.hintsPerPlayer)} راهنما"
+                                            Text(
+                                                text = "حالت «${sherConfig.mode.labelFa}» • ${PersianDigits.format(sherConfig.roundsPerPlayer)} دور • ${PersianDigits.format(sherConfig.turnDurationSec)} ثانیه • $hintsText",
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                modifier = Modifier.testTag("lobby_sher_yadet_nare_summary")
+                                            )
+                                        }
                                         isSnakesAndLadders -> {
                                             val extraSixText = if (snakesConfig.extraTurnOnSix) "تاس جایزه با ۶" else "تک‌تاس"
                                             Text(
@@ -861,7 +878,7 @@ fun RoomLobbyScreen(
                                         }
                                     }
                                 }
-                                if (!isSnakesAndLadders) {
+                                if (!isSnakesAndLadders && !isSherYadetNare) {
                                     FilledTonalButton(
                                         onClick = onOpenGameSettings,
                                         enabled = canEditSettings,

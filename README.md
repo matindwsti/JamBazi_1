@@ -1,12 +1,12 @@
 # جمع‌بازی (JamBazi) — v1.2.0
 
-**جمع‌بازی** یک اپلیکیشن تمام‌فارسی (RTL) و **۱۰۰٪ آفلاین** برای بازی‌های دورهمی و گروهی روی اندروید است. بدون نیاز به اینترنت، سرور ابری یا حساب کاربری، دوستان می‌توانند از طریق **Wi-Fi محلی، هات‌اسپات موبایل** یا **بلوتوث RFCOMM** اتاق بسازند (۲ تا ۱۲ بازیکن) و به‌صورت امن بازی کنند، یا در **۷ بازی دارای هوش مصنوعی** به‌صورت تک‌نفره با ربات آفلاین رقابت کنند.
+**جمع‌بازی** یک اپلیکیشن تمام‌فارسی (RTL) و **۱۰۰٪ آفلاین** برای بازی‌های دورهمی و گروهی روی اندروید است. بدون نیاز به اینترنت، سرور ابری یا حساب کاربری، دوستان می‌توانند از طریق **Wi-Fi محلی، هات‌اسپات موبایل** یا **بلوتوث RFCOMM** اتاق بسازند (۲ تا ۱۲ بازیکن) و به‌صورت امن بازی کنند، یا در **۸ بازی دارای هوش مصنوعی** به‌صورت تک‌نفره با ربات آفلاین رقابت کنند.
 
 ---
 
-## کاتالوگ ۱۴ بازی ثبت‌شده (`DefaultGameRegistry`)
+## کاتالوگ ۱۵ بازی ثبت‌شده (`DefaultGameRegistry`)
 
-### بازی‌های دارای هوش مصنوعی آفلاین (تک‌نفره و ربات لابی — ۷ بازی)
+### بازی‌های دارای هوش مصنوعی آفلاین (تک‌نفره و ربات لابی — ۸ بازی)
 1. **حکم** (`hokm`) — ۲ تا ۴ نفره (تیمی یا تک‌نفره، انتخاب حکم و ربات هوشمند)
 2. **منچ** (`mensch`) — ۲ تا ۴ نفره (تاس‌ریختن و حرکت مهره‌ها روی تخته با ربات)
 3. **چهاربرگ / پاسور** (`chahar_barg`) — ۲، ۳ یا ۴ نفره (کلاسیک ۶۲، رقابتی ۱۰۴ و روباز، سور و جمع ۱۱)
@@ -14,28 +14,29 @@
 5. **اونو** (`uno`) — ۲ تا ۱۰ نفره (تک‌نفره ۲ تا ۴ نفره با ربات، ۵ حالت کلاسیک، پارتی، Flip، No Mercy و All Wild)
 6. **نقطه و خط** (`dots_and_boxes`) — ۲ تا ۶ نفره (تک‌نفره ۲ تا ۴ نفره با ربات، صفحات ۴×۴ تا ۸×۸ و جایزه بستن خانه)
 7. **مار و پله** (`snakes_and_ladders`) — ۲ تا ۴ نفره (صفحه ۱۰×۱۰ مارپیچی با حالت‌های کلاسیک و چالشی دورهمی، ۸ خانه ویژه و ربات ۳ سطحی)
+8. **شعر یادت نره** (`sher_yadet_nare`) — ۲ تا ۱۰ نفره (تک‌نفره با ۱ تا ۳ ربات ۳ سطحی؛ ۱۵۰ بیت و ضرب‌المثل منظوم کلاسیک فارسی، ۲ حالت چندگزینه‌ای و خوانش دورهمی)
 
 ### بازی‌های چندنفره انسانی (فعلاً بدون ربات — ۷ بازی)
-8. **اسم فامیل** (`esm_famil`) — ستون‌های سفارشی، دکمه استاپ هم‌زمان، تایمر منطقی و داوری امتیاز
-9. **جاسوس** (`spy`) — ۳۲ مکان فارسی + حالت‌های کلاسیک، کلانتر، جاسوس کور و مستر وایت
-10. **کدنیمز** (`codenames`) — حالت تیمی کلاسیک و همکاری دوئت با بیش از ۲۲۰ واژه فارسی
-11. **خفاشی / Biss 20** (`khafashi`) — بازی حافظه و تمرکز با قوانین انباشته‌شونده
-12. **یوگی** (`yogi`) — ۵۴ کارت حرکتی مصور با طراحی برداری اختصاصی و داوری خطا
-13. **مافیا بدون راوی** (`mafia`) — ۵ تا ۱۲ نفره با نقش‌ها و اقدامات شبانه هم‌اندازه مهروموم‌شده با HPKE، گزارش‌های محرمانه کارآگاه و اجرای خودکار مراحل راوی
-14. **پانتومیم** (`pantomime`) — ۴ تا ۱۲ نفره تیمی (۲ تا ۴ تیم)، ۲۴۰ عبارت فارسی یکتا در ۸ دسته و ۳ سطح امتیازی (۱/۲/۳ امتیاز با تایمر هوشمند ۶۰/۹۰/۱۲۰ ثانیه)
+9. **اسم فامیل** (`esm_famil`) — ستون‌های سفارشی، دکمه استاپ هم‌زمان، تایمر منطقی و داوری امتیاز
+10. **جاسوس** (`spy`) — ۳۲ مکان فارسی + حالت‌های کلاسیک، کلانتر، جاسوس کور و مستر وایت
+11. **کدنیمز** (`codenames`) — حالت تیمی کلاسیک و همکاری دوئت با بیش از ۲۲۰ واژه فارسی
+12. **خفاشی / Biss 20** (`khafashi`) — بازی حافظه و تمرکز با قوانین انباشته‌شونده
+13. **یوگی** (`yogi`) — ۵۴ کارت حرکتی مصور با طراحی برداری اختصاصی و داوری خطا
+14. **مافیا بدون راوی** (`mafia`) — ۵ تا ۱۲ نفره با نقش‌ها و اقدامات شبانه هم‌اندازه مهروموم‌شده با HPKE، گزارش‌های محرمانه کارآگاه و اجرای خودکار مراحل راوی
+15. **پانتومیم** (`pantomime`) — ۴ تا ۱۲ نفره تیمی (۲ تا ۴ تیم)، ۲۴۰ عبارت فارسی یکتا در ۸ دسته و ۳ سطح امتیازی (۱/۲/۳ امتیاز با تایمر هوشمند ۶۰/۹۰/۱۲۰ ثانیه)
 
 ---
 
 ## تجربه تک‌نفره، دورهمی تک‌گوشی و رابط کاربری (فازهای ۲۷ تا ۳۱)
 
-- **صفحه اصلی و لابی بازطراحی‌شده (فاز ۲۸):** شبکه ۲×۲ بالای صفحه (`HomeScreen`)، کاتالوگ ۲×۲ به ترتیب محبوبیت ۱۴ بازی، لابی ارتقایافته (`RoomLobbyScreen` با تفکیک کارت انتخاب بازی از کارت خلاصه بازی برای دیدپذیری در صفحه‌های فشرده) و **کد QR دعوت آفلاین ISO/IEC 18004** (نسخه‌های ۱ تا ۱۰، EC-M) بدون هیچ وابستگی خارجی (`RoomInviteQrCode`).
-- **دورهمی تک‌گوشی آفلاین — Pass-and-Play (فازهای ۲۹، ۳۷C، ۴۰B و ۴۱B):** بازی روی یک گوشی برای **۱۲ بازی** (`منچ`، `نقطه و خط`، `مافیا`، `جاسوس`، `خفاشی`، `یوگی`، `کدنیمز`، `اونو`، `هفت خبیث`، `چهاربرگ`، `پانتومیم` و `مار و پله`) با بازاستفاده از ماشین‌های وضعیت و صفحات واقعی، سپر حفظ حریم خصوصی فوری مبتنی بر HPKE درون‌حافظه‌ای (پاک‌سازی کلید/نمک هنگام خروج) و محدودیت دقیق ۲ یا ۴ نفره برای چهاربرگ.
-- **هوش مصنوعی با ۳ سطح دشواری و شخصی‌سازی زنده (فاز ۳۱ و ۴۱A/41B):** انتخاب قطعی `BotDifficulty` (`آسان` / `متوسط` / `حرفه‌ای`) روی هر ۷ بازی ربات‌دار، همراه با شیت سریع `InGameQuickSettingsSheet` (سرعت، سطح هوش مصنوعی، `TableThemeOverride`، `GlobalCardBackTheme`، `largeCardMode`، صدا و لرزش) در گیم‌پلی، Pass-and-Play، انتخابگر تک‌نفره (`SoloAiGamePickerDialog`) و لابی.
+- **صفحه اصلی و لابی بازطراحی‌شده (فاز ۲۸):** شبکه ۲×۲ بالای صفحه (`HomeScreen`)، کاتالوگ ۲×۲ به ترتیب محبوبیت ۱۵ بازی، لابی ارتقایافته (`RoomLobbyScreen` با تفکیک کارت انتخاب بازی از کارت خلاصه بازی و شبکه `chunked(4)` ۱۵ بازی) و **کد QR دعوت آفلاین ISO/IEC 18004** (نسخه‌های ۱ تا ۱۰، EC-M) بدون هیچ وابستگی خارجی (`RoomInviteQrCode`).
+- **دورهمی تک‌گوشی آفلاین — Pass-and-Play (فازهای ۲۹، ۳۷C، ۴۰B، ۴۱B و ۴۳B):** بازی روی یک گوشی برای **۱۳ بازی** (`منچ`، `نقطه و خط`، `مافیا`، `جاسوس`، `خفاشی`، `یوگی`، `کدنیمز`، `اونو`، `هفت خبیث`، `چهاربرگ`، `پانتومیم`، `مار و پله` و `شعر یادت نره`) با بازاستفاده از ماشین‌های وضعیت و صفحات واقعی، سپر حفظ حریم خصوصی فوری مبتنی بر HPKE درون‌حافظه‌ای (پاک‌سازی کلید/نمک هنگام خروج) و محدودیت دقیق ۲ یا ۴ نفره برای چهاربرگ.
+- **هوش مصنوعی با ۳ سطح دشواری و شخصی‌سازی زنده (فازهای ۳۱، ۴۱A/41B و ۴۳A/43B):** انتخاب قطعی `BotDifficulty` (`آسان` / `متوسط` / `حرفه‌ای`) روی هر ۸ بازی ربات‌دار، همراه با شیت سریع `InGameQuickSettingsSheet` (سرعت، سطح هوش مصنوعی، `TableThemeOverride`، `GlobalCardBackTheme`، `largeCardMode`، صدا و لرزش) در گیم‌پلی، Pass-and-Play، انتخابگر تک‌نفره (`SoloAiGamePickerDialog`) و لابی.
 - **بازطراحی بصری Canvas و بهبود تجربه بازی (فازهای ۲۷ و ۳۰):** رفع تراز لمس RTL در منچ، وسط‌چین LTR کارت‌های میز حکم، ریتم خوانای ربات‌های کارتی و نگهداشت کارت آخر (`PostMatchFinalCardHoldOverlay`)، به همراه طراحی برداری `Compose Canvas` برای اونو، منچ، اسم فامیل، کدنیمز، یوگی و خفاشی.
 
 - **پروفایل آفلاین بازیکن، آمار و دستاوردها (فاز ۳۴A):** نگهداری تاریخچه یکپارچه (تک‌نفره با ربات، شبکه محلی و Pass-and-Play) تا ۲۰۰ رکورد اخیر به‌همراه شمارنده‌های مادام‌العمر در DataStore (`PlayerStatsAndAchievements.kt` و `PlayerProfileAndStatsScreen.kt`) بدون هیچ تغییر در طرح Room.
 - **ممیزی آماری و تنظیم هوش مصنوعی (فاز ۳۴B):** رفع انتقال زنجیره برد در مرز حذف رکورد ۲۰۰ام، رفع باگ قطعیت میان-JVM در `UnoBotAi`، تنظیم تاکتیکی هر ۶ موتور ربات پیشین و افزودن آزمون آماری `BotDifficultyStatisticalBenchmarkTest` (**۲٬۱۶۰ مسابقه واقعی** جابه‌جایی صندلی، **۰ حرکت غیرقانونی**).
-- **آموزش سریع تصویری ۱۴ بازی (فازهای ۳۵A، ۴۰B و ۴۱B):** شیت تعاملی و گام‌به‌گام «آموزش سریع بازی» (`GameQuickGuideCatalog.kt` و `GameQuickGuideSheet.kt`) برای هر ۱۴ بازی با نمودار برداری `Compose Canvas`، مثال واقعی، نکته حرفه‌ای و آزمونک تک‌سؤالی — قابل دسترسی در لابی، صفحه جزئیات بازی، Pass-and-Play و داخل مسابقه بدون خروج از بازی.
+- **آموزش سریع تصویری ۱۵ بازی (فازهای ۳۵A، ۴۰B، ۴۱B و ۴۳B):** شیت تعاملی و گام‌به‌گام «آموزش سریع بازی» (`GameQuickGuideCatalog.kt` و `GameQuickGuideSheet.kt`) برای هر ۱۵ بازی با نمودار برداری `Compose Canvas`، مثال واقعی، نکته حرفه‌ای و آزمونک تک‌سؤالی — قابل دسترسی در لابی، صفحه جزئیات بازی، Pass-and-Play و داخل مسابقه بدون خروج از بازی.
 - **ابزار هوشمند دورهمی (فاز ۳۵B):** مدیریت جمع‌های ذخیره‌شده (تا ۱۲ جمع در DataStore JSON بدون تغییر Room)، پیشنهاد تصادفی «چه بازی‌ای بکنیم؟» بر اساس تعداد نفرات و حالت اجرا، قرعه‌کشی شروع‌کننده، بُر زدن ترتیب نوبت و تیم‌بندی متوازن ۲ تا ۴ تیم (`PartyOrganizerModels.kt` و `PartyOrganizerSheet.kt`) متصل به صفحه خانه و `PassAndPlaySetupSheet`.
 - **ممیزی امنیت، ضدنشت و سخت‌سازی فریم‌بندی شبکه (فاز ۳۶A):** اعتبارسنجی دقیق کلیدهای بسته‌بندی نقش و پاکت خالی در مافیا و جاسوس، صفرسازی بایت‌های `salt` پس از پاک‌سازی رازها، قفل فوری سپر حریم خصوصی در Pass-and-Play و گاردهای طول/UTF-8 سخت‌گیرانه روی کدگذارهای `RaftRpcBinaryCodec`، `TransportWirePacketCodec`، `SecureFrameCodec`، `EncryptedSessionMessageCodec`، `LanDiscoveryPacketCodec`، `CompactJoinCode`، `RoomInviteQrPayload` و `GameBinaryReader`.
 - **راستی‌آزمایی واقعی R8 با پرچم اختیاری (فاز ۳۶B):** افزودن `-Pjambazi.enableMinify=true` (پیش‌فرض `false`) در `app/build.gradle.kts`، حذف `-dontwarn com.google.crypto.tink.**` غیرضروری و تکمیل قواعد `enum` (شامل `RaftLogEntryType`) در `app/proguard-rules.pro` با اجرای موفق `:app:minifyReleaseWithR8` (بدون `missing_rules.txt`).
@@ -51,6 +52,13 @@
   - **فاز ۴۱A:** موتور خالص کاتلین (`SnakesAndLaddersStateMachine`، `SnakesAndLaddersBoard` با هندسه مارپیچی ۱۰×۱۰، ۸ پله، ۸ مار و ۸ خانه ویژه مجزا در حالت چالشی دورهمی: سپر ضد مار، تاس جایزه، جابه‌جایی تاکتیکی، توقف یک نوبت)، حالت‌های `CLASSIC` و `PARTY_CHALLENGE`، قوانین پایان `BOUNCE_BACK` / `EXACT_STAY`، سوختن نوبت با سه ۶ پیاپی، ربات ۳ سطحی قطعی `SnakesAndLaddersBot` و کدک باینری سخت‌گیرانه `JBSL`.
   - **فاز ۴۱B:** کارت برداری اختصاصی `bg_card_snakes_and_ladders.xml`، پس‌زمینه رومیزی، راهنمای سریع، صفحه تخته ۱۰×۱۰ قفل‌شده LTR با `Compose Canvas` (`SnakesAndLaddersVisuals`، `SnakesAndLaddersGameplayScreen` با بنر شناور `zIndex(8f)` و پنجره جابه‌جایی تاکتیکی)، `SoloSnakesAndLaddersSetupDialog`، `PassAndPlaySnakesAndLaddersRunner` و اتصال به «جام دورهمی» و ثبت آمار.
   - **فاز ۴۱C:** اتصال کامل LAN (`LiveSessionRuntimeController`، `SessionSnapshotBuilder`، `JamBaziSessionManager`، `SessionViewModel`، `AppRoot` و خلاصه فارسی `RoomLobbyScreen`) به‌همراه آزمون یکپارچه TCP واقعی (`SnakesAndLaddersLanSessionTest`).
+- **حالت راوی اختیاری مافیا — God-Mode (فازهای ۴۲A و ۴۲B):**
+  - **فاز ۴۲A:** موتور خالص کاتلین `MafiaNarratorModels` و `MafiaNarratorEngine` (۵ تا ۱۲ نفر، توزیع متوازن پدرخوانده/مافیا/دکتر/کارآگاه/تک‌تیرانداز اختیاری/شهروند، بذر پیش‌فرض `SecureRandom` و بذر قطعی آزمون، عبور خودکار نقش‌های شبانه حذف‌شده، سقف خودنجاتی دکتر، استعلام منفی پدرخوانده برای کارآگاه، قانون خطای شلیک تک‌تیرانداز، تفکیک گزارش صبح عمومی و یادداشت محرمانه راوی، رأی‌گیری روز و تشخیص برنده).
+  - **فاز ۴۲B:** داشبورد ۹ مرحله‌ای Noir-Crimson (`MafiaNarratorVisuals`، `MafiaNarratorScreen`) با کشوی نقش‌ها و یادداشت‌های محرمانه صبح پنهان به‌صورت پیش‌فرض، رانر `PassAndPlayMafiaNarratorRunner` (پرده حریم خصوصی هر صندلی در پخش نقش + یک پرده تحویل یک‌باره به راوی + تایمر منطقی گفتگو/دفاعیه)، انتخابگر حالت در `PassAndPlaySetupSheet` (پیش‌فرض «بدون راوی (خودکار)»)، به‌روزرسانی نکته راهنمای سریع و پل آمار/«جام دورهمی» در `CompletedMatchRecordExtractor`.
+- **بازی پانزدهم «شعر یادت نره» (`sher_yadet_nare` — فازهای ۴۳A، ۴۳B و ۴۳C):**
+  - **فاز ۴۳A:** موتور خالص کاتلین (`SherYadetNareStateMachine`، `SherYadetNareGamePlugin`)، **۱۵۰ بیت و ضرب‌المثل منظوم کلاسیک فارسی بدون کپی‌رایت** (`PersianPoetryBank`: ۵ مجموعه × ۳ سطح دشواری × ۱۰ بیت)، دو حالت `MISSING_WORD_CHOICE` (۳۰ ثانیه، راهنمای حذف دو گزینه، پاداش +۵ رگه برد) و `PARTY_RECITE` (۴۵ ثانیه، راهنمای سرنخ و امتیازدهی داور)، ربات ۳ سطحی `SherYadetNareBot` و کدک باینری سخت‌گیرانه `JBSY`.
+  - **فاز ۴۳B:** کارت برداری `bg_card_sher_yadet_nare.xml`، پس‌زمینه تذهیب `ILLUMINATED_POETRY_DIVAN`، راهنمای سریع ۱۵ بازی، رابط گیم‌پلی فارسی RTL (`SherYadetNareVisuals`، `SherYadetNareGameplayScreen`)، `SoloSherYadetNareSetupDialog`، `PassAndPlaySherYadetNareRunner` و ثبت بازی #۱۵ در `DefaultGameRegistry`، #۸ در `SOLO_AI_GAME_OPTIONS` و #۱۳ در `PASS_AND_PLAY_GAME_SPECS` همراه با اتصال به «جام دورهمی» و ثبت آمار.
+  - **فاز ۴۳C:** اتصال کامل LAN و تایمر همگام (`LiveSessionRuntimeController`، `SessionSnapshotBuilder`، `SessionTimerCoordinator` با `SyncedTimerKeys.SHER_YADET_NARE_TURN` و انقضای رهبرمحور `SherYadetNareCommand.ExpireTurnTimer`، `JamBaziSessionManager`، `SessionViewModel`، `AppRoot` و `RoomLobbyScreen` با خلاصه `lobby_sher_yadet_nare_summary` و شبکه `chunked(4)`) به‌همراه آزمون TCP دو گره‌ای `SherYadetNareLanSessionTest`.
 
 ---
 
@@ -65,8 +73,8 @@
   - `snapshot/SessionSnapshotBuilder.kt`: ساخت خالص و بدون اثر جانبی `LiveSessionUiSnapshot`
   - `social/SessionSocialManager.kt`: مدیریت actor-confined چت، واکنش‌ها، کل‌کل‌های رومیزی و انقضای TTL
   - `games/SessionBotCoordinator.kt`: زمان‌بندی نوبت ربات، کول‌داون ایموت ربات و حذف قدیمی‌ترین کلیدهای تکراری با سقف FIFO ۱۲۸
-  - `games/SessionGameCommandHandler.kt`: اعتبارسنجی، تولید `ActionId` و رمزگذاری باینری فرمان‌های ۱۲ بازی (شامل ۷ فرمان اختصاصی «مافیا بدون راوی»)
-  - `runtime/SessionTimerCoordinator.kt`: محاسبه تایمرهای همگام‌شده (از جمله `SyncedTimerKeys.MAFIA_PHASE`) و انقضای تایمرهای منطقی رهبر
+  - `games/SessionGameCommandHandler.kt`: اعتبارسنجی، تولید `ActionId` و رمزگذاری باینری فرمان‌های ۱۵ بازی (شامل ۷ فرمان اختصاصی «مافیا بدون راوی» و فرمان‌های `sher_yadet_nare`)
+  - `runtime/SessionTimerCoordinator.kt`: محاسبه تایمرهای همگام‌شده (از جمله `SyncedTimerKeys.MAFIA_PHASE`، `SyncedTimerKeys.PANTOMIME_TURN` و `SyncedTimerKeys.SHER_YADET_NARE_TURN`) و انقضای تایمرهای منطقی رهبر
   - `games/lifecycle/CardGameBotPacing.kt` و **۹ درایور چرخه حیات بازی** (`DotsAndBoxes`, `Mensch`, `Uno`, `HaftKhabis`, `ChaharBarg`, `Hokm`, `Spy`, `Codenames`, `Mafia`)
   - سخت‌سازی هم‌زمانی `shutdown()` / `onActor()`، سقف FIFO ۲۵۶ برای `seenSocialEventIds` و مدیریت ایمن `CancellationException` در `leaveRoomGracefully()`
 - **ارتقای بصری مشترک میز بازی (فاز ۲۶ — `ui/components/GameTableVisuals.kt`):**
@@ -82,8 +90,8 @@
 
 ## وضعیت آزمون‌ها، ساخت و CI
 
-- مجموعه آزمون فعلی مخزن: **۱۴۰ فایل `.kt` تست واحد/Robolectric** (**۶۲۵** متد `@Test`؛ اجرای کامل **۶۲۵/۶۲۵ موفق** در **۱۳۹ suite XML**، ۰ خطا، ۰ ناموفق، ۰ ردشده) + **۱ فایل `androidTest`** (**۱** متد `@Test`).
-- کامپایل Release (`:app:compileReleaseKotlin`): **۰ خطا، ۰ هشدار**؛ Lint دیباگ (`:app:lintDebug`): **۰ خطا، ۷۷ هشدار غیربحرانی** (بدون هیچ هشدار جدید در فاز ۴۱)؛ `lintVitalRelease`: **موفق (۰ خطا)**؛ خروجی `app-debug.apk`: **۵۱٬۸۰۲٬۰۴۵ بایت**؛ اجرای اختیاری R8 (`-Pjambazi.enableMinify=true`): **موفق** (تک‌DEX `classes.dex` = **۸٬۷۰۲٬۷۹۲ بایت**، `mapping.prt` = **۹٬۵۹۱٬۹۹۸ بایت**، بدون `missing_rules.txt`).
+- مجموعه آزمون فعلی مخزن: **۱۴۵ فایل `.kt` تست واحد/Robolectric** (**۶۵۱** متد `@Test`؛ اجرای کامل **۶۵۱/۶۵۱ موفق** در **۱۴۴ suite XML**، ۰ خطا، ۰ ناموفق، ۰ ردشده) + **۱ فایل `androidTest`** (**۱** متد `@Test`).
+- کامپایل Release (`:app:compileReleaseKotlin`): **۰ خطا، ۰ هشدار**؛ Lint دیباگ (`:app:lintDebug`): **۰ خطا، ۷۷ هشدار غیربحرانی** (بدون هیچ هشدار جدید در فاز ۴۳)؛ `lintVitalRelease`: **موفق (۰ خطا)**؛ خروجی `app-debug.apk`: **۵۱٬۴۷۶٬۴۶۲ بایت**؛ اجرای اختیاری R8 (`-Pjambazi.enableMinify=true`): **موفق** (تک‌DEX `classes.dex` = **۸٬۷۰۲٬۷۹۲ بایت**، `mapping.prt` = **۹٬۵۹۱٬۹۹۸ بایت**، بدون `missing_rules.txt`).
 - پایپ‌لاین GitHub Actions (`.github/workflows/android-ci.yml`) اجرا می‌کند:
   - `./gradlew :app:testDebugUnitTest :app:assembleDebug :app:lintDebug --console=plain`
   - بررسی بدون امضای Release (`:app:compileReleaseKotlin :app:compileReleaseJavaWithJavac :app:mergeDexRelease :app:lintVitalRelease`) و ساخت امضاشده (`:app:assembleRelease :app:bundleRelease`) تنها هنگام وجود سکرت‌های `KEYSTORE_BASE64`، `STORE_PASSWORD` و `KEY_PASSWORD` (`keyAlias = "upload"`).

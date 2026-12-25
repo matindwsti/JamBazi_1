@@ -22,6 +22,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.automirrored.filled.MenuBook
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.AutoStories
 import androidx.compose.material.icons.filled.BookmarkAdd
 import androidx.compose.material.icons.filled.Casino
 import androidx.compose.material.icons.filled.GridOn
@@ -44,6 +45,7 @@ import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -51,6 +53,7 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.minimumInteractiveComponentSize
@@ -82,8 +85,13 @@ import com.example.game.dotsandboxes.DotsAndBoxesConstants
 import com.example.game.haftkhabis.HaftKhabisConstants
 import com.example.game.khafashi.KhafashiConstants
 import com.example.game.mafia.MafiaConstants
+import com.example.game.mafia.narrator.MafiaNarratorConfig
+import com.example.game.mafia.narrator.MafiaNarratorConstants
 import com.example.game.mensch.MenschConstants
 import com.example.game.pantomime.PantomimeConstants
+import com.example.game.sheryadetnare.SherYadetNareConstants
+import com.example.game.sheryadetnare.SherYadetNareMode
+import com.example.game.sheryadetnare.SherYadetNareRulesConfig
 import com.example.game.snakesandladders.SnakesAndLaddersConstants
 import com.example.game.spy.SpyConstants
 import com.example.game.uno.UnoConstants
@@ -229,6 +237,12 @@ val PASS_AND_PLAY_GAME_OPTIONS: List<PassAndPlayGameOption> = listOf(
         mode = PassAndPlayMode.TABLETOP_TURN_BASED,
         descriptionFa = "صفحه ۱۰×۱۰ کلاسیک و چالشی با پله‌های طلایی، مارها و تاس نوبتی",
         icon = Icons.Filled.Route
+    ),
+    buildPassAndPlayOption(
+        gameId = SherYadetNareConstants.GAME_ID,
+        mode = PassAndPlayMode.TABLETOP_TURN_BASED,
+        descriptionFa = "دورهمی تکمیل و خواندن ابیات جاودان حافظ، سعدی، مولوی، فردوسی و خیام",
+        icon = Icons.Filled.AutoStories
     )
 )
 
@@ -454,7 +468,9 @@ fun PassAndPlaySetupSheet(
     onOpenQuickSettings: (() -> Unit)? = null,
     savedRosters: List<SavedPartyRoster> = emptyList(),
     onSaveRoster: ((name: String, playerNames: List<String>) -> Unit)? = null,
-    initialSeed: Long? = null
+    initialSeed: Long? = null,
+    onStartMafiaNarratorMatch: ((playerNames: List<String>, narratorName: String, config: MafiaNarratorConfig) -> Unit)? = null,
+    onStartSherYadetNareMatch: ((playerNames: List<String>, config: SherYadetNareRulesConfig) -> Unit)? = null
 ) {
     val option = remember(gameId) {
         PASS_AND_PLAY_GAME_OPTIONS.firstOrNull { it.gameId == gameId }
@@ -468,6 +484,15 @@ fun PassAndPlaySetupSheet(
             }
         }
     }
+    var useMafiaNarratorMode by remember(option.gameId) { mutableStateOf(false) }
+    var narratorName by remember(option.gameId) { mutableStateOf("راوی") }
+    var includeGodfather by remember(option.gameId) { mutableStateOf(true) }
+    var includeSniper by remember(option.gameId) {
+        mutableStateOf(option.defaultPlayers >= MafiaNarratorConstants.RECOMMENDED_SNIPER_PLAYERS)
+    }
+    var revealEliminatedRole by remember(option.gameId) { mutableStateOf(false) }
+    var selectedSherMode by remember(option.gameId) { mutableStateOf(SherYadetNareMode.MISSING_WORD_CHOICE) }
+    var sherRoundsPerPlayer by remember(option.gameId) { mutableIntStateOf(SherYadetNareConstants.DEFAULT_ROUNDS_PER_PLAYER) }
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     var showQuickGuide by remember(option.gameId) { mutableStateOf(false) }
     var showSaveRosterDialog by remember(option.gameId) { mutableStateOf(false) }
@@ -548,6 +573,183 @@ fun PassAndPlaySetupSheet(
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSecondaryContainer
                     )
+                }
+            }
+
+            if (option.gameId == SherYadetNareConstants.GAME_ID) {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        text = "حالت اجرای شعر یادت نره",
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Bold
+                    )
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        FilterChip(
+                            selected = selectedSherMode == SherYadetNareMode.MISSING_WORD_CHOICE,
+                            onClick = { selectedSherMode = SherYadetNareMode.MISSING_WORD_CHOICE },
+                            label = { Text(SherYadetNareMode.MISSING_WORD_CHOICE.labelFa, maxLines = 1) },
+                            modifier = Modifier
+                                .heightIn(min = 48.dp)
+                                .testTag("sher_mode_choice_chip")
+                        )
+                        FilterChip(
+                            selected = selectedSherMode == SherYadetNareMode.PARTY_RECITE,
+                            onClick = { selectedSherMode = SherYadetNareMode.PARTY_RECITE },
+                            label = { Text(SherYadetNareMode.PARTY_RECITE.labelFa, maxLines = 1) },
+                            modifier = Modifier
+                                .heightIn(min = 48.dp)
+                                .testTag("sher_mode_recite_chip")
+                        )
+                    }
+                    Text(
+                        text = "تعداد دور برای هر بازیکن",
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.Bold
+                    )
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        for (rounds in SherYadetNareConstants.MIN_ROUNDS_PER_PLAYER..SherYadetNareConstants.MAX_ROUNDS_PER_PLAYER) {
+                            FilterChip(
+                                selected = sherRoundsPerPlayer == rounds,
+                                onClick = { sherRoundsPerPlayer = rounds },
+                                label = { Text("${PersianDigits.format(rounds)} دور", maxLines = 1) },
+                                modifier = Modifier
+                                    .heightIn(min = 48.dp)
+                                    .testTag("sher_rounds_${rounds}_chip")
+                            )
+                        }
+                    }
+                }
+            }
+
+            if (option.gameId == MafiaConstants.GAME_ID) {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        text = "حالت اجرای مافیا",
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Bold
+                    )
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        FilterChip(
+                            selected = !useMafiaNarratorMode,
+                            onClick = { useMafiaNarratorMode = false },
+                            label = { Text("بدون راوی (خودکار)", maxLines = 1) },
+                            modifier = Modifier
+                                .heightIn(min = 48.dp)
+                                .testTag("mafia_mode_narratorless_chip")
+                        )
+                        FilterChip(
+                            selected = useMafiaNarratorMode,
+                            onClick = { useMafiaNarratorMode = true },
+                            label = { Text("با راوی (دستیار گاد)", maxLines = 1) },
+                            modifier = Modifier
+                                .heightIn(min = 48.dp)
+                                .testTag("mafia_mode_narrator_chip")
+                        )
+                    }
+
+                    if (useMafiaNarratorMode) {
+                        Surface(
+                            shape = MaterialTheme.shapes.large,
+                            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+                        ) {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(14.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Text(
+                                    text = "تنظیمات راوی",
+                                    style = MaterialTheme.typography.labelLarge,
+                                    fontWeight = FontWeight.Bold
+                                )
+                                OutlinedTextField(
+                                    value = narratorName,
+                                    onValueChange = { if (it.length <= 24) narratorName = it },
+                                    singleLine = true,
+                                    label = { Text("نام راوی (اختیاری)") },
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .testTag("mafia_narrator_name_input")
+                                )
+                                val godfatherAllowed = playerCount >= MafiaNarratorConstants.MIN_GODFATHER_PLAYERS
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .heightIn(min = 48.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.SpaceBetween
+                                ) {
+                                    Text(
+                                        text = if (godfatherAllowed) "پدرخوانده" else "پدرخوانده (از ۶ نفر)",
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = if (godfatherAllowed) {
+                                            MaterialTheme.colorScheme.onSurface
+                                        } else {
+                                            MaterialTheme.colorScheme.onSurfaceVariant
+                                        }
+                                    )
+                                    Switch(
+                                        checked = godfatherAllowed && includeGodfather,
+                                        onCheckedChange = { includeGodfather = it },
+                                        enabled = godfatherAllowed,
+                                        modifier = Modifier.testTag("mafia_narrator_toggle_godfather")
+                                    )
+                                }
+                                val sniperAllowed = playerCount >= MafiaNarratorConstants.MIN_SNIPER_PLAYERS
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .heightIn(min = 48.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.SpaceBetween
+                                ) {
+                                    Text(
+                                        text = if (sniperAllowed) "تک‌تیرانداز" else "تک‌تیرانداز (از ۷ نفر)",
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = if (sniperAllowed) {
+                                            MaterialTheme.colorScheme.onSurface
+                                        } else {
+                                            MaterialTheme.colorScheme.onSurfaceVariant
+                                        }
+                                    )
+                                    Switch(
+                                        checked = sniperAllowed && includeSniper,
+                                        onCheckedChange = { includeSniper = it },
+                                        enabled = sniperAllowed,
+                                        modifier = Modifier.testTag("mafia_narrator_toggle_sniper")
+                                    )
+                                }
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .heightIn(min = 48.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.SpaceBetween
+                                ) {
+                                    Text(
+                                        text = "افشای نقش پس از خروج",
+                                        style = MaterialTheme.typography.bodyMedium
+                                    )
+                                    Switch(
+                                        checked = revealEliminatedRole,
+                                        onCheckedChange = { revealEliminatedRole = it },
+                                        modifier = Modifier.testTag("mafia_narrator_toggle_reveal_role")
+                                    )
+                                }
+                            }
+                        }
+                    }
                 }
             }
 
@@ -848,7 +1050,34 @@ fun PassAndPlaySetupSheet(
                                     "بازیکن ${PersianDigits.format(idx + 1)}"
                                 }
                             }
-                            onStartPassAndPlayMatch(option.gameId, sanitizedNames)
+                            if (option.gameId == MafiaConstants.GAME_ID &&
+                                useMafiaNarratorMode &&
+                                onStartMafiaNarratorMatch != null
+                            ) {
+                                val resolvedConfig = MafiaNarratorConfig(
+                                    includeGodfather = includeGodfather && playerCount >= MafiaNarratorConstants.MIN_GODFATHER_PLAYERS,
+                                    includeSniper = includeSniper && playerCount >= MafiaNarratorConstants.MIN_SNIPER_PLAYERS,
+                                    revealEliminatedRoleOnExit = revealEliminatedRole
+                                )
+                                onStartMafiaNarratorMatch(
+                                    sanitizedNames,
+                                    narratorName.trim().ifEmpty { "راوی" },
+                                    resolvedConfig
+                                )
+                            } else if (option.gameId == SherYadetNareConstants.GAME_ID &&
+                                onStartSherYadetNareMatch != null
+                            ) {
+                                onStartSherYadetNareMatch(
+                                    sanitizedNames,
+                                    SherYadetNareRulesConfig(
+                                        mode = selectedSherMode,
+                                        roundsPerPlayer = sherRoundsPerPlayer,
+                                        turnDurationSec = selectedSherMode.defaultTurnDurationSec
+                                    )
+                                )
+                            } else {
+                                onStartPassAndPlayMatch(option.gameId, sanitizedNames)
+                            }
                         },
                         modifier = Modifier
                             .weight(1f)

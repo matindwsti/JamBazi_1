@@ -21,6 +21,7 @@ import com.example.game.mafia.MafiaNightActionType
 import com.example.game.mensch.MenschConfig
 import com.example.game.pantomime.PantomimeCategory
 import com.example.game.pantomime.PantomimeDifficulty
+import com.example.game.sheryadetnare.ReciteJudgeOutcome
 import com.example.game.uno.UnoCardColor
 import com.example.game.uno.UnoConfig
 import com.example.governance.LobbySettings
@@ -293,6 +294,14 @@ interface SessionGateway {
         Result.failure(UnsupportedOperationException("rollSnakesAndLaddersDice not implemented"))
     suspend fun chooseSnakesAndLaddersSwapTarget(targetPlayerId: String?): Result<Unit> =
         Result.failure(UnsupportedOperationException("chooseSnakesAndLaddersSwapTarget not implemented"))
+    suspend fun useSherYadetNareHint(): Result<Unit> =
+        Result.failure(UnsupportedOperationException("useSherYadetNareHint not implemented"))
+    suspend fun submitSherYadetNareChoice(optionIndex: Int): Result<Unit> =
+        Result.failure(UnsupportedOperationException("submitSherYadetNareChoice not implemented"))
+    suspend fun judgeSherYadetNareRecite(outcome: ReciteJudgeOutcome): Result<Unit> =
+        Result.failure(UnsupportedOperationException("judgeSherYadetNareRecite not implemented"))
+    suspend fun advanceSherYadetNareNextTurn(): Result<Unit> =
+        Result.failure(UnsupportedOperationException("advanceSherYadetNareNextTurn not implemented"))
     suspend fun completeMatchReturnToLobby(gameId: String? = null): Result<Unit>
 
     suspend fun proposeOrCastEarlyTermination(
@@ -1047,6 +1056,22 @@ class JamBaziSessionManager(
 
     override suspend fun chooseSnakesAndLaddersSwapTarget(targetPlayerId: String?): Result<Unit> =
         activeController?.chooseSnakesAndLaddersSwapTarget(targetPlayerId)?.map {}
+            ?: Result.failure(IllegalStateException("نشست فعالی وجود ندارد."))
+
+    override suspend fun useSherYadetNareHint(): Result<Unit> =
+        activeController?.useSherYadetNareHint()?.map {}
+            ?: Result.failure(IllegalStateException("نشست فعالی وجود ندارد."))
+
+    override suspend fun submitSherYadetNareChoice(optionIndex: Int): Result<Unit> =
+        activeController?.submitSherYadetNareChoice(optionIndex)?.map {}
+            ?: Result.failure(IllegalStateException("نشست فعالی وجود ندارد."))
+
+    override suspend fun judgeSherYadetNareRecite(outcome: ReciteJudgeOutcome): Result<Unit> =
+        activeController?.judgeSherYadetNareRecite(outcome)?.map {}
+            ?: Result.failure(IllegalStateException("نشست فعالی وجود ندارد."))
+
+    override suspend fun advanceSherYadetNareNextTurn(): Result<Unit> =
+        activeController?.advanceSherYadetNareNextTurn()?.map {}
             ?: Result.failure(IllegalStateException("نشست فعالی وجود ندارد."))
 
     override suspend fun completeMatchReturnToLobby(gameId: String?): Result<Unit> =
