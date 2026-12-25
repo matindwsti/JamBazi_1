@@ -102,3 +102,27 @@
     <fields>;
 }
 
+# =====================================================================
+# Phase 43–46 Hardening: SherYadetNare (#15), TajerShahr (#16) & JBRL Online Relay
+# =====================================================================
+-keepclassmembers enum com.example.game.sheryadetnare.** {
+    public static **[] values();
+    public static ** valueOf(java.lang.String);
+    <fields>;
+}
+-keepclassmembers enum com.example.game.tajershahr.** {
+    public static **[] values();
+    public static ** valueOf(java.lang.String);
+    <fields>;
+}
+-keepclassmembers enum com.example.transport.relay.** {
+    public static **[] values();
+    public static ** valueOf(java.lang.String);
+    <fields>;
+}
+-keep interface com.example.transport.relay.RelayPacket
+-keep class * implements com.example.transport.relay.RelayPacket { *; }
+-keep enum com.example.transport.TransportKind { *; }
+-keep interface com.example.transport.PeerEndpointAddress
+-keep class * implements com.example.transport.PeerEndpointAddress { *; }
+

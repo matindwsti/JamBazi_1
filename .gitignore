@@ -15,6 +15,7 @@ app/build/
 *.keystore
 *.jks
 *.p12
+keystore.properties
 debug.keystore
 debug.keystore.base64
 .android-preview/

@@ -172,6 +172,11 @@
   - `OnlineRoomUiRobolectricTest` (**۳ آزمون** در `360×640dp` RTL: اعتبارسنجی آدرس رله در `CreateRoomScreen`، نرمال‌سازی کد فارسی ۶رقمی در `JoinRoomScreen` و نمایش/کپی کد در `RoomLobbyScreen`)
   - آخرین اجرای کامل آفلاین ویندوز (`:app:testDebugUnitTest`): **۱۵۱ فایل `.kt` / ۶۷۴ `@Test` در ۱۵۰ suite XML (۶۵۰ موفق؛ ۲۴ آزمون SQLite Robolectric با خطای محیطی `SQLiteCantOpenDatabaseException`)**؛ `:app:compileReleaseKotlin` (**۰ خطا، ۰ هشدار**).
 
+- **راستی‌آزمایی انتشار `v1.3.0` با R8 و WebP (فاز ۴۶A — در ۳ اجرای مجزا):**
+  - `:app:assembleRelease :app:bundleRelease` (با R8 و `shrinkResources`): `app-release-unsigned.apk` (**۶.۹۷ MB**)، `app-release.aab` (**۱۳.۸۵ MB**)، `mapping.txt` (**۱۱۸.۱۳ MB**)، `lintVitalRelease` (**موفق، ۰ خطا**).
+  - `:app:lintDebug` (مجزای ساخت Release): **۰ خطا، ۷۶ هشدار**.
+  - `:app:assembleDebug` + آزمون‌های رگرسیون آفلاین (**۳۲/۳۲ موفق**): `app-debug.apk` (**۲۶.۹۴ MB**)، `Phase19BackdropAndDealingTest` (**۵/۵**)، `HomeShellRobolectricTest` (**۱۱/۱۱**)، `TajerShahrUiRobolectricTest` (**۵/۵**)، `OnlineRoomUiRobolectricTest` (**۳/۳**)، `GameRegistryTest` (**۵/۵**) و `RelayProtocolCodecAndServerTest` (**۳/۳**).
+
 ## ۳. آزمون‌های خارج از محیط فعلی (نیازمند دستگاه فیزیکی یا شبیه‌ساز)
 
 آزمون‌های زیر در محیط ابری بدون ADB/شبیه‌ساز قابل اجرا نیستند و باید در دستگاه فیزیکی اندروید بررسی شوند:

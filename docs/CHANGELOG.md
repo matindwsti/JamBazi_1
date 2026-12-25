@@ -1,5 +1,16 @@
 # تاریخچه تغییرات (CHANGELOG)
 
+## [1.3.0-phase46] — فاز ۴۶ (A و B): بهینه‌سازی منابع WebP، فعال‌سازی R8/Resource Shrinking و آماده‌سازی انتشار `v1.3.0`
+
+### افزوده‌شده و اصلاح‌شده
+- **فاز ۴۶A — بهینه‌سازی دارایی‌ها، R8، سخت‌سازی ProGuard و امضای ایمن:**
+  - تبدیل ۱۰ تصویر `.jpg` حجیم به WebP (بدون تغییر نام `R.drawable.*`) و فشرده‌سازی مجدد ۲ فایل `.webp` در `app/src/main/res/` (**کاهش حجم منابع از `23.26 MB` به `2.84 MB` — صرفه‌جویی `20.42 MB`**).
+  - ارتقای نسخه به `versionCode = 4` و `versionName = "1.3.0"` در `app/build.gradle.kts`، فعال‌سازی پیش‌فرض `jambazi.enableMinify = true` (`isMinifyEnabled` و `isShrinkResources`)، پشتیبانی از `keystore.properties` (اضافه‌شده به `.gitignore`) و متغیرهای محیطی CI با بازگشت ایمن برای `debugConfig`.
+  - سخت‌سازی `app/proguard-rules.pro` برای enumها و مدل‌های فازهای ۴۳ تا ۴۵ (`sheryadetnare`، `tajershahr`، `transport.relay.RelayPacket`، `TransportKind` و `PeerEndpointAddress`).
+  - **راستی‌آزمایی ساخت و Lint (در ۳ اجرای مجزا):** `app-release-unsigned.apk` (**۶.۹۷ MB**)، `app-release.aab` (**۱۳.۸۵ MB**)، `app-debug.apk` (**۲۶.۹۴ MB**)، `:app:lintDebug` (**۰ خطا، ۷۶ هشدار**)، و **۳۲/۳۲** آزمون رگرسیون UI/کاتالوگ/کدک موفق.
+- **فاز ۴۶B — چک‌لیست انتشار و هم‌گام‌سازی مستندات:**
+  - ایجاد `docs/RELEASE_CHECKLIST.md` (راهنمای `keytool`، `keystore.properties`، دستورهای مجزای Release/Lint، استقرار `JamBaziRelayServerCli` و چک‌لیست میدانی روی گوشی واقعی) و هم‌گام‌سازی `README.md`، `PROJECT_STATUS.md`، `CHANGELOG.md` و `TEST_PLAN.md`.
+
 ## [1.2.0-phase45] — فاز ۴۵ (A، B و C): اتاق‌های آنلاین اینترنتی با کد ۶رقمی و رله بدون دانش (`JBRL`)
 
 ### افزوده‌شده و اصلاح‌شده

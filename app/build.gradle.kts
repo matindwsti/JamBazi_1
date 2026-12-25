@@ -1,4 +1,5 @@
 import com.google.gms.googleservices.GoogleServicesPlugin.MissingGoogleServicesStrategy
+import java.util.Properties
 
 plugins {
   alias(libs.plugins.android.application)
@@ -16,27 +17,56 @@ android {
     applicationId = "com.aistudio.jambazi.kqvmpx"
     minSdk = 24
     targetSdk = 36
-    versionCode = 3
-    versionName = "1.2.0"
+    versionCode = 4
+    versionName = "1.3.0"
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
   }
+
+  val keystorePropsFile = rootProject.file("keystore.properties")
+  val keystoreProps = Properties().apply {
+    if (keystorePropsFile.isFile) {
+      keystorePropsFile.inputStream().use { load(it) }
+    }
+  }
+  val resolvedReleaseKeystorePath = keystoreProps.getProperty("storeFile")
+    ?.takeIf { it.isNotBlank() }
+    ?: System.getenv("KEYSTORE_PATH")?.takeIf { it.isNotBlank() }
+    ?: "${rootDir}/my-upload-key.jks"
+  val resolvedReleaseKeystoreFile = file(resolvedReleaseKeystorePath)
+  val resolvedReleaseStorePassword = keystoreProps.getProperty("storePassword")
+    ?.takeIf { it.isNotBlank() }
+    ?: System.getenv("STORE_PASSWORD")?.takeIf { it.isNotBlank() }
+  val resolvedReleaseKeyAlias = keystoreProps.getProperty("keyAlias")
+    ?.takeIf { it.isNotBlank() }
+    ?: System.getenv("KEY_ALIAS")?.takeIf { it.isNotBlank() }
+    ?: "upload"
+  val resolvedReleaseKeyPassword = keystoreProps.getProperty("keyPassword")
+    ?.takeIf { it.isNotBlank() }
+    ?: System.getenv("KEY_PASSWORD")?.takeIf { it.isNotBlank() }
+  val hasReleaseSigning = resolvedReleaseKeystoreFile.isFile &&
+    !resolvedReleaseStorePassword.isNullOrBlank() &&
+    !resolvedReleaseKeyPassword.isNullOrBlank()
+  val localDebugKeystoreFile = file("${rootDir}/debug.keystore")
 
   // Do not remove or modify these signingConfigs. They are necessary for building, installing,
   // and updating Android apps in AI Studio.
   signingConfigs {
     create("release") {
-      val keystorePath = System.getenv("KEYSTORE_PATH") ?: "${rootDir}/my-upload-key.jks"
-      storeFile = file(keystorePath)
-      storePassword = System.getenv("STORE_PASSWORD")
-      keyAlias = "upload"
-      keyPassword = System.getenv("KEY_PASSWORD")
+      if (hasReleaseSigning) {
+        storeFile = resolvedReleaseKeystoreFile
+        storePassword = resolvedReleaseStorePassword
+        keyAlias = resolvedReleaseKeyAlias
+        keyPassword = resolvedReleaseKeyPassword
+      }
     }
     create("debugConfig") {
-      storeFile = file("${rootDir}/debug.keystore")
-      storePassword = "android"
-      keyAlias = "androiddebugkey"
-      keyPassword = "android"
+      if (localDebugKeystoreFile.isFile) {
+        storeFile = localDebugKeystoreFile
+        storePassword = "android"
+        keyAlias = "androiddebugkey"
+        keyPassword = "android"
+      }
     }
   }
 
@@ -44,20 +74,30 @@ android {
     release {
       val enableReleaseMinify = providers.gradleProperty("jambazi.enableMinify")
         .map { it.toBoolean() }
-        .orElse(false)
+        .orElse(true)
         .get()
       isCrunchPngs = false
       isMinifyEnabled = enableReleaseMinify
       isShrinkResources = enableReleaseMinify
       proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
-      // Do not remove or modify this signingConfig assignment. It is necessary for Android apps in
-      // AI Studio.
-      signingConfig = signingConfigs.getByName("release")
+      if (hasReleaseSigning) {
+        signingConfig = signingConfigs.getByName("release")
+      }
     }
     debug {
-      // Do not remove or modify this signingConfig assignment. It is necessary for Android apps in
-      // AI Studio.
-      signingConfig = signingConfigs.getByName("debugConfig")
+      if (localDebugKeystoreFile.isFile) {
+        signingConfig = signingConfigs.getByName("debugConfig")
+      }
+    }
+  }
+  packaging {
+    resources {
+      excludes += setOf(
+        "/META-INF/{AL2.0,LGPL2.1}",
+        "META-INF/LICENSE*",
+        "META-INF/NOTICE*",
+        "DebugProbesKt.bin"
+      )
     }
   }
   compileOptions {
