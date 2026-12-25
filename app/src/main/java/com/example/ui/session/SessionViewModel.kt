@@ -99,6 +99,7 @@ data class SessionScreenUiState(
     val missingPermissions: List<String> = emptyList(),
     val permissionDeniedOnce: Boolean = false,
     val manualJoinInput: String = "",
+    val onlineRelayEndpoint: String = "",
     val isDiscovering: Boolean = false,
     val isBusy: Boolean = false,
     val localErrorFa: String? = null,
@@ -167,7 +168,20 @@ class SessionViewModel(
     )
     val uiState: StateFlow<SessionScreenUiState> = _uiState.asStateFlow()
 
+    private val _savedRelayEndpoint = MutableStateFlow("")
+    val savedRelayEndpoint: StateFlow<String> = _savedRelayEndpoint.asStateFlow()
+
     init {
+        if (appPreferencesRepository != null) {
+            viewModelScope.launch {
+                appPreferencesRepository.preferences.collectLatest { prefs ->
+                    _savedRelayEndpoint.value = prefs.onlineRelayEndpoint
+                    _uiState.update { state ->
+                        state.copy(onlineRelayEndpoint = prefs.onlineRelayEndpoint)
+                    }
+                }
+            }
+        }
         if (playerProfileRepository != null) {
             viewModelScope.launch {
                 val saved = runCatching { playerProfileRepository.getProfile() }.getOrNull()
@@ -1936,6 +1950,106 @@ class SessionViewModel(
     fun payTajerShahrDebt() = launchTajerShahrAction { sessionGateway.payTajerShahrDebt() }
     fun declareTajerShahrBankruptcy() = launchTajerShahrAction { sessionGateway.declareTajerShahrBankruptcy() }
     fun endTajerShahrTurn() = launchTajerShahrAction { sessionGateway.endTajerShahrTurn() }
+
+    fun saveRelayEndpoint(raw: String) {
+        val trimmed = raw.trim().take(256)
+        _savedRelayEndpoint.value = trimmed
+        _uiState.update { it.copy(onlineRelayEndpoint = trimmed) }
+        appPreferencesRepository?.let { repo ->
+            viewModelScope.launch { repo.setOnlineRelayEndpoint(trimmed) }
+        }
+    }
+
+    fun createOnlineRoom(
+        relayEndpointRaw: String,
+        onRoomCreated: (() -> Unit)? = null
+    ) {
+        val state = _uiState.value
+        val displayName = state.displayNameInput.trim().ifEmpty { "میزبان" }
+        val trimmedEndpoint = relayEndpointRaw.trim()
+        val parsed = com.example.transport.relay.RelayEndpointConfig.parse(trimmedEndpoint)
+        if (parsed.isFailure) {
+            _uiState.update {
+                it.copy(localErrorFa = parsed.exceptionOrNull()?.message ?: "آدرس سرور رله نامعتبر است.")
+            }
+            return
+        }
+        saveRelayEndpoint(trimmedEndpoint)
+        viewModelScope.launch {
+            _uiState.update { it.copy(isBusy = true, localErrorFa = null) }
+            val settings = LobbySettings(
+                selectedGameId = state.selectedGameId,
+                maxPlayers = state.selectedMaxPlayers
+            )
+            val res = sessionGateway.createOnlineRoom(
+                displayName = displayName,
+                mode = state.selectedGovernanceMode,
+                settings = settings,
+                relayEndpointRaw = trimmedEndpoint,
+                avatarToken = currentAvatarToken()
+            )
+            _uiState.update { current ->
+                if (res.isSuccess) {
+                    current.copy(isBusy = false, localErrorFa = null)
+                } else {
+                    current.copy(
+                        isBusy = false,
+                        localErrorFa = res.exceptionOrNull()?.message ?: "ساخت اتاق آنلاین ناموفق بود."
+                    )
+                }
+            }
+            if (res.isSuccess) {
+                onRoomCreated?.invoke()
+            }
+        }
+    }
+
+    fun joinOnlineRoom(
+        roomCodeRaw: String,
+        relayEndpointRaw: String,
+        onJoined: (() -> Unit)? = null
+    ) {
+        val state = _uiState.value
+        val displayName = state.displayNameInput.trim().ifEmpty { "بازیکن" }
+        val trimmedEndpoint = relayEndpointRaw.trim()
+        val parsedEndpoint = com.example.transport.relay.RelayEndpointConfig.parse(trimmedEndpoint)
+        if (parsedEndpoint.isFailure) {
+            _uiState.update {
+                it.copy(localErrorFa = parsedEndpoint.exceptionOrNull()?.message ?: "آدرس سرور رله نامعتبر است.")
+            }
+            return
+        }
+        val normalizedCode = com.example.transport.relay.RelayProtocolCodec.normalizeRoomCode(roomCodeRaw)
+        if (normalizedCode == null) {
+            _uiState.update {
+                it.copy(localErrorFa = "کد اتاق آنلاین باید دقیقاً ۶ رقم عددی باشد.")
+            }
+            return
+        }
+        saveRelayEndpoint(trimmedEndpoint)
+        viewModelScope.launch {
+            _uiState.update { it.copy(isBusy = true, localErrorFa = null) }
+            val res = sessionGateway.joinOnlineRoom(
+                displayName = displayName,
+                roomCodeRaw = normalizedCode,
+                relayEndpointRaw = trimmedEndpoint,
+                avatarToken = currentAvatarToken()
+            )
+            _uiState.update { current ->
+                if (res.isSuccess) {
+                    current.copy(isBusy = false, localErrorFa = null)
+                } else {
+                    current.copy(
+                        isBusy = false,
+                        localErrorFa = res.exceptionOrNull()?.message ?: "ورود به اتاق آنلاین ناموفق بود."
+                    )
+                }
+            }
+            if (res.isSuccess) {
+                onJoined?.invoke()
+            }
+        }
+    }
 
     fun startMatch() {
         viewModelScope.launch {

@@ -135,5 +135,6 @@ data class AppPreferences(
     val playerDisplayName: String = "",
     val playerAvatarToken: String = "",
     val savedPartyRostersJson: String = "",
-    val partyTournamentArchiveJson: String = ""
+    val partyTournamentArchiveJson: String = "",
+    val onlineRelayEndpoint: String = ""
 )

@@ -354,6 +354,7 @@ fun transportKindLabelFa(kind: TransportKind): String = when (kind) {
     TransportKind.BLUETOOTH_RFCOMM -> "بلوتوث آفلاین"
     TransportKind.WIFI_DIRECT -> "Wi-Fi Direct"
     TransportKind.NEARBY_OPTIONAL -> "اتصال نزدیک"
+    TransportKind.ONLINE_RELAY -> "اتاق آنلاین (کد ۶رقمی)"
 }
 
 private fun buildPermissionExplanationFa(permissions: List<String>): String {

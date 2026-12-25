@@ -53,4 +53,5 @@ interface AppPreferencesRepository {
     ): PartyTournamentState? = null
     suspend fun archiveAndClearActiveTournament(summary: CompletedTournamentSummary) {}
     suspend fun abandonActiveTournament() {}
+    suspend fun setOnlineRelayEndpoint(endpoint: String) {}
 }

@@ -531,7 +531,7 @@ private fun RoomActionsGrid(
         ) {
             HomeActionTile(
                 title = "ساخت اتاق",
-                subtitle = "میزبان دورهمی شو",
+                subtitle = "محلی یا آنلاین ۶رقمی",
                 icon = Icons.Filled.AddCircle,
                 containerColor = MaterialTheme.colorScheme.primary,
                 contentColor = MaterialTheme.colorScheme.onPrimary,
@@ -545,7 +545,7 @@ private fun RoomActionsGrid(
             )
             HomeActionTile(
                 title = "پیوستن به اتاق",
-                subtitle = "ورود با کد یا شبکه",
+                subtitle = "کد ۶رقمی یا وای‌فای",
                 icon = Icons.AutoMirrored.Filled.Login,
                 containerColor = MaterialTheme.colorScheme.secondaryContainer,
                 contentColor = MaterialTheme.colorScheme.onSecondaryContainer,

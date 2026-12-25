@@ -243,6 +243,7 @@ class TransportSelector(
         TransportKind.WIFI_DIRECT -> "انتخاب خودکار: Wi-Fi Direct"
         TransportKind.BLUETOOTH_RFCOMM -> "انتخاب خودکار: بلوتوث آفلاین (پشتیبان بدون وای‌فای)"
         TransportKind.NEARBY_OPTIONAL -> "انتخاب خودکار: Nearby اختیاری"
+        TransportKind.ONLINE_RELAY -> "اتاق آنلاین (رله رمزنگاری‌شده سرتاسری)"
     }
 }
 

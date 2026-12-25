@@ -3,6 +3,7 @@ package com.example.ui.session
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
+import android.content.Intent
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -40,8 +41,10 @@ import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.LockOpen
 import androidx.compose.material.icons.filled.PersonRemove
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Public
 import androidx.compose.material.icons.filled.QrCode2
 import androidx.compose.material.icons.filled.RadioButtonUnchecked
+import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material.icons.filled.SmartToy
 import androidx.compose.material.icons.filled.Star
@@ -129,6 +132,8 @@ import com.example.governance.RoomGovernanceMode
 import com.example.governance.RoomParticipant
 import com.example.session.LiveSessionPhase
 import com.example.session.LiveSessionUiSnapshot
+import com.example.transport.TransportKind
+import com.example.transport.relay.RelayProtocolCodec
 import com.example.ui.components.GameQuickGuideSheet
 import com.example.ui.components.PlayerAvatarBadge
 import com.example.ui.components.RoomInviteQrDialog
@@ -375,15 +380,24 @@ fun RoomLobbyScreen(
                                 .padding(16.dp),
                             verticalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
+                            val isOnlineRelay = snapshot.transportKind == TransportKind.ONLINE_RELAY
                             FlowRow(
                                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                                 verticalArrangement = Arrangement.spacedBy(6.dp)
                             ) {
-                                LobbyBadgeChip(
-                                    icon = Icons.Filled.Wifi,
-                                    label = transportKindLabelFa(snapshot.transportKind),
-                                    testTag = "lobby_transport_badge"
-                                )
+                                if (isOnlineRelay) {
+                                    LobbyBadgeChip(
+                                        icon = Icons.Filled.Public,
+                                        label = "اتاق آنلاین اینترنتی • رمزنگاری‌شده",
+                                        testTag = "lobby_online_badge"
+                                    )
+                                } else {
+                                    LobbyBadgeChip(
+                                        icon = Icons.Filled.Wifi,
+                                        label = transportKindLabelFa(snapshot.transportKind),
+                                        testTag = "lobby_transport_badge"
+                                    )
+                                }
                                 val healthLabel = when (snapshot.phase) {
                                     LiveSessionPhase.ACTIVE -> "متصل و آماده"
                                     LiveSessionPhase.CONNECTING -> "در حال برقراری اتصال..."
@@ -398,18 +412,110 @@ fun RoomLobbyScreen(
 
                             val joinCode = snapshot.compactJoinCode
                             val endpoint = snapshot.listeningEndpoint
-                            val endpointLabel = if (endpoint != null && endpoint.port > 0) {
+                            val endpointLabel = if (!isOnlineRelay && endpoint != null && endpoint.port > 0) {
                                 "${endpoint.advertisedHost}:${endpoint.port}"
                             } else {
                                 null
                             }
-                            val inviteQrPayload = RoomInviteQrPayload.resolve(
-                                compactJoinCode = joinCode,
-                                host = endpoint?.advertisedHost,
-                                port = endpoint?.port,
-                                roomId = snapshot.roomId?.value
-                            )
-                            if (!joinCode.isNullOrBlank()) {
+                            val inviteQrPayload = if (!isOnlineRelay) {
+                                RoomInviteQrPayload.resolve(
+                                    compactJoinCode = joinCode,
+                                    host = endpoint?.advertisedHost,
+                                    port = endpoint?.port,
+                                    roomId = snapshot.roomId?.value
+                                )
+                            } else {
+                                null
+                            }
+                            if (isOnlineRelay && !joinCode.isNullOrBlank()) {
+                                val normalizedOnlineCode = RelayProtocolCodec.normalizeRoomCode(joinCode) ?: joinCode.trim()
+                                val formattedOnlineCode = RelayProtocolCodec.formatRoomCode(normalizedOnlineCode)
+                                val inviteGameTitle = selectedGameMeta?.titleFa ?: selectedGameId
+                                OutlinedCard(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .testTag("lobby_online_code_card"),
+                                    shape = MaterialTheme.shapes.medium,
+                                    border = BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)),
+                                    colors = CardDefaults.outlinedCardColors(
+                                        containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.96f)
+                                    )
+                                ) {
+                                    Column(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(horizontal = 14.dp, vertical = 12.dp),
+                                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                                        horizontalAlignment = Alignment.CenterHorizontally
+                                    ) {
+                                        Text(
+                                            text = "کد ۶رقمی دعوت به اتاق آنلاین",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                        androidx.compose.runtime.CompositionLocalProvider(
+                                            LocalLayoutDirection provides LayoutDirection.Ltr
+                                        ) {
+                                            Text(
+                                                text = formattedOnlineCode,
+                                                style = MaterialTheme.typography.headlineMedium.copy(
+                                                    fontFamily = FontFamily.Monospace,
+                                                    fontWeight = FontWeight.ExtraBold
+                                                ),
+                                                color = MaterialTheme.colorScheme.primary,
+                                                maxLines = 1,
+                                                modifier = Modifier.testTag("lobby_online_room_code")
+                                            )
+                                        }
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                        ) {
+                                            FilledTonalButton(
+                                                onClick = {
+                                                    copyToClipboard(context, "کد اتاق آنلاین جمع‌بازی", normalizedOnlineCode)
+                                                    uiScope.launch {
+                                                        snackbarHostState.showSnackbar("کد اتاق آنلاین کپی شد.")
+                                                    }
+                                                },
+                                                modifier = Modifier
+                                                    .weight(1f)
+                                                    .heightIn(min = 48.dp)
+                                                    .testTag("lobby_copy_online_code_button")
+                                            ) {
+                                                Icon(
+                                                    imageVector = Icons.Filled.ContentCopy,
+                                                    contentDescription = null,
+                                                    modifier = Modifier.size(18.dp)
+                                                )
+                                                Spacer(modifier = Modifier.width(6.dp))
+                                                Text(text = "کپی کد", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                            }
+                                            OutlinedButton(
+                                                onClick = {
+                                                    shareOnlineRoomInvite(
+                                                        context = context,
+                                                        formattedCode = formattedOnlineCode,
+                                                        gameTitle = inviteGameTitle
+                                                    )
+                                                },
+                                                modifier = Modifier
+                                                    .weight(1f)
+                                                    .heightIn(min = 48.dp)
+                                                    .testTag("lobby_share_online_code_button")
+                                            ) {
+                                                Icon(
+                                                    imageVector = Icons.Filled.Share,
+                                                    contentDescription = null,
+                                                    modifier = Modifier.size(18.dp)
+                                                )
+                                                Spacer(modifier = Modifier.width(6.dp))
+                                                Text(text = "اشتراک‌گذاری", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                            }
+                                        }
+                                    }
+                                }
+                            } else if (!joinCode.isNullOrBlank()) {
                                 OutlinedCard(
                                     onClick = {
                                         copyToClipboard(context, "کد اتاق جمع‌بازی", joinCode)
@@ -1653,5 +1759,21 @@ private fun copyToClipboard(context: Context, label: String, text: String) {
     runCatching {
         val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager ?: return
         cm.setPrimaryClip(ClipData.newPlainText(label, text))
+    }
+}
+
+private fun shareOnlineRoomInvite(
+    context: Context,
+    formattedCode: String,
+    gameTitle: String
+) {
+    val message = "بیا توی جمع‌بازی «$gameTitle» بازی کنیم!\nکد اتاق آنلاین: $formattedCode"
+    val sendIntent = Intent(Intent.ACTION_SEND).apply {
+        type = "text/plain"
+        putExtra(Intent.EXTRA_TEXT, message)
+    }
+    runCatching {
+        val chooser = Intent.createChooser(sendIntent, "اشتراک‌گذاری دعوت‌نامه اتاق آنلاین")
+        context.startActivity(chooser)
     }
 }

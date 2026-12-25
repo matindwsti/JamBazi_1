@@ -508,7 +508,14 @@ fun AppRoot(
                     },
                     onNavigateBack = resolvedHomeViewModel::onNavigateHome,
                     onAvatarSelected = resolvedSessionViewModel::onAvatarSelected,
-                    onFrameSelected = resolvedSessionViewModel::onFrameSelected
+                    onFrameSelected = resolvedSessionViewModel::onFrameSelected,
+                    onRelayEndpointChange = resolvedSessionViewModel::saveRelayEndpoint,
+                    onCreateOnlineRoomClick = { relayEndpointRaw ->
+                        resolvedSessionViewModel.createOnlineRoom(
+                            relayEndpointRaw = relayEndpointRaw,
+                            onRoomCreated = resolvedHomeViewModel::onOpenLiveSession
+                        )
+                    }
                 )
             }
             AppDestination.JoinRoom -> {
@@ -537,7 +544,15 @@ fun AppRoot(
                     },
                     onNavigateBack = resolvedHomeViewModel::onNavigateHome,
                     onAvatarSelected = resolvedSessionViewModel::onAvatarSelected,
-                    onFrameSelected = resolvedSessionViewModel::onFrameSelected
+                    onFrameSelected = resolvedSessionViewModel::onFrameSelected,
+                    onRelayEndpointChange = resolvedSessionViewModel::saveRelayEndpoint,
+                    onJoinOnlineRoomClick = { roomCodeRaw, relayEndpointRaw ->
+                        resolvedSessionViewModel.joinOnlineRoom(
+                            roomCodeRaw = roomCodeRaw,
+                            relayEndpointRaw = relayEndpointRaw,
+                            onJoined = resolvedHomeViewModel::onOpenLiveSession
+                        )
+                    }
                 )
             }
             AppDestination.LiveSession -> {

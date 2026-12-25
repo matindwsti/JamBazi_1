@@ -207,4 +207,8 @@ class InMemoryAppPreferencesRepository(
             current.copy(partyTournamentArchiveJson = PartyTournamentArchiveJsonCodec.encode(updated))
         }
     }
+
+    override suspend fun setOnlineRelayEndpoint(endpoint: String) {
+        state.update { it.copy(onlineRelayEndpoint = endpoint.trim().take(256)) }
+    }
 }

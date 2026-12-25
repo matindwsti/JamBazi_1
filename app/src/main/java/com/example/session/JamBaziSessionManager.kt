@@ -44,12 +44,16 @@ import com.example.transport.ListeningEndpoint
 import com.example.transport.LocalNetworkAddressProvider
 import com.example.transport.LocalNetworkStatus
 import com.example.transport.OptionalNearbyAvailabilityProbe
+import com.example.transport.PeerEndpointAddress
 import com.example.transport.PermissionRequirementScope
 import com.example.transport.TcpLocalPeerTransport
 import com.example.transport.TcpTransportConfig
 import com.example.transport.TransportCapabilitiesSnapshot
 import com.example.transport.TransportConnectionId
 import com.example.transport.TransportKind
+import com.example.transport.relay.OnlineRelayPeerTransport
+import com.example.transport.relay.RelayEndpointConfig
+import com.example.transport.relay.RelayProtocolCodec
 import com.example.transport.TransportMode
 import com.example.transport.TransportOrchestrator
 import com.example.transport.TransportPermissionChecker
@@ -326,6 +330,21 @@ interface SessionGateway {
         Result.failure(UnsupportedOperationException("declareTajerShahrBankruptcy not implemented"))
     suspend fun endTajerShahrTurn(): Result<Unit> =
         Result.failure(UnsupportedOperationException("endTajerShahrTurn not implemented"))
+    suspend fun createOnlineRoom(
+        displayName: String,
+        mode: RoomGovernanceMode,
+        settings: LobbySettings,
+        relayEndpointRaw: String,
+        avatarToken: String = ""
+    ): Result<ListeningEndpoint> =
+        Result.failure(UnsupportedOperationException("createOnlineRoom not implemented"))
+    suspend fun joinOnlineRoom(
+        displayName: String,
+        roomCodeRaw: String,
+        relayEndpointRaw: String,
+        avatarToken: String = ""
+    ): Result<TransportConnectionId> =
+        Result.failure(UnsupportedOperationException("joinOnlineRoom not implemented"))
     suspend fun completeMatchReturnToLobby(gameId: String? = null): Result<Unit>
 
     suspend fun proposeOrCastEarlyTermination(
@@ -688,6 +707,89 @@ class JamBaziSessionManager(
         )
         if (result.isSuccess) {
             startSessionForegroundService("نشست جمع‌بازی", peerCount = 2)
+        }
+        result
+    }
+
+    override suspend fun createOnlineRoom(
+        displayName: String,
+        mode: RoomGovernanceMode,
+        settings: LobbySettings,
+        relayEndpointRaw: String,
+        avatarToken: String
+    ): Result<ListeningEndpoint> = lifecycleMutex.withLock {
+        val relayConfig = RelayEndpointConfig.parse(relayEndpointRaw).getOrElse { err ->
+            return@withLock Result.failure(
+                IllegalArgumentException(err.message ?: "آدرس سرور رله نامعتبر است.")
+            )
+        }
+        val preferredCode = (100_000 + java.security.SecureRandom().nextInt(900_000)).toString()
+        val roomId = RoomId("online-$preferredCode")
+        val controller = resetAndCreateControllerLocked(
+            kind = TransportKind.ONLINE_RELAY,
+            relayConfig = relayConfig,
+            preferredRelayRoomCode = preferredCode
+        ).getOrElse { err ->
+            return@withLock Result.failure(err)
+        }
+        val result = controller.createRoom(
+            roomId = roomId,
+            displayName = displayName,
+            mode = mode,
+            settings = settings,
+            avatarToken = avatarToken
+        )
+        if (result.isSuccess) {
+            startSessionForegroundService("اتاق آنلاین ${RelayProtocolCodec.formatRoomCode(preferredCode)}", peerCount = 1)
+        } else {
+            teardownActiveSessionLocked()
+        }
+        result
+    }
+
+    override suspend fun joinOnlineRoom(
+        displayName: String,
+        roomCodeRaw: String,
+        relayEndpointRaw: String,
+        avatarToken: String
+    ): Result<TransportConnectionId> = lifecycleMutex.withLock {
+        val relayConfig = RelayEndpointConfig.parse(relayEndpointRaw).getOrElse { err ->
+            return@withLock Result.failure(
+                IllegalArgumentException(err.message ?: "آدرس سرور رله نامعتبر است.")
+            )
+        }
+        val normalizedCode = RelayProtocolCodec.normalizeRoomCode(roomCodeRaw)
+            ?: return@withLock Result.failure(
+                IllegalArgumentException("کد اتاق آنلاین باید دقیقاً ۶ رقم عددی باشد.")
+            )
+        val roomId = RoomId("online-$normalizedCode")
+        val relayAddress = PeerEndpointAddress.RelayRoomAddress(
+            relayHost = relayConfig.host,
+            relayPort = relayConfig.port,
+            roomCode = normalizedCode,
+            useTls = relayConfig.useTls
+        )
+        val controller = resetAndCreateControllerLocked(
+            kind = TransportKind.ONLINE_RELAY,
+            relayConfig = relayConfig
+        ).getOrElse { err ->
+            return@withLock Result.failure(err)
+        }
+        val result = controller.joinDiscoveredRoom(
+            room = DiscoveredRoom(
+                roomId = roomId,
+                roomDisplayName = "اتاق آنلاین ${RelayProtocolCodec.formatRoomCode(normalizedCode)}",
+                endpointAddress = relayAddress,
+                protocolVersion = RelayProtocolCodec.PROTOCOL_VERSION.toInt(),
+                discoveredAtMs = System.currentTimeMillis()
+            ),
+            displayName = displayName,
+            avatarToken = avatarToken
+        )
+        if (result.isSuccess) {
+            startSessionForegroundService("اتاق آنلاین ${RelayProtocolCodec.formatRoomCode(normalizedCode)}", peerCount = 2)
+        } else {
+            teardownActiveSessionLocked()
         }
         result
     }
@@ -1224,12 +1326,15 @@ class JamBaziSessionManager(
 
     private suspend fun resetAndCreateControllerLocked(
         kind: TransportKind,
-        soloLoopback: Boolean = false
+        soloLoopback: Boolean = false,
+        relayConfig: RelayEndpointConfig? = null,
+        preferredRelayRoomCode: String = ""
     ): Result<LiveSessionRuntimeController> {
         teardownActiveSessionLocked()
         cleanupStaleRoomRaftDatabases(appContext, excludeDatabaseName = activeRaftDatabaseName)
         val effectiveKind = when {
             soloLoopback -> TransportKind.TCP_LAN
+            kind == TransportKind.ONLINE_RELAY -> TransportKind.ONLINE_RELAY
             kind == TransportKind.BLUETOOTH_RFCOMM -> TransportKind.BLUETOOTH_RFCOMM
             else -> TransportKind.TCP_LAN
         }
@@ -1237,35 +1342,47 @@ class JamBaziSessionManager(
             val netStatus = networkAddressProvider.inspect()
             _localNetworkStatus.value = netStatus
 
-            val lanDiscovery = if (soloLoopback) {
-                null
+            val orchestrator = if (effectiveKind == TransportKind.ONLINE_RELAY) {
+                val cfg = requireNotNull(relayConfig) { "RelayEndpointConfig required for ONLINE_RELAY" }
+                val relayTransport = OnlineRelayPeerTransport(
+                    config = cfg,
+                    preferredRoomCode = preferredRelayRoomCode
+                )
+                TransportOrchestrator(
+                    transportsByKind = mapOf(TransportKind.ONLINE_RELAY to relayTransport),
+                    initialKind = TransportKind.ONLINE_RELAY
+                )
             } else {
-                CompositeLanDiscoveryBackend(
-                    listOf(
-                        AndroidNsdDiscoveryAdapter(appContext),
-                        UdpLanDiscoveryBeacon(context = appContext)
+                val lanDiscovery = if (soloLoopback) {
+                    null
+                } else {
+                    CompositeLanDiscoveryBackend(
+                        listOf(
+                            AndroidNsdDiscoveryAdapter(appContext),
+                            UdpLanDiscoveryBeacon(context = appContext)
+                        )
                     )
+                }
+                val tcpTransport = TcpLocalPeerTransport(
+                    config = TcpTransportConfig(
+                        bindHost = if (soloLoopback) "127.0.0.1" else "0.0.0.0",
+                        preferredPort = 0,
+                        advertisedHostOverride = if (soloLoopback) "127.0.0.1" else netStatus.primaryIpv4
+                    ),
+                    discoveryBackend = lanDiscovery
+                )
+                val btTransport = BluetoothRfcommTransport(
+                    context = appContext,
+                    permissionChecker = permissionCheckerProvider()
+                )
+                TransportOrchestrator(
+                    transportsByKind = mapOf(
+                        TransportKind.TCP_LAN to tcpTransport,
+                        TransportKind.BLUETOOTH_RFCOMM to btTransport
+                    ),
+                    initialKind = effectiveKind
                 )
             }
-            val tcpTransport = TcpLocalPeerTransport(
-                config = TcpTransportConfig(
-                    bindHost = if (soloLoopback) "127.0.0.1" else "0.0.0.0",
-                    preferredPort = 0,
-                    advertisedHostOverride = if (soloLoopback) "127.0.0.1" else netStatus.primaryIpv4
-                ),
-                discoveryBackend = lanDiscovery
-            )
-            val btTransport = BluetoothRfcommTransport(
-                context = appContext,
-                permissionChecker = permissionCheckerProvider()
-            )
-            val orchestrator = TransportOrchestrator(
-                transportsByKind = mapOf(
-                    TransportKind.TCP_LAN to tcpTransport,
-                    TransportKind.BLUETOOTH_RFCOMM to btTransport
-                ),
-                initialKind = effectiveKind
-            )
             val identityHandle = cachedIdentityHandle ?: identityHandleFactory(appContext).also {
                 cachedIdentityHandle = it
             }

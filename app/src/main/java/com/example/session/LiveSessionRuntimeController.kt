@@ -112,6 +112,7 @@ import com.example.transport.ReconnectBackoffPolicy
 import com.example.transport.RoomAdvertisement
 import com.example.transport.TransportConnectionId
 import com.example.transport.TransportEvent
+import com.example.transport.TransportKind
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicLong
@@ -433,7 +434,11 @@ class LiveSessionRuntimeController(
             return@onActor Result.failure(err)
         }
         listeningEndpoint = endpoint
-        compactJoinCode = CompactJoinCode.encode(endpoint.advertisedHost, endpoint.port, roomId).getOrNull()
+        compactJoinCode = if (endpoint.transportKind == TransportKind.ONLINE_RELAY && !endpoint.roomCode.isNullOrBlank()) {
+            endpoint.roomCode
+        } else {
+            CompactJoinCode.encode(endpoint.advertisedHost, endpoint.port, roomId).getOrNull()
+        }
 
         initializeRaftAndStateMachine(
             roomId = roomId,
@@ -1427,7 +1432,7 @@ class LiveSessionRuntimeController(
         securityManager.setActiveRoom(roomId)
 
         // شروع سرور محلی روی پورت پویا تا سایر اعضای اتاق بتوانند مش کامل (Full Mesh) بسازند.
-        if (listeningEndpoint == null) {
+        if (transport.kind != TransportKind.ONLINE_RELAY && listeningEndpoint == null) {
             transport.startServer(null).onSuccess { ep ->
                 listeningEndpoint = ep
             }
@@ -1811,6 +1816,7 @@ class LiveSessionRuntimeController(
                 }
             }
             is EncryptedSessionMessage.PeerDirectoryGossip -> {
+                if (transport.kind == TransportKind.ONLINE_RELAY) return
                 for (entry in message.peers) {
                     if (entry.peerId == localPeerId) continue
                     val addr = PeerEndpointAddress.TcpAddress(entry.host, entry.port)

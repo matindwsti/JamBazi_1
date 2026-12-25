@@ -28,11 +28,14 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Group
 import androidx.compose.material.icons.filled.Groups
+import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.Public
 import androidx.compose.material.icons.filled.QrCode2
 import androidx.compose.material.icons.filled.Radar
 import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material.icons.filled.VerifiedUser
+import androidx.compose.material.icons.filled.Wifi
 import androidx.compose.material3.Button
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -63,9 +66,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.TextFieldValue
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.text.KeyboardOptions
 import com.example.core.gameapi.DefaultGameRegistry
 import com.example.core.util.PersianDigits
 import com.example.governance.RoomGovernanceConstants
@@ -73,6 +80,8 @@ import com.example.governance.RoomGovernanceMode
 import com.example.transport.DiscoveredRoom
 import com.example.transport.PeerEndpointAddress
 import com.example.transport.TransportMode
+import com.example.transport.relay.RelayEndpointConfig
+import com.example.transport.relay.RelayProtocolCodec
 import com.example.ui.components.PlayerAvatarPickerCard
 import com.example.ui.components.RoomInviteQrPayload
 
@@ -90,9 +99,22 @@ fun CreateRoomScreen(
     onNavigateBack: () -> Unit,
     modifier: Modifier = Modifier,
     onAvatarSelected: (String) -> Unit = {},
-    onFrameSelected: (String) -> Unit = {}
+    onFrameSelected: (String) -> Unit = {},
+    onCreateOnlineRoomClick: ((relayEndpointRaw: String) -> Unit)? = null,
+    onRelayEndpointChange: (String) -> Unit = {}
 ) {
     BackHandler(onBack = onNavigateBack)
+
+    var isOnlineMode by remember { mutableStateOf(false) }
+    var relayEndpointInput by remember { mutableStateOf(uiState.onlineRelayEndpoint) }
+    var relayEndpointEdited by remember { mutableStateOf(false) }
+    var onlineValidationError by remember { mutableStateOf<String?>(null) }
+
+    LaunchedEffect(uiState.onlineRelayEndpoint) {
+        if (!relayEndpointEdited && uiState.onlineRelayEndpoint.isNotBlank()) {
+            relayEndpointInput = uiState.onlineRelayEndpoint
+        }
+    }
 
     Scaffold(
         modifier = modifier
@@ -107,7 +129,7 @@ fun CreateRoomScreen(
                 ),
                 title = {
                     Text(
-                        text = "ساخت اتاق آفلاین",
+                        text = if (isOnlineMode) "ساخت اتاق آنلاین" else "ساخت اتاق آفلاین",
                         style = MaterialTheme.typography.titleLarge,
                         modifier = Modifier.testTag("create_room_title")
                     )
@@ -143,6 +165,18 @@ fun CreateRoomScreen(
                 contentPadding = PaddingValues(16.dp),
                 verticalArrangement = Arrangement.spacedBy(16.dp)
             ) {
+                item(key = "connection_mode_selector") {
+                    ConnectionModeSelectorCard(
+                        isOnlineMode = isOnlineMode,
+                        lanTestTag = "create_mode_lan_chip",
+                        onlineTestTag = "create_mode_online_chip",
+                        onSelectOnline = { online ->
+                            isOnlineMode = online
+                            onlineValidationError = null
+                        }
+                    )
+                }
+
                 item(key = "selected_game_banner") {
                     val gameTitle = DefaultGameRegistry.create()
                         .findById(uiState.selectedGameId)
@@ -349,30 +383,79 @@ fun CreateRoomScreen(
                     }
                 }
 
-                item(key = "transport_mode") {
-                    TransportModeSelectorCard(
-                        selectedMode = uiState.selectedTransportMode,
-                        selectionResult = uiState.transportSelection,
-                        onSelectMode = onTransportModeSelected
-                    )
-                }
-
-                item(key = "network_status") {
-                    LocalNetworkStatusBanner(
-                        networkStatus = uiState.localNetworkStatus,
-                        onRefresh = onRefreshNetwork
-                    )
-                }
-
-                if (uiState.missingPermissions.isNotEmpty()) {
-                    item(key = "permissions") {
-                        RuntimePermissionsBanner(
+                if (isOnlineMode) {
+                    item(key = "online_relay_settings") {
+                        ElevatedCard(
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = MaterialTheme.shapes.large,
+                            colors = CardDefaults.elevatedCardColors(
+                                containerColor = MaterialTheme.colorScheme.surface
+                            )
+                        ) {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(16.dp),
+                                verticalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                Text(
+                                    text = "تنظیمات اتاق آنلاین (کد ۶رقمی)",
+                                    style = MaterialTheme.typography.titleMedium
+                                )
+                                OutlinedTextField(
+                                    value = relayEndpointInput,
+                                    onValueChange = { next ->
+                                        relayEndpointEdited = true
+                                        relayEndpointInput = next.take(256)
+                                        onlineValidationError = null
+                                        onRelayEndpointChange(relayEndpointInput)
+                                    },
+                                    singleLine = true,
+                                    textStyle = LocalTextStyle.current.copy(textDirection = TextDirection.Ltr),
+                                    label = { Text("آدرس سرور رله") },
+                                    placeholder = { Text("tls://relay.example.com:7443 یا tcp://192.168.1.10:7443") },
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .testTag("online_relay_endpoint_input")
+                                )
+                                OnlineHpkeSecurityPill()
+                                val validationMsg = onlineValidationError
+                                if (!validationMsg.isNullOrBlank()) {
+                                    ErrorMessageCard(
+                                        message = validationMsg,
+                                        testTag = "create_online_validation_error",
+                                        onDismiss = { onlineValidationError = null }
+                                    )
+                                }
+                            }
+                        }
+                    }
+                } else {
+                    item(key = "transport_mode") {
+                        TransportModeSelectorCard(
                             selectedMode = uiState.selectedTransportMode,
-                            missingPermissions = uiState.missingPermissions,
-                            permissionDeniedOnce = uiState.permissionDeniedOnce,
-                            onPermissionsResult = onPermissionsResult,
-                            onFallbackModeSelected = onTransportModeSelected
+                            selectionResult = uiState.transportSelection,
+                            onSelectMode = onTransportModeSelected
                         )
+                    }
+
+                    item(key = "network_status") {
+                        LocalNetworkStatusBanner(
+                            networkStatus = uiState.localNetworkStatus,
+                            onRefresh = onRefreshNetwork
+                        )
+                    }
+
+                    if (uiState.missingPermissions.isNotEmpty()) {
+                        item(key = "permissions") {
+                            RuntimePermissionsBanner(
+                                selectedMode = uiState.selectedTransportMode,
+                                missingPermissions = uiState.missingPermissions,
+                                permissionDeniedOnce = uiState.permissionDeniedOnce,
+                                onPermissionsResult = onPermissionsResult,
+                                onFallbackModeSelected = onTransportModeSelected
+                            )
+                        }
                     }
                 }
 
@@ -384,26 +467,61 @@ fun CreateRoomScreen(
                 }
 
                 item(key = "submit") {
-                    Button(
-                        onClick = onCreateRoomClick,
-                        enabled = !uiState.isBusy,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .heightIn(min = 54.dp)
-                            .testTag("confirm_create_room_button")
-                    ) {
-                        if (uiState.isBusy) {
-                            CircularProgressIndicator(
-                                modifier = Modifier.size(20.dp),
-                                strokeWidth = 2.dp,
-                                color = MaterialTheme.colorScheme.onPrimary
+                    if (isOnlineMode) {
+                        Button(
+                            onClick = {
+                                val trimmed = relayEndpointInput.trim()
+                                val parsed = RelayEndpointConfig.parse(trimmed)
+                                if (parsed.isFailure) {
+                                    onlineValidationError = parsed.exceptionOrNull()?.message
+                                        ?: "آدرس سرور رله نامعتبر است."
+                                } else {
+                                    onlineValidationError = null
+                                    onRelayEndpointChange(trimmed)
+                                    onCreateOnlineRoomClick?.invoke(trimmed)
+                                }
+                            },
+                            enabled = !uiState.isBusy,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = 54.dp)
+                                .testTag("create_online_submit_button")
+                        ) {
+                            if (uiState.isBusy) {
+                                CircularProgressIndicator(
+                                    modifier = Modifier.size(20.dp),
+                                    strokeWidth = 2.dp,
+                                    color = MaterialTheme.colorScheme.onPrimary
+                                )
+                                Spacer(modifier = Modifier.width(10.dp))
+                            }
+                            Text(
+                                text = "ساخت اتاق آنلاین",
+                                style = MaterialTheme.typography.titleMedium
                             )
-                            Spacer(modifier = Modifier.width(10.dp))
                         }
-                        Text(
-                            text = "ساخت و شروع اتاق آفلاین",
-                            style = MaterialTheme.typography.titleMedium
-                        )
+                    } else {
+                        Button(
+                            onClick = onCreateRoomClick,
+                            enabled = !uiState.isBusy,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = 54.dp)
+                                .testTag("confirm_create_room_button")
+                        ) {
+                            if (uiState.isBusy) {
+                                CircularProgressIndicator(
+                                    modifier = Modifier.size(20.dp),
+                                    strokeWidth = 2.dp,
+                                    color = MaterialTheme.colorScheme.onPrimary
+                                )
+                                Spacer(modifier = Modifier.width(10.dp))
+                            }
+                            Text(
+                                text = "ساخت و شروع اتاق آفلاین",
+                                style = MaterialTheme.typography.titleMedium
+                            )
+                        }
                     }
                 }
 
@@ -488,9 +606,23 @@ fun JoinRoomScreen(
     onNavigateBack: () -> Unit,
     modifier: Modifier = Modifier,
     onAvatarSelected: (String) -> Unit = {},
-    onFrameSelected: (String) -> Unit = {}
+    onFrameSelected: (String) -> Unit = {},
+    onJoinOnlineRoomClick: ((roomCodeRaw: String, relayEndpointRaw: String) -> Unit)? = null,
+    onRelayEndpointChange: (String) -> Unit = {}
 ) {
     BackHandler(onBack = onNavigateBack)
+
+    var isOnlineMode by remember { mutableStateOf(false) }
+    var onlineRoomCodeInput by remember { mutableStateOf("") }
+    var relayEndpointInput by remember { mutableStateOf(uiState.onlineRelayEndpoint) }
+    var relayEndpointEdited by remember { mutableStateOf(false) }
+    var onlineValidationError by remember { mutableStateOf<String?>(null) }
+
+    LaunchedEffect(uiState.onlineRelayEndpoint) {
+        if (!relayEndpointEdited && uiState.onlineRelayEndpoint.isNotBlank()) {
+            relayEndpointInput = uiState.onlineRelayEndpoint
+        }
+    }
 
     DisposableEffect(Unit) {
         onDispose {
@@ -513,7 +645,7 @@ fun JoinRoomScreen(
                 ),
                 title = {
                     Text(
-                        text = "پیوستن به اتاق آفلاین",
+                        text = if (isOnlineMode) "پیوستن به اتاق آنلاین" else "پیوستن به اتاق آفلاین",
                         style = MaterialTheme.typography.titleLarge,
                         modifier = Modifier.testTag("join_room_title")
                     )
@@ -549,6 +681,21 @@ fun JoinRoomScreen(
                 contentPadding = PaddingValues(16.dp),
                 verticalArrangement = Arrangement.spacedBy(16.dp)
             ) {
+                item(key = "connection_mode_selector") {
+                    ConnectionModeSelectorCard(
+                        isOnlineMode = isOnlineMode,
+                        lanTestTag = "join_mode_lan_chip",
+                        onlineTestTag = "join_mode_online_chip",
+                        onSelectOnline = { online ->
+                            isOnlineMode = online
+                            onlineValidationError = null
+                            if (online && uiState.isDiscovering) {
+                                onStopDiscovery()
+                            }
+                        }
+                    )
+                }
+
                 item(key = "player_name") {
                     ElevatedCard(
                         modifier = Modifier.fillMaxWidth(),
@@ -614,198 +761,315 @@ fun JoinRoomScreen(
                     }
                 }
 
-                item(key = "transport_mode") {
-                    TransportModeSelectorCard(
-                        selectedMode = uiState.selectedTransportMode,
-                        selectionResult = uiState.transportSelection,
-                        onSelectMode = onTransportModeSelected
-                    )
-                }
-
-                item(key = "network_status") {
-                    LocalNetworkStatusBanner(
-                        networkStatus = uiState.localNetworkStatus,
-                        onRefresh = onRefreshNetwork
-                    )
-                }
-
-                if (uiState.missingPermissions.isNotEmpty()) {
-                    item(key = "permissions") {
-                        RuntimePermissionsBanner(
-                            selectedMode = uiState.selectedTransportMode,
-                            missingPermissions = uiState.missingPermissions,
-                            permissionDeniedOnce = uiState.permissionDeniedOnce,
-                            onPermissionsResult = onPermissionsResult,
-                            onFallbackModeSelected = onTransportModeSelected
-                        )
-                    }
-                }
-
-                // بخش کشف خودکار اتاق‌های نزدیک
-                item(key = "discovered_header") {
-                    ElevatedCard(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("discovered_rooms_section"),
-                        shape = MaterialTheme.shapes.large,
-                        colors = CardDefaults.elevatedCardColors(
-                            containerColor = MaterialTheme.colorScheme.surface
-                        )
-                    ) {
-                        Column(
+                if (isOnlineMode) {
+                    item(key = "online_join_card") {
+                        ElevatedCard(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(16.dp),
-                            verticalArrangement = Arrangement.spacedBy(12.dp)
+                                .testTag("online_join_card"),
+                            shape = MaterialTheme.shapes.large,
+                            colors = CardDefaults.elevatedCardColors(
+                                containerColor = MaterialTheme.colorScheme.surface
+                            )
                         ) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.SpaceBetween
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(16.dp),
+                                verticalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                Text(
+                                    text = "ورود با کد ۶رقمی اتاق آنلاین",
+                                    style = MaterialTheme.typography.titleMedium
+                                )
+                                OutlinedTextField(
+                                    value = onlineRoomCodeInput,
+                                    onValueChange = { next ->
+                                        onlineRoomCodeInput = next.take(16)
+                                        onlineValidationError = null
+                                    },
+                                    singleLine = true,
+                                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                                    textStyle = LocalTextStyle.current.copy(textDirection = TextDirection.Ltr),
+                                    label = { Text("کد ۶رقمی اتاق (مثلاً 482-915)") },
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .testTag("online_room_code_input")
+                                )
+                                val normalizedPreview = remember(onlineRoomCodeInput) {
+                                    RelayProtocolCodec.normalizeRoomCode(onlineRoomCodeInput)
+                                }
+                                if (normalizedPreview != null) {
+                                    Text(
+                                        text = "کد معتبر شناسایی شد: ${RelayProtocolCodec.formatRoomCode(normalizedPreview)}",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.testTag("online_room_code_hint")
+                                    )
+                                }
+                                OutlinedTextField(
+                                    value = relayEndpointInput,
+                                    onValueChange = { next ->
+                                        relayEndpointEdited = true
+                                        relayEndpointInput = next.take(256)
+                                        onlineValidationError = null
+                                        onRelayEndpointChange(relayEndpointInput)
+                                    },
+                                    singleLine = true,
+                                    textStyle = LocalTextStyle.current.copy(textDirection = TextDirection.Ltr),
+                                    label = { Text("آدرس سرور رله") },
+                                    placeholder = { Text("tls://relay.example.com:7443 یا tcp://192.168.1.10:7443") },
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .testTag("online_relay_endpoint_input")
+                                )
+                                OnlineHpkeSecurityPill()
+                                val validationMsg = onlineValidationError
+                                if (!validationMsg.isNullOrBlank()) {
+                                    ErrorMessageCard(
+                                        message = validationMsg,
+                                        testTag = "join_online_validation_error",
+                                        onDismiss = { onlineValidationError = null }
+                                    )
+                                }
+                                Button(
+                                    onClick = {
+                                        val normalizedCode = RelayProtocolCodec.normalizeRoomCode(onlineRoomCodeInput)
+                                        if (normalizedCode == null) {
+                                            onlineValidationError = "کد اتاق آنلاین باید دقیقاً ۶ رقم عددی باشد."
+                                            return@Button
+                                        }
+                                        val trimmedEndpoint = relayEndpointInput.trim()
+                                        val parsedEndpoint = RelayEndpointConfig.parse(trimmedEndpoint)
+                                        if (parsedEndpoint.isFailure) {
+                                            onlineValidationError = parsedEndpoint.exceptionOrNull()?.message
+                                                ?: "آدرس سرور رله نامعتبر است."
+                                            return@Button
+                                        }
+                                        onlineValidationError = null
+                                        onRelayEndpointChange(trimmedEndpoint)
+                                        onJoinOnlineRoomClick?.invoke(normalizedCode, trimmedEndpoint)
+                                    },
+                                    enabled = !uiState.isBusy,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .heightIn(min = 50.dp)
+                                        .testTag("join_online_submit_button")
+                                ) {
+                                    if (uiState.isBusy) {
+                                        CircularProgressIndicator(
+                                            modifier = Modifier.size(18.dp),
+                                            strokeWidth = 2.dp,
+                                            color = MaterialTheme.colorScheme.onPrimary
+                                        )
+                                        Spacer(modifier = Modifier.width(8.dp))
+                                    } else {
+                                        Icon(
+                                            imageVector = Icons.AutoMirrored.Filled.Login,
+                                            contentDescription = null,
+                                            modifier = Modifier.size(18.dp)
+                                        )
+                                        Spacer(modifier = Modifier.width(8.dp))
+                                    }
+                                    Text(text = "ورود به اتاق آنلاین")
+                                }
+                            }
+                        }
+                    }
+                } else {
+                    item(key = "transport_mode") {
+                        TransportModeSelectorCard(
+                            selectedMode = uiState.selectedTransportMode,
+                            selectionResult = uiState.transportSelection,
+                            onSelectMode = onTransportModeSelected
+                        )
+                    }
+
+                    item(key = "network_status") {
+                        LocalNetworkStatusBanner(
+                            networkStatus = uiState.localNetworkStatus,
+                            onRefresh = onRefreshNetwork
+                        )
+                    }
+
+                    if (uiState.missingPermissions.isNotEmpty()) {
+                        item(key = "permissions") {
+                            RuntimePermissionsBanner(
+                                selectedMode = uiState.selectedTransportMode,
+                                missingPermissions = uiState.missingPermissions,
+                                permissionDeniedOnce = uiState.permissionDeniedOnce,
+                                onPermissionsResult = onPermissionsResult,
+                                onFallbackModeSelected = onTransportModeSelected
+                            )
+                        }
+                    }
+
+                    // بخش کشف خودکار اتاق‌های نزدیک
+                    item(key = "discovered_header") {
+                        ElevatedCard(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("discovered_rooms_section"),
+                            shape = MaterialTheme.shapes.large,
+                            colors = CardDefaults.elevatedCardColors(
+                                containerColor = MaterialTheme.colorScheme.surface
+                            )
+                        ) {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(16.dp),
+                                verticalArrangement = Arrangement.spacedBy(12.dp)
+                            ) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.SpaceBetween
+                                ) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Filled.Radar,
+                                            contentDescription = null,
+                                            tint = MaterialTheme.colorScheme.secondary
+                                        )
+                                        Text(
+                                            text = "اتاق‌های نزدیک (کشف خودکار)",
+                                            style = MaterialTheme.typography.titleMedium
+                                        )
+                                    }
+                                    FilledTonalButton(
+                                        onClick = {
+                                            if (uiState.isDiscovering) onStopDiscovery() else onStartDiscovery()
+                                        },
+                                        modifier = Modifier
+                                            .heightIn(min = 48.dp)
+                                            .testTag("toggle_discovery_button")
+                                    ) {
+                                        Text(text = if (uiState.isDiscovering) "توقف جستجو" else "جستجو")
+                                    }
+                                }
+
+                                if (discoveredRooms.isEmpty()) {
+                                    Text(
+                                        text = if (uiState.isDiscovering) {
+                                            "در حال جستجوی اتاق‌های نزدیک روی وای‌فای/هات‌اسپات... اگر هات‌اسپات پخش محلی را مسدود کرده، کد پیوستن را در پایین وارد کنید."
+                                        } else {
+                                            "برای یافتن خودکار اتاق‌های روی شبکه محلی، دکمه «جستجو» را بزنید یا از ورود دستی کد پیوستن استفاده کنید."
+                                        },
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    items(
+                        items = discoveredRooms,
+                        key = { it.roomId.value }
+                    ) { room ->
+                        DiscoveredRoomCard(
+                            room = room,
+                            enabled = !uiState.isBusy,
+                            onJoinClick = { onJoinDiscoveredRoom(room) }
+                        )
+                    }
+
+                    // بخش ورود دستی با CompactJoinCode یا IP:Port
+                    item(key = "manual_join") {
+                        ElevatedCard(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("manual_join_card"),
+                            shape = MaterialTheme.shapes.large,
+                            colors = CardDefaults.elevatedCardColors(
+                                containerColor = MaterialTheme.colorScheme.surface
+                            )
+                        ) {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(16.dp),
+                                verticalArrangement = Arrangement.spacedBy(10.dp)
                             ) {
                                 Row(
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                                 ) {
                                     Icon(
-                                        imageVector = Icons.Filled.Radar,
+                                        imageVector = Icons.Filled.QrCode2,
                                         contentDescription = null,
-                                        tint = MaterialTheme.colorScheme.secondary
+                                        tint = MaterialTheme.colorScheme.primary
                                     )
                                     Text(
-                                        text = "اتاق‌های نزدیک (کشف خودکار)",
+                                        text = "پیوستن دستی با کد اتاق یا نشانی IP:Port",
                                         style = MaterialTheme.typography.titleMedium
                                     )
                                 }
-                                FilledTonalButton(
-                                    onClick = {
-                                        if (uiState.isDiscovering) onStopDiscovery() else onStartDiscovery()
-                                    },
-                                    modifier = Modifier
-                                        .heightIn(min = 48.dp)
-                                        .testTag("toggle_discovery_button")
-                                ) {
-                                    Text(text = if (uiState.isDiscovering) "توقف جستجو" else "جستجو")
-                                }
-                            }
-
-                            if (discoveredRooms.isEmpty()) {
                                 Text(
-                                    text = if (uiState.isDiscovering) {
-                                        "در حال جستجوی اتاق‌های نزدیک روی وای‌فای/هات‌اسپات... اگر هات‌اسپات پخش محلی را مسدود کرده، کد پیوستن را در پایین وارد کنید."
-                                    } else {
-                                        "برای یافتن خودکار اتاق‌های روی شبکه محلی، دکمه «جستجو» را بزنید یا از ورود دستی کد پیوستن استفاده کنید."
-                                    },
+                                    text = "مناسب برای هات‌اسپات موبایل: کد فشرده (JB1-...)، نشانی مستقیم (jambazi://join?...) یا IP:Port را از QR اسکن یا اینجا وارد کنید.",
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
-                            }
-                        }
-                    }
-                }
-
-                items(
-                    items = discoveredRooms,
-                    key = { it.roomId.value }
-                ) { room ->
-                    DiscoveredRoomCard(
-                        room = room,
-                        enabled = !uiState.isBusy,
-                        onJoinClick = { onJoinDiscoveredRoom(room) }
-                    )
-                }
-
-                // بخش ورود دستی با CompactJoinCode یا IP:Port
-                item(key = "manual_join") {
-                    ElevatedCard(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("manual_join_card"),
-                        shape = MaterialTheme.shapes.large,
-                        colors = CardDefaults.elevatedCardColors(
-                            containerColor = MaterialTheme.colorScheme.surface
-                        )
-                    ) {
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(16.dp),
-                            verticalArrangement = Arrangement.spacedBy(10.dp)
-                        ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Filled.QrCode2,
-                                    contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.primary
+                                OutlinedTextField(
+                                    value = uiState.manualJoinInput,
+                                    onValueChange = onManualInputChange,
+                                    singleLine = true,
+                                    textStyle = LocalTextStyle.current.copy(textDirection = TextDirection.Ltr),
+                                    label = { Text("کد JB1-...، نشانی jambazi://join یا 192.168.43.1:45123") },
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .testTag("manual_join_input")
                                 )
-                                Text(
-                                    text = "پیوستن دستی با کد اتاق یا نشانی IP:Port",
-                                    style = MaterialTheme.typography.titleMedium
-                                )
-                            }
-                            Text(
-                                text = "مناسب برای هات‌اسپات موبایل: کد فشرده (JB1-...)، نشانی مستقیم (jambazi://join?...) یا IP:Port را از QR اسکن یا اینجا وارد کنید.",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                            OutlinedTextField(
-                                value = uiState.manualJoinInput,
-                                onValueChange = onManualInputChange,
-                                singleLine = true,
-                                textStyle = LocalTextStyle.current.copy(textDirection = TextDirection.Ltr),
-                                label = { Text("کد JB1-...، نشانی jambazi://join یا 192.168.43.1:45123") },
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .testTag("manual_join_input")
-                            )
-                            val parsedInvite = remember(uiState.manualJoinInput) {
-                                RoomInviteQrPayload.parse(uiState.manualJoinInput)
-                            }
-                            if (parsedInvite != null) {
-                                val parsedHint = when (parsedInvite) {
-                                    is RoomInviteQrPayload.CompactCode ->
-                                        "کد پیوستن معتبر شناسایی شد."
-                                    is RoomInviteQrPayload.DirectEndpoint ->
-                                        if (!parsedInvite.roomId.isNullOrBlank()) {
-                                            "نشانی مستقیم اتاق شناسایی شد: ${parsedInvite.hostPortLabel}"
-                                        } else {
-                                            "نشانی مستقیم شبکه محلی شناسایی شد: ${parsedInvite.hostPortLabel}"
-                                        }
+                                val parsedInvite = remember(uiState.manualJoinInput) {
+                                    RoomInviteQrPayload.parse(uiState.manualJoinInput)
                                 }
-                                Text(
-                                    text = parsedHint,
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.primary,
-                                    modifier = Modifier.testTag("manual_join_parsed_hint")
-                                )
-                            }
-                            Button(
-                                onClick = onJoinManualClick,
-                                enabled = !uiState.isBusy,
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .heightIn(min = 50.dp)
-                                    .testTag("manual_join_button")
-                            ) {
-                                if (uiState.isBusy) {
-                                    CircularProgressIndicator(
-                                        modifier = Modifier.size(18.dp),
-                                        strokeWidth = 2.dp,
-                                        color = MaterialTheme.colorScheme.onPrimary
+                                if (parsedInvite != null) {
+                                    val parsedHint = when (parsedInvite) {
+                                        is RoomInviteQrPayload.CompactCode ->
+                                            "کد پیوستن معتبر شناسایی شد."
+                                        is RoomInviteQrPayload.DirectEndpoint ->
+                                            if (!parsedInvite.roomId.isNullOrBlank()) {
+                                                "نشانی مستقیم اتاق شناسایی شد: ${parsedInvite.hostPortLabel}"
+                                            } else {
+                                                "نشانی مستقیم شبکه محلی شناسایی شد: ${parsedInvite.hostPortLabel}"
+                                            }
+                                    }
+                                    Text(
+                                        text = parsedHint,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.testTag("manual_join_parsed_hint")
                                     )
-                                    Spacer(modifier = Modifier.width(8.dp))
-                                } else {
-                                    Icon(
-                                        imageVector = Icons.AutoMirrored.Filled.Login,
-                                        contentDescription = null,
-                                        modifier = Modifier.size(18.dp)
-                                    )
-                                    Spacer(modifier = Modifier.width(8.dp))
                                 }
-                                Text(text = "اتصال مستقیم به اتاق")
+                                Button(
+                                    onClick = onJoinManualClick,
+                                    enabled = !uiState.isBusy,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .heightIn(min = 50.dp)
+                                        .testTag("manual_join_button")
+                                ) {
+                                    if (uiState.isBusy) {
+                                        CircularProgressIndicator(
+                                            modifier = Modifier.size(18.dp),
+                                            strokeWidth = 2.dp,
+                                            color = MaterialTheme.colorScheme.onPrimary
+                                        )
+                                        Spacer(modifier = Modifier.width(8.dp))
+                                    } else {
+                                        Icon(
+                                            imageVector = Icons.AutoMirrored.Filled.Login,
+                                            contentDescription = null,
+                                            modifier = Modifier.size(18.dp)
+                                        )
+                                        Spacer(modifier = Modifier.width(8.dp))
+                                    }
+                                    Text(text = "اتصال مستقیم به اتاق")
+                                }
                             }
                         }
                     }
@@ -822,6 +1086,119 @@ fun JoinRoomScreen(
                     Spacer(modifier = Modifier.height(16.dp))
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun ConnectionModeSelectorCard(
+    isOnlineMode: Boolean,
+    lanTestTag: String,
+    onlineTestTag: String,
+    onSelectOnline: (Boolean) -> Unit
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        ConnectionModeOptionChip(
+            label = "شبکه محلی (وای‌فای)",
+            icon = Icons.Filled.Wifi,
+            selected = !isOnlineMode,
+            testTag = lanTestTag,
+            onClick = { onSelectOnline(false) },
+            modifier = Modifier.weight(1f)
+        )
+        ConnectionModeOptionChip(
+            label = "اتاق آنلاین (کد ۶رقمی)",
+            icon = Icons.Filled.Public,
+            selected = isOnlineMode,
+            testTag = onlineTestTag,
+            onClick = { onSelectOnline(true) },
+            modifier = Modifier.weight(1f)
+        )
+    }
+}
+
+@Composable
+private fun ConnectionModeOptionChip(
+    label: String,
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    selected: Boolean,
+    testTag: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    OutlinedCard(
+        onClick = onClick,
+        modifier = modifier
+            .heightIn(min = 52.dp)
+            .testTag(testTag),
+        shape = MaterialTheme.shapes.medium,
+        colors = CardDefaults.outlinedCardColors(
+            containerColor = if (selected) {
+                MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.7f)
+            } else {
+                MaterialTheme.colorScheme.surface
+            }
+        ),
+        border = BorderStroke(
+            width = if (selected) 2.dp else 1.dp,
+            color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant
+        )
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 8.dp, vertical = 10.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                modifier = Modifier.size(18.dp),
+                tint = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                color = if (selected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface,
+                textAlign = TextAlign.Center,
+                maxLines = 2
+            )
+        }
+    }
+}
+
+@Composable
+private fun OnlineHpkeSecurityPill() {
+    Surface(
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("online_hpke_security_pill"),
+        shape = MaterialTheme.shapes.medium,
+        color = MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.65f),
+        contentColor = MaterialTheme.colorScheme.onTertiaryContainer
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Icon(
+                imageVector = Icons.Filled.Lock,
+                contentDescription = null,
+                modifier = Modifier.size(16.dp)
+            )
+            Text(
+                text = "رمزنگاری سرتاسری HPKE — سرور محتوای بازی را نمی‌بیند",
+                style = MaterialTheme.typography.labelSmall,
+                fontWeight = FontWeight.Medium
+            )
         }
     }
 }
@@ -866,6 +1243,7 @@ private fun DiscoveredRoomCard(
                     is PeerEndpointAddress.TcpAddress -> "${ep.host}:${ep.port}"
                     is PeerEndpointAddress.BluetoothAddress -> ep.deviceName.ifBlank { ep.macAddress }
                     is PeerEndpointAddress.WifiDirectAddress -> "${ep.groupOwnerHost}:${ep.port}"
+                    is PeerEndpointAddress.RelayRoomAddress -> ep.displayLabel()
                 }
                 Text(
                     text = "${room.roomId.value} • $endpointLabel",

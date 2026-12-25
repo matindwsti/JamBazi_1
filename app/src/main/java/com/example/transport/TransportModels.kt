@@ -27,7 +27,8 @@ enum class TransportKind {
     TCP_LAN,
     BLUETOOTH_RFCOMM,
     WIFI_DIRECT,
-    NEARBY_OPTIONAL
+    NEARBY_OPTIONAL,
+    ONLINE_RELAY
 }
 
 @JvmInline
@@ -79,6 +80,35 @@ sealed interface PeerEndpointAddress {
             require(port in 1..65_535) { "Port must be in 1..65535, got $port" }
         }
     }
+
+    data class RelayRoomAddress(
+        val relayHost: String,
+        val relayPort: Int,
+        val roomCode: String,
+        val useTls: Boolean = true
+    ) : PeerEndpointAddress {
+        override val kind: TransportKind = TransportKind.ONLINE_RELAY
+
+        init {
+            require(relayHost.isNotBlank()) { "Relay host must not be blank" }
+            require(relayPort in 1..65_535) { "Relay port must be in 1..65535, got $relayPort" }
+            require(ROOM_CODE_REGEX.matches(roomCode)) {
+                "Relay room code must be exactly 6 ASCII digits, got '$roomCode'"
+            }
+        }
+
+        val formattedRoomCode: String
+            get() = "${roomCode.substring(0, 3)}-${roomCode.substring(3, 6)}"
+
+        fun displayLabel(): String {
+            val scheme = if (useTls) "tls" else "tcp"
+            return "$formattedRoomCode ($scheme://$relayHost:$relayPort)"
+        }
+
+        companion object {
+            val ROOM_CODE_REGEX: Regex = Regex("^[0-9]{6}$")
+        }
+    }
 }
 
 /**
@@ -102,7 +132,8 @@ data class ListeningEndpoint(
     val transportKind: TransportKind,
     val bindHost: String,
     val port: Int,
-    val advertisedHost: String = bindHost
+    val advertisedHost: String = bindHost,
+    val roomCode: String? = null
 )
 
 data class DiscoveredRoom(

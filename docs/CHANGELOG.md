@@ -1,5 +1,19 @@
 # تاریخچه تغییرات (CHANGELOG)
 
+## [1.2.0-phase45] — فاز ۴۵ (A، B و C): اتاق‌های آنلاین اینترنتی با کد ۶رقمی و رله بدون دانش (`JBRL`)
+
+### افزوده‌شده و اصلاح‌شده
+- **فاز ۴۵A — پروتکل رله بدون دانش `JBRL`، سرور و انتقال `OnlineRelayPeerTransport`:**
+  - افزودن `TransportKind.ONLINE_RELAY` و `PeerEndpointAddress.RelayRoomAddress` در `TransportModels.kt` و هم‌ترازسازی `LiveSessionRuntimeController.kt`، `TransportSelectorAndPermissions.kt` و `PermissionsAndTransportUi.kt`.
+  - پیاده‌سازی `RelayProtocolCodec.kt` (`JBRL` نسخه ۱، ۱۲ بسته، سقف `512 KiB`، نرمال‌سازی ارقام فارسی/عربی/لاتین)، `RelayEndpointConfig.kt`، `JamBaziRelayServer.kt` (کد ۶رقمی امن `SecureRandom`، جلوگیری از جعل `peerSlotId`) و `OnlineRelayPeerTransport.kt` بدون هیچ وابستگی جدید Gradle.
+  - افزودن `RelayProtocolCodecAndServerTest` (**۳/۳ موفق**) و `OnlineRelaySessionIntegrationTest` (**۲/۲ موفق** — نشست ۲ و ۳ گره‌ای زنده `LiveSessionRuntimeController` با دست‌دادن کامل `Ed25519/X25519 + SAS + HPKE + Raft` روی رله کور).
+- **فاز ۴۵B — پایداری DataStore، CLI مستقل سرور و رابط کاربری اتاق آنلاین:**
+  - افزودن کلید `online_relay_endpoint` در DataStore و راه‌انداز مستقل `JamBaziRelayServerCli.kt` (`--host`, `--port`, `--max-rooms`).
+  - اتصال `createOnlineRoom` و `joinOnlineRoom` در `JamBaziSessionManager.kt` و `SessionViewModel.kt` (با شناسه اتاق یکسان `online-$code` برای انطباق AAD).
+  - افزودن انتخابگر حالت آنلاین/محلی، فیلد آدرس سرور رله، ورودی کد ۶رقمی و نشان امنیتی HPKE در `CreateAndJoinRoomScreens.kt`، نمایش کد ۶رقمی با دکمه‌های کپی و اشتراک‌گذاری در `RoomLobbyScreen.kt`، اتصال در `AppRoot.kt` و زیرعنوان در `HomeScreen.kt`.
+  - افزودن `OnlineRoomUiRobolectricTest` (**۳/۳ موفق** در `360×640dp`, RTL).
+- **راستی‌آزمایی فاز ۴۵C (ویندوز آفلاین):** **۱۵۱ فایل `.kt` آزمون واحد/Robolectric / ۶۷۴ متد `@Test` در ۱۵۰ suite XML (۶۵۰/۶۵۰ آزمون غیرSQLite موفق؛ ۲۴ آزمون SQLite Robolectric با خطای محیطی `SQLiteCantOpenDatabaseException`؛ هر ۸ آزمون جدید فاز ۴۵ با ۸/۸ موفق)**، `:app:compileReleaseKotlin` (**۰ خطا، ۰ هشدار**)، **۰** مورد `rememberInfiniteTransition`، **۰** وابستگی جدید Gradle.
+
 ## [1.2.0-phase44] — فاز ۴۴ (A، B، C و D): بازی شانزدهم «تاجرشهر» (کاتالوگ ۱۵→۱۶، Pass-and-Play ۱۳→۱۴، Solo-AI ۸→۹)
 
 ### افزوده‌شده و اصلاح‌شده

@@ -61,7 +61,8 @@ class DataStoreAppPreferencesRepository(
                 playerDisplayName = prefs[AppPreferencesKeys.PLAYER_DISPLAY_NAME].orEmpty(),
                 playerAvatarToken = prefs[AppPreferencesKeys.PLAYER_AVATAR_TOKEN].orEmpty(),
                 savedPartyRostersJson = prefs[AppPreferencesKeys.SAVED_PARTY_ROSTERS_JSON].orEmpty(),
-                partyTournamentArchiveJson = prefs[AppPreferencesKeys.PARTY_TOURNAMENT_ARCHIVE_JSON].orEmpty()
+                partyTournamentArchiveJson = prefs[AppPreferencesKeys.PARTY_TOURNAMENT_ARCHIVE_JSON].orEmpty(),
+                onlineRelayEndpoint = prefs[AppPreferencesKeys.ONLINE_RELAY_ENDPOINT].orEmpty()
             )
         }
 
@@ -276,6 +277,12 @@ class DataStoreAppPreferencesRepository(
             val updated = current.copy(activeTournament = null)
             prefs[AppPreferencesKeys.PARTY_TOURNAMENT_ARCHIVE_JSON] =
                 PartyTournamentArchiveJsonCodec.encode(updated)
+        }
+    }
+
+    override suspend fun setOnlineRelayEndpoint(endpoint: String) {
+        dataStore.edit { prefs ->
+            prefs[AppPreferencesKeys.ONLINE_RELAY_ENDPOINT] = endpoint.trim().take(256)
         }
     }
 

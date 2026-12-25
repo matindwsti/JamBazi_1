@@ -166,6 +166,12 @@
   - `TajerShahrLanIntegrationTest` (**۱ آزمون**: ۲ گره زنده TCP با SAS، رد دستور خارج از نوبت و همگرایی دو نوبت کامل)
   - آخرین اجرای کامل آفلاین ویندوز (`:app:testDebugUnitTest`): **۱۴۸ فایل `.kt` / ۶۶۶ `@Test` در ۱۴۷ suite XML (۶۴۲ موفق؛ ۲۴ آزمون SQLite Robolectric با خطای محیطی `SQLiteCantOpenDatabaseException`)**؛ `:app:compileReleaseKotlin` (**۰ خطا، ۰ هشدار**).
 
+- پوشش اتاق‌های آنلاین اینترنتی با کد ۶رقمی و رله بدون دانش `JBRL` (فاز ۴۵ — **۸/۸ آزمون موفق**):
+  - `RelayProtocolCodecAndServerTest` (**۳ آزمون**: رفت‌وبرگشت ۱۲ بسته `JBRL`، نرمال‌سازی ارقام فارسی `۱۲۳-۴۵۶`، رد جادو/نسخه/بایت اضافه/طول بیش‌ازحد و مسیریابی ضدجعل `JamBaziRelayServer`)
+  - `OnlineRelaySessionIntegrationTest` (**۲ آزمون**: نشست‌های زنده ۲ و ۳ گره‌ای `LiveSessionRuntimeController` روی `JamBaziRelayServer` محلی با دست‌دادن کامل `Ed25519/X25519 + SAS + AEAD JBS1 + HPKE + Raft` و اجرای نوبت بازی)
+  - `OnlineRoomUiRobolectricTest` (**۳ آزمون** در `360×640dp` RTL: اعتبارسنجی آدرس رله در `CreateRoomScreen`، نرمال‌سازی کد فارسی ۶رقمی در `JoinRoomScreen` و نمایش/کپی کد در `RoomLobbyScreen`)
+  - آخرین اجرای کامل آفلاین ویندوز (`:app:testDebugUnitTest`): **۱۵۱ فایل `.kt` / ۶۷۴ `@Test` در ۱۵۰ suite XML (۶۵۰ موفق؛ ۲۴ آزمون SQLite Robolectric با خطای محیطی `SQLiteCantOpenDatabaseException`)**؛ `:app:compileReleaseKotlin` (**۰ خطا، ۰ هشدار**).
+
 ## ۳. آزمون‌های خارج از محیط فعلی (نیازمند دستگاه فیزیکی یا شبیه‌ساز)
 
 آزمون‌های زیر در محیط ابری بدون ADB/شبیه‌ساز قابل اجرا نیستند و باید در دستگاه فیزیکی اندروید بررسی شوند:

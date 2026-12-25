@@ -31,6 +31,14 @@
 
 ---
 
+## ۱.۵. اتاق‌های آنلاین اینترنتی با کد ۶رقمی (فاز ۴۵)
+
+- **پروتکل رله بدون دانش `JBRL` (`RelayProtocolCodec.kt`):** قاب‌بندی باینری نسخه ۱ با ۱۲ نوع بسته و محافظت سقف `512 KiB`؛ سرور رله (`JamBaziRelayServer.kt`) و نسخه CLI مستقل (`JamBaziRelayServerCli.kt`) صرفاً فریم‌های رمزنگاری‌شده `AEAD JBS1 / HPKE` را بر اساس `(roomCode, peerSlotId)` مسیریابی می‌کنند و هرگز به متن ساده بازی دسترسی ندارند.
+- **انتقال و نشست زنده (`OnlineRelayPeerTransport.kt`):** پیاده‌سازی `TransportKind.ONLINE_RELAY` و `PeerEndpointAddress.RelayRoomAddress` بدون هیچ وابستگی جدید Gradle (صرفاً سوکت‌های استاندارد JDK/TLS با SNI و بررسی میزبان) و اتصال یکپارچه به `JamBaziSessionManager` و `SessionViewModel` با ذخیره نشانی سرور رله در DataStore (`online_relay_endpoint`).
+- **رابط کاربری تمام‌فارسی:** انتخابگر دوحالته (`شبکه محلی (وای‌فای)` / `اتاق آنلاین (کد ۶رقمی)`) در `CreateRoomScreen` و `JoinRoomScreen` (با پذیرش ارقام فارسی/عربی/لاتین و پیام امنیتی HPKE) و نمایش کد ۶رقمی با کپی/اشتراک‌گذاری در `RoomLobbyScreen`.
+
+---
+
 ## ۲. بهبودهای اخیر UX تک‌نفره
 
 - **انتخابگر ۶ بازی هوش مصنوعی (`app/src/main/java/com/example/ui/home/SoloAiGamePickerDialog.kt`):** کارت تک‌نفره در `HomeScreen` به‌جای بازکردن مستقیم «چهاربرگ»، پنجره پیمایشی فارسی شامل هر ۶ بازی دارای ربات (`حکم، منچ، چهاربرگ، هفت خبیث، اونو، نقطه و خط`) را نمایش می‌دهد و هر انتخاب مستقیم به دیالوگ راه‌اندازی تک‌نفره همان بازی می‌رود.
