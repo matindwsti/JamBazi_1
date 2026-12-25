@@ -1,5 +1,20 @@
 # تاریخچه تغییرات (CHANGELOG)
 
+## [1.2.0-phase44] — فاز ۴۴ (A، B، C و D): بازی شانزدهم «تاجرشهر» (کاتالوگ ۱۵→۱۶، Pass-and-Play ۱۳→۱۴، Solo-AI ۸→۹)
+
+### افزوده‌شده و اصلاح‌شده
+- **فاز ۴۴A — هسته خالص، صفحه ۲۴‌خانه‌ای ایران، کارت‌های شانس/خزانه، ربات ۳ سطحی و کدک `JBTS`:**
+  - پیاده‌سازی `TajerShahrModels`، `TajerShahrBoardAndDecks` (صفحه متقارن ۲۴‌خانه‌ای با ۱۶ شهر ایران در ۸ جفت رنگی + ۱۲ کارت شانس + ۱۲ کارت خزانه بازار)، `TajerShahrCommandCodec` (`JBTS`، ۱۲ فرمان، ۹ تا ۱۳ بایت)، `TajerShahrStateMachine` (قانون جفت و ۳ جفت پیاپی زندان، جریمه ۵۰ سکه‌ای/کارت آزادی/آزادی پس از ۳ تلاش ناموفق، اجاره ۲ برابری انحصار، ساخت متوازن تا کاروانسرا، رهن/فک رهن دقیق ۱۱۰٪، تسویه بدهی، ورشکستگی و رتبه‌بندی ۱، ۱، ۳ بر اساس `netWorth`)، ربات ۳ سطحی `TajerShahrBot` و `TajerShahrGamePlugin`.
+  - افزودن `TajerShahrEngineAndBotTest` (**۹/۹ موفق**).
+- **فاز ۴۴B — رابط تخته ۷×۷ تمام‌فارسی، اثر هنری، راهنمای سریع ۱۶ بازی، Solo-AI #9، Pass-and-Play #14 و تورنمنت:**
+  - افزودن `bg_card_tajer_shahr.xml`، راهنمای سریع ۱۶ بازی (`PERSIAN_BAZAAR_BOARD`)، `TajerShahrVisuals.kt`، `TajerShahrGameplayScreen.kt` (شامل بررسی‌گر خانه و مدیریت املاک)، `SoloTajerShahrSetupDialog.kt` و `PassAndPlayTajerShahrRunner.kt`.
+  - ثبت `tajer_shahr` به‌عنوان بازی #۱۶ در `DefaultGameRegistry`، #۹ در `SOLO_AI_GAME_OPTIONS` و #۱۴ در `PASS_AND_PLAY_GAME_SPECS` با اتصال به «جام دورهمی» و `CompletedMatchRecordExtractor` و هم‌ترازسازی آزمون‌های کاتالوگ/تورنمنت/بازیابی.
+  - افزودن `TajerShahrUiRobolectricTest` (**۵/۵ موفق** در `360×640dp`, `@Config(sdk = [36])`).
+- **فاز ۴۴C — اتصال کامل LAN، بسته `TajerShahrLanActions` و آزمون TCP دو گره‌ای:**
+  - اتصال کامل ۱۲ فرمان `TajerShahrCommand` در `SessionGameCommandHandler.kt` (با اعتبارسنجی نوبت بازیکن فعال و `ActionId` یکنواخت)، `LiveSessionRuntimeController.kt`، `SessionSnapshotBuilder.kt`، `JamBaziSessionManager.kt`، `SessionViewModel.kt`، `RoomLobbyScreen.kt` (شبکه ۴×۴ شانزده بازی و خلاصه لابی)، `LiveSessionScreen.kt` و `AppRoot.kt` (`TajerShahrLanActions`).
+  - افزودن `TajerShahrLanIntegrationTest` (**۱/۱ موفق** — ۲ گره زنده `LiveSessionRuntimeController` روی TCP واقعی با رد دستور خارج از نوبت و همگرایی دو نوبت کامل).
+- **راستی‌آزمایی فاز ۴۴D (ویندوز آفلاین):** **۱۴۸ فایل `.kt` آزمون واحد/Robolectric / ۶۶۶ متد `@Test` در ۱۴۷ suite XML (۶۴۲/۶۶۶ موفق؛ ۲۴ آزمون SQLite Robolectric روی ویندوز با خطای محیطی `SQLiteCantOpenDatabaseException` مواجه شدند؛ هر ۱۵ آزمون جدید تاجرشهر ۱۵/۱۵ موفق)**، `:app:compileReleaseKotlin` (**۰ خطا، ۰ هشدار**)، **۰** مورد `rememberInfiniteTransition` در پکیج‌های `tajershahr/`.
+
 ## [1.2.0-phase43] — فاز ۴۳ (A، B و C): بازی پانزدهم «شعر یادت نره» (کاتالوگ ۱۴→۱۵، Pass-and-Play ۱۲→۱۳، Solo-AI ۷→۸)
 
 ### افزوده‌شده و اصلاح‌شده

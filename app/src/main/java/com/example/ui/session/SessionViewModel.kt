@@ -1915,6 +1915,28 @@ class SessionViewModel(
         }
     }
 
+    private fun launchTajerShahrAction(block: suspend () -> Result<Unit>) {
+        viewModelScope.launch {
+            val res = block()
+            if (res.isFailure) {
+                _uiState.update { it.copy(localErrorFa = res.exceptionOrNull()?.message) }
+            }
+        }
+    }
+
+    fun rollTajerShahrDice() = launchTajerShahrAction { sessionGateway.rollTajerShahrDice() }
+    fun buyTajerShahrProperty() = launchTajerShahrAction { sessionGateway.buyTajerShahrProperty() }
+    fun skipBuyTajerShahrProperty() = launchTajerShahrAction { sessionGateway.skipBuyTajerShahrProperty() }
+    fun buildTajerShahrHouse(tileIndex: Int) = launchTajerShahrAction { sessionGateway.buildTajerShahrHouse(tileIndex) }
+    fun sellTajerShahrHouse(tileIndex: Int) = launchTajerShahrAction { sessionGateway.sellTajerShahrHouse(tileIndex) }
+    fun mortgageTajerShahrProperty(tileIndex: Int) = launchTajerShahrAction { sessionGateway.mortgageTajerShahrProperty(tileIndex) }
+    fun unmortgageTajerShahrProperty(tileIndex: Int) = launchTajerShahrAction { sessionGateway.unmortgageTajerShahrProperty(tileIndex) }
+    fun payTajerShahrJailFine() = launchTajerShahrAction { sessionGateway.payTajerShahrJailFine() }
+    fun useTajerShahrJailFreeCard() = launchTajerShahrAction { sessionGateway.useTajerShahrJailFreeCard() }
+    fun payTajerShahrDebt() = launchTajerShahrAction { sessionGateway.payTajerShahrDebt() }
+    fun declareTajerShahrBankruptcy() = launchTajerShahrAction { sessionGateway.declareTajerShahrBankruptcy() }
+    fun endTajerShahrTurn() = launchTajerShahrAction { sessionGateway.endTajerShahrTurn() }
+
     fun startMatch() {
         viewModelScope.launch {
             val res = sessionGateway.startGame()

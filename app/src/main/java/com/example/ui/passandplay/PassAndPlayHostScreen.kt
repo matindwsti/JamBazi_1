@@ -95,6 +95,8 @@ import com.example.game.snakesandladders.SnakesAndLaddersConstants
 import com.example.game.snakesandladders.SnakesAndLaddersPhase
 import com.example.game.spy.SpyConstants
 import com.example.game.spy.SpyRoundPhase
+import com.example.game.tajershahr.TajerShahrConstants
+import com.example.game.tajershahr.TajerTurnPhase
 import com.example.game.uno.UnoConstants
 import com.example.game.uno.UnoPhase
 import com.example.game.yogi.YogiConstants
@@ -111,6 +113,7 @@ import com.example.ui.components.GameTableAtmosphere
 import com.example.ui.dotsandboxes.DotsAndBoxesGameplayScreen
 import com.example.ui.dotsandboxes.DotsAndBoxesResultsScreen
 import com.example.ui.sheryadetnare.SherYadetNareGameplayScreen
+import com.example.ui.tajershahr.TajerShahrGameplayScreen
 import com.example.ui.haftkhabis.HaftKhabisDealingPendingScreen
 import com.example.ui.haftkhabis.HaftKhabisGameplayScreen
 import com.example.ui.haftkhabis.HaftKhabisResultsScreen
@@ -369,6 +372,30 @@ fun PassAndPlayHostScreen(
         lifecycleOwner.repeatOnLifecycle(Lifecycle.State.RESUMED) {
             delay(750L)
             controller.stepSherYadetNareBotTurn()
+        }
+    }
+
+    val tajerStateForBot = uiState.snapshot.activeTajerShahrState
+    val isTajerBotTurn = uiState.gameId == TajerShahrConstants.GAME_ID &&
+        uiState.isSoloAiMode &&
+        !uiState.isMatchFinished &&
+        tajerStateForBot != null &&
+        tajerStateForBot.activePlayer?.let { p -> uiState.botPlayerIds.any { it.value == p.playerId } } == true
+    LaunchedEffect(
+        lifecycleOwner,
+        isTajerBotTurn,
+        tajerStateForBot?.turnNumber,
+        tajerStateForBot?.phase,
+        tajerStateForBot?.activePlayer?.cash,
+        tajerStateForBot?.activePlayer?.position,
+        tajerStateForBot?.activePlayer?.inJail,
+        tajerStateForBot?.pendingDebt,
+        controller
+    ) {
+        if (!isTajerBotTurn) return@LaunchedEffect
+        lifecycleOwner.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+            delay(550L)
+            controller.stepTajerShahrBotTurn()
         }
     }
 
@@ -1070,6 +1097,32 @@ private fun PassAndPlayGameContent(
                 onJudgeRecite = controller::judgeSherYadetNareRecite,
                 onNextTurn = controller::advanceSherYadetNareNextTurn,
                 onPlayAgain = controller::rematch,
+                onExit = if (isFinished) onExitToHome else onRequestExit
+            )
+        }
+        TajerShahrConstants.GAME_ID -> {
+            val state = snapshot.activeTajerShahrState ?: return
+            val isFinished = state.phase == TajerTurnPhase.MATCH_FINISHED
+            val botIdsStr = uiState.botPlayerIds.mapTo(HashSet()) { it.value }
+            val canAct = !uiState.isSoloAiMode || state.activePlayer?.playerId !in botIdsStr
+            TajerShahrGameplayScreen(
+                state = state,
+                canActNow = canAct,
+                botPlayerIds = botIdsStr,
+                errorFa = uiState.errorFa,
+                onRollDice = controller::rollTajerShahrDice,
+                onBuyProperty = controller::buyTajerShahrProperty,
+                onSkipBuyProperty = controller::skipBuyTajerShahrProperty,
+                onBuildHouse = controller::buildTajerShahrHouse,
+                onSellHouse = controller::sellTajerShahrHouse,
+                onMortgageProperty = controller::mortgageTajerShahrProperty,
+                onUnmortgageProperty = controller::unmortgageTajerShahrProperty,
+                onPayJailFine = controller::payTajerShahrJailFine,
+                onUseJailFreeCard = controller::useTajerShahrJailFreeCard,
+                onPayDebt = controller::payTajerShahrDebt,
+                onDeclareBankruptcy = controller::declareTajerShahrBankruptcy,
+                onEndTurn = controller::endTajerShahrTurn,
+                onRematch = controller::rematch,
                 onExit = if (isFinished) onExitToHome else onRequestExit
             )
         }

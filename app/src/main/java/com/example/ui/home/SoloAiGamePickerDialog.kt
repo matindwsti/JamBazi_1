@@ -22,6 +22,7 @@ import androidx.compose.material.icons.filled.Bolt
 import androidx.compose.material.icons.filled.Casino
 import androidx.compose.material.icons.filled.GridOn
 import androidx.compose.material.icons.filled.Layers
+import androidx.compose.material.icons.filled.LocationCity
 import androidx.compose.material.icons.filled.Route
 import androidx.compose.material.icons.filled.SmartToy
 import androidx.compose.material.icons.filled.Style
@@ -49,6 +50,7 @@ import com.example.game.hokm.HokmConstants
 import com.example.game.mensch.MenschConstants
 import com.example.game.sheryadetnare.SherYadetNareConstants
 import com.example.game.snakesandladders.SnakesAndLaddersConstants
+import com.example.game.tajershahr.TajerShahrConstants
 import com.example.game.uno.UnoConstants
 import com.example.ui.session.BotDifficultyPillRow
 
@@ -121,6 +123,13 @@ val SOLO_AI_GAME_OPTIONS: List<SoloAiGameOption> = listOf(
         playerCountFa = "۲ تا ۴ نفره",
         descriptionFa = "یادآوری ابیات کلاسیک فارسی با ۱۵۰ بیت اصیل و ربات ۳ سطحی",
         icon = Icons.Filled.AutoStories
+    ),
+    SoloAiGameOption(
+        gameId = TajerShahrConstants.GAME_ID,
+        titleFa = "تاجرشهر",
+        playerCountFa = "۲ تا ۴ نفره",
+        descriptionFa = "خرید شهرهای ایران، ساخت کاروانسرا و رقابت اقتصادی با ربات",
+        icon = Icons.Filled.LocationCity
     )
 )
 

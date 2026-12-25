@@ -44,6 +44,8 @@ import com.example.game.pantomime.PantomimeDifficulty
 import com.example.game.sheryadetnare.ReciteJudgeOutcome
 import com.example.game.sheryadetnare.SherYadetNareConstants
 import com.example.game.sheryadetnare.SherYadetNareRulesConfig
+import com.example.game.tajershahr.TajerRulesConfig
+import com.example.game.tajershahr.TajerShahrConstants
 import com.example.game.snakesandladders.SnakesAndLaddersConstants
 import com.example.game.snakesandladders.SnakesAndLaddersRulesConfig
 import com.example.game.spy.SpyCommand
@@ -120,12 +122,14 @@ class PassAndPlaySessionController {
     private var pantomimeRunner: PassAndPlayPantomimeRunner? = null
     private var snakesAndLaddersRunner: PassAndPlaySnakesAndLaddersRunner? = null
     private var sherYadetNareRunner: PassAndPlaySherYadetNareRunner? = null
+    private var tajerShahrRunner: PassAndPlayTajerShahrRunner? = null
     private var mafiaNarratorRunner: PassAndPlayMafiaNarratorRunner? = null
     private var isSoloAiMode: Boolean = false
     private var activeBotPlayerIds: Set<PlayerId> = emptySet()
     private var activeBotDifficulty: BotDifficulty? = null
     private var lastSnakesRulesConfig: SnakesAndLaddersRulesConfig = SnakesAndLaddersRulesConfig()
     private var lastSherRulesConfig: SherYadetNareRulesConfig = SherYadetNareRulesConfig()
+    private var lastTajerRulesConfig: TajerRulesConfig = TajerRulesConfig()
     private var lastNarratorName: String = "راوی"
     private var lastNarratorConfig: MafiaNarratorConfig = MafiaNarratorConfig()
 
@@ -342,6 +346,20 @@ class PassAndPlaySessionController {
                     onOutcome = ::applyOutcome
                 )
             }
+            TajerShahrConstants.GAME_ID -> {
+                require(cleanNames.size in TajerShahrConstants.MIN_PLAYERS..TajerShahrConstants.MAX_PLAYERS) {
+                    "بازی «تاجرشهر» برای ۲ تا ۶ بازیکن مجاز است."
+                }
+                tajerShahrRunner = PassAndPlayTajerShahrRunner(
+                    participantsList = snapshotsList,
+                    matchSeed = matchSeed,
+                    orderedPlayerIds = ids,
+                    rulesConfig = lastTajerRulesConfig,
+                    nextContext = ::nextContext,
+                    nextActionId = ::nextActionId,
+                    onOutcome = ::applyOutcome
+                )
+            }
             else -> throw IllegalArgumentException("Unsupported Pass-and-Play gameId: $gameId")
         }
 
@@ -515,6 +533,101 @@ class PassAndPlaySessionController {
         publishSnapshot()
     }
 
+    fun startTajerShahrMatch(
+        playerNames: List<String>,
+        rulesConfig: TajerRulesConfig = TajerRulesConfig(),
+        seed: Long = SecureRandom().nextLong()
+    ) {
+        clearState()
+        val cleanNames = sanitizePassAndPlayPlayerNames(playerNames)
+        require(cleanNames.size in TajerShahrConstants.MIN_PLAYERS..TajerShahrConstants.MAX_PLAYERS) {
+            "بازی «تاجرشهر» برای ۲ تا ۶ بازیکن مجاز است."
+        }
+        activeGameId = TajerShahrConstants.GAME_ID
+        currentSeed = seed
+        roomId = RoomId("pnp-tajer-shahr")
+        logicalClockMs = 10_000L
+        commandSeq = 1L
+        val ids = cleanNames.indices.map { PlayerId("pnp_$it") }
+        orderedPlayerIds = ids
+        playerNamesById = ids.zip(cleanNames).toMap()
+        val snapshotsList = ids.mapIndexed { idx, pid ->
+            GameParticipantSnapshot(
+                playerId = pid,
+                displayName = cleanNames[idx],
+                joinOrder = (idx + 1).toLong(),
+                status = ParticipantStatus.ACTIVE
+            )
+        }
+        participantSnapshots = snapshotsList.associateBy { it.playerId }
+        lastTajerRulesConfig = rulesConfig
+        val matchSeed = ByteBuffer.allocate(8).putLong(seed).array()
+        tajerShahrRunner = PassAndPlayTajerShahrRunner(
+            participantsList = snapshotsList,
+            matchSeed = matchSeed,
+            orderedPlayerIds = ids,
+            rulesConfig = rulesConfig,
+            nextContext = ::nextContext,
+            nextActionId = ::nextActionId,
+            onOutcome = ::applyOutcome
+        )
+        publishSnapshot()
+    }
+
+    fun startSoloTajerShahrMatch(
+        botCount: Int,
+        rulesConfig: TajerRulesConfig = TajerRulesConfig(),
+        botDifficulty: BotDifficulty = BotDifficulty.MEDIUM,
+        humanDisplayName: String = "شما",
+        seed: Long = SecureRandom().nextLong()
+    ) {
+        val safeBotCount = botCount.coerceIn(1, 3)
+        clearState()
+        val cleanHumanName = humanDisplayName.replace('\r', ' ').replace('\n', ' ').trim()
+            .ifEmpty { "شما" }
+            .take(24)
+        val humanId = PlayerId("pnp_human")
+        val bots = BotPlayerCatalog.catalog.take(safeBotCount)
+        val ids = listOf(humanId) + bots.map { it.playerId }
+        val namesMap = buildMap<PlayerId, String> {
+            put(humanId, cleanHumanName)
+            bots.forEach { put(it.playerId, it.displayNameFa) }
+        }
+        val snapshotsList = ids.mapIndexed { idx, pid ->
+            GameParticipantSnapshot(
+                playerId = pid,
+                displayName = namesMap[pid] ?: pid.value,
+                joinOrder = (idx + 1).toLong(),
+                status = ParticipantStatus.ACTIVE
+            )
+        }
+        activeGameId = TajerShahrConstants.GAME_ID
+        currentSeed = seed
+        roomId = RoomId("solo-tajer-shahr")
+        logicalClockMs = 10_000L
+        commandSeq = 1L
+        orderedPlayerIds = ids
+        playerNamesById = namesMap
+        participantSnapshots = snapshotsList.associateBy { it.playerId }
+        isSoloAiMode = true
+        activeBotPlayerIds = bots.map { it.playerId }.toSet()
+        activeBotDifficulty = botDifficulty
+        lastTajerRulesConfig = rulesConfig
+        val matchSeed = ByteBuffer.allocate(8).putLong(seed).array()
+        tajerShahrRunner = PassAndPlayTajerShahrRunner(
+            participantsList = snapshotsList,
+            matchSeed = matchSeed,
+            orderedPlayerIds = ids,
+            rulesConfig = rulesConfig,
+            botPlayerIds = activeBotPlayerIds,
+            botDifficulty = botDifficulty,
+            nextContext = ::nextContext,
+            nextActionId = ::nextActionId,
+            onOutcome = ::applyOutcome
+        )
+        publishSnapshot()
+    }
+
     /**
      * شروع بازی «مافیا با راوی (دستیار گاد)» روی یک گوشی بدون نیاز به HPKE یا تغییر حالت پیش‌فرض بدون راوی.
      */
@@ -596,6 +709,27 @@ class PassAndPlaySessionController {
             startSherYadetNareMatch(
                 playerNames = names,
                 rulesConfig = lastSherRulesConfig,
+                seed = nextSeed
+            )
+            return
+        }
+        if (isSoloAiMode && gameId == TajerShahrConstants.GAME_ID) {
+            val botCount = activeBotPlayerIds.size.coerceIn(1, 3)
+            val humanName = orderedPlayerIds.firstOrNull()?.let { playerNamesById[it] } ?: "شما"
+            startSoloTajerShahrMatch(
+                botCount = botCount,
+                rulesConfig = lastTajerRulesConfig,
+                botDifficulty = activeBotDifficulty ?: BotDifficulty.MEDIUM,
+                humanDisplayName = humanName,
+                seed = nextSeed
+            )
+            return
+        }
+        if (gameId == TajerShahrConstants.GAME_ID) {
+            val names = orderedPlayerIds.map { playerNamesById[it] ?: it.value }
+            startTajerShahrMatch(
+                playerNames = names,
+                rulesConfig = lastTajerRulesConfig,
                 seed = nextSeed
             )
             return
@@ -1332,6 +1466,27 @@ class PassAndPlaySessionController {
         return applied
     }
 
+    fun rollTajerShahrDice() { tajerShahrRunner?.rollDice() ?: return; publishSnapshot() }
+    fun buyTajerShahrProperty() { tajerShahrRunner?.buyProperty() ?: return; publishSnapshot() }
+    fun skipBuyTajerShahrProperty() { tajerShahrRunner?.skipBuyProperty() ?: return; publishSnapshot() }
+    fun buildTajerShahrHouse(tileIndex: Int) { tajerShahrRunner?.buildHouse(tileIndex) ?: return; publishSnapshot() }
+    fun sellTajerShahrHouse(tileIndex: Int) { tajerShahrRunner?.sellHouse(tileIndex) ?: return; publishSnapshot() }
+    fun mortgageTajerShahrProperty(tileIndex: Int) { tajerShahrRunner?.mortgageProperty(tileIndex) ?: return; publishSnapshot() }
+    fun unmortgageTajerShahrProperty(tileIndex: Int) { tajerShahrRunner?.unmortgageProperty(tileIndex) ?: return; publishSnapshot() }
+    fun payTajerShahrJailFine() { tajerShahrRunner?.payJailFine() ?: return; publishSnapshot() }
+    fun useTajerShahrJailFreeCard() { tajerShahrRunner?.useJailFreeCard() ?: return; publishSnapshot() }
+    fun payTajerShahrDebt() { tajerShahrRunner?.payDebt() ?: return; publishSnapshot() }
+    fun declareTajerShahrBankruptcy() { tajerShahrRunner?.declareBankruptcy() ?: return; publishSnapshot() }
+    fun endTajerShahrTurn() { tajerShahrRunner?.endTurn() ?: return; publishSnapshot() }
+
+    fun stepTajerShahrBotTurn(): Boolean {
+        val applied = tajerShahrRunner?.stepBotIfNeeded() ?: return false
+        if (applied) {
+            publishSnapshot()
+        }
+        return applied
+    }
+
     // ---- Internal Helpers ----
 
     private data class RoutingDecision(
@@ -1396,6 +1551,8 @@ class PassAndPlaySessionController {
             SnakesAndLaddersConstants.GAME_ID -> snakesAndLaddersRunner?.computeRouting()?.toDecision()
                 ?: RoutingDecision(defaultPid)
             SherYadetNareConstants.GAME_ID -> sherYadetNareRunner?.computeRouting()?.toDecision()
+                ?: RoutingDecision(defaultPid)
+            TajerShahrConstants.GAME_ID -> tajerShahrRunner?.computeRouting()?.toDecision()
                 ?: RoutingDecision(defaultPid)
             else -> RoutingDecision(defaultPid)
         }
@@ -1625,6 +1782,7 @@ class PassAndPlaySessionController {
             activePantomimeState = pantomimeRunner?.state,
             activeSnakesAndLaddersState = snakesAndLaddersRunner?.state,
             activeSherYadetNareState = sherYadetNareRunner?.state,
+            activeTajerShahrState = tajerShahrRunner?.state,
             currentMonotonicMs = logicalClockMs,
             syncedTimerRemainingMsByKey = computeSyncedTimerRemainingMs(gameId)
         )
@@ -1734,6 +1892,7 @@ class PassAndPlaySessionController {
         pantomimeRunner = null
         snakesAndLaddersRunner = null
         sherYadetNareRunner = null
+        tajerShahrRunner = null
         mafiaNarratorRunner = null
         isSoloAiMode = false
         activeBotPlayerIds = emptySet()

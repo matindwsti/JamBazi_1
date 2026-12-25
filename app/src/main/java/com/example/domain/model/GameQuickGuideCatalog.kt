@@ -18,7 +18,8 @@ enum class GuideVisualKind {
     YOGI_POSE_CARDS,
     THEATER_SPOTLIGHT_MASKS,
     SNAKES_AND_LADDERS_BOARD,
-    ILLUMINATED_POETRY_DIVAN
+    ILLUMINATED_POETRY_DIVAN,
+    PERSIAN_BAZAAR_BOARD
 }
 
 /**
@@ -722,6 +723,48 @@ object GameQuickGuideCatalog {
                 ),
                 correctOptionIndex = 0,
                 explanationFa = "استفاده از راهنما در «شعر یادت نره» باعث دریافت ۷۰٪ امتیاز پایه بیت می‌شود (۷ از ۱۰، ۱۴ از ۲۰، و ۲۱ از ۳۰)."
+            )
+        ),
+        GameQuickGuide(
+            gameId = "tajer_shahr",
+            titleFa = "تاجرشهر",
+            estimatedReadSeconds = 35,
+            goalFa = "با خرید شهرهای ایران، تکمیل انحصارهای رنگی و ساخت کاروانسرا، آخرین تاجر باقی‌مانده یا ثروتمندترین بازیکن شوید.",
+            steps = listOf(
+                GameGuideStep(
+                    stepNumber = 1,
+                    badgeFa = "حرکت",
+                    titleFa = "تخته ۲۴‌خانه‌ای و قانون جفت‌آوردن",
+                    summaryFa = "در هر نوبت ۲ تاس می‌ریزید و با عبور از میدان آزادی (شروع) پاداش می‌گیرید. آوردن جفت یک تاس جایزه می‌دهد اما ۳ جفت پیاپی شما را به زندان می‌فرستد.",
+                    concreteExampleFa = "روی تخته ۴ گوشه ویژه و ۸ جفت شهر ایرانی از رشت (۶۰ سکه) تا تهران (۴۰۰ سکه) قرار دارد.",
+                    visualKind = GuideVisualKind.PERSIAN_BAZAAR_BOARD
+                ),
+                GameGuideStep(
+                    stepNumber = 2,
+                    badgeFa = "انحصار",
+                    titleFa = "اجاره ۲ برابری و ساخت متوازن",
+                    summaryFa = "وقتی هر دو شهر یک گروه رنگی را داشته باشید و هیچ‌کدام در رهن نباشند، اجاره پایه ۲ برابر می‌شود و می‌توانید به‌صورت متوازن تا ۴ خانه و سپس ۱ کاروانسرا بسازید.",
+                    concreteExampleFa = "رشت و ساری هر دو در گروه قهوه‌ای هستند؛ با خرید هر دو، اجاره رشت از ۶ به ۱۲ سکه می‌رسد.",
+                    visualKind = GuideVisualKind.PERSIAN_BAZAAR_BOARD
+                ),
+                GameGuideStep(
+                    stepNumber = 3,
+                    badgeFa = "بدهی",
+                    titleFa = "رهن، پرداخت بدهی و پایان بازی",
+                    summaryFa = "در کمبود نقدینگی می‌توانید خانه‌ها را به نصف قیمت بفروشید یا املاک بدون ساختمان را رهن بگذارید (فک رهن با ۱۱۰٪). در پایان سقف دورها، دارایی خالص برنده را تعیین می‌کند.",
+                    concreteExampleFa = "فک رهن ملک ۱۰۰ سکه‌ای (مبلغ رهن ۵۰ سکه) برابر ۵۵ سکه است.",
+                    visualKind = GuideVisualKind.PERSIAN_BAZAAR_BOARD
+                )
+            ),
+            proTipFa = "همیشه کمی نقدینگی ذخیره نگه دارید تا با فرود روی شهرهای گران (مثل شیراز، اصفهان و تهران) مجبور به رهن یا فروش خانه نشوید.",
+            quickCheck = GameGuideQuickCheck(
+                questionFa = "اگر هر دو شهر یک گروه رنگی را داشته باشید اما هنوز خانه‌ای نساخته باشید، اجاره پایه چند برابر می‌شود؟",
+                optionsFa = listOf(
+                    "۲ برابر می‌شود (اگر هیچ‌کدام در رهن نباشد)",
+                    "تغییری نمی‌کند"
+                ),
+                correctOptionIndex = 0,
+                explanationFa = "مالکیت کامل یک جفت هم‌رنگ بدون ملک رهنی، اجاره پایه هر دو شهر را ۲ برابر می‌کند و امکان ساخت خانه و کاروانسرا را باز می‌کند."
             )
         )
     )

@@ -116,7 +116,7 @@ class UnoSqliteConfidentialityAndRecoveryRobolectricTest {
             PluginVerifier(drawableResourceValidator = validator).verify(plugin)
         )
         val registry = DefaultGameRegistry.create(drawableResourceValidator = validator)
-        assertEquals(15, registry.catalogGames().size)
+        assertEquals(16, registry.catalogGames().size)
         assertTrue(registry.catalogGames().any { it.id == UnoConstants.GAME_ID })
     }
 

@@ -22,6 +22,7 @@ import com.example.game.sheryadetnare.SherYadetNareState
 import com.example.game.snakesandladders.SnakesAndLaddersState
 import com.example.game.spy.SpyMatchState
 import com.example.game.spy.SpyPrivateRoleCard
+import com.example.game.tajershahr.TajerShahrState
 import com.example.game.uno.UnoLocalCardEntry
 import com.example.game.uno.UnoMatchState
 import com.example.game.yogi.YogiMatchState
@@ -232,6 +233,7 @@ data class LiveSessionUiSnapshot(
     val activePantomimeState: PantomimeState? = null,
     val activeSnakesAndLaddersState: SnakesAndLaddersState? = null,
     val activeSherYadetNareState: SherYadetNareState? = null,
+    val activeTajerShahrState: TajerShahrState? = null,
     val verifiedHpkeKeyCount: Int = 0,
     val localDraftSnapshot: LocalPrivateDraftSnapshot? = null,
     val technicalRaftLeaderId: RaftNodeId? = null,

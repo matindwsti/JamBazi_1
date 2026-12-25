@@ -14,6 +14,8 @@ import com.example.game.mafia.MafiaConstants
 import com.example.game.mafia.narrator.MafiaNarratorConfig
 import com.example.game.sheryadetnare.SherYadetNareConstants
 import com.example.game.sheryadetnare.SherYadetNareRulesConfig
+import com.example.game.tajershahr.TajerRulesConfig
+import com.example.game.tajershahr.TajerShahrConstants
 import com.example.game.snakesandladders.SnakesAndLaddersConstants
 import com.example.game.snakesandladders.SnakesAndLaddersRulesConfig
 import com.example.session.CompletedMatchRecordExtractor
@@ -155,6 +157,46 @@ class PassAndPlayViewModel(
         )
         savedStateHandle[KEY_HAD_ACTIVE_MATCH] = true
         savedStateHandle[KEY_LAST_GAME_ID] = SherYadetNareConstants.GAME_ID
+    }
+
+    fun startTajerShahrMatch(
+        playerNames: List<String>,
+        rulesConfig: TajerRulesConfig = TajerRulesConfig(),
+        seed: Long = SecureRandom().nextLong()
+    ) {
+        enqueuePendingFinishedMatchSnapshot()
+        _processDeathNoticeGameId.value = null
+        _lastFinishedMatchRecord.value = null
+        activeMatchRunId = UUID.randomUUID().toString()
+        controller.startTajerShahrMatch(
+            playerNames = playerNames,
+            rulesConfig = rulesConfig,
+            seed = seed
+        )
+        savedStateHandle[KEY_HAD_ACTIVE_MATCH] = true
+        savedStateHandle[KEY_LAST_GAME_ID] = TajerShahrConstants.GAME_ID
+    }
+
+    fun startSoloTajerShahrMatch(
+        botCount: Int,
+        rulesConfig: TajerRulesConfig = TajerRulesConfig(),
+        botDifficulty: BotDifficulty = BotDifficulty.MEDIUM,
+        humanDisplayName: String = "شما",
+        seed: Long = SecureRandom().nextLong()
+    ) {
+        enqueuePendingFinishedMatchSnapshot()
+        _processDeathNoticeGameId.value = null
+        _lastFinishedMatchRecord.value = null
+        activeMatchRunId = UUID.randomUUID().toString()
+        controller.startSoloTajerShahrMatch(
+            botCount = botCount,
+            rulesConfig = rulesConfig,
+            botDifficulty = botDifficulty,
+            humanDisplayName = humanDisplayName,
+            seed = seed
+        )
+        savedStateHandle[KEY_HAD_ACTIVE_MATCH] = true
+        savedStateHandle[KEY_LAST_GAME_ID] = TajerShahrConstants.GAME_ID
     }
 
     fun startMafiaNarratorMatch(

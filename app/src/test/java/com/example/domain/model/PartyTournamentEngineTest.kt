@@ -16,7 +16,7 @@ class PartyTournamentEngineTest {
     fun eligiblePassAndPlayGameIds_matchExactPerPlayerCountRules() {
         val twoPlayers = PartyTournamentEngine.eligiblePassAndPlayGameIds(2).toSet()
         assertEquals(
-            setOf("mensch", "dots_and_boxes", "yogi", "uno", "haft_khabis", "chahar_barg", "snakes_and_ladders", "sher_yadet_nare"),
+            setOf("mensch", "dots_and_boxes", "yogi", "uno", "haft_khabis", "chahar_barg", "snakes_and_ladders", "sher_yadet_nare", "tajer_shahr"),
             twoPlayers
         )
         assertTrue("chahar_barg" in twoPlayers)
@@ -27,7 +27,7 @@ class PartyTournamentEngineTest {
 
         val threePlayers = PartyTournamentEngine.eligiblePassAndPlayGameIds(3).toSet()
         assertEquals(
-            setOf("mensch", "dots_and_boxes", "spy", "khafashi", "yogi", "uno", "haft_khabis", "snakes_and_ladders", "sher_yadet_nare"),
+            setOf("mensch", "dots_and_boxes", "spy", "khafashi", "yogi", "uno", "haft_khabis", "snakes_and_ladders", "sher_yadet_nare", "tajer_shahr"),
             threePlayers
         )
         assertFalse("chahar_barg must be excluded for 3 players", "chahar_barg" in threePlayers)
@@ -38,7 +38,7 @@ class PartyTournamentEngineTest {
 
         val fourPlayers = PartyTournamentEngine.eligiblePassAndPlayGameIds(4).toSet()
         assertEquals(
-            setOf("mensch", "dots_and_boxes", "spy", "khafashi", "yogi", "codenames", "uno", "haft_khabis", "chahar_barg", "pantomime", "snakes_and_ladders", "sher_yadet_nare"),
+            setOf("mensch", "dots_and_boxes", "spy", "khafashi", "yogi", "codenames", "uno", "haft_khabis", "chahar_barg", "pantomime", "snakes_and_ladders", "sher_yadet_nare", "tajer_shahr"),
             fourPlayers
         )
         assertTrue("chahar_barg" in fourPlayers)
@@ -50,7 +50,7 @@ class PartyTournamentEngineTest {
 
         val sixPlayers = PartyTournamentEngine.eligiblePassAndPlayGameIds(6).toSet()
         assertEquals(
-            setOf("mafia", "spy", "khafashi", "yogi", "codenames", "uno", "haft_khabis", "pantomime", "sher_yadet_nare"),
+            setOf("mafia", "spy", "khafashi", "yogi", "codenames", "uno", "haft_khabis", "pantomime", "sher_yadet_nare", "tajer_shahr"),
             sixPlayers
         )
         assertFalse("chahar_barg" in sixPlayers)

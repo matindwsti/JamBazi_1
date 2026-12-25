@@ -30,6 +30,7 @@ import androidx.compose.material.icons.filled.Groups
 import androidx.compose.material.icons.filled.DarkMode
 import androidx.compose.material.icons.filled.GridView
 import androidx.compose.material.icons.filled.Layers
+import androidx.compose.material.icons.filled.LocationCity
 import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material.icons.filled.PhoneAndroid
 import androidx.compose.material.icons.filled.PlayArrow
@@ -94,6 +95,8 @@ import com.example.game.sheryadetnare.SherYadetNareMode
 import com.example.game.sheryadetnare.SherYadetNareRulesConfig
 import com.example.game.snakesandladders.SnakesAndLaddersConstants
 import com.example.game.spy.SpyConstants
+import com.example.game.tajershahr.TajerRulesConfig
+import com.example.game.tajershahr.TajerShahrConstants
 import com.example.game.uno.UnoConstants
 import com.example.game.yogi.YogiConstants
 import com.example.ui.components.GameQuickGuideSheet
@@ -243,6 +246,12 @@ val PASS_AND_PLAY_GAME_OPTIONS: List<PassAndPlayGameOption> = listOf(
         mode = PassAndPlayMode.TABLETOP_TURN_BASED,
         descriptionFa = "دورهمی تکمیل و خواندن ابیات جاودان حافظ، سعدی، مولوی، فردوسی و خیام",
         icon = Icons.Filled.AutoStories
+    ),
+    buildPassAndPlayOption(
+        gameId = TajerShahrConstants.GAME_ID,
+        mode = PassAndPlayMode.TABLETOP_TURN_BASED,
+        descriptionFa = "خرید شهرهای ایران، ساخت کاروانسرا، رهن و تجارت دورهمی (۲ تا ۶ نفر)",
+        icon = Icons.Filled.LocationCity
     )
 )
 
@@ -470,7 +479,8 @@ fun PassAndPlaySetupSheet(
     onSaveRoster: ((name: String, playerNames: List<String>) -> Unit)? = null,
     initialSeed: Long? = null,
     onStartMafiaNarratorMatch: ((playerNames: List<String>, narratorName: String, config: MafiaNarratorConfig) -> Unit)? = null,
-    onStartSherYadetNareMatch: ((playerNames: List<String>, config: SherYadetNareRulesConfig) -> Unit)? = null
+    onStartSherYadetNareMatch: ((playerNames: List<String>, config: SherYadetNareRulesConfig) -> Unit)? = null,
+    onStartTajerShahrMatch: ((playerNames: List<String>, config: TajerRulesConfig) -> Unit)? = null
 ) {
     val option = remember(gameId) {
         PASS_AND_PLAY_GAME_OPTIONS.firstOrNull { it.gameId == gameId }
@@ -493,6 +503,8 @@ fun PassAndPlaySetupSheet(
     var revealEliminatedRole by remember(option.gameId) { mutableStateOf(false) }
     var selectedSherMode by remember(option.gameId) { mutableStateOf(SherYadetNareMode.MISSING_WORD_CHOICE) }
     var sherRoundsPerPlayer by remember(option.gameId) { mutableIntStateOf(SherYadetNareConstants.DEFAULT_ROUNDS_PER_PLAYER) }
+    var tajerMaxRounds by remember(option.gameId) { mutableIntStateOf(TajerShahrConstants.DEFAULT_MAX_ROUNDS) }
+    var tajerStartingCash by remember(option.gameId) { mutableIntStateOf(TajerShahrConstants.DEFAULT_STARTING_CASH) }
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     var showQuickGuide by remember(option.gameId) { mutableStateOf(false) }
     var showSaveRosterDialog by remember(option.gameId) { mutableStateOf(false) }
@@ -573,6 +585,51 @@ fun PassAndPlaySetupSheet(
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSecondaryContainer
                     )
+                }
+            }
+
+            if (option.gameId == TajerShahrConstants.GAME_ID) {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        text = "سقف دورهای تاجرشهر",
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Bold
+                    )
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        listOf(10 to "۱۰ دور", 15 to "۱۵ دور", 25 to "۲۵ دور", 0 to "نامحدود").forEach { (value, label) ->
+                            FilterChip(
+                                selected = tajerMaxRounds == value,
+                                onClick = { tajerMaxRounds = value },
+                                label = { Text(label, maxLines = 1) },
+                                modifier = Modifier
+                                    .heightIn(min = 48.dp)
+                                    .testTag("tajer_rounds_${value}_chip")
+                            )
+                        }
+                    }
+                    Text(
+                        text = "سرمایه اولیه",
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.Bold
+                    )
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        listOf(1200, 1500, 2000).forEach { cash ->
+                            FilterChip(
+                                selected = tajerStartingCash == cash,
+                                onClick = { tajerStartingCash = cash },
+                                label = { Text("${PersianDigits.format(cash)} سکه", maxLines = 1) },
+                                modifier = Modifier
+                                    .heightIn(min = 48.dp)
+                                    .testTag("tajer_cash_${cash}_chip")
+                            )
+                        }
+                    }
                 }
             }
 
@@ -1073,6 +1130,17 @@ fun PassAndPlaySetupSheet(
                                         mode = selectedSherMode,
                                         roundsPerPlayer = sherRoundsPerPlayer,
                                         turnDurationSec = selectedSherMode.defaultTurnDurationSec
+                                    )
+                                )
+                            } else if (option.gameId == TajerShahrConstants.GAME_ID &&
+                                onStartTajerShahrMatch != null
+                            ) {
+                                onStartTajerShahrMatch(
+                                    sanitizedNames,
+                                    TajerRulesConfig(
+                                        startingCash = tajerStartingCash,
+                                        maxRounds = tajerMaxRounds,
+                                        goSalary = TajerShahrConstants.GO_SALARY
                                     )
                                 )
                             } else {

@@ -706,6 +706,7 @@ fun GuideMiniVisualCanvas(
                     GuideVisualKind.THEATER_SPOTLIGHT_MASKS -> drawTheaterSpotlightMasksVisual()
                     GuideVisualKind.SNAKES_AND_LADDERS_BOARD -> drawSnakesAndLaddersVisual()
                     GuideVisualKind.ILLUMINATED_POETRY_DIVAN -> drawIlluminatedPoetryVisual()
+                    GuideVisualKind.PERSIAN_BAZAAR_BOARD -> drawPersianBazaarBoardVisual()
                 }
             }
 
@@ -817,6 +818,7 @@ private fun guideBackdropColors(
     GuideVisualKind.THEATER_SPOTLIGHT_MASKS -> listOf(Color(0xFF3E0D20), Color(0xFF1A0710))
     GuideVisualKind.SNAKES_AND_LADDERS_BOARD -> listOf(Color(0xFF1C3B2E), Color(0xFF2B1A10))
     GuideVisualKind.ILLUMINATED_POETRY_DIVAN -> listOf(Color(0xFF0E2340), Color(0xFF123E4B))
+    GuideVisualKind.PERSIAN_BAZAAR_BOARD -> listOf(Color(0xFF082D22), Color(0xFF144F3B))
 }
 
 private fun DrawScope.drawMiniPlayingCard(
@@ -1323,6 +1325,52 @@ private fun DrawScope.drawIlluminatedPoetryVisual() {
         end = Offset(left + bookW - 18.dp.toPx(), top + bookH - 8.dp.toPx()),
         strokeWidth = 3.2.dp.toPx(),
         cap = StrokeCap.Round
+    )
+}
+
+private fun DrawScope.drawPersianBazaarBoardVisual() {
+    val cx = size.width / 2f
+    val cy = size.height / 2f
+    val boardW = 104.dp.toPx()
+    val boardH = 62.dp.toPx()
+    val left = cx - boardW / 2f
+    val top = cy - boardH / 2f
+    drawRoundRect(
+        color = Color(0xFF114B39),
+        topLeft = Offset(left, top),
+        size = Size(boardW, boardH),
+        cornerRadius = CornerRadius(8.dp.toPx(), 8.dp.toPx())
+    )
+    drawRoundRect(
+        color = Color(0xFFE2B153),
+        topLeft = Offset(left, top),
+        size = Size(boardW, boardH),
+        cornerRadius = CornerRadius(8.dp.toPx(), 8.dp.toPx()),
+        style = Stroke(width = 1.6.dp.toPx())
+    )
+    drawRoundRect(
+        color = Color(0xFFF3E7C8),
+        topLeft = Offset(left + 12.dp.toPx(), top + 10.dp.toPx()),
+        size = Size(boardW - 24.dp.toPx(), boardH - 20.dp.toPx()),
+        cornerRadius = CornerRadius(4.dp.toPx(), 4.dp.toPx())
+    )
+    val bandColors = listOf(Color(0xFF7A4424), Color(0xFF2E9BD6), Color(0xFFE07A20), Color(0xFFD43737), Color(0xFF1E3A8A))
+    bandColors.forEachIndexed { idx, c ->
+        drawRect(
+            color = c,
+            topLeft = Offset(left + 12.dp.toPx() + idx * 16.dp.toPx(), top + 2.dp.toPx()),
+            size = Size(14.dp.toPx(), 7.dp.toPx())
+        )
+    }
+    drawCircle(
+        color = Color(0xFFE5B24C),
+        radius = 9.dp.toPx(),
+        center = Offset(cx, cy)
+    )
+    drawCircle(
+        color = Color(0xFF14746F),
+        radius = 5.dp.toPx(),
+        center = Offset(cx, cy)
     )
 }
 

@@ -44,6 +44,8 @@ import com.example.game.pantomime.PantomimeState
 import com.example.game.sheryadetnare.ReciteJudgeOutcome
 import com.example.game.sheryadetnare.SherYadetNareState
 import com.example.game.snakesandladders.SnakesAndLaddersState
+import com.example.game.tajershahr.TajerShahrCommand
+import com.example.game.tajershahr.TajerShahrState
 import com.example.game.uno.UnoCardColor
 import com.example.game.uno.UnoConfig
 import com.example.game.uno.UnoConstants
@@ -327,7 +329,8 @@ class LiveSessionRuntimeController(
         dealerHpkePublicKey = { verifiedHpkePublicKeys[it] },
         pantomimeState = { stateMachine?.activeGameStateAs(PantomimeState::class.java) },
         snakesAndLaddersState = { stateMachine?.activeGameStateAs(SnakesAndLaddersState::class.java) },
-        sherYadetNareState = { stateMachine?.activeGameStateAs(SherYadetNareState::class.java) }
+        sherYadetNareState = { stateMachine?.activeGameStateAs(SherYadetNareState::class.java) },
+        tajerShahrState = { stateMachine?.activeGameStateAs(TajerShahrState::class.java) }
     )
     private val lastBotGovProposedMs = HashMap<String, Long>()
     private var joiningAsGuest: Boolean = false
@@ -1129,6 +1132,54 @@ class LiveSessionRuntimeController(
 
     suspend fun advanceSherYadetNareNextTurn(): Result<ActionId> = onActor {
         gameCommandHandler.advanceSherYadetNareNextTurn(clock.nowMs())
+    }
+
+    suspend fun rollTajerShahrDice(): Result<ActionId> = onActor {
+        gameCommandHandler.dispatchTajerShahrCommand(TajerShahrCommand.RollDice, "roll")
+    }
+
+    suspend fun buyTajerShahrProperty(): Result<ActionId> = onActor {
+        gameCommandHandler.dispatchTajerShahrCommand(TajerShahrCommand.BuyProperty, "buy")
+    }
+
+    suspend fun skipBuyTajerShahrProperty(): Result<ActionId> = onActor {
+        gameCommandHandler.dispatchTajerShahrCommand(TajerShahrCommand.SkipBuyProperty, "skip")
+    }
+
+    suspend fun buildTajerShahrHouse(tileIndex: Int): Result<ActionId> = onActor {
+        gameCommandHandler.dispatchTajerShahrCommand(TajerShahrCommand.BuildHouse(tileIndex), "build")
+    }
+
+    suspend fun sellTajerShahrHouse(tileIndex: Int): Result<ActionId> = onActor {
+        gameCommandHandler.dispatchTajerShahrCommand(TajerShahrCommand.SellHouse(tileIndex), "sell")
+    }
+
+    suspend fun mortgageTajerShahrProperty(tileIndex: Int): Result<ActionId> = onActor {
+        gameCommandHandler.dispatchTajerShahrCommand(TajerShahrCommand.MortgageProperty(tileIndex), "mort")
+    }
+
+    suspend fun unmortgageTajerShahrProperty(tileIndex: Int): Result<ActionId> = onActor {
+        gameCommandHandler.dispatchTajerShahrCommand(TajerShahrCommand.UnmortgageProperty(tileIndex), "unmort")
+    }
+
+    suspend fun payTajerShahrJailFine(): Result<ActionId> = onActor {
+        gameCommandHandler.dispatchTajerShahrCommand(TajerShahrCommand.PayJailFine, "jfine")
+    }
+
+    suspend fun useTajerShahrJailFreeCard(): Result<ActionId> = onActor {
+        gameCommandHandler.dispatchTajerShahrCommand(TajerShahrCommand.UseJailFreeCard, "jcard")
+    }
+
+    suspend fun payTajerShahrDebt(): Result<ActionId> = onActor {
+        gameCommandHandler.dispatchTajerShahrCommand(TajerShahrCommand.PayDebt, "pdebt")
+    }
+
+    suspend fun declareTajerShahrBankruptcy(): Result<ActionId> = onActor {
+        gameCommandHandler.dispatchTajerShahrCommand(TajerShahrCommand.DeclareBankruptcy, "bankr")
+    }
+
+    suspend fun endTajerShahrTurn(): Result<ActionId> = onActor {
+        gameCommandHandler.dispatchTajerShahrCommand(TajerShahrCommand.EndTurn, "end")
     }
 
     suspend fun completeKhafashiCountStep(expectedStep: Int): Result<ActionId> = onActor {
@@ -2898,6 +2949,15 @@ class LiveSessionRuntimeController(
         }
     }
 
+    private fun currentTajerShahrState(): TajerShahrState? {
+        val sm = stateMachine ?: return null
+        return if (sm.activeGameId != null) {
+            sm.activeGameStateAs(TajerShahrState::class.java)
+        } else {
+            sm.lastCompletedGameStateAs(TajerShahrState::class.java)
+        }
+    }
+
     private fun nextActionId(prefix: String): ActionId =
         ActionId("$prefix-${localPeerId.value.take(20)}-${actionSeq.incrementAndGet()}")
 
@@ -2952,6 +3012,7 @@ class LiveSessionRuntimeController(
                 activePantomimeState = currentPantomimeState(),
                 activeSnakesAndLaddersState = currentSnakesAndLaddersState(),
                 activeSherYadetNareState = currentSherYadetNareState(),
+                activeTajerShahrState = currentTajerShahrState(),
                 verifiedHpkeKeyCount = verifiedHpkePublicKeys.size,
                 localDraftSnapshot = localDraftController.snapshot(),
                 technicalRaftLeaderId = raftNode?.leaderId,

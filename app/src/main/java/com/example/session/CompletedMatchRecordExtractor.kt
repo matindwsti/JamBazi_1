@@ -38,6 +38,8 @@ import com.example.game.snakesandladders.SnakesAndLaddersConstants
 import com.example.game.snakesandladders.SnakesAndLaddersPhase
 import com.example.game.spy.SpyConstants
 import com.example.game.spy.SpyRoundPhase
+import com.example.game.tajershahr.TajerShahrConstants
+import com.example.game.tajershahr.TajerTurnPhase
 import com.example.game.uno.UnoConstants
 import com.example.game.uno.UnoPhase
 import com.example.game.yogi.YogiConstants
@@ -88,6 +90,8 @@ object CompletedMatchRecordExtractor {
                 Triple(SnakesAndLaddersConstants.GAME_ID, snapshot.activeSnakesAndLaddersState.standings, snapshot.activeSnakesAndLaddersState.participants)
             snapshot.activeSherYadetNareState?.phase == SherYadetNarePhase.MATCH_FINISHED ->
                 Triple(SherYadetNareConstants.GAME_ID, snapshot.activeSherYadetNareState.standings, snapshot.activeSherYadetNareState.participants)
+            snapshot.activeTajerShahrState?.phase == TajerTurnPhase.MATCH_FINISHED ->
+                Triple(TajerShahrConstants.GAME_ID, snapshot.activeTajerShahrState.toPlayerMatchStandings(), snapshot.activeTajerShahrState.participants)
             else -> null
         }
 
@@ -307,6 +311,8 @@ object CompletedMatchRecordExtractor {
             Triple(SnakesAndLaddersConstants.GAME_ID, snapshot.activeSnakesAndLaddersState.standings, snapshot.activeSnakesAndLaddersState.participants)
         snapshot.activeSherYadetNareState?.phase == SherYadetNarePhase.MATCH_FINISHED ->
             Triple(SherYadetNareConstants.GAME_ID, snapshot.activeSherYadetNareState.standings, snapshot.activeSherYadetNareState.participants)
+        snapshot.activeTajerShahrState?.phase == TajerTurnPhase.MATCH_FINISHED ->
+            Triple(TajerShahrConstants.GAME_ID, snapshot.activeTajerShahrState.toPlayerMatchStandings(), snapshot.activeTajerShahrState.participants)
         else -> null
     }
 }

@@ -19,6 +19,7 @@ import com.example.game.mensch.MenschMatchState
 import com.example.game.pantomime.PantomimeState
 import com.example.game.sheryadetnare.SherYadetNareState
 import com.example.game.snakesandladders.SnakesAndLaddersState
+import com.example.game.tajershahr.TajerShahrState
 import com.example.game.spy.SpyMatchState
 import com.example.game.spy.SpyPrivateRoleCard
 import com.example.game.uno.UnoLocalCardEntry
@@ -92,6 +93,7 @@ data class SessionSnapshotInput(
     val activePantomimeState: PantomimeState? = null,
     val activeSnakesAndLaddersState: SnakesAndLaddersState? = null,
     val activeSherYadetNareState: SherYadetNareState? = null,
+    val activeTajerShahrState: TajerShahrState? = null,
     val verifiedHpkeKeyCount: Int = 0,
     val localDraftSnapshot: LocalPrivateDraftSnapshot? = null,
     val technicalRaftLeaderId: RaftNodeId? = null,
@@ -169,6 +171,7 @@ object SessionSnapshotBuilder {
             activePantomimeState = input.activePantomimeState,
             activeSnakesAndLaddersState = input.activeSnakesAndLaddersState,
             activeSherYadetNareState = input.activeSherYadetNareState,
+            activeTajerShahrState = input.activeTajerShahrState,
             verifiedHpkeKeyCount = input.verifiedHpkeKeyCount,
             localDraftSnapshot = input.localDraftSnapshot,
             technicalRaftLeaderId = input.technicalRaftLeaderId,

@@ -159,7 +159,12 @@
 - مجموعه‌های بازآرایی کنترلر نشست و UX تک‌نفره:
   - `SessionSnapshotBuilderTest`، `SessionSocialManagerTest`، `SessionBotCoordinatorTest`، `SessionGameCommandHandlerTest`، `SessionTimerCoordinatorTest`، `SessionShutdownRaceTest`
   - آزمون‌های واحد ۹ درایور چرخه حیات: `DotsAndBoxesLifecycleDriverTest`، `MenschLifecycleDriverTest`، `UnoLifecycleDriverTest`، `HaftKhabisLifecycleDriverTest`، `ChaharBargLifecycleDriverTest`، `HokmLifecycleDriverTest`، `SpyLifecycleDriverTest`، `CodenamesLifecycleDriverTest` و `MafiaLifecycleDriverTest`
-  - پوشش انتخابگر ۶ بازی هوش مصنوعی در `HomeShellRobolectricTest`
+  - پوشش انتخابگر ۹ بازی هوش مصنوعی در `HomeShellRobolectricTest`
+- پوشش بازی شانزدهم «تاجرشهر» (فاز ۴۴ — **۱۵/۱۵ آزمون موفق**):
+  - `TajerShahrEngineAndBotTest` (**۹ آزمون**: تخته ۲۴‌خانه‌ای و ۱۲+۱۲ کارت، حرکت/جفت/زندان، اجاره ۲ برابری انحصار و رهن ۱۱۰٪، تسویه بدهی و ورشکستگی، رتبه‌بندی ۱، ۱، ۳، کدک باینری `JBTS` و شبیه‌سازی کامل ۴ ربات در ۳ سطح سختی)
+  - `TajerShahrUiRobolectricTest` (**۵ آزمون** در `360×640dp`: `AWAITING_ROLL`، `AWAITING_BUY_DECISION`، `AWAITING_DEBT_RESOLUTION`، `AWAITING_END_TURN` و مدیریت املاک، `MATCH_FINISHED`)
+  - `TajerShahrLanIntegrationTest` (**۱ آزمون**: ۲ گره زنده TCP با SAS، رد دستور خارج از نوبت و همگرایی دو نوبت کامل)
+  - آخرین اجرای کامل آفلاین ویندوز (`:app:testDebugUnitTest`): **۱۴۸ فایل `.kt` / ۶۶۶ `@Test` در ۱۴۷ suite XML (۶۴۲ موفق؛ ۲۴ آزمون SQLite Robolectric با خطای محیطی `SQLiteCantOpenDatabaseException`)**؛ `:app:compileReleaseKotlin` (**۰ خطا، ۰ هشدار**).
 
 ## ۳. آزمون‌های خارج از محیط فعلی (نیازمند دستگاه فیزیکی یا شبیه‌ساز)
 

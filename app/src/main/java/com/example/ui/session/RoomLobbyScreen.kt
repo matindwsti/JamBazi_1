@@ -114,6 +114,8 @@ import com.example.game.sheryadetnare.SherYadetNareConstants
 import com.example.game.sheryadetnare.SherYadetNareRulesConfig
 import com.example.game.snakesandladders.SnakesAndLaddersConstants
 import com.example.game.snakesandladders.SnakesAndLaddersRulesConfig
+import com.example.game.tajershahr.TajerRulesConfig
+import com.example.game.tajershahr.TajerShahrConstants
 import com.example.game.spy.SpyConfig
 import com.example.game.spy.SpyConstants
 import com.example.game.uno.UnoConfig
@@ -229,6 +231,10 @@ fun RoomLobbyScreen(
     val sherConfig = remember(room.settings?.customOptions, selectedGameId) {
         SherYadetNareRulesConfig.fromRawConfigMap(room.settings?.customOptions.orEmpty())
             .getOrElse { SherYadetNareRulesConfig() }
+    }
+    val tajerConfig = remember(room.settings?.customOptions, selectedGameId) {
+        TajerRulesConfig.fromRawConfigMap(room.settings?.customOptions.orEmpty())
+            .getOrElse { TajerRulesConfig() }
     }
     val mafiaConfig = remember(room.settings?.customOptions, selectedGameId) {
         MafiaConfig.fromRawConfigMap(room.settings?.customOptions.orEmpty())
@@ -623,6 +629,7 @@ fun RoomLobbyScreen(
                             val isMensch = selectedGameId == MenschConstants.GAME_ID
                             val isSnakesAndLadders = selectedGameId == SnakesAndLaddersConstants.GAME_ID
                             val isSherYadetNare = selectedGameId == SherYadetNareConstants.GAME_ID
+                            val isTajerShahr = selectedGameId == TajerShahrConstants.GAME_ID
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 verticalAlignment = Alignment.CenterVertically,
@@ -631,6 +638,7 @@ fun RoomLobbyScreen(
                                 Column(modifier = Modifier.weight(1f)) {
                                     Text(
                                         text = "بازی انتخاب‌شده: ${selectedGameMeta?.titleFa ?: when {
+                                            isTajerShahr -> "تاجرشهر"
                                             isSherYadetNare -> "شعر یادت نره"
                                             isSnakesAndLadders -> "مار و پله"
                                             isMensch -> "منچ"
@@ -649,6 +657,19 @@ fun RoomLobbyScreen(
                                         style = MaterialTheme.typography.titleMedium
                                     )
                                     when {
+                                        isTajerShahr -> {
+                                            val roundsText = if (tajerConfig.maxRounds > 0) {
+                                                "${PersianDigits.format(tajerConfig.maxRounds)} دور"
+                                            } else {
+                                                "نامحدود"
+                                            }
+                                            Text(
+                                                text = "صفحه ۲۴ خانه‌ای • ۱۶ شهر ایران • سرمایه ${PersianDigits.format(tajerConfig.startingCash)} سکه • سقف $roundsText",
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                modifier = Modifier.testTag("lobby_tajer_shahr_summary")
+                                            )
+                                        }
                                         isSherYadetNare -> {
                                             val hintsText = "${PersianDigits.format(sherConfig.hintsPerPlayer)} راهنما"
                                             Text(
@@ -878,7 +899,7 @@ fun RoomLobbyScreen(
                                         }
                                     }
                                 }
-                                if (!isSnakesAndLadders && !isSherYadetNare) {
+                                if (!isSnakesAndLadders && !isSherYadetNare && !isTajerShahr) {
                                     FilledTonalButton(
                                         onClick = onOpenGameSettings,
                                         enabled = canEditSettings,

@@ -73,6 +73,7 @@ import com.example.game.pantomime.PantomimeDifficulty
 import com.example.game.pantomime.PantomimePhase
 import com.example.game.sheryadetnare.ReciteJudgeOutcome
 import com.example.game.sheryadetnare.SherYadetNarePhase
+import com.example.game.tajershahr.TajerTurnPhase
 import com.example.game.snakesandladders.SnakesAndLaddersPhase
 import com.example.game.uno.UnoCardColor
 import com.example.game.uno.UnoConfig
@@ -110,6 +111,7 @@ import com.example.ui.feedback.JamBaziSoundEffect
 import com.example.ui.feedback.LocalJamBaziFeedback
 import com.example.ui.feedback.rememberTabletopHaptics
 import com.example.ui.sheryadetnare.SherYadetNareGameplayScreen
+import com.example.ui.tajershahr.TajerShahrGameplayScreen
 import com.example.ui.stats.PartyStatsBody
 import com.example.ui.haftkhabis.HaftKhabisDealingPendingScreen
 import com.example.ui.haftkhabis.HaftKhabisGameplayScreen
@@ -147,6 +149,21 @@ import com.example.ui.uno.UnoSettingsSheet
  * مسیریاب واکنش‌گرا و یکپارچه نشست زنده (لابی چندبازی، تنظیمات هر بازی، گیم‌پلی زنده «اسم فامیل»، «نقطه و خط» و «جاسوس»، و دیالوگ‌های امنیتی SAS/KEY_MISMATCH).
  * هیچ وضعیت مرجعی در UI ساخته نمی‌شود؛ همه تصمیم‌ها مستقیماً از `uiState.liveSnapshot` خوانده می‌شوند.
  */
+data class TajerShahrLanActions(
+    val onRollDice: () -> Unit = {},
+    val onBuyProperty: () -> Unit = {},
+    val onSkipBuyProperty: () -> Unit = {},
+    val onBuildHouse: (Int) -> Unit = {},
+    val onSellHouse: (Int) -> Unit = {},
+    val onMortgageProperty: (Int) -> Unit = {},
+    val onUnmortgageProperty: (Int) -> Unit = {},
+    val onPayJailFine: () -> Unit = {},
+    val onUseJailFreeCard: () -> Unit = {},
+    val onPayDebt: () -> Unit = {},
+    val onDeclareBankruptcy: () -> Unit = {},
+    val onEndTurn: () -> Unit = {}
+)
+
 @Composable
 fun LiveSessionScreen(
     uiState: SessionScreenUiState,
@@ -266,6 +283,7 @@ fun LiveSessionScreen(
     onSubmitSherYadetNareChoice: (Int) -> Unit = {},
     onJudgeSherYadetNareRecite: (ReciteJudgeOutcome) -> Unit = {},
     onNextSherYadetNareTurn: () -> Unit = {},
+    tajerShahrActions: TajerShahrLanActions = TajerShahrLanActions(),
     onSaveGamePreset: ((gameId: String, presetNameFa: String, schemaVersion: Int, entries: Map<String, String>) -> Unit)? = null,
     onDeleteGamePreset: ((Long) -> Unit)? = null,
     isChatSheetOpen: Boolean = false,
@@ -337,6 +355,7 @@ fun LiveSessionScreen(
     val pantomimeState = snapshot.activePantomimeState
     val snakesState = snapshot.activeSnakesAndLaddersState
     val sherState = snapshot.activeSherYadetNareState
+    val tajerState = snapshot.activeTajerShahrState
 
     val resolvedReplaySoloMatch = onReplaySoloMatch ?: onReplaySoloChaharBargMatch
     LiveGameplayFeedbackEffect(
@@ -398,7 +417,8 @@ fun LiveSessionScreen(
             menschState?.phase == MenschPhase.MATCH_OVER ||
             pantomimeState?.phase == PantomimePhase.MATCH_FINISHED ||
             snakesState?.phase == SnakesAndLaddersPhase.MATCH_FINISHED ||
-            sherState?.phase == SherYadetNarePhase.MATCH_FINISHED
+            sherState?.phase == SherYadetNarePhase.MATCH_FINISHED ||
+        tajerState?.phase == TajerTurnPhase.MATCH_FINISHED
         )
 
     var isQuickSettingsOpen by remember { mutableStateOf(false) }
@@ -734,6 +754,26 @@ fun LiveSessionScreen(
             onJudgeRecite = onJudgeSherYadetNareRecite,
             onNextTurn = onNextSherYadetNareTurn,
             onPlayAgain = onReturnToLobby,
+            onExit = onLeaveRoomGracefully,
+            modifier = modifier
+        )
+    } else if (room.phase == RoomPhase.IN_MATCH && tajerState != null) {
+        TajerShahrGameplayScreen(
+            state = tajerState,
+            canActNow = tajerState.activePlayer?.playerId == snapshot.localPlayerId.value,
+            onRollDice = tajerShahrActions.onRollDice,
+            onBuyProperty = tajerShahrActions.onBuyProperty,
+            onSkipBuyProperty = tajerShahrActions.onSkipBuyProperty,
+            onBuildHouse = tajerShahrActions.onBuildHouse,
+            onSellHouse = tajerShahrActions.onSellHouse,
+            onMortgageProperty = tajerShahrActions.onMortgageProperty,
+            onUnmortgageProperty = tajerShahrActions.onUnmortgageProperty,
+            onPayJailFine = tajerShahrActions.onPayJailFine,
+            onUseJailFreeCard = tajerShahrActions.onUseJailFreeCard,
+            onPayDebt = tajerShahrActions.onPayDebt,
+            onDeclareBankruptcy = tajerShahrActions.onDeclareBankruptcy,
+            onEndTurn = tajerShahrActions.onEndTurn,
+            onRematch = onReturnToLobby,
             onExit = onLeaveRoomGracefully,
             modifier = modifier
         )

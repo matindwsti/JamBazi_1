@@ -302,6 +302,30 @@ interface SessionGateway {
         Result.failure(UnsupportedOperationException("judgeSherYadetNareRecite not implemented"))
     suspend fun advanceSherYadetNareNextTurn(): Result<Unit> =
         Result.failure(UnsupportedOperationException("advanceSherYadetNareNextTurn not implemented"))
+    suspend fun rollTajerShahrDice(): Result<Unit> =
+        Result.failure(UnsupportedOperationException("rollTajerShahrDice not implemented"))
+    suspend fun buyTajerShahrProperty(): Result<Unit> =
+        Result.failure(UnsupportedOperationException("buyTajerShahrProperty not implemented"))
+    suspend fun skipBuyTajerShahrProperty(): Result<Unit> =
+        Result.failure(UnsupportedOperationException("skipBuyTajerShahrProperty not implemented"))
+    suspend fun buildTajerShahrHouse(tileIndex: Int): Result<Unit> =
+        Result.failure(UnsupportedOperationException("buildTajerShahrHouse not implemented"))
+    suspend fun sellTajerShahrHouse(tileIndex: Int): Result<Unit> =
+        Result.failure(UnsupportedOperationException("sellTajerShahrHouse not implemented"))
+    suspend fun mortgageTajerShahrProperty(tileIndex: Int): Result<Unit> =
+        Result.failure(UnsupportedOperationException("mortgageTajerShahrProperty not implemented"))
+    suspend fun unmortgageTajerShahrProperty(tileIndex: Int): Result<Unit> =
+        Result.failure(UnsupportedOperationException("unmortgageTajerShahrProperty not implemented"))
+    suspend fun payTajerShahrJailFine(): Result<Unit> =
+        Result.failure(UnsupportedOperationException("payTajerShahrJailFine not implemented"))
+    suspend fun useTajerShahrJailFreeCard(): Result<Unit> =
+        Result.failure(UnsupportedOperationException("useTajerShahrJailFreeCard not implemented"))
+    suspend fun payTajerShahrDebt(): Result<Unit> =
+        Result.failure(UnsupportedOperationException("payTajerShahrDebt not implemented"))
+    suspend fun declareTajerShahrBankruptcy(): Result<Unit> =
+        Result.failure(UnsupportedOperationException("declareTajerShahrBankruptcy not implemented"))
+    suspend fun endTajerShahrTurn(): Result<Unit> =
+        Result.failure(UnsupportedOperationException("endTajerShahrTurn not implemented"))
     suspend fun completeMatchReturnToLobby(gameId: String? = null): Result<Unit>
 
     suspend fun proposeOrCastEarlyTermination(
@@ -1072,6 +1096,54 @@ class JamBaziSessionManager(
 
     override suspend fun advanceSherYadetNareNextTurn(): Result<Unit> =
         activeController?.advanceSherYadetNareNextTurn()?.map {}
+            ?: Result.failure(IllegalStateException("نشست فعالی وجود ندارد."))
+
+    override suspend fun rollTajerShahrDice(): Result<Unit> =
+        activeController?.rollTajerShahrDice()?.map {}
+            ?: Result.failure(IllegalStateException("نشست فعالی وجود ندارد."))
+
+    override suspend fun buyTajerShahrProperty(): Result<Unit> =
+        activeController?.buyTajerShahrProperty()?.map {}
+            ?: Result.failure(IllegalStateException("نشست فعالی وجود ندارد."))
+
+    override suspend fun skipBuyTajerShahrProperty(): Result<Unit> =
+        activeController?.skipBuyTajerShahrProperty()?.map {}
+            ?: Result.failure(IllegalStateException("نشست فعالی وجود ندارد."))
+
+    override suspend fun buildTajerShahrHouse(tileIndex: Int): Result<Unit> =
+        activeController?.buildTajerShahrHouse(tileIndex)?.map {}
+            ?: Result.failure(IllegalStateException("نشست فعالی وجود ندارد."))
+
+    override suspend fun sellTajerShahrHouse(tileIndex: Int): Result<Unit> =
+        activeController?.sellTajerShahrHouse(tileIndex)?.map {}
+            ?: Result.failure(IllegalStateException("نشست فعالی وجود ندارد."))
+
+    override suspend fun mortgageTajerShahrProperty(tileIndex: Int): Result<Unit> =
+        activeController?.mortgageTajerShahrProperty(tileIndex)?.map {}
+            ?: Result.failure(IllegalStateException("نشست فعالی وجود ندارد."))
+
+    override suspend fun unmortgageTajerShahrProperty(tileIndex: Int): Result<Unit> =
+        activeController?.unmortgageTajerShahrProperty(tileIndex)?.map {}
+            ?: Result.failure(IllegalStateException("نشست فعالی وجود ندارد."))
+
+    override suspend fun payTajerShahrJailFine(): Result<Unit> =
+        activeController?.payTajerShahrJailFine()?.map {}
+            ?: Result.failure(IllegalStateException("نشست فعالی وجود ندارد."))
+
+    override suspend fun useTajerShahrJailFreeCard(): Result<Unit> =
+        activeController?.useTajerShahrJailFreeCard()?.map {}
+            ?: Result.failure(IllegalStateException("نشست فعالی وجود ندارد."))
+
+    override suspend fun payTajerShahrDebt(): Result<Unit> =
+        activeController?.payTajerShahrDebt()?.map {}
+            ?: Result.failure(IllegalStateException("نشست فعالی وجود ندارد."))
+
+    override suspend fun declareTajerShahrBankruptcy(): Result<Unit> =
+        activeController?.declareTajerShahrBankruptcy()?.map {}
+            ?: Result.failure(IllegalStateException("نشست فعالی وجود ندارد."))
+
+    override suspend fun endTajerShahrTurn(): Result<Unit> =
+        activeController?.endTajerShahrTurn()?.map {}
             ?: Result.failure(IllegalStateException("نشست فعالی وجود ندارد."))
 
     override suspend fun completeMatchReturnToLobby(gameId: String?): Result<Unit> =

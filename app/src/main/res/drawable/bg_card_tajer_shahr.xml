@@ -1,0 +1,144 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="200dp"
+    android:height="140dp"
+    android:viewportWidth="200"
+    android:viewportHeight="140">
+
+    <!-- Deep Persian emerald & antique bronze bazaar backdrop -->
+    <path android:pathData="M0,0h200v140h-200z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:type="linear"
+                android:startX="0"
+                android:startY="0"
+                android:endX="200"
+                android:endY="140">
+                <item android:offset="0" android:color="#FF08241C" />
+                <item android:offset="0.52" android:color="#FF0D4433" />
+                <item android:offset="1" android:color="#FF162418" />
+            </gradient>
+        </aapt:attr>
+    </path>
+
+    <!-- Warm golden lantern glow -->
+    <path android:pathData="M100,6 A78,64 0 1,1 99.9,6 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:type="radial"
+                android:centerX="100"
+                android:centerY="68"
+                android:gradientRadius="76">
+                <item android:offset="0" android:color="#4CF2C96B" />
+                <item android:offset="0.60" android:color="#1AD49A3A" />
+                <item android:offset="1" android:color="#00000000" />
+            </gradient>
+        </aapt:attr>
+    </path>
+
+    <!-- Ornate Persian bazaar archway frame -->
+    <path
+        android:fillColor="#1E072019"
+        android:strokeColor="#FFD9A441"
+        android:strokeWidth="1.6"
+        android:pathData="M24,128 L24,48 C24,26 58,12 100,7 C142,12 176,26 176,48 L176,128 Z" />
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#6632C4A0"
+        android:strokeWidth="0.9"
+        android:pathData="M30,124 L30,50 C30,31 62,18 100,13 C138,18 170,31 170,50 L170,124 Z" />
+
+    <!-- Subtle golden stars -->
+    <path android:fillColor="#DDF7D88A" android:pathData="M42,24 L43.1,26.8 L46,27.9 L43.1,29 L42,31.8 L40.9,29 L38,27.9 L40.9,26.8 Z" />
+    <path android:fillColor="#CCF7D88A" android:pathData="M158,24 L159.1,26.6 L161.8,27.6 L159.1,28.6 L158,31.2 L156.9,28.6 L154.2,27.6 L156.9,26.6 Z" />
+
+    <!-- Stylized tilted 3D-feel isometric board slab -->
+    <group
+        android:pivotX="100"
+        android:pivotY="82"
+        android:rotation="-5">
+        <!-- Drop shadow -->
+        <path
+            android:fillColor="#66000000"
+            android:pathData="M42,46 L158,46 L164,116 L36,116 Z" />
+        <!-- Outer antique gold rim -->
+        <path
+            android:fillColor="#FF12523E"
+            android:strokeColor="#FFE2B153"
+            android:strokeWidth="1.8"
+            android:pathData="M40,42 L160,42 L166,112 L34,112 Z" />
+        <!-- Inner cream courtyard -->
+        <path
+            android:fillColor="#FFF3E7C8"
+            android:strokeColor="#FFB98934"
+            android:strokeWidth="0.9"
+            android:pathData="M56,56 L144,56 L148,98 L52,98 Z" />
+
+        <!-- Top property color bands -->
+        <path android:fillColor="#FF7A4424" android:pathData="M56,44 L72,44 L72,53 L56,53 Z" />
+        <path android:fillColor="#FF2E9BD6" android:pathData="M75,44 L91,44 L91,53 L75,53 Z" />
+        <path android:fillColor="#FFB83280" android:pathData="M94,44 L110,44 L110,53 L94,53 Z" />
+        <path android:fillColor="#FFE07A20" android:pathData="M113,44 L129,44 L129,53 L113,53 Z" />
+        <path android:fillColor="#FFD43737" android:pathData="M132,44 L148,44 L148,53 L132,53 Z" />
+
+        <!-- Bottom property color bands -->
+        <path android:fillColor="#FF1E3A8A" android:pathData="M52,101 L72,101 L72,110 L52,110 Z" />
+        <path android:fillColor="#FF0D9488" android:pathData="M75,101 L95,101 L95,110 L75,110 Z" />
+        <path android:fillColor="#FFD9A441" android:pathData="M98,101 L118,101 L118,110 L98,110 Z" />
+        <path android:fillColor="#FFD43737" android:pathData="M121,101 L141,101 L141,110 L121,110 Z" />
+
+        <!-- Corner jewels -->
+        <path android:fillColor="#FFEAB308" android:pathData="M42,44 L53,44 L53,54 L42,54 Z" />
+        <path android:fillColor="#FF38BDF8" android:pathData="M149,44 L158,44 L158,54 L149,54 Z" />
+        <path android:fillColor="#FF10B981" android:pathData="M37,100 L49,100 L49,110 L37,110 Z" />
+        <path android:fillColor="#FFEF4444" android:pathData="M144,100 L162,100 L162,110 L144,110 Z" />
+
+        <!-- Stylized Persian dome / caravanserai in center courtyard -->
+        <path
+            android:fillColor="#FF14746F"
+            android:strokeColor="#FFD9A441"
+            android:strokeWidth="1.2"
+            android:pathData="M82,82 C82,66 100,59 100,59 C100,59 118,66 118,82 Z" />
+        <path
+            android:fillColor="#FFD9A441"
+            android:pathData="M99,55 L101,55 L101,60 L99,60 Z" />
+        <path
+            android:fillColor="#FF0D4E4B"
+            android:strokeColor="#FFE2B153"
+            android:strokeWidth="1"
+            android:pathData="M78,82 L122,82 L122,94 L78,94 Z" />
+        <path
+            android:fillColor="#FFF7D88A"
+            android:pathData="M95,94 L95,88 C95,85 105,85 105,88 L105,94 Z" />
+
+        <!-- Miniature emerald houses & gold coin stacks -->
+        <path android:fillColor="#FF15803D" android:pathData="M60,91 L67,85 L74,91 L74,96 L60,96 Z" />
+        <path android:fillColor="#FFE5A93C" android:strokeColor="#FF7A4B12" android:strokeWidth="0.8" android:pathData="M132,92 A8,3.2 0 1,1 131.9,92 Z" />
+        <path android:fillColor="#FFF5CC68" android:strokeColor="#FF7A4B12" android:strokeWidth="0.8" android:pathData="M132,88 A8,3.2 0 1,1 131.9,88 Z" />
+        <path android:fillColor="#FFFFE29A" android:strokeColor="#FF7A4B12" android:strokeWidth="0.8" android:pathData="M132,84 A8,3.2 0 1,1 131.9,84 Z" />
+    </group>
+
+    <!-- Foreground ivory dice pair at bottom-left -->
+    <group
+        android:pivotX="36"
+        android:pivotY="112"
+        android:rotation="-14">
+        <path
+            android:fillColor="#FFFFFBF0"
+            android:strokeColor="#FFB98934"
+            android:strokeWidth="1.2"
+            android:pathData="M24,100 L44,100 C46,100 47,101 47,103 L47,121 C47,123 46,124 44,124 L24,124 C22,124 21,123 21,121 L21,103 C21,101 22,100 24,100 Z" />
+        <path android:fillColor="#FF0D4433" android:pathData="M28,106 A2,2 0 1,1 27.9,106 Z" />
+        <path android:fillColor="#FF0D4433" android:pathData="M40,106 A2,2 0 1,1 39.9,106 Z" />
+        <path android:fillColor="#FFD43737" android:pathData="M34,112 A2.2,2.2 0 1,1 33.9,112 Z" />
+        <path android:fillColor="#FF0D4433" android:pathData="M28,118 A2,2 0 1,1 27.9,118 Z" />
+        <path android:fillColor="#FF0D4433" android:pathData="M40,118 A2,2 0 1,1 39.9,118 Z" />
+    </group>
+
+    <!-- Foreground golden merchant coin at bottom-right -->
+    <path android:fillColor="#44000000" android:pathData="M167,118 A13,13 0 1,1 166.9,118 Z" />
+    <path android:fillColor="#FFE5B24C" android:strokeColor="#FF6B4316" android:strokeWidth="1.4" android:pathData="M165,103 A13,13 0 1,1 164.9,103 Z" />
+    <path android:fillColor="#00000000" android:strokeColor="#FFFFE9AA" android:strokeWidth="1" android:pathData="M165,107 A9,9 0 1,1 164.9,107 Z" />
+    <path android:fillColor="#FF7A4B12" android:pathData="M165,111 L169,116 L165,121 L161,116 Z" />
+</vector>

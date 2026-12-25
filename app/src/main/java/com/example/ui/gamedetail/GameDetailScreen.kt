@@ -70,6 +70,8 @@ import com.example.domain.model.BotDifficulty
 import com.example.domain.model.GameQuickGuideCatalog
 import com.example.game.sheryadetnare.SherYadetNareConstants
 import com.example.game.sheryadetnare.SherYadetNareRulesConfig
+import com.example.game.tajershahr.TajerRulesConfig
+import com.example.game.tajershahr.TajerShahrConstants
 import com.example.game.snakesandladders.SnakesAndLaddersConstants
 import com.example.game.snakesandladders.SnakesAndLaddersRulesConfig
 import com.example.ui.chaharbarg.SoloChaharBargSetupDialog
@@ -79,6 +81,7 @@ import com.example.ui.hokm.SoloHokmSetupDialog
 import com.example.ui.home.PASS_AND_PLAY_GAME_OPTIONS
 import com.example.ui.mensch.SoloMenschSetupDialog
 import com.example.ui.sheryadetnare.SoloSherYadetNareSetupDialog
+import com.example.ui.tajershahr.SoloTajerShahrSetupDialog
 import com.example.ui.snakesandladders.SoloSnakesAndLaddersSetupDialog
 
 /**
@@ -100,6 +103,7 @@ fun GameDetailScreen(
     onStartSoloMensch: ((botCount: Int, config: MenschConfig) -> Unit)? = null,
     onStartSoloSnakesAndLadders: ((botCount: Int, config: SnakesAndLaddersRulesConfig, difficulty: BotDifficulty) -> Unit)? = null,
     onStartSoloSherYadetNare: ((botCount: Int, config: SherYadetNareRulesConfig, difficulty: BotDifficulty) -> Unit)? = null,
+    onStartSoloTajerShahr: ((botCount: Int, config: TajerRulesConfig, difficulty: BotDifficulty) -> Unit)? = null,
     onStartPassAndPlay: (() -> Unit)? = null
 ) {
     var showSoloDialog by remember { mutableStateOf(false) }
@@ -224,6 +228,7 @@ fun GameDetailScreen(
                     MenschConstants.GAME_ID -> onStartSoloMensch != null
                     SnakesAndLaddersConstants.GAME_ID -> onStartSoloSnakesAndLadders != null
                     SherYadetNareConstants.GAME_ID -> onStartSoloSherYadetNare != null
+                    TajerShahrConstants.GAME_ID -> onStartSoloTajerShahr != null
                     else -> false
                 }
                 if (supportsSolo) {
@@ -236,6 +241,7 @@ fun GameDetailScreen(
                         MenschConstants.GAME_ID -> "بازی تک‌نفره با هوش مصنوعی (منچ)"
                         SnakesAndLaddersConstants.GAME_ID -> "بازی تک‌نفره با هوش مصنوعی (مار و پله)"
                         SherYadetNareConstants.GAME_ID -> "بازی تک‌نفره با هوش مصنوعی (شعر یادت نره)"
+                        TajerShahrConstants.GAME_ID -> "بازی تک‌نفره با هوش مصنوعی (تاجرشهر)"
                         else -> "بازی تک‌نفره با هوش مصنوعی"
                     }
                     item(key = "start_solo_bot_cta") {
@@ -428,6 +434,15 @@ fun GameDetailScreen(
                     onStartSoloMatch = { botCount, config, difficulty ->
                         showSoloDialog = false
                         onStartSoloSherYadetNare(botCount, config, difficulty)
+                    },
+                    onDismiss = { showSoloDialog = false }
+                )
+            }
+            TajerShahrConstants.GAME_ID -> if (onStartSoloTajerShahr != null) {
+                SoloTajerShahrSetupDialog(
+                    onStartSoloMatch = { botCount, config, difficulty ->
+                        showSoloDialog = false
+                        onStartSoloTajerShahr(botCount, config, difficulty)
                     },
                     onDismiss = { showSoloDialog = false }
                 )

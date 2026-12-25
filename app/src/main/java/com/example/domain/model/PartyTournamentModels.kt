@@ -11,6 +11,7 @@ import com.example.game.pantomime.PantomimeConstants
 import com.example.game.sheryadetnare.SherYadetNareConstants
 import com.example.game.snakesandladders.SnakesAndLaddersConstants
 import com.example.game.spy.SpyConstants
+import com.example.game.tajershahr.TajerShahrConstants
 import com.example.game.uno.UnoConstants
 import com.example.game.yogi.YogiConstants
 
@@ -159,6 +160,14 @@ val PASS_AND_PLAY_GAME_SPECS: List<PassAndPlayGameSpec> = listOf(
         maxPlayers = SherYadetNareConstants.MAX_PLAYERS,
         defaultPlayers = SherYadetNareConstants.MIN_PLAYERS,
         category = TournamentGameCategory.WORD_TEAM
+    ),
+    PassAndPlayGameSpec(
+        gameId = TajerShahrConstants.GAME_ID,
+        titleFa = "تاجرشهر",
+        minPlayers = TajerShahrConstants.MIN_PLAYERS,
+        maxPlayers = TajerShahrConstants.MAX_PLAYERS,
+        defaultPlayers = 4,
+        category = TournamentGameCategory.BOARD_STRATEGY
     )
 )
 

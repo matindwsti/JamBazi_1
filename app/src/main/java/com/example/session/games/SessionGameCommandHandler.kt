@@ -64,6 +64,10 @@ import com.example.game.sheryadetnare.SherYadetNareState
 import com.example.game.spy.SpyBinaryCodec
 import com.example.game.spy.SpyCommand
 import com.example.game.spy.SpyMatchState
+import com.example.game.tajershahr.TajerShahrCommand
+import com.example.game.tajershahr.TajerShahrCommandCodec
+import com.example.game.tajershahr.TajerShahrState
+import com.example.game.tajershahr.TajerTurnPhase
 import com.example.game.uno.UnoBinaryCodec
 import com.example.game.uno.UnoCardColor
 import com.example.game.uno.UnoCommand
@@ -118,7 +122,8 @@ internal class SessionGameCommandHandler(
     private val dealerHpkePublicKey: (PlayerId) -> HpkePublicKey? = { null },
     private val pantomimeState: () -> PantomimeState? = { null },
     private val snakesAndLaddersState: () -> SnakesAndLaddersState? = { null },
-    private val sherYadetNareState: () -> SherYadetNareState? = { null }
+    private val sherYadetNareState: () -> SherYadetNareState? = { null },
+    private val tajerShahrState: () -> TajerShahrState? = { null }
 ) {
 
     // -------------------------------------------------------------------------
@@ -1517,6 +1522,26 @@ internal class SessionGameCommandHandler(
             "syn-next-${activeRoomId()?.value}-m$matchNo-t${syn.turnNumber}-${localPlayerId.value.take(20)}"
         )
         return dispatch(actionId, SherYadetNareBinaryCodec.encodeToEnvelope(cmd))
+    }
+
+    // -------------------------------------------------------------------------
+    // TajerShahr (Phase 44B LAN prep — wired into runtime in Phase 44C)
+    // -------------------------------------------------------------------------
+
+    fun dispatchTajerShahrCommand(command: TajerShahrCommand, tagSuffix: String = "cmd"): Result<ActionId> {
+        val ts = tajerShahrState()
+            ?: return Result.failure(IllegalStateException("مسابقه فعال «تاجرشهر» وجود ندارد."))
+        if (ts.phase == TajerTurnPhase.MATCH_FINISHED) {
+            return Result.failure(IllegalStateException("مسابقه «تاجرشهر» به پایان رسیده است."))
+        }
+        val active = ts.activePlayer
+            ?: return Result.failure(IllegalStateException("بازیکن فعالی برای این نوبت وجود ندارد."))
+        if (active.playerId != localPlayerId.value) {
+            return Result.failure(IllegalStateException("در حال حاضر نوبت شما نیست."))
+        }
+        val matchNo = completedMatchCount()
+        val unique = nextActionId("ts-$tagSuffix-m$matchNo-t${ts.turnNumber}")
+        return dispatch(unique, TajerShahrCommandCodec.encodeToEnvelope(command))
     }
 
     private fun dispatch(actionId: ActionId, envelope: VersionedPayloadEnvelope): Result<ActionId> {
