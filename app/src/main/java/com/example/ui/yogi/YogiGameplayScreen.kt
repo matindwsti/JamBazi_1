@@ -63,6 +63,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -73,11 +74,7 @@ import com.example.game.yogi.YogiPhase
 import com.example.governance.PlayerId
 import com.example.session.LiveSessionUiSnapshot
 import com.example.session.SyncedTimerKeys
-import com.example.ui.components.FlipRevealCardBox
-import com.example.ui.components.GameAtmosphereOverlay
-import com.example.ui.components.GameBackdropScaffold
 import com.example.ui.components.GameMomentBanner
-import com.example.ui.components.GameTableAtmosphere
 import com.example.ui.components.LocalTabletopAnimationsEnabled
 import com.example.ui.components.PlayerAvatarBadge
 import com.example.ui.components.SyncedCountdownPill
@@ -85,11 +82,18 @@ import com.example.ui.components.activeTurnGlow
 import com.example.ui.components.SyncedCountdownProgressBar
 import com.example.ui.components.rememberSyncedCountdownRemainingMs
 import com.example.ui.esmfamil.EarlyTerminationVoteBanner
+import com.example.ui.motion.BeveledGameButton
+import com.example.ui.motion.Card3DFlip
+import com.example.ui.motion.ConfettiCannonOverlay
+import com.example.ui.motion.FloatingDeltaPopup
+import com.example.ui.motion.GamePacingConfig
 import com.example.ui.motion.GameSfxCue
 import com.example.ui.motion.GameSfxSynthesizer
 import com.example.ui.motion.PulsingUrgentTimerBar
 import com.example.ui.session.LocalSessionChatAction
 import com.example.ui.session.ErrorMessageCard
+import com.example.ui.theme.GameSurfaceTheme
+import com.example.ui.theme.GameTableBackground
 import com.example.ui.theme.YogiCardOnVivid
 import com.example.ui.theme.YogiGreenBorderDark
 import com.example.ui.theme.YogiGreenDeep
@@ -151,13 +155,15 @@ fun YogiGameplayScreen(
         }
     }
 
-    GameBackdropScaffold(gameId = "yogi") {
-    GameAtmosphereOverlay(
-        atmosphere = GameTableAtmosphere.MIDNIGHT_TABLE,
-        overlayAlpha = 0.44f
+    GameTableBackground(
+        theme = GameSurfaceTheme.PARTY_STAGE,
+        modifier = modifier
+    ) {
+    ConfettiCannonOverlay(
+        active = ygState.phase == YogiPhase.MATCH_FINISHED && animationsEnabled && !GamePacingConfig.instantForTests
     )
     Scaffold(
-        modifier = modifier
+        modifier = Modifier
             .fillMaxSize()
             .testTag("yogi_gameplay_screen"),
         containerColor = androidx.compose.ui.graphics.Color.Transparent,
@@ -431,12 +437,40 @@ fun YogiGameplayScreen(
                             items = ygState.pendingDrawnCards,
                             key = { "yg_pending_${it.id}" }
                         ) { card ->
-                            FlipRevealCardBox(
-                                flipKey = "yg_flip:${ygState.turnSequenceNumber}:${card.id}",
-                                enabled = animationsEnabled && !skipInitialPoseFlip
-                            ) {
-                                YogiIllustratedCard(card = card)
+                            var cardRevealed by remember(ygState.turnSequenceNumber, card.id) {
+                                mutableStateOf(skipInitialPoseFlip || !animationsEnabled || GamePacingConfig.instantForTests)
                             }
+                            LaunchedEffect(ygState.turnSequenceNumber, card.id, animationsEnabled) {
+                                if (!cardRevealed) {
+                                    cardRevealed = true
+                                }
+                            }
+                            Card3DFlip(
+                                isFaceUp = cardRevealed,
+                                flipDurationMs = if (GamePacingConfig.instantForTests || !animationsEnabled) 0 else 520,
+                                backContent = {
+                                    Surface(
+                                        shape = MaterialTheme.shapes.extraLarge,
+                                        color = androidx.compose.ui.graphics.Color(0xFF281242),
+                                        border = BorderStroke(2.dp, YogiOrangeVivid),
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .heightIn(min = 140.dp)
+                                    ) {
+                                        Box(contentAlignment = Alignment.Center) {
+                                            Icon(
+                                                imageVector = Icons.Filled.Style,
+                                                contentDescription = null,
+                                                tint = YogiOrangeVivid,
+                                                modifier = Modifier.size(44.dp)
+                                            )
+                                        }
+                                    }
+                                },
+                                frontContent = {
+                                    YogiIllustratedCard(card = card)
+                                }
+                            )
                         }
 
                         item(key = "yg_pose_adopt_actions") {
@@ -445,55 +479,58 @@ fun YogiGameplayScreen(
                                     modifier = Modifier.fillMaxWidth(),
                                     verticalArrangement = Arrangement.spacedBy(8.dp)
                                 ) {
-                                    Button(
-                                        onClick = onConfirmPoseAdopted,
-                                        colors = ButtonDefaults.buttonColors(
-                                            containerColor = YogiGreenVivid,
-                                            contentColor = YogiCardOnVivid
-                                        ),
+                                    BeveledGameButton(
+                                        text = "درست! (انجام دادم)",
+                                        onClick = {
+                                            GameSfxSynthesizer.play(GameSfxCue.COIN_GAIN)
+                                            onConfirmPoseAdopted()
+                                        },
+                                        icon = Icons.Filled.CheckCircle,
+                                        topColor = YogiGreenVivid,
+                                        bottomLipColor = YogiGreenDeep,
+                                        contentColor = YogiCardOnVivid,
+                                        cornerRadius = 16.dp,
+                                        lipDepth = 5.dp,
                                         modifier = Modifier
                                             .fillMaxWidth()
-                                            .heightIn(min = 52.dp)
                                             .testTag("yg_confirm_pose_button")
-                                    ) {
-                                        Icon(Icons.Filled.CheckCircle, contentDescription = null, modifier = Modifier.size(18.dp))
-                                        Spacer(modifier = Modifier.width(6.dp))
-                                        Text("انجام دادم! (ثبت وضعیت)", maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                    }
-                                    OutlinedButton(
-                                        onClick = onForfeitPose,
-                                        colors = ButtonDefaults.outlinedButtonColors(
-                                            contentColor = YogiViolationCrimson
-                                        ),
-                                        border = BorderStroke(1.dp, YogiViolationCrimson),
+                                    )
+                                    BeveledGameButton(
+                                        text = "نتونستم نگه دارم",
+                                        onClick = {
+                                            GameSfxSynthesizer.play(GameSfxCue.HIT_EXPLOSION)
+                                            onForfeitPose()
+                                        },
+                                        icon = Icons.Filled.Close,
+                                        topColor = Color(0xFFEF4444),
+                                        bottomLipColor = Color(0xFF991B1B),
+                                        contentColor = Color.White,
+                                        cornerRadius = 16.dp,
+                                        lipDepth = 5.dp,
                                         modifier = Modifier
                                             .fillMaxWidth()
-                                            .heightIn(min = 48.dp)
                                             .testTag("yg_forfeit_pose_button")
-                                    ) {
-                                        Icon(Icons.Filled.Close, contentDescription = null, modifier = Modifier.size(18.dp))
-                                        Spacer(modifier = Modifier.width(4.dp))
-                                        Text("نتونستم نگه دارم", maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                    }
+                                    )
                                 }
                             } else {
                                 val turnTarget = ygState.currentTurnPlayerId
                                 if (turnTarget != null && ygState.hasAnyReportableConstraint(turnTarget)) {
-                                    Button(
-                                        onClick = { onReportViolation(turnTarget) },
-                                        colors = ButtonDefaults.buttonColors(
-                                            containerColor = YogiViolationCrimson,
-                                            contentColor = YogiCardOnVivid
-                                        ),
+                                    BeveledGameButton(
+                                        text = "خطا! وضعیتش شکست",
+                                        onClick = {
+                                            GameSfxSynthesizer.play(GameSfxCue.HIT_EXPLOSION)
+                                            onReportViolation(turnTarget)
+                                        },
+                                        icon = Icons.Filled.PanTool,
+                                        topColor = YogiViolationCrimson,
+                                        bottomLipColor = Color(0xFF7F1D1D),
+                                        contentColor = YogiCardOnVivid,
+                                        cornerRadius = 16.dp,
+                                        lipDepth = 5.dp,
                                         modifier = Modifier
                                             .fillMaxWidth()
-                                            .heightIn(min = 52.dp)
                                             .testTag("yg_report_active_violation_button")
-                                    ) {
-                                        Icon(Icons.Filled.PanTool, contentDescription = null, modifier = Modifier.size(18.dp))
-                                        Spacer(modifier = Modifier.width(6.dp))
-                                        Text("خطا! وضعیتش شکست")
-                                    }
+                                    )
                                 }
                             }
                         }

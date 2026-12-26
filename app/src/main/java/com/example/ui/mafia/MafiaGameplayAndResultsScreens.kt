@@ -2,11 +2,14 @@ package com.example.ui.mafia
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -55,6 +58,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalView
@@ -71,7 +75,6 @@ import com.example.game.mafia.MafiaPhase
 import com.example.governance.PlayerId
 import com.example.session.LiveSessionUiSnapshot
 import com.example.session.SyncedTimerKeys
-import com.example.ui.components.GameAtmosphericBackdrop
 import com.example.ui.components.GameTableAtmosphere
 import com.example.ui.components.HoldToRevealSecretCard
 import com.example.ui.components.LocalTabletopAnimationsEnabled
@@ -83,6 +86,8 @@ import com.example.ui.motion.GameSfxCue
 import com.example.ui.motion.GameSfxSynthesizer
 import com.example.ui.motion.PulsingUrgentTimerBar
 import com.example.ui.session.LocalSessionChatAction
+import com.example.ui.theme.GameSurfaceTheme
+import com.example.ui.theme.GameTableBackground
 
 /**
  * صفحه اصلی و تمام‌فاز بازی «مافیا بدون راوی» با اتمسفر پویا، کارت نقش محرمانه و بازخورد لمسی/صوتی.
@@ -155,11 +160,60 @@ fun MafiaGameplayAndResultsScreen(
         mafiaState.phase != MafiaPhase.DEALING_PENDING &&
         snapshot.localMafiaRoleCard != null
 
+    val isNightPhase = atmosphere == GameTableAtmosphere.NOCTURNAL_MAFIA
+    val isVictoryPhase = atmosphere == GameTableAtmosphere.VICTORY_GOLD
+    val dawnTintTop by animateColorAsState(
+        targetValue = when {
+            isVictoryPhase -> Color(0x66422C0A)
+            isNightPhase -> Color(0x550C1638)
+            else -> Color(0x665E3314)
+        },
+        animationSpec = tween(durationMillis = 700, easing = FastOutSlowInEasing),
+        label = "mafia_sky_top"
+    )
+    val dawnTintBottom by animateColorAsState(
+        targetValue = when {
+            isVictoryPhase -> Color(0x331C1204)
+            isNightPhase -> Color(0x44070B1E)
+            else -> Color(0x44361C0E)
+        },
+        animationSpec = tween(durationMillis = 700, easing = FastOutSlowInEasing),
+        label = "mafia_sky_bottom"
+    )
+    val celestialGlow by animateColorAsState(
+        targetValue = when {
+            isVictoryPhase -> Color(0x5CF4C05A)
+            isNightPhase -> Color(0x48607CD9)
+            else -> Color(0x5AEF9B47)
+        },
+        animationSpec = tween(durationMillis = 700, easing = FastOutSlowInEasing),
+        label = "mafia_celestial_glow"
+    )
+
     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
-        GameAtmosphericBackdrop(
-            atmosphere = atmosphere,
+        GameTableBackground(
+            theme = GameSurfaceTheme.NOIR_NIGHT,
             modifier = modifier.testTag("mafia_gameplay_screen"),
         ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(
+                        Brush.verticalGradient(
+                            colors = listOf(dawnTintTop, Color.Transparent, dawnTintBottom)
+                        )
+                    )
+            )
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(
+                        Brush.radialGradient(
+                            colors = listOf(celestialGlow, Color.Transparent),
+                            radius = 900f
+                        )
+                    )
+            )
             Scaffold(
                 containerColor = Color.Transparent,
                 contentWindowInsets = WindowInsets.safeDrawing,
@@ -434,6 +488,8 @@ fun MafiaGameplayAndResultsScreen(
                             accentColor = mafiaRoleVisual(snapshot.localMafiaRoleCard?.role).accent,
                             toggleButtonTag = "mafia_role_peek_toggle",
                             cardTag = "mafia_role_peek_secret_card",
+                            useWaxSealBack = true,
+                            flipDurationMs = 650,
                         ) {
                             MafiaRoleSecretBody(
                                 mafiaState = mafiaState,

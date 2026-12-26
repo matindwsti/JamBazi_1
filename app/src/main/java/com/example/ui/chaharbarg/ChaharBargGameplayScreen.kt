@@ -601,7 +601,7 @@ fun ChaharBargGameplayScreen(
             if (animationsEnabled && surTriggerKey != null) {
                 val surNow = cbState.lastSurEvent
                 FloatingDeltaPopup(
-                    text = if (surNow?.isJackSur == true) "+۱۰ سور سرباز!" else "+۵ سور!",
+                    text = if (surNow.isJackSur) "+۱۰ سور سرباز!" else "+۵ سور!",
                     trigger = surTriggerKey,
                     positive = true,
                     modifier = Modifier
@@ -1685,12 +1685,12 @@ fun ChaharBargGameplayScreen(
 
             // روبان اعلان نوبت / سور در بالای میز مخملی
             val cbTurnRibbonKey = when {
-                showSurBanner && surTriggerKey != null -> "sur:$surTriggerKey"
+                showSurBanner -> "sur:$surTriggerKey"
                 isMyTurn && cbState.phase == ChaharBargPhase.PLAYING -> "cb_turn:${cbState.handIndex}:${cbState.turnCounter}"
                 else -> null
             }
             val cbTurnRibbonText = when {
-                showSurBanner -> if (cbState.lastSurEvent?.isJackSur == true) "✨ سور سرباز! +۱۰" else "✨ سور! +۵"
+                showSurBanner -> if (cbState.lastSurEvent.isJackSur) "✨ سور سرباز! +۱۰" else "✨ سور! +۵"
                 isMyTurn -> "نوبت شما!"
                 else -> ""
             }

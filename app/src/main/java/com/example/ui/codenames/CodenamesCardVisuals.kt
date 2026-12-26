@@ -223,6 +223,31 @@ internal fun CodenamesDossierTileSurface(
                             end = Offset(w, h - 12.dp.toPx()),
                             strokeWidth = 3.dp.toPx()
                         )
+                        // نشان جمجمه محو برای کارت قاتل
+                        val skCx = w - 12.dp.toPx()
+                        val skCy = h - 13.dp.toPx()
+                        val skR = 5.5.dp.toPx()
+                        drawCircle(
+                            color = CodenamesDossierColors.AssassinCrimson.copy(alpha = 0.24f),
+                            radius = skR,
+                            center = Offset(skCx, skCy - 1.dp.toPx())
+                        )
+                        drawRoundRect(
+                            color = CodenamesDossierColors.AssassinCrimson.copy(alpha = 0.24f),
+                            topLeft = Offset(skCx - skR * 0.58f, skCy + skR * 0.2f),
+                            size = Size(skR * 1.16f, skR * 0.65f),
+                            cornerRadius = CornerRadius(1.5.dp.toPx(), 1.5.dp.toPx())
+                        )
+                        drawCircle(
+                            color = CodenamesDossierColors.AssassinBottom,
+                            radius = 1.3.dp.toPx(),
+                            center = Offset(skCx - 2.dp.toPx(), skCy - 1.2.dp.toPx())
+                        )
+                        drawCircle(
+                            color = CodenamesDossierColors.AssassinBottom,
+                            radius = 1.3.dp.toPx(),
+                            center = Offset(skCx + 2.dp.toPx(), skCy - 1.2.dp.toPx())
+                        )
                         // علامت ضربدر کوچک قرمز
                         val cx = 9.5.dp.toPx()
                         val cy = 9.5.dp.toPx()

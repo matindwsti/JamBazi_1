@@ -75,13 +75,16 @@ import com.example.game.esmfamil.EsmFamilRoundPhase
 import com.example.session.LiveSessionUiSnapshot
 import com.example.session.SyncedTimerKeys
 import com.example.ui.components.CompactGamePhaseTimerPill
-import com.example.ui.components.GameAtmosphereOverlay
-import com.example.ui.components.GameBackdropScaffold
-import com.example.ui.components.GameTableAtmosphere
 import com.example.ui.components.LocalTabletopAnimationsEnabled
 import com.example.ui.components.rememberSyncedCountdownRemainingMs
+import com.example.ui.motion.BeveledGameButton
+import com.example.ui.motion.GamePacingConfig
+import com.example.ui.motion.GameSfxCue
+import com.example.ui.motion.GameSfxSynthesizer
 import com.example.ui.motion.PulsingUrgentTimerBar
 import com.example.ui.session.LocalSessionChatAction
+import com.example.ui.theme.GameSurfaceTheme
+import com.example.ui.theme.GameTableBackground
 
 private val PERSIAN_ALPHABET_WHEEL_LETTERS = listOf(
     "ا", "ب", "پ", "ت", "ج", "چ", "د", "ر", "س", "ش", "ع", "ف", "ک", "گ", "ل", "م", "ن", "و", "ه", "ی"
@@ -132,16 +135,16 @@ fun EsmFamilWritingScreen(
     val wheelProgress = remember(round.roundIndex, round.startedAtLogicalMs) { Animatable(0f) }
     val badgePopScale = remember(round.roundIndex, round.startedAtLogicalMs) { Animatable(1f) }
     LaunchedEffect(round.roundIndex, round.startedAtLogicalMs, tabletopAnimationsEnabled, wheelSkipped) {
-        if (!tabletopAnimationsEnabled || wheelSkipped || isLockedCollecting || hasLocalPressedStop) {
+        if (!tabletopAnimationsEnabled || GamePacingConfig.instantForTests || wheelSkipped || isLockedCollecting || hasLocalPressedStop) {
             wheelProgress.snapTo(12f)
             badgePopScale.snapTo(1f)
         } else {
             wheelProgress.snapTo(0f)
             wheelProgress.animateTo(
                 targetValue = 12f,
-                animationSpec = tween(durationMillis = 720, easing = FastOutSlowInEasing)
+                animationSpec = tween(durationMillis = 800, easing = FastOutSlowInEasing)
             )
-            badgePopScale.snapTo(1.14f)
+            badgePopScale.snapTo(1.16f)
             badgePopScale.animateTo(
                 targetValue = 1f,
                 animationSpec = spring(
@@ -152,18 +155,14 @@ fun EsmFamilWritingScreen(
         }
     }
     val wheelStep = wheelProgress.value.toInt().coerceIn(0, 12)
-    val wheelSpinning = tabletopAnimationsEnabled && !wheelSkipped && wheelStep < 12 && !isLockedCollecting && !hasLocalPressedStop
+    val wheelSpinning = tabletopAnimationsEnabled && !GamePacingConfig.instantForTests && !wheelSkipped && wheelStep < 12 && !isLockedCollecting && !hasLocalPressedStop
     val wheelSpinLetter = PERSIAN_ALPHABET_WHEEL_LETTERS[(round.roundIndex * 3 + wheelStep) % PERSIAN_ALPHABET_WHEEL_LETTERS.size]
     val wheelRingRotation = if (wheelSpinning) (wheelProgress.value / 12f) * 360f else 0f
 
-    GameBackdropScaffold(
-        gameId = "esm_famil",
+    GameTableBackground(
+        theme = GameSurfaceTheme.PAPER_NOTEBOOK,
         modifier = modifier
     ) {
-    GameAtmosphereOverlay(
-        atmosphere = GameTableAtmosphere.DAYLIGHT_COUNCIL,
-        overlayAlpha = 0.28f
-    )
     Scaffold(
         modifier = Modifier
             .fillMaxSize()
@@ -173,19 +172,23 @@ fun EsmFamilWritingScreen(
         topBar = {
             TopAppBar(
                 colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.84f)
+                    containerColor = EsmFamilNotebookPalette.PaperTop.copy(alpha = 0.94f),
+                    titleContentColor = EsmFamilNotebookPalette.InkPrimary,
+                    actionIconContentColor = EsmFamilNotebookPalette.SealCrimson
                 ),
                 title = {
                     Column {
                         Text(
                             text = "راند ${PersianDigits.format(round.roundIndex)} از ${PersianDigits.format(esmState.config.totalRounds)}",
                             style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = EsmFamilNotebookPalette.InkPrimary,
                             modifier = Modifier.testTag("writing_round_indicator")
                         )
                         Text(
-                            text = "اسم فامیل • پیش‌نویس خصوصی محلی",
+                            text = "اسم فامیل • دفترچه بازی کلاسیک",
                             style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                            color = EsmFamilNotebookPalette.InkSecondary
                         )
                     }
                 },
@@ -239,8 +242,9 @@ fun EsmFamilWritingScreen(
         },
         bottomBar = {
             Surface(
-                tonalElevation = 6.dp,
-                color = MaterialTheme.colorScheme.surface.copy(alpha = 0.90f),
+                tonalElevation = 4.dp,
+                color = EsmFamilNotebookPalette.PaperBottom.copy(alpha = 0.96f),
+                border = BorderStroke(1.dp, EsmFamilNotebookPalette.PaperEdge),
                 modifier = Modifier
                     .fillMaxWidth()
                     .navigationBarsPadding()
@@ -251,37 +255,29 @@ fun EsmFamilWritingScreen(
                         .padding(horizontal = 16.dp, vertical = 12.dp),
                     contentAlignment = Alignment.Center
                 ) {
-                    Button(
-                        onClick = onPressStop,
+                    val btnLabel = when {
+                        isLockedCollecting -> "قفل شد! در حال جمع‌آوری پاسخ‌ها..."
+                        hasLocalPressedStop -> "استپ شما ثبت شد — منتظر سایر بازیکنان"
+                        else -> "استپ!"
+                    }
+                    BeveledGameButton(
+                        text = btnLabel,
+                        onClick = {
+                            GameSfxSynthesizer.play(GameSfxCue.BUTTON_TAP)
+                            onPressStop()
+                        },
                         enabled = inputsEnabled,
+                        icon = if (isLockedCollecting) Icons.Filled.Lock else Icons.Filled.PanTool,
+                        topColor = Color(0xFFDC2626),
+                        bottomLipColor = Color(0xFF991B1B),
+                        contentColor = Color.White,
+                        cornerRadius = 18.dp,
+                        lipDepth = 6.dp,
                         modifier = Modifier
                             .fillMaxWidth()
                             .widthIn(max = 600.dp)
-                            .heightIn(min = 56.dp)
-                            .testTag("press_stop_button"),
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = MaterialTheme.colorScheme.error,
-                            contentColor = MaterialTheme.colorScheme.onError,
-                            disabledContainerColor = MaterialTheme.colorScheme.surfaceVariant,
-                            disabledContentColor = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    ) {
-                        Icon(
-                            imageVector = if (isLockedCollecting) Icons.Filled.Lock else Icons.Filled.PanTool,
-                            contentDescription = null,
-                            modifier = Modifier.size(22.dp)
-                        )
-                        Spacer(modifier = Modifier.width(10.dp))
-                        val btnLabel = when {
-                            isLockedCollecting -> "قفل شد! در حال جمع‌آوری پاسخ‌ها..."
-                            hasLocalPressedStop -> "استپ شما ثبت شد — منتظر سایر بازیکنان"
-                            else -> "استپ!"
-                        }
-                        Text(
-                            text = btnLabel,
-                            style = MaterialTheme.typography.titleMedium
-                        )
-                    }
+                            .testTag("press_stop_button")
+                    )
                 }
             }
         }

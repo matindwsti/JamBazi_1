@@ -59,10 +59,16 @@ import com.example.game.sheryadetnare.SherYadetNarePhase
 import com.example.game.sheryadetnare.SherYadetNareState
 import com.example.governance.PlayerId
 import com.example.ui.components.LocalTabletopAnimationsEnabled
+import com.example.ui.motion.BeveledGameButton
+import com.example.ui.motion.Card3DFlip
 import com.example.ui.motion.ConfettiCannonOverlay
+import com.example.ui.motion.FloatingDeltaPopup
+import com.example.ui.motion.GamePacingConfig
 import com.example.ui.motion.GameSfxCue
 import com.example.ui.motion.GameSfxSynthesizer
 import com.example.ui.motion.PulsingUrgentTimerBar
+import com.example.ui.theme.GameSurfaceTheme
+import com.example.ui.theme.GameTableBackground
 
 private val GoldBorder = Color(0xFFD9A441)
 private val SuccessEmerald = Color(0xFF15803D)
@@ -98,7 +104,10 @@ fun SherYadetNareGameplayScreen(
         }
     }
 
-    Box(modifier = modifier.fillMaxSize()) {
+    GameTableBackground(
+        theme = GameSurfaceTheme.PARTY_STAGE,
+        modifier = modifier
+    ) {
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -117,7 +126,7 @@ fun SherYadetNareGameplayScreen(
 
         when (state.phase) {
             SherYadetNarePhase.AWAITING_ANSWER -> {
-                val prompt = state.currentPrompt ?: return
+                val prompt = state.currentPrompt ?: return@GameTableBackground
                 val hintsRemaining = activePlayer?.hintsRemaining ?: 0
                 val canUseHint = canActThisTurn && !isActiveBot && hintsRemaining > 0 && !state.usedHintThisTurn
 
@@ -388,49 +397,49 @@ fun SherYadetNareGameplayScreen(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        Button(
-                            onClick = { onJudgeRecite(ReciteJudgeOutcome.CORRECT) },
+                        BeveledGameButton(
+                            text = "درست!",
+                            onClick = {
+                                GameSfxSynthesizer.play(GameSfxCue.COIN_GAIN)
+                                onJudgeRecite(ReciteJudgeOutcome.CORRECT)
+                            },
                             enabled = canActThisTurn || (localPlayerId != null && localPlayerId != state.activePlayerId),
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = SuccessEmerald,
-                                contentColor = Color.White
-                            ),
-                            shape = RoundedCornerShape(14.dp),
+                            icon = Icons.Filled.CheckCircle,
+                            topColor = SuccessEmerald,
+                            bottomLipColor = Color(0xFF065F46),
+                            contentColor = Color.White,
+                            cornerRadius = 16.dp,
+                            lipDepth = 5.dp,
                             modifier = Modifier
                                 .weight(1f)
-                                .heightIn(min = 52.dp)
                                 .semantics(mergeDescendants = true) {}
                                 .testTag("sher_judge_correct_button")
-                        ) {
-                            Icon(Icons.Filled.CheckCircle, contentDescription = null, modifier = Modifier.size(18.dp))
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text("درست خواند!", fontWeight = FontWeight.Bold, maxLines = 1)
-                        }
+                        )
 
-                        Button(
-                            onClick = { onJudgeRecite(ReciteJudgeOutcome.FORGOT) },
+                        BeveledGameButton(
+                            text = "خطا! (یادت رفت)",
+                            onClick = {
+                                GameSfxSynthesizer.play(GameSfxCue.HIT_EXPLOSION)
+                                onJudgeRecite(ReciteJudgeOutcome.FORGOT)
+                            },
                             enabled = canActThisTurn || (localPlayerId != null && localPlayerId != state.activePlayerId),
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = ErrorCrimson,
-                                contentColor = Color.White
-                            ),
-                            shape = RoundedCornerShape(14.dp),
+                            icon = Icons.Filled.ErrorOutline,
+                            topColor = ErrorCrimson,
+                            bottomLipColor = Color(0xFF991B1B),
+                            contentColor = Color.White,
+                            cornerRadius = 16.dp,
+                            lipDepth = 5.dp,
                             modifier = Modifier
                                 .weight(1f)
-                                .heightIn(min = 52.dp)
                                 .semantics(mergeDescendants = true) {}
                                 .testTag("sher_judge_forgot_button")
-                        ) {
-                            Icon(Icons.Filled.ErrorOutline, contentDescription = null, modifier = Modifier.size(18.dp))
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text("یادت رفت!", fontWeight = FontWeight.Bold, maxLines = 1)
-                        }
+                        )
                     }
                 }
             }
 
             SherYadetNarePhase.TURN_REVEAL -> {
-                val record = state.lastTurnRecord ?: return
+                val record = state.lastTurnRecord ?: return@GameTableBackground
                 val totalEarned = record.pointsAwarded + record.streakBonusAwarded
                 val (bannerTitle, bannerColor) = when (record.outcome) {
                     SherYadetNareOutcome.CORRECT -> "آفرین! درست بود" to SuccessEmerald
@@ -477,13 +486,46 @@ fun SherYadetNareGameplayScreen(
                     }
                 }
 
-                IlluminatedCoupletCard(
-                    couplet = record.couplet,
-                    firstHemistich = record.couplet.firstHemistichFa,
-                    secondHemistich = record.couplet.secondHemistichFa,
-                    isRevealed = true,
-                    roundNumber = record.roundNumber
-                )
+                Box(modifier = Modifier.fillMaxWidth()) {
+                    var coupletFlipped by remember(record.turnNumber) {
+                        mutableStateOf(!animationsEnabled || GamePacingConfig.instantForTests)
+                    }
+                    LaunchedEffect(record.turnNumber, animationsEnabled) {
+                        if (!coupletFlipped) coupletFlipped = true
+                    }
+                    Card3DFlip(
+                        isFaceUp = coupletFlipped,
+                        flipDurationMs = if (GamePacingConfig.instantForTests || !animationsEnabled) 0 else 520,
+                        backContent = {
+                            IlluminatedCoupletCard(
+                                couplet = record.couplet,
+                                firstHemistich = record.couplet.firstHemistichFa,
+                                secondHemistich = record.couplet.secondHemistichFa,
+                                isRevealed = false,
+                                roundNumber = record.roundNumber
+                            )
+                        },
+                        frontContent = {
+                            IlluminatedCoupletCard(
+                                couplet = record.couplet,
+                                firstHemistich = record.couplet.firstHemistichFa,
+                                secondHemistich = record.couplet.secondHemistichFa,
+                                isRevealed = true,
+                                roundNumber = record.roundNumber
+                            )
+                        }
+                    )
+                    if (totalEarned > 0 && animationsEnabled && !GamePacingConfig.instantForTests) {
+                        FloatingDeltaPopup(
+                            text = "+${PersianDigits.format(totalEarned)} امتیاز!",
+                            trigger = "sher_pts_${record.turnNumber}_$totalEarned",
+                            positive = true,
+                            modifier = Modifier
+                                .align(Alignment.TopCenter)
+                                .zIndex(10f)
+                        )
+                    }
+                }
 
                 if (record.couplet.hintTextFa.isNotBlank()) {
                     Surface(

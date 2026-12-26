@@ -89,21 +89,24 @@ import com.example.session.LiveSessionUiSnapshot
 import com.example.session.SyncedTimerKeys
 import com.example.ui.components.SyncedCountdownPill
 import com.example.ui.components.SyncedCountdownProgressBar
-import com.example.ui.components.FlipRevealCardBox
-import com.example.ui.components.GameAtmosphereOverlay
-import com.example.ui.components.GameBackdropScaffold
 import com.example.ui.components.GameMomentBanner
-import com.example.ui.components.GameTableAtmosphere
 import com.example.ui.components.LocalTabletopAnimationsEnabled
 import com.example.ui.components.RadialBurstEffectOverlay
 import com.example.ui.components.rememberSyncedCountdownRemainingMs
 import com.example.ui.components.rememberTabletopImpactShakePx
 import com.example.ui.esmfamil.EarlyTerminationVoteBanner
+import com.example.ui.motion.BeveledGameButton
+import com.example.ui.motion.Card3DFlip
+import com.example.ui.motion.ConfettiCannonOverlay
+import com.example.ui.motion.FloatingDeltaPopup
+import com.example.ui.motion.GamePacingConfig
 import com.example.ui.motion.GameSfxCue
 import com.example.ui.motion.GameSfxSynthesizer
 import com.example.ui.motion.PulsingUrgentTimerBar
 import com.example.ui.session.ErrorMessageCard
 import com.example.ui.session.LocalSessionChatAction
+import com.example.ui.theme.GameSurfaceTheme
+import com.example.ui.theme.GameTableBackground
 import com.example.ui.theme.KhafashiAmberAccent
 import com.example.ui.theme.KhafashiAmberContainerDark
 import com.example.ui.theme.KhafashiAmberContainerLight
@@ -186,13 +189,15 @@ fun KhafashiGameplayScreen(
         }
     }
 
-    GameBackdropScaffold(gameId = "khafashi") {
-    GameAtmosphereOverlay(
-        atmosphere = GameTableAtmosphere.NOCTURNAL_MAFIA,
-        overlayAlpha = 0.52f
+    GameTableBackground(
+        theme = GameSurfaceTheme.PARTY_STAGE,
+        modifier = modifier
+    ) {
+    ConfettiCannonOverlay(
+        active = khState.phase == KhafashiPhase.MATCH_FINISHED && animationsEnabled && !GamePacingConfig.instantForTests
     )
     Scaffold(
-        modifier = modifier
+        modifier = Modifier
             .fillMaxSize()
             .graphicsLayer { translationX = mistakeShakePx }
             .testTag("khafashi_gameplay_screen"),
@@ -482,7 +487,36 @@ fun KhafashiGameplayScreen(
                     KhafashiPhase.NEW_RULE_REVEAL -> {
                         val newestMission = khState.latestVisibleRule
                         item(key = "kh_new_rule_reveal") {
-                            FlipRevealCardBox(flipKey = "kh_rule:${newestMission?.targetNumber}:${khState.unlockedMissionsCount}") {
+                            var ruleFlipped by remember(newestMission?.targetNumber, khState.unlockedMissionsCount) {
+                                mutableStateOf(!animationsEnabled || GamePacingConfig.instantForTests)
+                            }
+                            LaunchedEffect(newestMission?.targetNumber, khState.unlockedMissionsCount, animationsEnabled) {
+                                if (!ruleFlipped) ruleFlipped = true
+                            }
+                            Card3DFlip(
+                                isFaceUp = ruleFlipped,
+                                flipDurationMs = if (GamePacingConfig.instantForTests || !animationsEnabled) 0 else 520,
+                                backContent = {
+                                    KhafashiCardFrame(
+                                        highlighted = true,
+                                        accentColor = KhafashiNocturnalPalette.MoonGold
+                                    ) {
+                                        Box(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .heightIn(min = 140.dp),
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Filled.AutoAwesome,
+                                                contentDescription = null,
+                                                tint = KhafashiNocturnalPalette.MoonGold,
+                                                modifier = Modifier.size(44.dp)
+                                            )
+                                        }
+                                    }
+                                },
+                                frontContent = {
                             KhafashiCardFrame(
                                 highlighted = true,
                                 accentColor = KhafashiNocturnalPalette.MoonGold,
@@ -554,7 +588,8 @@ fun KhafashiGameplayScreen(
                                     }
                                 }
                             }
-                            }
+                                }
+                            )
                         }
                     }
 
@@ -629,46 +664,48 @@ fun KhafashiGameplayScreen(
                                             )
                                         }
 
-                                        Row(
+                                    Row(
                                             modifier = Modifier.fillMaxWidth(),
                                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                                         ) {
-                                            Button(
-                                                onClick = { onCompleteStep(khState.currentStep) },
+                                            BeveledGameButton(
+                                                text = if (khState.currentStep == KhafashiConstants.MAX_COUNT_STEP) {
+                                                    "ثبت ۲۰!"
+                                                } else {
+                                                    "درست! / بعدی"
+                                                },
+                                                onClick = {
+                                                    GameSfxSynthesizer.play(GameSfxCue.COIN_GAIN)
+                                                    onCompleteStep(khState.currentStep)
+                                                },
                                                 enabled = isMyTurn,
+                                                icon = Icons.Filled.CheckCircle,
+                                                topColor = Color(0xFF10B981),
+                                                bottomLipColor = Color(0xFF047857),
+                                                contentColor = Color.White,
+                                                cornerRadius = 16.dp,
+                                                lipDepth = 5.dp,
                                                 modifier = Modifier
                                                     .weight(1.25f)
-                                                    .heightIn(min = 52.dp)
                                                     .testTag("kh_step_done_button")
-                                            ) {
-                                                Icon(Icons.Filled.CheckCircle, contentDescription = null)
-                                                Spacer(modifier = Modifier.width(6.dp))
-                                                Text(
-                                                    text = if (khState.currentStep == KhafashiConstants.MAX_COUNT_STEP) {
-                                                        "ثبت ۲۰!"
-                                                    } else {
-                                                        "انجام دادم / بعدی"
-                                                    },
-                                                    maxLines = 1,
-                                                    overflow = TextOverflow.Ellipsis
-                                                )
-                                            }
+                                            )
 
-                                            Button(
-                                                onClick = { onReportMistake(khState.currentTurnPlayerId) },
-                                                colors = ButtonDefaults.buttonColors(
-                                                    containerColor = KhafashiCrimsonMistake,
-                                                    contentColor = Color.White
-                                                ),
+                                            BeveledGameButton(
+                                                text = "خطا!",
+                                                onClick = {
+                                                    GameSfxSynthesizer.play(GameSfxCue.HIT_EXPLOSION)
+                                                    onReportMistake(khState.currentTurnPlayerId)
+                                                },
+                                                icon = Icons.Filled.PanTool,
+                                                topColor = KhafashiCrimsonMistake,
+                                                bottomLipColor = Color(0xFF7F1D1D),
+                                                contentColor = Color.White,
+                                                cornerRadius = 16.dp,
+                                                lipDepth = 5.dp,
                                                 modifier = Modifier
                                                     .weight(1f)
-                                                    .heightIn(min = 52.dp)
                                                     .testTag("kh_report_mistake_button")
-                                            ) {
-                                                Icon(Icons.Filled.PanTool, contentDescription = null, modifier = Modifier.size(18.dp))
-                                                Spacer(modifier = Modifier.width(4.dp))
-                                                Text("اشتباه شد!", maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                            }
+                                            )
                                         }
                                     }
                                 }

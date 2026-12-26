@@ -8,8 +8,10 @@ import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -84,7 +86,10 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
@@ -116,10 +121,80 @@ import com.example.ui.components.MatchVictoryHeader
 import com.example.ui.components.RadialBurstEffectOverlay
 import com.example.ui.components.rememberSyncedCountdownRemainingMs
 import com.example.ui.esmfamil.EarlyTerminationVoteBanner
+import com.example.ui.motion.BeveledGameButton
+import com.example.ui.motion.Card3DFlip
+import com.example.ui.motion.GamePacingConfig
 import com.example.ui.motion.GameSfxCue
 import com.example.ui.motion.GameSfxSynthesizer
 import com.example.ui.motion.PulsingUrgentTimerBar
+import com.example.ui.theme.GameSurfaceTheme
+import com.example.ui.theme.GameTableBackground
 import com.example.ui.theme.SaffronGold
+
+/**
+ * Top-secret intelligence radar-sweep backdrop built on [GameTableBackground] (`NOIR_NIGHT`).
+ * Pure procedural Canvas — zero infinite animations so Robolectric tests settle deterministically.
+ */
+@Composable
+private fun SpyBriefingRadarBackdrop(
+    modifier: Modifier = Modifier,
+    accentColor: Color = Color(0xFF10B981),
+    content: @Composable BoxScope.() -> Unit
+) {
+    GameTableBackground(
+        theme = GameSurfaceTheme.NOIR_NIGHT,
+        modifier = modifier
+    ) {
+        Canvas(modifier = Modifier.fillMaxSize()) {
+            val w = size.width
+            val h = size.height
+            val cx = w * 0.5f
+            val cy = h * 0.36f
+            val maxR = minOf(w, h) * 0.46f
+            val ringColor = accentColor.copy(alpha = 0.14f)
+            for (step in 1..4) {
+                drawCircle(
+                    color = ringColor,
+                    radius = maxR * (step / 4f),
+                    center = Offset(cx, cy),
+                    style = Stroke(width = 1.dp.toPx())
+                )
+            }
+            // Radar crosshair lines
+            drawLine(
+                color = ringColor,
+                start = Offset(cx - maxR, cy),
+                end = Offset(cx + maxR, cy),
+                strokeWidth = 0.9.dp.toPx()
+            )
+            drawLine(
+                color = ringColor,
+                start = Offset(cx, cy - maxR),
+                end = Offset(cx, cy + maxR),
+                strokeWidth = 0.9.dp.toPx()
+            )
+            // Subtle radar sweep sector
+            drawArc(
+                brush = Brush.sweepGradient(
+                    colors = listOf(Color.Transparent, accentColor.copy(alpha = 0.16f), Color.Transparent),
+                    center = Offset(cx, cy)
+                ),
+                startAngle = -55f,
+                sweepAngle = 60f,
+                useCenter = true,
+                topLeft = Offset(cx - maxR, cy - maxR),
+                size = androidx.compose.ui.geometry.Size(maxR * 2f, maxR * 2f)
+            )
+            // Subtle top intelligence-folder tab glow
+            drawRect(
+                brush = Brush.verticalGradient(
+                    colors = listOf(Color(0x280D2B24), Color.Transparent, Color(0x38050912))
+                )
+            )
+        }
+        content()
+    }
+}
 
 /**
  * صفحه انتظار توزیع رمزنگاری‌شده HPKE (در بازه کوتاه شروع راند تا تعهد بسته‌های مهروموم‌شده در Raft).
@@ -131,14 +206,9 @@ fun SpyDealingPendingScreen(
     onRequestLeaveRoom: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    GameBackdropScaffold(
-        gameId = "spy",
+    SpyBriefingRadarBackdrop(
         modifier = modifier
     ) {
-    GameAtmosphereOverlay(
-        atmosphere = GameTableAtmosphere.NOCTURNAL_MAFIA,
-        overlayAlpha = 0.54f
-    )
     Scaffold(
         modifier = Modifier
             .fillMaxSize()
@@ -220,14 +290,9 @@ fun SpyRoleRevealScreen(
     val ackCount = round?.acknowledgedPlayers?.size ?: 0
     val totalActive = spyState.activePlayerIds.size
 
-    GameBackdropScaffold(
-        gameId = "spy",
+    SpyBriefingRadarBackdrop(
         modifier = modifier
     ) {
-    GameAtmosphereOverlay(
-        atmosphere = GameTableAtmosphere.NOCTURNAL_MAFIA,
-        overlayAlpha = 0.56f
-    )
     Scaffold(
         modifier = Modifier
             .fillMaxSize()
@@ -425,14 +490,10 @@ fun SpyDiscussionScreen(
     } else 0
     val canAccuseNow = cooldownRemainingSec == 0
 
-    GameBackdropScaffold(
-        gameId = "spy",
+    SpyBriefingRadarBackdrop(
+        accentColor = if (totalSec <= 30) Color(0xFFEF4444) else Color(0xFF10B981),
         modifier = modifier
     ) {
-    GameAtmosphereOverlay(
-        atmosphere = GameTableAtmosphere.DAYLIGHT_COUNCIL,
-        overlayAlpha = 0.44f
-    )
     Scaffold(
         modifier = Modifier
             .fillMaxSize()
@@ -609,50 +670,40 @@ fun SpyDiscussionScreen(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
-                            Button(
+                            BeveledGameButton(
+                                text = when {
+                                    isLocalEliminated -> "حذف‌شده (فقط مشاهده)"
+                                    canAccuseNow -> "شروع رأی‌گیری اتهام"
+                                    else -> "صبر (${PersianDigits.format(cooldownRemainingSec)} ثانیه)"
+                                },
                                 onClick = { showAccuseDialog = true },
                                 enabled = canAccuseNow && !isLocalEliminated,
+                                icon = Icons.Filled.HowToVote,
+                                topColor = Color(0xFFE11D48),
+                                bottomLipColor = Color(0xFF9F1239),
+                                contentColor = Color.White,
+                                cornerRadius = 16.dp,
+                                lipDepth = 5.dp,
                                 modifier = Modifier
                                     .weight(1f)
-                                    .heightIn(min = 52.dp)
                                     .testTag("spy_start_accusation_button")
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Filled.HowToVote,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(18.dp)
-                                )
-                                Spacer(modifier = Modifier.width(6.dp))
-                                Text(
-                                    text = when {
-                                        isLocalEliminated -> "حذف‌شده (فقط مشاهده)"
-                                        canAccuseNow -> "شروع رأی‌گیری اتهام"
-                                        else -> "صبر (${PersianDigits.format(cooldownRemainingSec)} ثانیه)"
-                                    }
-                                )
-                            }
+                            )
                         }
 
                         if (isLocalSheriff && !isLocalEliminated) {
-                            Button(
+                            BeveledGameButton(
+                                text = "شلیک کلانتر (تیر مستقیم یک‌بار در راند)",
                                 onClick = { showSheriffDialog = true },
-                                colors = ButtonDefaults.buttonColors(
-                                    containerColor = MaterialTheme.colorScheme.error,
-                                    contentColor = MaterialTheme.colorScheme.onError
-                                ),
+                                icon = Icons.Filled.Gavel,
+                                topColor = Color(0xFFDC2626),
+                                bottomLipColor = Color(0xFF7F1D1D),
+                                contentColor = Color.White,
+                                cornerRadius = 16.dp,
+                                lipDepth = 5.dp,
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .heightIn(min = 52.dp)
                                     .testTag("spy_sheriff_shoot_button")
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Filled.Gavel,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(20.dp)
-                                )
-                                Spacer(modifier = Modifier.width(8.dp))
-                                Text("شلیک کلانتر (تیر مستقیم یک‌بار در راند)")
-                            }
+                            )
                         }
 
                         if (isLocalTrueSpy && !isLocalEliminated) {
@@ -890,14 +941,9 @@ fun SpyVotingAndGuessScreen(
         else -> "جاسوس"
     }
 
-    GameBackdropScaffold(
-        gameId = "spy",
+    SpyBriefingRadarBackdrop(
         modifier = modifier
     ) {
-    GameAtmosphereOverlay(
-        atmosphere = GameTableAtmosphere.NOCTURNAL_MAFIA,
-        overlayAlpha = 0.56f
-    )
     Scaffold(
         modifier = Modifier
             .fillMaxSize()
@@ -1333,14 +1379,10 @@ fun SpyRoundRevealAndResultsScreen(
     val outcome = spyState.currentRound?.revealedOutcome ?: spyState.completedRounds.lastOrNull()
     val isMatchFinished = spyState.phase == SpyRoundPhase.MATCH_FINISHED
 
-    GameBackdropScaffold(
-        gameId = "spy",
+    SpyBriefingRadarBackdrop(
+        accentColor = SaffronGold,
         modifier = modifier
     ) {
-    GameAtmosphereOverlay(
-        atmosphere = GameTableAtmosphere.VICTORY_GOLD,
-        overlayAlpha = if (isMatchFinished) 0.68f else 0.50f
-    )
     Scaffold(
         modifier = Modifier
             .fillMaxSize()
@@ -1794,37 +1836,11 @@ private fun SpyPrivateCardSurface(
     }
 
     val animationsEnabled = LocalTabletopAnimationsEnabled.current
-    val cardFlipRotation = remember { Animatable(0f) }
-    val cardPopScale = remember { Animatable(1f) }
-    var seenInitialReveal by remember { mutableStateOf(false) }
-    LaunchedEffect(isRevealed, animationsEnabled) {
-        if (!seenInitialReveal) {
-            seenInitialReveal = true
-            return@LaunchedEffect
-        }
-        if (!animationsEnabled) {
-            cardFlipRotation.snapTo(0f)
-            cardPopScale.snapTo(1f)
-            return@LaunchedEffect
-        }
-        cardFlipRotation.snapTo(if (isRevealed) -84f else 84f)
-        cardFlipRotation.animateTo(
-            targetValue = 0f,
-            animationSpec = tween(durationMillis = 280, easing = FastOutSlowInEasing)
-        )
-        cardPopScale.snapTo(1.04f)
-        cardPopScale.animateTo(
-            targetValue = 1f,
-            animationSpec = spring(
-                dampingRatio = Spring.DampingRatioMediumBouncy,
-                stiffness = Spring.StiffnessMedium
-            )
-        )
-    }
+    val effectiveFlipMs = if (GamePacingConfig.instantForTests || !animationsEnabled) 0 else 650
 
     val animatedBorderColor by animateColorAsState(
         targetValue = when {
-            !isRevealed -> SaffronGold.copy(alpha = 0.42f)
+            !isRevealed -> Color(0xFFB91C1C).copy(alpha = 0.62f)
             isAlertStyledCard -> MaterialTheme.colorScheme.error.copy(alpha = 0.72f)
             isJokerStyledCard -> MaterialTheme.colorScheme.tertiary.copy(alpha = 0.72f)
             else -> MaterialTheme.colorScheme.primary.copy(alpha = 0.68f)
@@ -1833,62 +1849,97 @@ private fun SpyPrivateCardSurface(
         label = "spy_role_card_border"
     )
 
-    ElevatedCard(
+    Column(
         modifier = Modifier
             .fillMaxWidth()
-            .graphicsLayer {
-                rotationY = cardFlipRotation.value
-                cameraDistance = 14f * density
-                scaleX = cardPopScale.value
-                scaleY = cardPopScale.value
-            }
             .testTag("spy_private_role_card"),
-        shape = MaterialTheme.shapes.extraLarge,
-        elevation = CardDefaults.elevatedCardElevation(defaultElevation = if (isRevealed) 8.dp else 4.dp),
-        colors = CardDefaults.elevatedCardColors(
-            containerColor = containerColor
-        )
+        verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
-        Surface(
+        Card3DFlip(
+            isFaceUp = isRevealed,
+            flipDurationMs = effectiveFlipMs,
             modifier = Modifier.fillMaxWidth(),
-            shape = MaterialTheme.shapes.extraLarge,
-            color = Color.Transparent,
-            border = BorderStroke(1.5.dp, animatedBorderColor)
-        ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(24.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(14.dp)
-        ) {
-            if (!isRevealed) {
-                Icon(
-                    imageVector = Icons.Filled.VisibilityOff,
-                    contentDescription = "کارت مخفی است",
-                    modifier = Modifier.size(48.dp),
-                    tint = contentColor
-                )
-                Text(
-                    text = "کارت نقش شما پنهان است",
-                    style = MaterialTheme.typography.titleLarge,
-                    color = contentColor,
-                    modifier = Modifier.testTag("spy_card_hidden_label")
-                )
-                Text(
-                    text = "برای جلوگیری از دیده شدن توسط اطرافیان، فقط زمانی که مطمئن هستید دکمه زیر را لمس کنید.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = contentColor,
-                    textAlign = TextAlign.Center
-                )
-            } else if (roleCard == null) {
-                CircularProgressIndicator()
-                Text(
-                    text = "در حال آماده‌سازی کارت...",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = contentColor
-                )
-            } else if (roleCard.variantMode.usesSimilarWordCatalog) {
+            backContent = {
+                Surface(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = MaterialTheme.shapes.extraLarge,
+                    color = Color(0xF51A222E),
+                    border = BorderStroke(1.8.dp, Color(0x99DC2626)),
+                    shadowElevation = 6.dp
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(24.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        Surface(
+                            shape = MaterialTheme.shapes.small,
+                            color = Color(0x28DC2626),
+                            border = BorderStroke(1.6.dp, Color(0xCCEF4444)),
+                            modifier = Modifier.graphicsLayer { rotationZ = -6f }
+                        ) {
+                            Text(
+                                text = "محرمانه • طبقه یک",
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.Black,
+                                color = Color(0xFFFCA5A5),
+                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 4.dp)
+                            )
+                        }
+                        Icon(
+                            imageVector = Icons.Filled.VisibilityOff,
+                            contentDescription = "کارت مخفی است",
+                            modifier = Modifier.size(48.dp),
+                            tint = Color(0xFFE2E8F0)
+                        )
+                        Text(
+                            text = "کارت نقش شما پنهان است",
+                            style = MaterialTheme.typography.titleLarge,
+                            fontWeight = FontWeight.Bold,
+                            color = Color(0xFFF8FAFC),
+                            modifier = Modifier.testTag("spy_card_hidden_label")
+                        )
+                        Text(
+                            text = "برای جلوگیری از دیده شدن توسط اطرافیان، فقط زمانی که مطمئن هستید دکمه زیر را لمس کنید.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = Color(0xFFCBD5E1),
+                            textAlign = TextAlign.Center
+                        )
+                    }
+                }
+            },
+            frontContent = {
+                ElevatedCard(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = MaterialTheme.shapes.extraLarge,
+                    elevation = CardDefaults.elevatedCardElevation(defaultElevation = 8.dp),
+                    colors = CardDefaults.elevatedCardColors(
+                        containerColor = containerColor
+                    )
+                ) {
+                    Surface(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = MaterialTheme.shapes.extraLarge,
+                        color = Color.Transparent,
+                        border = BorderStroke(1.5.dp, animatedBorderColor)
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(24.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(14.dp)
+                        ) {
+                            if (roleCard == null) {
+                                CircularProgressIndicator()
+                                Text(
+                                    text = "در حال آماده‌سازی کارت...",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = contentColor
+                                )
+                            } else if (roleCard.variantMode.usesSimilarWordCatalog) {
                 // حالت‌های کلمه‌محور: جاسوس کور / مستر وایت
                 when (roleCard.secretRole) {
                     SpySecretRole.MR_WHITE -> {
@@ -2096,24 +2147,25 @@ private fun SpyPrivateCardSurface(
                     }
                 }
             }
-
-            FilledTonalButton(
-                onClick = onToggleReveal,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(min = 50.dp)
-                    .testTag(toggleButtonTestTag)
-            ) {
-                Icon(
-                    imageVector = if (isRevealed) Icons.Filled.VisibilityOff else Icons.Filled.Visibility,
-                    contentDescription = null,
-                    modifier = Modifier.size(18.dp)
-                )
-                Spacer(modifier = Modifier.width(8.dp))
-                Text(if (isRevealed) "پنهان کردن کارت" else "نمایش کارت نقش")
+                        }
+                    }
+                }
             }
-        }
-        }
+        )
+
+        BeveledGameButton(
+            text = if (isRevealed) "پنهان کردن کارت" else "نمایش کارت نقش",
+            onClick = onToggleReveal,
+            icon = if (isRevealed) Icons.Filled.VisibilityOff else Icons.Filled.Visibility,
+            topColor = if (isRevealed) Color(0xFF475569) else Color(0xFF0E7490),
+            bottomLipColor = if (isRevealed) Color(0xFF1E293B) else Color(0xFF155E75),
+            contentColor = Color.White,
+            cornerRadius = 16.dp,
+            lipDepth = 5.dp,
+            modifier = Modifier
+                .fillMaxWidth()
+                .testTag(toggleButtonTestTag)
+        )
     }
 }
 

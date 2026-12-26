@@ -100,19 +100,19 @@ import com.example.governance.PlayerId
 import com.example.session.LiveSessionUiSnapshot
 import com.example.session.SyncedTimerKeys
 import com.example.ui.components.CompactGamePhaseTimerPill
-import com.example.ui.components.FlipRevealCardBox
-import com.example.ui.components.GameAtmosphereOverlay
-import com.example.ui.components.GameBackdropScaffold
 import com.example.ui.components.GameMomentBanner
-import com.example.ui.components.GameTableAtmosphere
 import com.example.ui.components.LocalTabletopAnimationsEnabled
 import com.example.ui.components.MatchVictoryHeader
 import com.example.ui.components.playableCardLift
 import com.example.ui.components.rememberSyncedCountdownRemainingMs
 import com.example.ui.components.rememberTabletopImpactShakePx
+import com.example.ui.motion.Card3DFlip
 import com.example.ui.motion.ConfettiCannonOverlay
+import com.example.ui.motion.GamePacingConfig
 import com.example.ui.motion.GameSfxCue
 import com.example.ui.motion.GameSfxSynthesizer
+import com.example.ui.theme.GameSurfaceTheme
+import com.example.ui.theme.GameTableBackground
 import com.example.ui.theme.SaffronGold
 import com.example.ui.session.ErrorMessageCard
 import com.example.ui.session.LocalSessionChatAction
@@ -230,14 +230,10 @@ fun CodenamesDealingPendingScreen(
     var showLeaveDialog by remember { mutableStateOf(false) }
     BackHandler { showLeaveDialog = true }
 
-    GameBackdropScaffold(
-        gameId = "codenames",
+    GameTableBackground(
+        theme = GameSurfaceTheme.WOOD_BOARD,
         modifier = modifier
     ) {
-    GameAtmosphereOverlay(
-        atmosphere = GameTableAtmosphere.MIDNIGHT_TABLE,
-        overlayAlpha = 0.48f
-    )
     Scaffold(
         modifier = Modifier
             .fillMaxSize()
@@ -382,17 +378,25 @@ fun CodenamesBoardScreen(
         label = "cn_team_spotlight"
     )
 
-    GameBackdropScaffold(
-        gameId = "codenames",
+    GameTableBackground(
+        theme = GameSurfaceTheme.WOOD_BOARD,
         modifier = modifier
     ) {
-    GameAtmosphereOverlay(
-        atmosphere = if (isMatchFinished) GameTableAtmosphere.VICTORY_GOLD else GameTableAtmosphere.MIDNIGHT_TABLE,
-        overlayAlpha = if (isMatchFinished) 0.68f else 0.44f,
-        spotlightOverride = if (isMatchFinished) null else animatedSpotlightColor
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(
+                androidx.compose.ui.graphics.Brush.radialGradient(
+                    colors = listOf(
+                        (if (isMatchFinished) SaffronGold else animatedSpotlightColor).copy(alpha = if (isMatchFinished) 0.24f else 0.16f),
+                        Color.Transparent
+                    ),
+                    radius = 950f
+                )
+            )
     )
     ConfettiCannonOverlay(
-        active = isMatchFinished && animationsEnabled,
+        active = isMatchFinished && animationsEnabled && !GamePacingConfig.instantForTests,
         modifier = Modifier.zIndex(20f)
     )
     Scaffold(
@@ -1083,10 +1087,10 @@ private fun CodenamesBoardCard(
         null -> CodenamesDossierColors.ParchmentInk
     }
 
-    FlipRevealCardBox(
-        flipKey = revealedEffective,
-        modifier = modifier
-    ) {
+    val animationsEnabled = LocalTabletopAnimationsEnabled.current
+    val effectiveFlipMs = if (GamePacingConfig.instantForTests || !animationsEnabled) 0 else 550
+
+    val tileContent: @Composable () -> Unit = {
         CodenamesDossierTileSurface(
             cardIndex = card.index,
             revealedEffective = revealedEffective,
@@ -1124,9 +1128,9 @@ private fun CodenamesBoardCard(
                         )
                     } else if (revealedEffective == CodenamesCardColor.ASSASSIN) {
                         Text(
-                            text = "قاتل",
+                            text = "☠ قاتل",
                             style = MaterialTheme.typography.labelSmall,
-                            fontWeight = FontWeight.Bold,
+                            fontWeight = FontWeight.Black,
                             color = CodenamesDossierColors.AssassinCrimson
                         )
                     } else if (keycardHintColor == CodenamesCardColor.ASSASSIN && revealedEffective == null) {
@@ -1184,6 +1188,13 @@ private fun CodenamesBoardCard(
         }
     }
     }
+    Card3DFlip(
+        isFaceUp = revealedEffective != null,
+        flipDurationMs = effectiveFlipMs,
+        modifier = modifier,
+        backContent = { tileContent() },
+        frontContent = { tileContent() }
+    )
 }
 
 @OptIn(ExperimentalLayoutApi::class)

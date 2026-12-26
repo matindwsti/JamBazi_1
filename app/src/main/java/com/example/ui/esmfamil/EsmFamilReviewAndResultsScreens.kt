@@ -70,6 +70,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.zIndex
 import com.example.core.util.PersianDigits
 import com.example.game.esmfamil.EsmFamilConstants
 import com.example.game.esmfamil.EsmFamilMatchState
@@ -80,14 +81,16 @@ import com.example.governance.RoomState
 import com.example.governance.VoteResolution
 import com.example.session.LiveSessionUiSnapshot
 import com.example.session.SyncedTimerKeys
-import com.example.ui.components.GameAtmosphereOverlay
-import com.example.ui.components.GameBackdropScaffold
-import com.example.ui.components.GameTableAtmosphere
 import com.example.ui.components.LocalTabletopAnimationsEnabled
 import com.example.ui.components.MatchVictoryHeader
 import com.example.ui.components.SyncedCountdownPill
 import com.example.ui.components.rememberSyncedCountdownRemainingMs
+import com.example.ui.motion.BeveledGameButton
+import com.example.ui.motion.ConfettiCannonOverlay
+import com.example.ui.motion.GamePacingConfig
 import com.example.ui.session.LocalSessionChatAction
+import com.example.ui.theme.GameSurfaceTheme
+import com.example.ui.theme.GameTableBackground
 
 private val ALLOWED_SCORE_OPTIONS = listOf(
     EsmFamilConstants.SCORE_INVALID,
@@ -132,14 +135,10 @@ fun EsmFamilReviewAndScoringScreen(
         )
     }
 
-    GameBackdropScaffold(
-        gameId = "esm_famil",
+    GameTableBackground(
+        theme = GameSurfaceTheme.PAPER_NOTEBOOK,
         modifier = modifier
     ) {
-    GameAtmosphereOverlay(
-        atmosphere = GameTableAtmosphere.DAYLIGHT_COUNCIL,
-        overlayAlpha = 0.30f
-    )
     Scaffold(
         modifier = Modifier
             .fillMaxSize()
@@ -149,13 +148,17 @@ fun EsmFamilReviewAndScoringScreen(
         topBar = {
             TopAppBar(
                 colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.84f)
+                    containerColor = EsmFamilNotebookPalette.PaperTop.copy(alpha = 0.94f),
+                    titleContentColor = EsmFamilNotebookPalette.InkPrimary,
+                    actionIconContentColor = EsmFamilNotebookPalette.SealCrimson
                 ),
                 title = {
                     Column {
                         Text(
                             text = "داوری راند ${PersianDigits.format(round.roundIndex)} • حرف «${round.letter}»",
-                            style = MaterialTheme.typography.titleMedium
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = EsmFamilNotebookPalette.InkPrimary
                         )
                         Text(
                             text = if (isHostMode) {
@@ -164,7 +167,7 @@ fun EsmFamilReviewAndScoringScreen(
                                 "تأیید جمعی: ${PersianDigits.format(round.scoreApprovals.size)} از ${PersianDigits.format(requiredApprovals)} رأی لازم"
                             },
                             style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            color = EsmFamilNotebookPalette.InkSecondary,
                             modifier = Modifier.testTag("scoring_approval_status")
                         )
                     }
@@ -203,8 +206,9 @@ fun EsmFamilReviewAndScoringScreen(
         },
         bottomBar = {
             Surface(
-                tonalElevation = 6.dp,
-                color = MaterialTheme.colorScheme.surface.copy(alpha = 0.90f),
+                tonalElevation = 4.dp,
+                color = EsmFamilNotebookPalette.PaperBottom.copy(alpha = 0.96f),
+                border = BorderStroke(1.dp, EsmFamilNotebookPalette.PaperEdge),
                 modifier = Modifier
                     .fillMaxWidth()
                     .navigationBarsPadding()
@@ -216,28 +220,26 @@ fun EsmFamilReviewAndScoringScreen(
                     contentAlignment = Alignment.Center
                 ) {
                     val canApprove = if (isHostMode) isLocalHumanHost else !hasLocalApproved
-                    Button(
+                    val label = when {
+                        isHostMode && !isLocalHumanHost -> "منتظر نهایی‌سازی توسط میزبان..."
+                        hasLocalApproved && !isHostMode -> "تأیید شما ثبت شد — منتظر اکثریت"
+                        else -> "تأیید امتیازهای این راند"
+                    }
+                    BeveledGameButton(
+                        text = label,
                         onClick = onApproveScores,
                         enabled = canApprove,
+                        icon = Icons.Filled.CheckCircle,
+                        topColor = Color(0xFF15803D),
+                        bottomLipColor = Color(0xFF14532D),
+                        contentColor = Color.White,
+                        cornerRadius = 16.dp,
+                        lipDepth = 5.dp,
                         modifier = Modifier
                             .fillMaxWidth()
                             .widthIn(max = 600.dp)
-                            .heightIn(min = 54.dp)
-                            .testTag("approve_scores_button"),
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = MaterialTheme.colorScheme.secondary,
-                            contentColor = MaterialTheme.colorScheme.onSecondary
-                        )
-                    ) {
-                        Icon(Icons.Filled.CheckCircle, contentDescription = null, modifier = Modifier.size(20.dp))
-                        Spacer(modifier = Modifier.width(8.dp))
-                        val label = when {
-                            isHostMode && !isLocalHumanHost -> "منتظر نهایی‌سازی توسط میزبان..."
-                            hasLocalApproved && !isHostMode -> "تأیید شما ثبت شد — منتظر اکثریت"
-                            else -> "تأیید امتیازهای این راند"
-                        }
-                        Text(text = label, style = MaterialTheme.typography.titleMedium)
-                    }
+                            .testTag("approve_scores_button")
+                    )
                 }
             }
         }
@@ -323,10 +325,39 @@ fun EsmFamilReviewAndScoringScreen(
                                     fontWeight = FontWeight.Bold,
                                     color = EsmFamilNotebookPalette.SealCrimson
                                 )
-                                EsmFamilScoreInkBadge(
-                                    score = suggested,
-                                    labelPrefix = "پیشنهاد خودکار:"
-                                )
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    val stampPop = remember(player.playerId.value, safeCategoryIndex) { Animatable(1f) }
+                                    val animEnabled = LocalTabletopAnimationsEnabled.current
+                                    LaunchedEffect(assigned, animEnabled) {
+                                        if (animEnabled && !GamePacingConfig.instantForTests) {
+                                            stampPop.snapTo(1.32f)
+                                            stampPop.animateTo(
+                                                targetValue = 1f,
+                                                animationSpec = spring(
+                                                    dampingRatio = Spring.DampingRatioMediumBouncy,
+                                                    stiffness = Spring.StiffnessMedium
+                                                )
+                                            )
+                                        } else {
+                                            stampPop.snapTo(1f)
+                                        }
+                                    }
+                                    EsmFamilScoreInkBadge(
+                                        score = suggested,
+                                        labelPrefix = "پیشنهاد خودکار:"
+                                    )
+                                    EsmFamilScoreInkBadge(
+                                        score = assigned,
+                                        modifier = Modifier.graphicsLayer {
+                                            scaleX = stampPop.value
+                                            scaleY = stampPop.value
+                                            rotationZ = -6f
+                                        }
+                                    )
+                                }
                             }
 
                             Text(
@@ -449,17 +480,14 @@ fun EsmFamilScoreboardScreen(
     val isLocalHumanHost = isHostMode && room.humanHostPlayerId == snapshot.localPlayerId
     val canAdvance = !isHostMode || isLocalHumanHost
 
-    GameBackdropScaffold(
-        gameId = "esm_famil",
+    val animationsEnabled = LocalTabletopAnimationsEnabled.current
+    GameTableBackground(
+        theme = if (isMatchFinished) GameSurfaceTheme.ROYAL_PARLOR else GameSurfaceTheme.PAPER_NOTEBOOK,
         modifier = modifier
     ) {
-    GameAtmosphereOverlay(
-        atmosphere = if (isMatchFinished) {
-            GameTableAtmosphere.VICTORY_GOLD
-        } else {
-            GameTableAtmosphere.DAYLIGHT_COUNCIL
-        },
-        overlayAlpha = if (isMatchFinished) 0.56f else 0.34f
+    ConfettiCannonOverlay(
+        active = isMatchFinished && animationsEnabled && !GamePacingConfig.instantForTests,
+        modifier = Modifier.zIndex(20f)
     )
     Scaffold(
         modifier = Modifier
@@ -470,7 +498,12 @@ fun EsmFamilScoreboardScreen(
         topBar = {
             TopAppBar(
                 colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.84f)
+                    containerColor = if (isMatchFinished) {
+                        Color(0xD80E222A)
+                    } else {
+                        EsmFamilNotebookPalette.PaperTop.copy(alpha = 0.94f)
+                    },
+                    titleContentColor = if (isMatchFinished) Color(0xFFFFF8E8) else EsmFamilNotebookPalette.InkPrimary
                 ),
                 title = {
                     Text(
@@ -480,6 +513,7 @@ fun EsmFamilScoreboardScreen(
                             "نتیجه راند ${PersianDigits.format(round?.roundIndex ?: esmState.completedRounds.size)} از ${PersianDigits.format(esmState.config.totalRounds)}"
                         },
                         style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.Bold,
                         modifier = Modifier.testTag("scoreboard_title")
                     )
                 }

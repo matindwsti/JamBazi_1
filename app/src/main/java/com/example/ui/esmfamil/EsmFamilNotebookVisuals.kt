@@ -216,7 +216,7 @@ fun EsmFamilStampedLetterSeal(
     val dashEffect = PathEffect.dashPathEffect(floatArrayOf(9f, 5f), 0f)
     Box(
         modifier = modifier
-            .size(80.dp)
+            .size(84.dp)
             .graphicsLayer {
                 scaleX = scale
                 scaleY = scale
@@ -232,7 +232,7 @@ fun EsmFamilStampedLetterSeal(
             drawCircle(
                 brush = Brush.radialGradient(
                     colors = listOf(
-                        EsmFamilNotebookPalette.SealCrimsonFill,
+                        if (wheelSpinning) EsmFamilNotebookPalette.PenAmberSoft else EsmFamilNotebookPalette.SealCrimsonFill,
                         sealColor.copy(alpha = 0.08f)
                     ),
                     center = center,
@@ -244,16 +244,39 @@ fun EsmFamilStampedLetterSeal(
 
             // حلقه‌ی بیرونی ضخیم مهر
             drawCircle(
-                color = sealColor.copy(alpha = 0.90f),
+                color = if (wheelSpinning) EsmFamilNotebookPalette.PenAmber else sealColor.copy(alpha = 0.92f),
                 radius = radius - 2.5.dp.toPx(),
                 center = center,
-                style = Stroke(width = 2.6.dp.toPx())
+                style = Stroke(width = 2.8.dp.toPx())
             )
+
+            // دندانه/نشانک‌های چرخ حروف در اطراف مهر
+            val tickCount = 16
+            for (i in 0 until tickCount) {
+                val angle = (2.0 * Math.PI * i) / tickCount
+                val innerR = radius - 6.8.dp.toPx()
+                val outerR = radius - 3.6.dp.toPx()
+                val start = Offset(
+                    center.x + (kotlin.math.cos(angle) * innerR).toFloat(),
+                    center.y + (kotlin.math.sin(angle) * innerR).toFloat()
+                )
+                val end = Offset(
+                    center.x + (kotlin.math.cos(angle) * outerR).toFloat(),
+                    center.y + (kotlin.math.sin(angle) * outerR).toFloat()
+                )
+                drawLine(
+                    color = (if (wheelSpinning) EsmFamilNotebookPalette.PenAmber else sealColor).copy(alpha = if (i % 2 == 0) 0.72f else 0.34f),
+                    start = start,
+                    end = end,
+                    strokeWidth = if (i % 4 == 0) 1.6.dp.toPx() else 0.9.dp.toPx(),
+                    cap = StrokeCap.Round
+                )
+            }
 
             // حلقه‌ی نقطه‌چین جوهر-خورده در میان
             drawCircle(
                 color = if (wheelSpinning) EsmFamilNotebookPalette.PenAmber else sealColor.copy(alpha = 0.58f),
-                radius = radius - 7.dp.toPx(),
+                radius = radius - 9.dp.toPx(),
                 center = center,
                 style = Stroke(width = 1.4.dp.toPx(), pathEffect = dashEffect)
             )
@@ -261,7 +284,7 @@ fun EsmFamilStampedLetterSeal(
             // حلقه‌ی داخلی نازک
             drawCircle(
                 color = sealColor.copy(alpha = 0.45f),
-                radius = radius - 11.dp.toPx(),
+                radius = radius - 13.dp.toPx(),
                 center = center,
                 style = Stroke(width = 0.9.dp.toPx())
             )
@@ -273,7 +296,7 @@ fun EsmFamilStampedLetterSeal(
                 fontSize = 38.sp,
                 fontWeight = FontWeight.Black
             ),
-            color = sealColor,
+            color = if (wheelSpinning) EsmFamilNotebookPalette.PenAmber else sealColor,
             textAlign = TextAlign.Center,
             modifier = Modifier.testTag("target_letter_badge")
         )

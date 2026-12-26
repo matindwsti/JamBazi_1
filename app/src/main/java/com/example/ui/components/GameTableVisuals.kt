@@ -11,6 +11,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -71,6 +72,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.ui.motion.Card3DFlip
+import com.example.ui.motion.GamePacingConfig
 import kotlinx.coroutines.delay
 
 /**
@@ -429,6 +432,8 @@ fun HoldToRevealSecretCard(
     toggleButtonTag: String = "secret_card_toggle_button",
     cardTag: String = "secret_card_surface",
     initialRevealed: Boolean = false,
+    useWaxSealBack: Boolean = false,
+    flipDurationMs: Int = 650,
     onRevealStateChanged: ((Boolean) -> Unit)? = null,
     revealedContent: @Composable ColumnScope.() -> Unit,
 ) {
@@ -437,7 +442,7 @@ fun HoldToRevealSecretCard(
     val isRevealed = isHolding || isPinnedRevealed
 
     val borderColor by animateColorAsState(
-        targetValue = if (isRevealed) accentColor else Color(0x66D4A657),
+        targetValue = if (isRevealed) accentColor else Color(0x88D4A657),
         animationSpec = tween(durationMillis = 220),
         label = "secret_card_border",
     )
@@ -447,103 +452,165 @@ fun HoldToRevealSecretCard(
         verticalArrangement = Arrangement.spacedBy(8.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Surface(
-            modifier = Modifier
-                .fillMaxWidth()
-                .heightIn(min = 188.dp)
-                .testTag(cardTag)
-                .pointerInput(Unit) {
-                    detectTapGestures(
-                        onPress = {
-                            isHolding = true
-                            onRevealStateChanged?.invoke(true)
-                            tryAwaitRelease()
-                            isHolding = false
-                            if (!isPinnedRevealed) {
-                                onRevealStateChanged?.invoke(false)
-                            }
-                        },
-                    )
-                },
-            shape = RoundedCornerShape(26.dp),
-            color = if (isRevealed) Color(0xF0171D2E) else Color(0xEB101420),
-            border = BorderStroke(1.5.dp, borderColor),
-        ) {
-            AnimatedContent(
-                targetState = isRevealed,
-                transitionSpec = {
-                    (fadeIn(tween(200)) + scaleIn(initialScale = 0.96f, animationSpec = tween(220)))
-                        .togetherWith(fadeOut(tween(150)))
-                },
-                label = "secret_card_content",
-            ) { revealed ->
-                if (!revealed) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .heightIn(min = 188.dp)
-                            .background(
-                                Brush.verticalGradient(
-                                    colors = listOf(
-                                        Color(0xFF1A2033),
-                                        Color(0xFF0E121E),
-                                    ),
-                                ),
-                            )
-                            .padding(22.dp),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Column(
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(12.dp),
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(60.dp)
-                                    .clip(CircleShape)
-                                    .background(Color(0x28D4A657))
-                                    .border(1.2.dp, Color(0x88D4A657), CircleShape),
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Rounded.Lock,
-                                    contentDescription = "کارت محرمانه پنهان است",
-                                    tint = Color(0xFFF0CB7E),
-                                    modifier = Modifier.size(30.dp),
-                                )
-                            }
-                            Text(
-                                text = hiddenTitleFa,
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.Bold,
-                                color = Color(0xFFF7F1E6),
-                                textAlign = TextAlign.Center,
-                            )
-                            Text(
-                                text = hiddenHintFa,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = Color(0xFFC9C0B1),
-                                textAlign = TextAlign.Center,
+        val touchModifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = 192.dp)
+            .testTag(cardTag)
+            .pointerInput(Unit) {
+                detectTapGestures(
+                    onPress = {
+                        isHolding = true
+                        onRevealStateChanged?.invoke(true)
+                        tryAwaitRelease()
+                        isHolding = false
+                        if (!isPinnedRevealed) {
+                            onRevealStateChanged?.invoke(false)
+                        }
+                    },
+                )
+            }
+
+        val backFace: @Composable () -> Unit = {
+            Surface(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 192.dp),
+                shape = RoundedCornerShape(26.dp),
+                color = Color(0xEB101420),
+                border = BorderStroke(1.6.dp, if (useWaxSealBack) Color(0xB3D4A657) else borderColor),
+            ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 192.dp)
+                        .background(
+                            Brush.verticalGradient(
+                                colors = if (useWaxSealBack) {
+                                    listOf(Color(0xFF211728), Color(0xFF121526), Color(0xFF0A0C16))
+                                } else {
+                                    listOf(Color(0xFF1A2033), Color(0xFF0E121E))
+                                },
+                            ),
+                        )
+                        .padding(22.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    if (useWaxSealBack) {
+                        Canvas(modifier = Modifier.matchParentSize()) {
+                            val inset = 8.dp.toPx()
+                            drawRoundRect(
+                                color = Color(0x55D4A657),
+                                topLeft = Offset(inset, inset),
+                                size = Size(size.width - inset * 2f, size.height - inset * 2f),
+                                cornerRadius = CornerRadius(18.dp.toPx(), 18.dp.toPx()),
+                                style = Stroke(width = 1.dp.toPx()),
                             )
                         }
                     }
-                } else {
                     Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .background(
-                                Brush.verticalGradient(
-                                    colors = listOf(
-                                        accentColor.copy(alpha = 0.22f),
-                                        Color(0x00000000),
-                                    ),
-                                ),
-                            )
-                            .padding(20.dp),
                         horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(10.dp),
-                        content = revealedContent,
-                    )
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(if (useWaxSealBack) 68.dp else 60.dp)
+                                .clip(CircleShape)
+                                .background(
+                                    if (useWaxSealBack) {
+                                        Brush.radialGradient(
+                                            colors = listOf(Color(0xFFB91C1C), Color(0xFF7F1D1D), Color(0xFF450A0A))
+                                        )
+                                    } else {
+                                        Brush.radialGradient(
+                                            colors = listOf(Color(0x38D4A657), Color(0x1FD4A657))
+                                        )
+                                    }
+                                )
+                                .border(
+                                    width = if (useWaxSealBack) 2.dp else 1.2.dp,
+                                    color = Color(0xB8E5C07B),
+                                    shape = CircleShape
+                                ),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Lock,
+                                contentDescription = "کارت محرمانه پنهان است",
+                                tint = if (useWaxSealBack) Color(0xFFFFEFC8) else Color(0xFFF0CB7E),
+                                modifier = Modifier.size(if (useWaxSealBack) 30.dp else 28.dp),
+                            )
+                        }
+                        Text(
+                            text = hiddenTitleFa,
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = Color(0xFFF7F1E6),
+                            textAlign = TextAlign.Center,
+                        )
+                        Text(
+                            text = hiddenHintFa,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = Color(0xFFC9C0B1),
+                            textAlign = TextAlign.Center,
+                        )
+                    }
+                }
+            }
+        }
+
+        val frontFace: @Composable () -> Unit = {
+            Surface(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 192.dp),
+                shape = RoundedCornerShape(26.dp),
+                color = Color(0xF2171D2E),
+                border = BorderStroke(1.8.dp, borderColor),
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(
+                            Brush.verticalGradient(
+                                colors = listOf(
+                                    accentColor.copy(alpha = 0.24f),
+                                    Color(0x00000000),
+                                ),
+                            ),
+                        )
+                        .padding(20.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                    content = revealedContent,
+                )
+            }
+        }
+
+        val animationsEnabled = LocalTabletopAnimationsEnabled.current
+        val effectiveFlipMs = if (GamePacingConfig.instantForTests || !animationsEnabled) 0 else flipDurationMs
+        if (useWaxSealBack) {
+            Card3DFlip(
+                isFaceUp = isRevealed,
+                flipDurationMs = effectiveFlipMs,
+                modifier = touchModifier,
+                backContent = { backFace() },
+                frontContent = { frontFace() },
+            )
+        } else {
+            Surface(
+                modifier = touchModifier,
+                shape = RoundedCornerShape(26.dp),
+                color = Color.Transparent,
+            ) {
+                AnimatedContent(
+                    targetState = isRevealed,
+                    transitionSpec = {
+                        (fadeIn(tween(200)) + scaleIn(initialScale = 0.96f, animationSpec = tween(220)))
+                            .togetherWith(fadeOut(tween(150)))
+                    },
+                    label = "secret_card_content",
+                ) { revealed ->
+                    if (!revealed) backFace() else frontFace()
                 }
             }
         }

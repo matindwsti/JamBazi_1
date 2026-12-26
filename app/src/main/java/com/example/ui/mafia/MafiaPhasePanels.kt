@@ -303,6 +303,8 @@ internal fun MafiaRoleRevealPanel(
             accentColor = visual.accent,
             toggleButtonTag = "mafia_role_reveal_toggle",
             cardTag = "mafia_role_secret_card",
+            useWaxSealBack = true,
+            flipDurationMs = 650,
         ) {
             MafiaRoleSecretBody(
                 mafiaState = mafiaState,
@@ -1469,15 +1471,16 @@ private fun MafiaSelectableTargetRow(
             if (!badgeText.isNullOrBlank()) {
                 Surface(
                     shape = CircleShape,
-                    color = accent.copy(alpha = 0.22f),
-                    border = BorderStroke(1.dp, accent.copy(alpha = 0.6f)),
+                    color = accent.copy(alpha = 0.28f),
+                    border = BorderStroke(1.5.dp, accent.copy(alpha = 0.92f)),
+                    shadowElevation = 6.dp,
                 ) {
                     Text(
                         text = badgeText,
                         style = MaterialTheme.typography.labelSmall,
-                        fontWeight = FontWeight.Bold,
-                        color = accent,
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 3.dp),
+                        fontWeight = FontWeight.Black,
+                        color = Color(0xFFFFF8E8),
+                        modifier = Modifier.padding(horizontal = 11.dp, vertical = 4.dp),
                     )
                 }
             }

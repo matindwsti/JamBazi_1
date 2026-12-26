@@ -131,12 +131,15 @@ import com.example.ui.esmfamil.EarlyTerminationVoteBanner
 import com.example.ui.feedback.rememberTabletopHaptics
 import com.example.ui.motion.ConfettiCannonOverlay
 import com.example.ui.motion.FloatingDeltaPopup
+import com.example.ui.motion.GamePacingConfig
 import com.example.ui.motion.GameSfxCue
 import com.example.ui.motion.GameSfxSynthesizer
 import com.example.ui.motion.ImpactBurstEffect
 import com.example.ui.motion.ImpactBurstStyle
 import com.example.ui.session.LocalInGameUtilityHudActions
 import com.example.ui.session.LocalSessionChatAction
+import com.example.ui.theme.GameSurfaceTheme
+import com.example.ui.theme.GameTableBackground
 import com.example.ui.theme.SaffronGold
 import kotlin.math.hypot
 import kotlin.math.roundToInt
@@ -236,14 +239,25 @@ fun DotsAndBoxesGameplayScreen(
             GameSfxSynthesizer.play(GameSfxCue.VICTORY_FANFARE)
         }
     }
-    GameBackdropScaffold(gameId = "dots_and_boxes") {
-        GameAtmosphereOverlay(
-            atmosphere = if (isMatchFinished) GameTableAtmosphere.VICTORY_GOLD else GameTableAtmosphere.MIDNIGHT_TABLE,
-            overlayAlpha = if (isMatchFinished) 0.72f else 0.42f,
-            spotlightOverride = if (isMatchFinished) null else currentTurnColor
+    GameTableBackground(
+        theme = GameSurfaceTheme.WOOD_BOARD,
+        modifier = modifier
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(
+                    androidx.compose.ui.graphics.Brush.radialGradient(
+                        colors = listOf(
+                            (if (isMatchFinished) SaffronGold else currentTurnColor).copy(alpha = if (isMatchFinished) 0.24f else 0.14f),
+                            Color.Transparent
+                        ),
+                        radius = 900f
+                    )
+                )
         )
         BoxWithConstraints(
-            modifier = modifier
+            modifier = Modifier
                 .fillMaxSize()
                 .statusBarsPadding()
                 .navigationBarsPadding()
@@ -723,13 +737,13 @@ private fun DotsAndBoxesInteractiveBoard(
     var lastAnimatedEdgeKey by remember { mutableStateOf<String?>(null) }
     val currentLastEdgeKey = dbState.lastClaimedEdge?.let { "${it.orientation}:${it.row}:${it.col}" }
     LaunchedEffect(currentLastEdgeKey, animationsEnabled, animSpeed) {
-        if (animationsEnabled && currentLastEdgeKey != null && currentLastEdgeKey != lastAnimatedEdgeKey) {
+        if (animationsEnabled && !GamePacingConfig.instantForTests && currentLastEdgeKey != null && currentLastEdgeKey != lastAnimatedEdgeKey) {
             lastAnimatedEdgeKey = currentLastEdgeKey
             lastEdgeAnim.snapTo(0f)
             lastEdgeAnim.animateTo(
                 targetValue = 1f,
                 animationSpec = tween(
-                    durationMillis = animSpeed.scaleDurationMs(260),
+                    durationMillis = animSpeed.scaleDurationMs(380),
                     easing = FastOutSlowInEasing
                 )
             )
@@ -739,11 +753,12 @@ private fun DotsAndBoxesInteractiveBoard(
         }
     }
 
-    ElevatedCard(
+    Surface(
         modifier = modifier.aspectRatio(1f),
-        shape = RoundedCornerShape(22.dp),
-        colors = CardDefaults.elevatedCardColors(containerColor = boardSurfaceColor),
-        elevation = CardDefaults.elevatedCardElevation(defaultElevation = 8.dp)
+        shape = RoundedCornerShape(24.dp),
+        color = boardSurfaceColor,
+        border = BorderStroke(2.dp, Color(0x99E0B366)),
+        shadowElevation = 10.dp
     ) {
         // فضای مختصات بوم و لمس خطوط همواره چپ‌به‌راست (LTR) است تا کلیک‌ها و برچسب خانه‌ها آینه‌ای نشوند
         CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
@@ -794,17 +809,40 @@ private fun DotsAndBoxesInteractiveBoard(
                     val dotRadius = (step * 0.14f).coerceIn(6f, 12.5f)
                     val dashEffect = PathEffect.dashPathEffect(floatArrayOf(step * 0.12f, step * 0.12f), 0f)
 
-                    // ۱) پس‌زمینه خانه‌های کامل‌شده
+                    // ۰) بافت ملایم کاغذ شطرنجی میز گراف
+                    val fineStep = (step / 4f).coerceAtLeast(8f)
+                    val fineColor = onSurfaceColor.copy(alpha = if (isDark) 0.05f else 0.055f)
+                    var gx = pad
+                    while (gx <= canvasSide - pad + 1f) {
+                        drawLine(fineColor, Offset(gx, pad), Offset(gx, canvasSide - pad), strokeWidth = 0.7f)
+                        gx += fineStep
+                    }
+                    var gy = pad
+                    while (gy <= canvasSide - pad + 1f) {
+                        drawLine(fineColor, Offset(pad, gy), Offset(canvasSide - pad, gy), strokeWidth = 0.7f)
+                        gy += fineStep
+                    }
+
+                    // ۱) پس‌زمینه خانه‌های کامل‌شده با درخشش گوشه
                     for (r in 0 until dbState.config.boxRows) {
                         for (c in 0 until dbState.config.boxCols) {
                             val owner = dbState.boxOwners[r][c] ?: continue
                             val color = playerAccentColor(dbState.turnOrder, owner)
                             val inset = lineStroke * 0.55f
+                            val isNewlyClaimed = dbState.lastCompletedBoxes.any { it.row == r && it.col == c }
+                            val fillSize = (step - 2f * inset).coerceAtLeast(4f)
                             drawRoundRect(
-                                color = color.copy(alpha = if (isDark) 0.30f else 0.22f),
+                                color = color.copy(alpha = if (isDark) (if (isNewlyClaimed) 0.42f else 0.30f) else (if (isNewlyClaimed) 0.32f else 0.22f)),
                                 topLeft = Offset(pad + c * step + inset, pad + r * step + inset),
-                                size = Size((step - 2f * inset).coerceAtLeast(4f), (step - 2f * inset).coerceAtLeast(4f)),
+                                size = Size(fillSize, fillSize),
                                 cornerRadius = CornerRadius(step * 0.16f, step * 0.16f)
+                            )
+                            drawRoundRect(
+                                color = color.copy(alpha = if (isNewlyClaimed) 0.85f else 0.42f),
+                                topLeft = Offset(pad + c * step + inset, pad + r * step + inset),
+                                size = Size(fillSize, fillSize),
+                                cornerRadius = CornerRadius(step * 0.16f, step * 0.16f),
+                                style = androidx.compose.ui.graphics.drawscope.Stroke(width = if (isNewlyClaimed) 2.2f else 1.2f)
                             )
                         }
                     }
@@ -895,12 +933,33 @@ private fun DotsAndBoxesInteractiveBoard(
                         }
                     }
 
-                    // ۴) نقاط اصلی شبکه
+                    // ۴) پین‌های درخشان چوبی/نئونی نقاط اصلی شبکه
+                    val lastEdge = dbState.lastClaimedEdge
                     for (r in 0 until dotsRows) {
                         for (c in 0 until dotsCols) {
                             val center = Offset(pad + c * step, pad + r * step)
-                            drawCircle(color = dotColor, radius = dotRadius, center = center)
-                            drawCircle(color = dotInnerColor, radius = dotRadius * 0.34f, center = center)
+                            val isActivePeg = lastEdge != null && (
+                                (lastEdge.orientation == EdgeOrientation.HORIZONTAL && r == lastEdge.row && (c == lastEdge.col || c == lastEdge.col + 1)) ||
+                                    (lastEdge.orientation == EdgeOrientation.VERTICAL && c == lastEdge.col && (r == lastEdge.row || r == lastEdge.row + 1))
+                                )
+                            // هاله نئونی دور پین
+                            drawCircle(
+                                color = (if (isActivePeg) lastEdgeColor else SaffronGold).copy(alpha = if (isActivePeg) 0.38f else 0.16f),
+                                radius = dotRadius * (if (isActivePeg) 1.75f else 1.38f),
+                                center = center
+                            )
+                            // حلقه بیرونی تیره/چوبی
+                            drawCircle(
+                                color = if (isActivePeg) lastEdgeColor else dotColor,
+                                radius = dotRadius,
+                                center = center
+                            )
+                            // هسته داخلی براق
+                            drawCircle(
+                                color = if (isActivePeg) Color(0xFFFFF8E8) else dotInnerColor,
+                                radius = dotRadius * 0.38f,
+                                center = center
+                            )
                         }
                     }
                 }
@@ -1127,17 +1186,26 @@ fun DotsAndBoxesResultsScreen(
         GameSfxSynthesizer.play(GameSfxCue.VICTORY_FANFARE)
     }
 
-    GameBackdropScaffold(gameId = "dots_and_boxes") {
-        GameAtmosphereOverlay(
-            atmosphere = GameTableAtmosphere.VICTORY_GOLD,
-            overlayAlpha = 0.68f
+    GameTableBackground(
+        theme = GameSurfaceTheme.WOOD_BOARD,
+        modifier = modifier
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(
+                    androidx.compose.ui.graphics.Brush.radialGradient(
+                        colors = listOf(SaffronGold.copy(alpha = 0.28f), Color.Transparent),
+                        radius = 950f
+                    )
+                )
         )
         ConfettiCannonOverlay(
-            active = animationsEnabled,
+            active = animationsEnabled && !GamePacingConfig.instantForTests,
             modifier = Modifier.zIndex(20f)
         )
         Scaffold(
-            modifier = modifier
+            modifier = Modifier
                 .fillMaxSize()
                 .testTag("db_results_screen"),
             containerColor = Color.Transparent,
