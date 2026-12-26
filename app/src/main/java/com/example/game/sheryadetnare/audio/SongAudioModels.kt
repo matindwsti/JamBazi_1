@@ -18,8 +18,8 @@ enum class SongSourceType(
     ),
     ONLINE_PREVIEW(
         wireCode = "online_preview",
-        labelFa = "پخش آنلاین (۳۰ ثانیه)",
-        labelEn = "Online Preview (30s)"
+        labelFa = "پخش آنلاین (ایرانی)",
+        labelEn = "Online Persian Songs"
     )
 }
 
@@ -95,31 +95,75 @@ enum class SongPresetCategory(
     val id: String,
     val labelFa: String,
     val labelEn: String,
-    val query: String
+    val query: String,
+    val artistPool: List<String>
 ) {
     POP_PERSIAN(
         id = "pop_persian",
         labelFa = "پاپ ایرانی",
         labelEn = "Persian Pop",
-        query = "persian pop"
+        query = "persian pop",
+        artistPool = listOf(
+            "شادمهر عقیلی",
+            "محسن چاوشی",
+            "رضا بهرام",
+            "بهنام بانی",
+            "سیروان خسروی",
+            "حامیم",
+            "علیرضا طلیسچی",
+            "مهراد جم",
+            "مسیح و آرش",
+            "فرزاد فرزین"
+        )
     ),
     TRADITIONAL_CLASSIC(
         id = "traditional_classic",
         labelFa = "سنتی و کلاسیک",
         labelEn = "Traditional & Classic",
-        query = "iranian classical shajarian"
+        query = "iranian classical shajarian",
+        artistPool = listOf(
+            "همایون شجریان",
+            "محمدرضا شجریان",
+            "علیرضا قربانی",
+            "شهرام ناظری",
+            "سالار عقیلی",
+            "محمد معتمدی",
+            "علیرضا افتخاری"
+        )
     ),
     NOSTALGIA_70_80(
         id = "nostalgia_70_80",
         labelFa = "نوستالژی دهه ۷۰ و ۸۰",
         labelEn = "90s & 2000s Nostalgia",
-        query = "persian nostalgia ebi googoosh"
+        query = "persian nostalgia ebi googoosh",
+        artistPool = listOf(
+            "سیاوش قمیشی",
+            "معین",
+            "شادمهر عقیلی",
+            "ابی",
+            "داریوش",
+            "گوگوش",
+            "هایده",
+            "محسن چاوشی",
+            "ستار",
+            "فرهاد مهراد"
+        )
     ),
     RAP_MODERN(
         id = "rap_modern",
         labelFa = "رپ و مدرن",
         labelEn = "Rap & Modern",
-        query = "persian hip hop rap"
+        query = "persian hip hop rap",
+        artistPool = listOf(
+            "یاس",
+            "شایع",
+            "مهراد جم",
+            "سیروان خسروی",
+            "مسیح و آرش",
+            "بهنام بانی",
+            "زانیار خسروی",
+            "حامیم"
+        )
     )
 }
 
@@ -215,7 +259,9 @@ data class SongTrackItem(
     val artworkBytes: ByteArray? = null,
     val lrcUriString: String? = null,
     val parsedLrc: ParsedLrcLyrics? = null,
-    val analysis: SongStructureAnalysis? = null
+    val analysis: SongStructureAnalysis? = null,
+    val sizeBytes: Long = 0L,
+    val lastModifiedMs: Long = 0L
 ) {
     override fun equals(other: Any?): Boolean {
         if (this === other) return true
@@ -229,7 +275,9 @@ data class SongTrackItem(
             albumArtUriOrUrl == other.albumArtUriOrUrl &&
             lrcUriString == other.lrcUriString &&
             parsedLrc == other.parsedLrc &&
-            analysis == other.analysis
+            analysis == other.analysis &&
+            sizeBytes == other.sizeBytes &&
+            lastModifiedMs == other.lastModifiedMs
     }
 
     override fun hashCode(): Int {
@@ -239,6 +287,8 @@ data class SongTrackItem(
         result = 31 * result + durationMs.hashCode()
         result = 31 * result + sourceType.hashCode()
         result = 31 * result + audioUriOrUrl.hashCode()
+        result = 31 * result + sizeBytes.hashCode()
+        result = 31 * result + lastModifiedMs.hashCode()
         return result
     }
 }

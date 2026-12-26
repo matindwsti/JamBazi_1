@@ -209,4 +209,47 @@ class SongGuessGameControllerTest {
         )
         assertEquals(SongQuizPhase.FINISHED, controller.state.phase)
     }
+
+    @Test
+    fun lazyAnalysis_peekNextAndApplyCurrentRoundUpdateBoundsWithoutOverwritingManualTrim() {
+        val rawTracks = listOf(
+            SongTrackItem("t1", "Raw1", "Art1", 180_000L, SongSourceType.LOCAL_DEVICE, "content://t1"),
+            SongTrackItem("t2", "Raw2", "Art2", 180_000L, SongSourceType.LOCAL_DEVICE, "content://t2")
+        )
+        val controller = SongGuessGameController(
+            trackPool = rawTracks,
+            selectedMode = SongChallengeMode.INTRO_FIRST_LINE,
+            playStyle = SongPlayStyle.PARTY_JUDGE,
+            playerNames = listOf("علی", "رضا"),
+            maxRounds = 2,
+            random = Random(11)
+        )
+        val firstTrack = controller.state.currentRound.track
+        val nextTrack = controller.peekNextRoundTrack()
+        assertNotNull(nextTrack)
+
+        val realAnalysis = SongStructureAnalysis(
+            introEndMs = 19_500L,
+            chorusStartMs = 52_000L,
+            preChorusClipStartMs = 42_000L,
+            durationMs = 200_000L,
+            waveformPeaks = List(48) { 0.6f }
+        )
+        controller.applyCurrentRoundAnalysis(firstTrack.copy(title = "ID3 Title"), realAnalysis)
+        assertEquals(19_500L, controller.state.currentRound.cutoffMs)
+        assertEquals("ID3 Title", controller.state.currentRound.track.title)
+
+        // Manual trim offset should prevent subsequent updates from resetting cutoff
+        controller.nudgeCutoffMs(2_000L)
+        assertEquals(21_500L, controller.state.currentRound.cutoffMs)
+        controller.applyCurrentRoundAnalysis(firstTrack, realAnalysis.copy(introEndMs = 10_000L))
+        assertEquals(21_500L, controller.state.currentRound.cutoffMs)
+
+        // Prefetched next-round deck update is preserved when advancing
+        controller.updateDeckTrack(nextTrack!!.copy(title = "Prefetched Title", analysis = realAnalysis))
+        controller.judgeSkipRound()
+        controller.nextRound()
+        assertEquals("Prefetched Title", controller.state.currentRound.track.title)
+        assertEquals(19_500L, controller.state.currentRound.cutoffMs)
+    }
 }

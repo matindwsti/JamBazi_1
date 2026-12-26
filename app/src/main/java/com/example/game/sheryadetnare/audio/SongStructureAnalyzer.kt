@@ -6,6 +6,8 @@ import android.media.MediaExtractor
 import android.media.MediaFormat
 import android.net.Uri
 import android.os.SystemClock
+import java.io.File
+import java.io.FileInputStream
 import java.nio.ByteOrder
 import kotlin.math.PI
 import kotlin.math.abs
@@ -28,7 +30,7 @@ object SongStructureAnalyzer {
 
     private const val FRAME_MS = 100
     private const val MAX_INTRO_SCAN_MS = 45_000L
-    private const val MAX_DECODE_WALL_MS = 8_000L
+    private const val MAX_DECODE_WALL_MS = 4_500L
     private const val CODEC_TIMEOUT_US = 10_000L
     private const val VOCAL_LOW_HZ = 300.0
     private const val VOCAL_HIGH_HZ = 3_400.0
@@ -136,6 +138,32 @@ object SongStructureAnalyzer {
     }
 
     /**
+     * رمزگشایی سبک فایل محلی کش‌شده (مثلاً MP3 کامل دانلودشده در حالت آنلاین) برای تحلیل ساختار صوتی.
+     */
+    fun analyzeFile(
+        file: File,
+        knownDurationMs: Long = 0L,
+        lrc: ParsedLrcLyrics? = null
+    ): SongStructureAnalysis {
+        if (!file.isFile || file.length() == 0L) {
+            return SongStructureAnalysis.fallback(knownDurationMs, lrc)
+        }
+        val extractor = MediaExtractor()
+        return try {
+            FileInputStream(file).use { fis ->
+                extractor.setDataSource(fis.fd)
+            }
+            analyzeWithConfiguredExtractor(extractor, knownDurationMs, lrc)
+        } catch (_: Throwable) {
+            try {
+                extractor.release()
+            } catch (_: Throwable) {
+            }
+            SongStructureAnalysis.fallback(knownDurationMs, lrc)
+        }
+    }
+
+    /**
      * رمزگشایی سبک و آفلاین فایل صوتی با `MediaExtractor` + `MediaCodec` روی دستگاه اندروید.
      * در صورت خطا یا فرمت پشتیبانی‌نشده، بدون کرش خروجی جایگزین منطقی برمی‌گرداند.
      */
@@ -146,10 +174,26 @@ object SongStructureAnalyzer {
         lrc: ParsedLrcLyrics? = null
     ): SongStructureAnalysis {
         val extractor = MediaExtractor()
+        return try {
+            extractor.setDataSource(context, uri, null)
+            analyzeWithConfiguredExtractor(extractor, knownDurationMs, lrc)
+        } catch (_: Throwable) {
+            try {
+                extractor.release()
+            } catch (_: Throwable) {
+            }
+            SongStructureAnalysis.fallback(knownDurationMs, lrc)
+        }
+    }
+
+    private fun analyzeWithConfiguredExtractor(
+        extractor: MediaExtractor,
+        knownDurationMs: Long,
+        lrc: ParsedLrcLyrics?
+    ): SongStructureAnalysis {
         var codec: MediaCodec? = null
         val startWallMs = SystemClock.elapsedRealtime()
         return try {
-            extractor.setDataSource(context, uri, null)
             var audioTrackIndex = -1
             var selectedFormat: MediaFormat? = null
             for (i in 0 until extractor.trackCount) {

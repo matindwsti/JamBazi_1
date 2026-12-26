@@ -93,6 +93,7 @@ import com.example.game.pantomime.PantomimeConstants
 import com.example.game.sheryadetnare.SherYadetNareConstants
 import com.example.game.sheryadetnare.SherYadetNareMode
 import com.example.game.sheryadetnare.SherYadetNareRulesConfig
+import com.example.game.sheryadetnare.audio.SongSourceType
 import com.example.game.snakesandladders.SnakesAndLaddersConstants
 import com.example.game.spy.SpyConstants
 import com.example.game.tajershahr.TajerRulesConfig
@@ -244,7 +245,7 @@ val PASS_AND_PLAY_GAME_OPTIONS: List<PassAndPlayGameOption> = listOf(
     buildPassAndPlayOption(
         gameId = SherYadetNareConstants.GAME_ID,
         mode = PassAndPlayMode.TABLETOP_TURN_BASED,
-        descriptionFa = "دورهمی تکمیل و خواندن ابیات جاودان حافظ، سعدی، مولوی، فردوسی و خیام",
+        descriptionFa = "تکمیل شعر فارسی یا حدس آهنگ از حافظه گوشی و آرشیو آنلاین ایرانی",
         icon = Icons.Filled.AutoStories
     ),
     buildPassAndPlayOption(
@@ -254,6 +255,12 @@ val PASS_AND_PLAY_GAME_OPTIONS: List<PassAndPlayGameOption> = listOf(
         icon = Icons.Filled.LocationCity
     )
 )
+
+private enum class SherPassAndPlayEntryMode {
+    TEXT_POETRY,
+    AUDIO_LOCAL,
+    AUDIO_ONLINE
+}
 
 /**
  * پنجره انتخاب بازی برای حالت «بازی روی یک گوشی» (بدون اتصال شبکه).
@@ -480,6 +487,7 @@ fun PassAndPlaySetupSheet(
     initialSeed: Long? = null,
     onStartMafiaNarratorMatch: ((playerNames: List<String>, narratorName: String, config: MafiaNarratorConfig) -> Unit)? = null,
     onStartSherYadetNareMatch: ((playerNames: List<String>, config: SherYadetNareRulesConfig) -> Unit)? = null,
+    onStartSherAudioQuiz: ((sourceType: SongSourceType, playerNames: List<String>) -> Unit)? = null,
     onStartTajerShahrMatch: ((playerNames: List<String>, config: TajerRulesConfig) -> Unit)? = null
 ) {
     val option = remember(gameId) {
@@ -501,6 +509,7 @@ fun PassAndPlaySetupSheet(
         mutableStateOf(option.defaultPlayers >= MafiaNarratorConstants.RECOMMENDED_SNIPER_PLAYERS)
     }
     var revealEliminatedRole by remember(option.gameId) { mutableStateOf(false) }
+    var selectedSherEntryMode by remember(option.gameId) { mutableStateOf(SherPassAndPlayEntryMode.TEXT_POETRY) }
     var selectedSherMode by remember(option.gameId) { mutableStateOf(SherYadetNareMode.MISSING_WORD_CHOICE) }
     var sherRoundsPerPlayer by remember(option.gameId) { mutableIntStateOf(SherYadetNareConstants.DEFAULT_ROUNDS_PER_PLAYER) }
     var tajerMaxRounds by remember(option.gameId) { mutableIntStateOf(TajerShahrConstants.DEFAULT_MAX_ROUNDS) }
@@ -636,7 +645,7 @@ fun PassAndPlaySetupSheet(
             if (option.gameId == SherYadetNareConstants.GAME_ID) {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(
-                        text = "حالت اجرای شعر یادت نره",
+                        text = "نوع بازی شعر یادت نره",
                         style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.Bold
                     )
@@ -645,39 +654,97 @@ fun PassAndPlaySetupSheet(
                         verticalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
                         FilterChip(
-                            selected = selectedSherMode == SherYadetNareMode.MISSING_WORD_CHOICE,
-                            onClick = { selectedSherMode = SherYadetNareMode.MISSING_WORD_CHOICE },
-                            label = { Text(SherYadetNareMode.MISSING_WORD_CHOICE.labelFa, maxLines = 1) },
+                            selected = selectedSherEntryMode == SherPassAndPlayEntryMode.TEXT_POETRY,
+                            onClick = { selectedSherEntryMode = SherPassAndPlayEntryMode.TEXT_POETRY },
+                            label = { Text("تکمیل شعر متنی", maxLines = 1) },
                             modifier = Modifier
                                 .heightIn(min = 48.dp)
-                                .testTag("sher_mode_choice_chip")
+                                .testTag("sher_pnp_mode_text_chip")
                         )
-                        FilterChip(
-                            selected = selectedSherMode == SherYadetNareMode.PARTY_RECITE,
-                            onClick = { selectedSherMode = SherYadetNareMode.PARTY_RECITE },
-                            label = { Text(SherYadetNareMode.PARTY_RECITE.labelFa, maxLines = 1) },
-                            modifier = Modifier
-                                .heightIn(min = 48.dp)
-                                .testTag("sher_mode_recite_chip")
-                        )
-                    }
-                    Text(
-                        text = "تعداد دور برای هر بازیکن",
-                        style = MaterialTheme.typography.labelLarge,
-                        fontWeight = FontWeight.Bold
-                    )
-                    FlowRow(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        for (rounds in SherYadetNareConstants.MIN_ROUNDS_PER_PLAYER..SherYadetNareConstants.MAX_ROUNDS_PER_PLAYER) {
+                        if (onStartSherAudioQuiz != null) {
                             FilterChip(
-                                selected = sherRoundsPerPlayer == rounds,
-                                onClick = { sherRoundsPerPlayer = rounds },
-                                label = { Text("${PersianDigits.format(rounds)} دور", maxLines = 1) },
+                                selected = selectedSherEntryMode == SherPassAndPlayEntryMode.AUDIO_LOCAL,
+                                onClick = { selectedSherEntryMode = SherPassAndPlayEntryMode.AUDIO_LOCAL },
+                                label = { Text("حدس آهنگ از حافظه گوشی", maxLines = 1) },
                                 modifier = Modifier
                                     .heightIn(min = 48.dp)
-                                    .testTag("sher_rounds_${rounds}_chip")
+                                    .testTag("sher_pnp_mode_audio_local_chip")
+                            )
+                            FilterChip(
+                                selected = selectedSherEntryMode == SherPassAndPlayEntryMode.AUDIO_ONLINE,
+                                onClick = { selectedSherEntryMode = SherPassAndPlayEntryMode.AUDIO_ONLINE },
+                                label = { Text("حدس آهنگ آنلاین (ایرانی)", maxLines = 1) },
+                                modifier = Modifier
+                                    .heightIn(min = 48.dp)
+                                    .testTag("sher_pnp_mode_audio_online_chip")
+                            )
+                        }
+                    }
+
+                    if (selectedSherEntryMode == SherPassAndPlayEntryMode.TEXT_POETRY) {
+                        Text(
+                            text = "حالت اجرای تکمیل شعر",
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.Bold
+                        )
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            FilterChip(
+                                selected = selectedSherMode == SherYadetNareMode.MISSING_WORD_CHOICE,
+                                onClick = { selectedSherMode = SherYadetNareMode.MISSING_WORD_CHOICE },
+                                label = { Text(SherYadetNareMode.MISSING_WORD_CHOICE.labelFa, maxLines = 1) },
+                                modifier = Modifier
+                                    .heightIn(min = 48.dp)
+                                    .testTag("sher_mode_choice_chip")
+                            )
+                            FilterChip(
+                                selected = selectedSherMode == SherYadetNareMode.PARTY_RECITE,
+                                onClick = { selectedSherMode = SherYadetNareMode.PARTY_RECITE },
+                                label = { Text(SherYadetNareMode.PARTY_RECITE.labelFa, maxLines = 1) },
+                                modifier = Modifier
+                                    .heightIn(min = 48.dp)
+                                    .testTag("sher_mode_recite_chip")
+                            )
+                        }
+                        Text(
+                            text = "تعداد دور برای هر بازیکن",
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.Bold
+                        )
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            for (rounds in SherYadetNareConstants.MIN_ROUNDS_PER_PLAYER..SherYadetNareConstants.MAX_ROUNDS_PER_PLAYER) {
+                                FilterChip(
+                                    selected = sherRoundsPerPlayer == rounds,
+                                    onClick = { sherRoundsPerPlayer = rounds },
+                                    label = { Text("${PersianDigits.format(rounds)} دور", maxLines = 1) },
+                                    modifier = Modifier
+                                        .heightIn(min = 48.dp)
+                                        .testTag("sher_rounds_${rounds}_chip")
+                                )
+                            }
+                        }
+                    } else {
+                        Surface(
+                            shape = MaterialTheme.shapes.medium,
+                            color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f),
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.35f))
+                        ) {
+                            Text(
+                                text = if (selectedSherEntryMode == SherPassAndPlayEntryMode.AUDIO_LOCAL) {
+                                    "صحنه مسابقه حدس آهنگ با همین نام‌های بازیکنان باز می‌شود تا پوشه موسیقی گوشی را انتخاب و بازی را شروع کنید!"
+                                } else {
+                                    "صحنه مسابقه حدس آهنگ آنلاین با همین نام‌های بازیکنان باز می‌شود تا از آرشیو آهنگ‌های ایرانی انتخاب و بازی کنید!"
+                                },
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(10.dp)
                             )
                         }
                     }
@@ -1121,6 +1188,16 @@ fun PassAndPlaySetupSheet(
                                     narratorName.trim().ifEmpty { "راوی" },
                                     resolvedConfig
                                 )
+                            } else if (option.gameId == SherYadetNareConstants.GAME_ID &&
+                                selectedSherEntryMode == SherPassAndPlayEntryMode.AUDIO_LOCAL &&
+                                onStartSherAudioQuiz != null
+                            ) {
+                                onStartSherAudioQuiz(SongSourceType.LOCAL_DEVICE, sanitizedNames)
+                            } else if (option.gameId == SherYadetNareConstants.GAME_ID &&
+                                selectedSherEntryMode == SherPassAndPlayEntryMode.AUDIO_ONLINE &&
+                                onStartSherAudioQuiz != null
+                            ) {
+                                onStartSherAudioQuiz(SongSourceType.ONLINE_PREVIEW, sanitizedNames)
                             } else if (option.gameId == SherYadetNareConstants.GAME_ID &&
                                 onStartSherYadetNareMatch != null
                             ) {

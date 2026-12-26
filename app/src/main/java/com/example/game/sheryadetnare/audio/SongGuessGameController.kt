@@ -140,7 +140,7 @@ class SongGuessGameController(
             .mapIndexed { idx, name -> SongQuizPlayerScore(id = "p_$idx", displayName = name) }
             .toMutableList()
 
-    private val orderedDeck: List<SongTrackItem> = buildDeck()
+    private val orderedDeck: MutableList<SongTrackItem> = buildDeck().toMutableList()
     private val plannedTotalRounds: Int = maxRounds.coerceIn(1, max(1, orderedDeck.size))
     private val completedRounds = mutableListOf<SongQuizRound>()
 
@@ -164,6 +164,77 @@ class SongGuessGameController(
             completedRounds = completedRounds.toList(),
             turnDurationSec = turnDurationSec
         )
+
+    /**
+     * نگاهی به آهنگ دور بعدی برای پیش‌بارگذاری و تحلیل تنبل در پس‌زمینه.
+     */
+    fun peekNextRoundTrack(): SongTrackItem? {
+        if (roundIndex + 1 >= plannedTotalRounds) return null
+        return orderedDeck.getOrNull((roundIndex + 1) % orderedDeck.size)
+    }
+
+    /**
+     * به‌روزرسانی فراداده‌ها و تحلیل ساختار صوتی یک آهنگ داخل عرشه (مثلاً پس از prefetch).
+     */
+    fun updateDeckTrack(updated: SongTrackItem) {
+        for (i in orderedDeck.indices) {
+            if (orderedDeck[i].id == updated.id || orderedDeck[i].audioUriOrUrl == updated.audioUriOrUrl) {
+                orderedDeck[i] = updated
+            }
+        }
+    }
+
+    /**
+     * اعمال تحلیل صوتی و فراداده‌های جدید روی دور جاری (بدون از بین بردن تنظیم دستی میزبان).
+     */
+    fun applyCurrentRoundAnalysis(updatedTrack: SongTrackItem, analysis: SongStructureAnalysis) {
+        if (phase == SongQuizPhase.FINISHED) return
+        val deckTrack = updatedTrack.copy(analysis = analysis)
+        updateDeckTrack(deckTrack)
+        if (currentRound.track.id != updatedTrack.id && currentRound.track.audioUriOrUrl != updatedTrack.audioUriOrUrl) {
+            return
+        }
+        val safeDuration = max(analysis.durationMs, 10_000L)
+        val (newStart, newCutoff) = if (currentRound.trimOffsetMs == 0L) {
+            computeClipBounds(currentRound.challengeMode, analysis, safeDuration)
+        } else {
+            val clampedCutoff = currentRound.cutoffMs.coerceIn(MIN_CUTOFF_MS, max(MIN_CUTOFF_MS, safeDuration - 1_000L))
+            currentRound.clipStartMs.coerceAtMost(clampedCutoff - 1_000L).coerceAtLeast(0L) to clampedCutoff
+        }
+        val metadataChanged = updatedTrack.title != currentRound.track.title ||
+            updatedTrack.artist != currentRound.track.artist
+        val (options, correctIdx) = if (
+            metadataChanged &&
+            phase == SongQuizPhase.PLAYING_CLIP &&
+            currentRound.selectedOptionIndex == null
+        ) {
+            buildOptions(currentRound.challengeMode, deckTrack)
+        } else {
+            currentRound.options to currentRound.correctOptionIndex
+        }
+        val revealTitle = when (currentRound.challengeMode) {
+            SongChallengeMode.GUESS_SINGER -> "خواننده: ${deckTrack.artist}"
+            SongChallengeMode.GUESS_TITLE -> "نام آهنگ: ${deckTrack.title}"
+            SongChallengeMode.INTRO_FIRST_LINE -> currentRound.revealTitleFa
+            SongChallengeMode.PRE_CHORUS_HOOK -> currentRound.revealTitleFa
+            SongChallengeMode.MIXED -> currentRound.revealTitleFa
+        }
+        val lyricReveal = when (currentRound.challengeMode) {
+            SongChallengeMode.PRE_CHORUS_HOOK -> deckTrack.parsedLrc?.chorusLyricText ?: deckTrack.parsedLrc?.firstLyricText
+            else -> deckTrack.parsedLrc?.firstLyricText
+        } ?: currentRound.revealLyricLine
+
+        currentRound = currentRound.copy(
+            track = deckTrack,
+            analysis = analysis,
+            clipStartMs = newStart,
+            cutoffMs = newCutoff,
+            options = options,
+            correctOptionIndex = correctIdx,
+            revealTitleFa = revealTitle,
+            revealLyricLine = lyricReveal
+        )
+    }
 
     /**
      * زمانی که کلیپ به نقطه توقف هوشمند می‌رسد فراخوانی می‌شود.

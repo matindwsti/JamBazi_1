@@ -23,8 +23,10 @@ import com.example.game.sheryadetnare.SherYadetNareMode
 import com.example.game.sheryadetnare.SherYadetNareOutcome
 import com.example.game.sheryadetnare.SherYadetNarePhase
 import com.example.game.sheryadetnare.SherYadetNareRulesConfig
+import com.example.game.sheryadetnare.audio.SongSourceType
 import com.example.session.CompletedMatchRecordExtractor
 import com.example.ui.gamedetail.GameDetailScreen
+import com.example.ui.home.PassAndPlaySetupSheet
 import com.example.ui.passandplay.PassAndPlayHostScreen
 import com.example.ui.passandplay.PassAndPlaySessionController
 import com.example.ui.theme.JamBaziTheme
@@ -292,5 +294,36 @@ class SherYadetNareUiRobolectricTest {
         composeRule.onNodeWithText("بازی روی یک گوشی («شعر یادت نره»)").assertIsDisplayed()
         composeRule.onNodeWithTag("game_detail_solo_bot_button").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithText("بازی تک‌نفره با هوش مصنوعی (شعر یادت نره)").assertIsDisplayed()
+    }
+
+    @Test
+    fun passAndPlaySetupSheet_exposesAllThreeSherYadetNareModesAndForwardsPlayerNames() {
+        var launchedSource: SongSourceType? = null
+        var launchedNames: List<String> = emptyList()
+
+        renderRtl {
+            PassAndPlaySetupSheet(
+                gameId = SherYadetNareConstants.GAME_ID,
+                onBackToPicker = {},
+                onDismiss = {},
+                onStartPassAndPlayMatch = { _, _ -> },
+                onStartSherYadetNareMatch = { _, _ -> },
+                onStartSherAudioQuiz = { source, names ->
+                    launchedSource = source
+                    launchedNames = names
+                }
+            )
+        }
+
+        composeRule.onNodeWithTag("sher_pnp_mode_text_chip").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("sher_pnp_mode_audio_local_chip").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("sher_pnp_mode_audio_online_chip").performScrollTo().assertIsDisplayed()
+
+        // Launch Online Persian audio mode with Pass-and-Play players
+        composeRule.onNodeWithTag("sher_pnp_mode_audio_online_chip").performClick()
+        composeRule.onNodeWithTag("pass_and_play_setup_start_button").performScrollTo().performClick()
+
+        assertEquals(SongSourceType.ONLINE_PREVIEW, launchedSource)
+        assertTrue("Expected non-empty forwarded player names", launchedNames.size >= 2)
     }
 }

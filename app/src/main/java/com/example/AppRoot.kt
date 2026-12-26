@@ -150,6 +150,7 @@ fun AppRoot(
     var showPassAndPlaySetupQuickSettings by remember { mutableStateOf(false) }
     var showPartyOrganizerSheet by remember { mutableStateOf(false) }
     var activeSongGuessSource by remember { mutableStateOf<SongSourceType?>(null) }
+    var activeSongGuessPlayerNames by remember { mutableStateOf<List<String>>(emptyList()) }
     var activeTournamentLeg by remember { mutableStateOf<ActiveTournamentLegContext?>(null) }
     var pendingTournamentLegReturn by remember { mutableStateOf<PendingTournamentLegReturn?>(null) }
     val tournamentScope = rememberCoroutineScope()
@@ -216,7 +217,11 @@ fun AppRoot(
             SongGuessQuizScreen(
                 initialSourceType = currentSongGuessSource,
                 initialHostPlayerName = sessionState.displayNameInput.trim().ifEmpty { "شما" },
-                onExit = { activeSongGuessSource = null }
+                initialPlayerNames = activeSongGuessPlayerNames,
+                onExit = {
+                    activeSongGuessSource = null
+                    activeSongGuessPlayerNames = emptyList()
+                }
             )
         } else if (activePassAndPlayState != null) {
             val currentLegContext = activeTournamentLeg
@@ -465,8 +470,14 @@ fun AppRoot(
                                 humanDisplayName = sessionState.displayNameInput.trim().ifEmpty { "شما" }
                             )
                         },
-                        onOpenSherAudioLocal = { activeSongGuessSource = SongSourceType.LOCAL_DEVICE },
-                        onOpenSherAudioOnline = { activeSongGuessSource = SongSourceType.ONLINE_PREVIEW },
+                        onOpenSherAudioLocal = {
+                            activeSongGuessPlayerNames = emptyList()
+                            activeSongGuessSource = SongSourceType.LOCAL_DEVICE
+                        },
+                        onOpenSherAudioOnline = {
+                            activeSongGuessPlayerNames = emptyList()
+                            activeSongGuessSource = SongSourceType.ONLINE_PREVIEW
+                        },
                         onStartSoloTajerShahr = { botCount, config, difficulty ->
                             resolvedHomeViewModel.onBotDifficultySelected(difficulty)
                             resolvedPassAndPlayViewModel.startSoloTajerShahrMatch(
@@ -710,10 +721,12 @@ fun AppRoot(
                     onDismiss = { selectedSoloGameId = null },
                     onOpenAudioLocal = {
                         selectedSoloGameId = null
+                        activeSongGuessPlayerNames = emptyList()
                         activeSongGuessSource = SongSourceType.LOCAL_DEVICE
                     },
                     onOpenAudioOnline = {
                         selectedSoloGameId = null
+                        activeSongGuessPlayerNames = emptyList()
                         activeSongGuessSource = SongSourceType.ONLINE_PREVIEW
                     }
                 )
@@ -777,6 +790,12 @@ fun AppRoot(
                         playerNames = playerNames,
                         rulesConfig = config
                     )
+                },
+                onStartSherAudioQuiz = { sourceType, playerNames ->
+                    selectedPassAndPlayGameId = null
+                    showPassAndPlaySetupQuickSettings = false
+                    activeSongGuessPlayerNames = playerNames
+                    activeSongGuessSource = sourceType
                 },
                 onStartTajerShahrMatch = { playerNames, config ->
                     selectedPassAndPlayGameId = null
