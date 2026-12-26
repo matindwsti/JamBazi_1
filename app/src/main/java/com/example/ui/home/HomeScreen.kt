@@ -1,11 +1,15 @@
 package com.example.ui.home
 
 import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
@@ -24,6 +28,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
@@ -82,6 +87,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.example.R
 import com.example.core.gameapi.GameMetadata
 import com.example.core.util.PersianDigits
@@ -104,6 +110,11 @@ import com.example.game.uno.UnoConstants
 import com.example.game.yogi.YogiConstants
 import com.example.ui.chaharbarg.SoloChaharBargSetupDialog
 import com.example.ui.components.SafeGameArtworkImage
+import com.example.ui.theme.GameCategoryRibbonBadge
+import com.example.ui.theme.GameSurfaceTheme
+import com.example.ui.theme.GameTableBackground
+import com.example.ui.theme.SaffronGold
+import com.example.ui.theme.SaffronGoldLight
 
 private val HOME_POPULARITY_ORDER: List<String> = listOf(
     HokmConstants.GAME_ID,
@@ -181,60 +192,109 @@ fun HomeScreen(
         { showSoloDialog = true }
     } else null
 
-    Scaffold(
-        modifier = modifier.fillMaxSize(),
-        containerColor = MaterialTheme.colorScheme.background,
-        contentWindowInsets = WindowInsets.safeDrawing,
-        topBar = {
-            CenterAlignedTopAppBar(
-                colors = TopAppBarDefaults.centerAlignedTopAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.background,
-                    titleContentColor = MaterialTheme.colorScheme.onBackground
-                ),
-                title = {
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Text(
-                            text = stringResource(R.string.app_name),
-                            style = MaterialTheme.typography.headlineSmall,
-                            fontWeight = FontWeight.Bold,
-                            modifier = Modifier.testTag("home_title")
-                        )
-                        Text(
-                            text = stringResource(R.string.app_tagline),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
+    GameTableBackground(
+        theme = GameSurfaceTheme.ROYAL_PARLOR,
+        modifier = modifier.fillMaxSize()
+    ) {
+        Scaffold(
+            modifier = Modifier.fillMaxSize(),
+            containerColor = Color.Transparent,
+            contentWindowInsets = WindowInsets.safeDrawing,
+            topBar = {
+                CenterAlignedTopAppBar(
+                    colors = TopAppBarDefaults.centerAlignedTopAppBarColors(
+                        containerColor = Color.Transparent,
+                        titleContentColor = Color(0xFFFFF8E8)
+                    ),
+                    title = {
+                        Surface(
+                            shape = RoundedCornerShape(50),
+                            color = Color(0xD80D2229),
+                            border = BorderStroke(1.3.dp, SaffronGoldLight.copy(alpha = 0.78f)),
+                            shadowElevation = 6.dp
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .background(
+                                        Brush.horizontalGradient(
+                                            colors = listOf(
+                                                SaffronGold.copy(alpha = 0.16f),
+                                                Color.Transparent,
+                                                SaffronGold.copy(alpha = 0.16f)
+                                            )
+                                        )
+                                    )
+                                    .padding(horizontal = 16.dp, vertical = 5.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.Casino,
+                                    contentDescription = null,
+                                    tint = SaffronGoldLight,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                    Text(
+                                        text = stringResource(R.string.app_name),
+                                        style = MaterialTheme.typography.titleMedium,
+                                        fontWeight = FontWeight.Black,
+                                        color = Color(0xFFFFEFC8),
+                                        modifier = Modifier.testTag("home_title")
+                                    )
+                                    Text(
+                                        text = stringResource(R.string.app_tagline),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = Color(0xFFCDE0D8),
+                                        maxLines = 1
+                                    )
+                                }
+                            }
+                        }
+                    },
+                    actions = {
+                        Surface(
+                            shape = CircleShape,
+                            color = Color(0xD00D2229),
+                            border = BorderStroke(1.dp, SaffronGoldLight.copy(alpha = 0.55f)),
+                            modifier = Modifier.padding(end = 4.dp)
+                        ) {
+                            IconButton(
+                                onClick = onOpenPartyStats,
+                                modifier = Modifier
+                                    .size(48.dp)
+                                    .testTag("home_party_stats_button")
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.EmojiEvents,
+                                    contentDescription = "جام دورهمی و آمار",
+                                    tint = SaffronGoldLight
+                                )
+                            }
+                        }
+                        Surface(
+                            shape = CircleShape,
+                            color = Color(0xD00D2229),
+                            border = BorderStroke(1.dp, Color(0x55FFFFFF)),
+                            modifier = Modifier.padding(end = 6.dp)
+                        ) {
+                            IconButton(
+                                onClick = onOpenSettings,
+                                modifier = Modifier
+                                    .size(48.dp)
+                                    .testTag("settings_button")
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Outlined.Settings,
+                                    contentDescription = stringResource(R.string.home_settings_cd),
+                                    tint = Color(0xFFFFF8E8)
+                                )
+                            }
+                        }
                     }
-                },
-                actions = {
-                    IconButton(
-                        onClick = onOpenPartyStats,
-                        modifier = Modifier
-                            .size(48.dp)
-                            .testTag("home_party_stats_button")
-                    ) {
-                        Icon(
-                            imageVector = Icons.Filled.EmojiEvents,
-                            contentDescription = "جام دورهمی و آمار",
-                            tint = MaterialTheme.colorScheme.secondary
-                        )
-                    }
-                    IconButton(
-                        onClick = onOpenSettings,
-                        modifier = Modifier
-                            .size(48.dp)
-                            .testTag("settings_button")
-                    ) {
-                        Icon(
-                            imageVector = Icons.Outlined.Settings,
-                            contentDescription = stringResource(R.string.home_settings_cd),
-                            tint = MaterialTheme.colorScheme.onBackground
-                        )
-                    }
-                }
-            )
-        }
-    ) { innerPadding ->
+                )
+            }
+        ) { innerPadding ->
         Box(
             modifier = Modifier
                 .fillMaxSize()
@@ -320,6 +380,7 @@ fun HomeScreen(
             }
         }
     }
+    }
 
     if (showSoloDialog && onOpenSoloAiPicker == null && onStartSoloChaharBarg != null) {
         SoloChaharBargSetupDialog(
@@ -341,9 +402,20 @@ private fun HeroBannerCard(
     ElevatedCard(
         modifier = Modifier
             .fillMaxWidth()
+            .border(
+                width = 1.4.dp,
+                brush = Brush.linearGradient(
+                    colors = listOf(
+                        SaffronGoldLight.copy(alpha = 0.8f),
+                        Color(0x661FA385),
+                        SaffronGold.copy(alpha = 0.7f)
+                    )
+                ),
+                shape = RoundedCornerShape(24.dp)
+            )
             .testTag("home_hero_card"),
-        shape = MaterialTheme.shapes.extraLarge,
-        elevation = CardDefaults.elevatedCardElevation(defaultElevation = 4.dp)
+        shape = RoundedCornerShape(24.dp),
+        elevation = CardDefaults.elevatedCardElevation(defaultElevation = 8.dp)
     ) {
         Box(
             modifier = Modifier
@@ -539,10 +611,11 @@ private fun RoomActionsGrid(
                 title = "ساخت اتاق",
                 subtitle = "شبکه محلی (آنلاین به‌زودی)",
                 icon = Icons.Filled.AddCircle,
-                containerColor = MaterialTheme.colorScheme.primary,
-                contentColor = MaterialTheme.colorScheme.onPrimary,
-                iconBadgeColor = MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.18f),
-                border = null,
+                containerColor = Color(0xFF0E9F7D),
+                bottomLipColor = Color(0xFF065F46),
+                contentColor = Color.White,
+                iconBadgeColor = Color.White.copy(alpha = 0.22f),
+                border = BorderStroke(1.dp, Color(0x886EE7B7)),
                 testTag = "create_room_button",
                 onClick = onCreateRoomClick,
                 modifier = Modifier
@@ -553,10 +626,11 @@ private fun RoomActionsGrid(
                 title = "پیوستن به اتاق",
                 subtitle = "وای‌فای یا کد محلی",
                 icon = Icons.AutoMirrored.Filled.Login,
-                containerColor = MaterialTheme.colorScheme.secondaryContainer,
-                contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
-                iconBadgeColor = MaterialTheme.colorScheme.secondary.copy(alpha = 0.18f),
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.secondary.copy(alpha = 0.25f)),
+                containerColor = Color(0xFF246BCE),
+                bottomLipColor = Color(0xFF153E7E),
+                contentColor = Color.White,
+                iconBadgeColor = Color.White.copy(alpha = 0.22f),
+                border = BorderStroke(1.dp, Color(0x8893C5FD)),
                 testTag = "join_room_button",
                 onClick = onJoinRoomClick,
                 modifier = Modifier
@@ -578,10 +652,11 @@ private fun RoomActionsGrid(
                         title = "بازی تک‌نفره",
                         subtitle = "رقابت با هوش مصنوعی",
                         icon = Icons.Filled.SmartToy,
-                        containerColor = MaterialTheme.colorScheme.tertiaryContainer,
-                        contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
-                        iconBadgeColor = MaterialTheme.colorScheme.tertiary.copy(alpha = 0.18f),
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.tertiary.copy(alpha = 0.28f)),
+                        containerColor = Color(0xFFE08E1B),
+                        bottomLipColor = Color(0xFF8F5206),
+                        contentColor = Color(0xFFFFFDF7),
+                        iconBadgeColor = Color.White.copy(alpha = 0.24f),
+                        border = BorderStroke(1.dp, Color(0xAAFFE08A)),
                         testTag = "solo_chahar_barg_button",
                         onClick = onSoloClick,
                         modifier = Modifier
@@ -596,11 +671,12 @@ private fun RoomActionsGrid(
                         title = "بازی روی یک گوشی",
                         subtitle = "دورهمی بدون نیاز به اتصال",
                         icon = Icons.Filled.PhoneAndroid,
-                        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                        contentColor = MaterialTheme.colorScheme.onSurface,
-                        iconBadgeColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.14f),
-                        iconTint = MaterialTheme.colorScheme.primary,
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                        containerColor = Color(0xFF7C3AED),
+                        bottomLipColor = Color(0xFF4C1D95),
+                        contentColor = Color.White,
+                        iconBadgeColor = Color.White.copy(alpha = 0.22f),
+                        iconTint = Color.White,
+                        border = BorderStroke(1.dp, Color(0x99C4B5FD)),
                         testTag = "home_pass_and_play_button",
                         onClick = onPassAndPlayClick,
                         modifier = Modifier
@@ -621,6 +697,7 @@ private fun HomeActionTile(
     subtitle: String,
     icon: ImageVector,
     containerColor: Color,
+    bottomLipColor: Color,
     contentColor: Color,
     iconBadgeColor: Color,
     border: BorderStroke?,
@@ -629,57 +706,111 @@ private fun HomeActionTile(
     modifier: Modifier = Modifier,
     iconTint: Color = contentColor
 ) {
-    Card(
-        onClick = onClick,
+    val interactionSource = remember { MutableInteractionSource() }
+    val isPressed by interactionSource.collectIsPressedAsState()
+    val lipDepth = 5.dp
+    val pressOffset by animateDpAsState(
+        targetValue = if (isPressed) lipDepth - 1.dp else 0.dp,
+        animationSpec = tween(durationMillis = 70),
+        label = "home_action_press"
+    )
+    val topHighlight = remember(containerColor) {
+        Color(
+            red = (containerColor.red + (1f - containerColor.red) * 0.25f).coerceIn(0f, 1f),
+            green = (containerColor.green + (1f - containerColor.green) * 0.25f).coerceIn(0f, 1f),
+            blue = (containerColor.blue + (1f - containerColor.blue) * 0.25f).coerceIn(0f, 1f),
+            alpha = 1f
+        )
+    }
+    val shape = RoundedCornerShape(20.dp)
+
+    Box(
         modifier = modifier
-            .heightIn(min = 108.dp)
-            .testTag(testTag),
-        shape = RoundedCornerShape(20.dp),
-        colors = CardDefaults.cardColors(
-            containerColor = containerColor,
-            contentColor = contentColor
-        ),
-        border = border,
-        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
+            .heightIn(min = 112.dp)
+            .clip(shape)
+            .clickable(
+                interactionSource = interactionSource,
+                indication = null,
+                onClick = onClick
+            )
+            .testTag(testTag)
     ) {
-        Column(
+        // 3D beveled bottom lip
+        Box(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(horizontal = 13.dp, vertical = 12.dp),
-            verticalArrangement = Arrangement.SpaceBetween
+                .padding(top = lipDepth)
+                .background(color = bottomLipColor, shape = shape)
+        )
+        // Glossy raised arcade button face
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(bottom = lipDepth)
+                .offset(y = pressOffset)
+                .background(
+                    brush = Brush.verticalGradient(
+                        colors = listOf(topHighlight, containerColor)
+                    ),
+                    shape = shape
+                )
+                .let { if (border != null) it.border(border, shape) else it }
         ) {
+            // Top specular highlight sheen
             Box(
                 modifier = Modifier
-                    .size(40.dp)
-                    .clip(CircleShape)
-                    .background(iconBadgeColor),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(
-                    imageVector = icon,
-                    contentDescription = null,
-                    tint = iconTint,
-                    modifier = Modifier.size(22.dp)
-                )
-            }
+                    .fillMaxWidth()
+                    .height(22.dp)
+                    .align(Alignment.TopCenter)
+                    .padding(horizontal = 8.dp, vertical = 3.dp)
+                    .background(
+                        brush = Brush.verticalGradient(
+                            colors = listOf(Color.White.copy(alpha = 0.28f), Color.Transparent)
+                        ),
+                        shape = RoundedCornerShape(topStart = 18.dp, topEnd = 18.dp)
+                    )
+            )
             Column(
-                modifier = Modifier.padding(top = 8.dp),
-                verticalArrangement = Arrangement.spacedBy(2.dp)
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(horizontal = 13.dp, vertical = 11.dp),
+                verticalArrangement = Arrangement.SpaceBetween
             ) {
-                Text(
-                    text = title,
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.Bold,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis
-                )
-                Text(
-                    text = subtitle,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = contentColor.copy(alpha = 0.82f),
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis
-                )
+                Box(
+                    modifier = Modifier
+                        .size(40.dp)
+                        .clip(CircleShape)
+                        .background(iconBadgeColor)
+                        .border(1.dp, Color.White.copy(alpha = 0.35f), CircleShape),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = icon,
+                        contentDescription = null,
+                        tint = iconTint,
+                        modifier = Modifier.size(22.dp)
+                    )
+                }
+                Column(
+                    modifier = Modifier.padding(top = 8.dp),
+                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                ) {
+                    Text(
+                        text = title,
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.ExtraBold,
+                        color = contentColor,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Text(
+                        text = subtitle,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = contentColor.copy(alpha = 0.90f),
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
             }
         }
     }
@@ -796,19 +927,20 @@ private fun CatalogSectionHeader(gameCount: Int) {
             Text(
                 text = stringResource(R.string.home_catalog_title),
                 style = MaterialTheme.typography.titleLarge,
-                fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.onBackground
+                fontWeight = FontWeight.Black,
+                color = Color(0xFFFFEFC8)
             )
             Text(
                 text = "مرتب‌شده بر اساس محبوبیت دورهمی",
                 style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
+                color = Color(0xFFCDE0D8)
             )
         }
         Surface(
             shape = CircleShape,
-            color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.7f),
-            contentColor = MaterialTheme.colorScheme.onPrimaryContainer
+            color = Color(0xD8143336),
+            contentColor = SaffronGoldLight,
+            border = BorderStroke(1.dp, SaffronGoldLight.copy(alpha = 0.55f))
         ) {
             Text(
                 text = stringResource(
@@ -899,30 +1031,70 @@ private fun GameCatalogGridCard(
     val interactionSource = remember { MutableInteractionSource() }
     val isPressed by interactionSource.collectIsPressedAsState()
     val pressScale by animateFloatAsState(
-        targetValue = if (isPressed) 0.96f else 1f,
+        targetValue = if (isPressed) 0.95f else 1f,
         animationSpec = spring(
             dampingRatio = Spring.DampingRatioMediumBouncy,
             stiffness = Spring.StiffnessMedium
         ),
         label = "game_card_press_scale"
     )
-    ElevatedCard(
-        onClick = onClick,
-        interactionSource = interactionSource,
+    val lipDepth = 4.dp
+    val pressOffset by animateDpAsState(
+        targetValue = if (isPressed) lipDepth - 1.dp else 0.dp,
+        animationSpec = tween(durationMillis = 65),
+        label = "game_card_lip_offset"
+    )
+    val tileShape = RoundedCornerShape(18.dp)
+
+    Box(
         modifier = modifier
             .fillMaxWidth()
             .graphicsLayer {
                 scaleX = pressScale
                 scaleY = pressScale
             }
-            .testTag("game_card_${game.id}"),
-        shape = RoundedCornerShape(18.dp),
-        colors = CardDefaults.elevatedCardColors(
-            containerColor = MaterialTheme.colorScheme.surface
-        ),
-        elevation = CardDefaults.elevatedCardElevation(defaultElevation = 2.dp)
+            .clip(tileShape)
+            .clickable(
+                interactionSource = interactionSource,
+                indication = null,
+                onClick = onClick
+            )
+            .testTag("game_card_${game.id}")
     ) {
-        Column(modifier = Modifier.fillMaxSize()) {
+        // 3D game-cartridge bottom lip
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(top = lipDepth)
+                .background(
+                    color = Color(0xFF0A121F),
+                    shape = tileShape
+                )
+        )
+        // Glossy board-box face
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(bottom = lipDepth)
+                .offset(y = pressOffset)
+                .clip(tileShape)
+                .background(
+                    Brush.verticalGradient(
+                        colors = listOf(Color(0xFF1A313E), Color(0xFF111E2E))
+                    )
+                )
+                .border(
+                    width = if (isPopular) 1.4.dp else 1.dp,
+                    brush = Brush.verticalGradient(
+                        colors = if (isPopular) {
+                            listOf(SaffronGoldLight.copy(alpha = 0.85f), SaffronGold.copy(alpha = 0.42f))
+                        } else {
+                            listOf(Color(0x55FFFFFF), Color(0x28E6B95E))
+                        }
+                    ),
+                    shape = tileShape
+                )
+        ) {
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -941,24 +1113,34 @@ private fun GameCatalogGridCard(
                             Brush.verticalGradient(
                                 colors = listOf(
                                     Color.Black.copy(alpha = 0.14f),
-                                    Color.Black.copy(alpha = 0.25f),
-                                    Color.Black.copy(alpha = 0.74f)
+                                    Color.Black.copy(alpha = 0.22f),
+                                    Color(0xCC0D1824)
                                 )
                             )
                         )
                 )
 
+                // Category ribbon badge at top-end (RTL left)
+                GameCategoryRibbonBadge(
+                    label = game.category.titleFa,
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .padding(7.dp)
+                )
+
                 if (isPopular) {
                     Surface(
                         shape = CircleShape,
-                        color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.94f),
-                        contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                        color = SaffronGold,
+                        contentColor = Color(0xFF1C1917),
+                        border = BorderStroke(0.8.dp, Color(0xFFFFF3C4)),
+                        shadowElevation = 3.dp,
                         modifier = Modifier
                             .align(Alignment.TopStart)
-                            .padding(8.dp)
+                            .padding(7.dp)
                     ) {
                         Row(
-                            modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp),
+                            modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.5.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(3.dp)
                         ) {
@@ -969,8 +1151,8 @@ private fun GameCatalogGridCard(
                             )
                             Text(
                                 text = "محبوب",
-                                style = MaterialTheme.typography.labelSmall,
-                                fontWeight = FontWeight.Bold,
+                                style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.5.sp),
+                                fontWeight = FontWeight.Black,
                                 maxLines = 1
                             )
                         }
@@ -979,25 +1161,28 @@ private fun GameCatalogGridCard(
 
                 Surface(
                     shape = CircleShape,
-                    color = Color.Black.copy(alpha = 0.62f),
-                    contentColor = Color.White,
+                    color = Color(0xCC09131C),
+                    contentColor = Color(0xFFFFF8E8),
+                    border = BorderStroke(0.8.dp, SaffronGoldLight.copy(alpha = 0.55f)),
                     modifier = Modifier
                         .align(Alignment.BottomStart)
-                        .padding(8.dp)
+                        .padding(7.dp)
                 ) {
                     Row(
-                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.5.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
                         Icon(
                             imageVector = Icons.Filled.Groups,
                             contentDescription = null,
+                            tint = SaffronGoldLight,
                             modifier = Modifier.size(12.dp)
                         )
                         Text(
                             text = game.playerLimit.badgeTextFa,
                             style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.Bold,
                             maxLines = 1
                         )
                     }
@@ -1007,13 +1192,14 @@ private fun GameCatalogGridCard(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 10.dp, vertical = 10.dp),
+                    .padding(horizontal = 10.dp, vertical = 9.dp),
                 verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
                 Text(
                     text = game.titleFa,
                     style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.Bold,
+                    fontWeight = FontWeight.ExtraBold,
+                    color = Color(0xFFFFF8EE),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
@@ -1025,22 +1211,22 @@ private fun GameCatalogGridCard(
                     if (supportsSoloAi) {
                         GameCapabilityChip(
                             label = "هوش مصنوعی",
-                            containerColor = MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.8f),
-                            contentColor = MaterialTheme.colorScheme.onTertiaryContainer
+                            containerColor = Color(0x3BE08E1B),
+                            contentColor = SaffronGoldLight
                         )
                     }
                     if (supportsPassAndPlay) {
                         GameCapabilityChip(
                             label = "تک‌گوشی",
-                            containerColor = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.8f),
-                            contentColor = MaterialTheme.colorScheme.onSecondaryContainer
+                            containerColor = Color(0x3D10B981),
+                            contentColor = Color(0xFF86EFAC)
                         )
                     }
                     if (!supportsSoloAi && !supportsPassAndPlay) {
                         GameCapabilityChip(
                             label = game.category.titleFa,
-                            containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.75f),
-                            contentColor = MaterialTheme.colorScheme.onPrimaryContainer
+                            containerColor = Color(0x337DD3FC),
+                            contentColor = Color(0xFFBAE6FD)
                         )
                     }
                 }

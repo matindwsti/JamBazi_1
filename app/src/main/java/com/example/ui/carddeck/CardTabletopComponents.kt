@@ -713,18 +713,19 @@ fun TabletopTopPeripheralSeat(
             }
 
             Surface(
-                shape = RoundedCornerShape(8.dp),
+                shape = RoundedCornerShape(10.dp),
                 color = when {
-                    isEliminated -> Color(0x99262A34)
-                    isTurn -> Color(0xEB2E230B)
-                    else -> Color(0xCC070B14)
+                    isEliminated -> Color(0xA6262A34)
+                    isTurn -> Color(0xF02E2108)
+                    else -> Color(0xDF0B1B20)
                 },
                 border = BorderStroke(
-                    width = if (isTurn && !isEliminated) 1.6.dp else 0.8.dp,
-                    color = if (isTurn && !isEliminated) SaffronGold else Color(0x55FFFFFF)
+                    width = if (isTurn && !isEliminated) 1.8.dp else 1.dp,
+                    color = if (isTurn && !isEliminated) SaffronGold else Color(0x70E6B95E)
                 ),
+                shadowElevation = if (isTurn && !isEliminated) 7.dp else 3.dp,
                 modifier = Modifier
-                    .activeTurnGlow(isTurn = isTurn && !isEliminated, glowColor = SaffronGold, cornerRadius = 8.dp)
+                    .activeTurnGlow(isTurn = isTurn && !isEliminated, glowColor = SaffronGold, cornerRadius = 10.dp)
                     .semantics(mergeDescendants = true) {
                         contentDescription = "$shortName، ${PersianDigits.format(cardCount)} برگ" +
                             if (isTurn) "، نوبت" else ""
@@ -926,23 +927,24 @@ fun TabletopSidePeripheralSeat(
 
             Surface(
                 shape = RoundedCornerShape(
-                    topStart = if (isLeftEdge) 0.dp else 7.dp,
-                    bottomStart = if (isLeftEdge) 0.dp else 7.dp,
-                    topEnd = if (isLeftEdge) 7.dp else 0.dp,
-                    bottomEnd = if (isLeftEdge) 7.dp else 0.dp
+                    topStart = if (isLeftEdge) 0.dp else 9.dp,
+                    bottomStart = if (isLeftEdge) 0.dp else 9.dp,
+                    topEnd = if (isLeftEdge) 9.dp else 0.dp,
+                    bottomEnd = if (isLeftEdge) 9.dp else 0.dp
                 ),
                 color = when {
-                    isEliminated -> Color(0x99262A34)
-                    isTurn -> Color(0xEB2E230B)
-                    else -> Color(0xCC070B14)
+                    isEliminated -> Color(0xA6262A34)
+                    isTurn -> Color(0xF02E2108)
+                    else -> Color(0xDF0B1B20)
                 },
                 border = BorderStroke(
-                    width = if (isTurn && !isEliminated) 1.6.dp else 0.8.dp,
-                    color = if (isTurn && !isEliminated) SaffronGold else Color(0x55FFFFFF)
+                    width = if (isTurn && !isEliminated) 1.8.dp else 1.dp,
+                    color = if (isTurn && !isEliminated) SaffronGold else Color(0x70E6B95E)
                 ),
+                shadowElevation = if (isTurn && !isEliminated) 7.dp else 3.dp,
                 modifier = Modifier
                     .align(if (isLeftEdge) Alignment.CenterStart else Alignment.CenterEnd)
-                    .activeTurnGlow(isTurn = isTurn && !isEliminated, glowColor = SaffronGold, cornerRadius = 7.dp)
+                    .activeTurnGlow(isTurn = isTurn && !isEliminated, glowColor = SaffronGold, cornerRadius = 9.dp)
                     .semantics(mergeDescendants = true) {
                         contentDescription = "$shortName، ${PersianDigits.format(cardCount)} برگ" +
                             if (isTurn) "، نوبت" else ""

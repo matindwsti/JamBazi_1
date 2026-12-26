@@ -99,8 +99,8 @@ object GamePacingConfig {
     fun cardFlyMs(speed: GameAnimationSpeed): Int =
         if (instantForTests) 0 else when (speed) {
             GameAnimationSpeed.SLOW -> 560
-            GameAnimationSpeed.NORMAL -> 440
-            GameAnimationSpeed.FAST -> 300
+            GameAnimationSpeed.NORMAL -> 480
+            GameAnimationSpeed.FAST -> 320
         }
 
     fun trickTablePauseMs(): Long = if (instantForTests) 0L else 750L

@@ -1,6 +1,9 @@
 package com.example.ui.gamedetail
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -27,6 +30,7 @@ import androidx.compose.material.icons.filled.LibraryMusic
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Public
 import androidx.compose.material.icons.filled.SmartToy
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ElevatedCard
@@ -48,9 +52,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.core.gameapi.GameMetadata
@@ -82,9 +89,15 @@ import com.example.ui.components.SafeGameArtworkImage
 import com.example.ui.hokm.SoloHokmSetupDialog
 import com.example.ui.home.PASS_AND_PLAY_GAME_OPTIONS
 import com.example.ui.mensch.SoloMenschSetupDialog
+import com.example.ui.motion.BeveledGameButton
 import com.example.ui.sheryadetnare.SoloSherYadetNareSetupDialog
 import com.example.ui.tajershahr.SoloTajerShahrSetupDialog
 import com.example.ui.snakesandladders.SoloSnakesAndLaddersSetupDialog
+import com.example.ui.theme.GameCategoryRibbonBadge
+import com.example.ui.theme.GameSurfaceTheme
+import com.example.ui.theme.GameTableBackground
+import com.example.ui.theme.SaffronGold
+import com.example.ui.theme.SaffronGoldLight
 
 /**
  * صفحه جزئیات و قوانین بازی که به‌صورت کاملاً خودتوصیف از [GameMetadata] ساخته می‌شود
@@ -118,19 +131,27 @@ fun GameDetailScreen(
     }
     BackHandler(onBack = onNavigateBack)
 
+    GameTableBackground(
+        theme = GameSurfaceTheme.ROYAL_PARLOR,
+        modifier = modifier.fillMaxSize()
+    ) {
     Scaffold(
-        modifier = modifier.fillMaxSize(),
-        containerColor = MaterialTheme.colorScheme.background,
+        modifier = Modifier.fillMaxSize(),
+        containerColor = Color.Transparent,
         contentWindowInsets = WindowInsets.safeDrawing,
         topBar = {
             TopAppBar(
                 colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.background
+                    containerColor = Color.Transparent,
+                    titleContentColor = Color(0xFFFFEFC8),
+                    navigationIconContentColor = Color(0xFFFFF8E8)
                 ),
                 title = {
                     Text(
                         text = game.titleFa,
                         style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.Black,
+                        color = Color(0xFFFFEFC8),
                         modifier = Modifier.testTag("game_detail_title")
                     )
                 },
@@ -166,15 +187,35 @@ fun GameDetailScreen(
                 verticalArrangement = Arrangement.spacedBy(16.dp)
             ) {
                 item(key = "banner") {
-                    SafeGameArtworkImage(
-                        cardImageRes = game.cardImageRes,
-                        contentDescription = game.titleFa,
-                        contentScale = ContentScale.Crop,
+                    Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(190.dp)
-                            .clip(MaterialTheme.shapes.extraLarge)
-                    )
+                            .height(196.dp)
+                            .clip(RoundedCornerShape(24.dp))
+                            .border(1.4.dp, SaffronGoldLight.copy(alpha = 0.72f), RoundedCornerShape(24.dp))
+                    ) {
+                        SafeGameArtworkImage(
+                            cardImageRes = game.cardImageRes,
+                            contentDescription = game.titleFa,
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier.fillMaxSize()
+                        )
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .background(
+                                    Brush.verticalGradient(
+                                        colors = listOf(Color.Transparent, Color(0x990A1424))
+                                    )
+                                )
+                        )
+                        GameCategoryRibbonBadge(
+                            label = game.category.titleFa,
+                            modifier = Modifier
+                                .align(Alignment.TopEnd)
+                                .padding(12.dp)
+                        )
+                    }
                 }
 
                 if (game.id == SherYadetNareConstants.GAME_ID && (onOpenSherAudioLocal != null || onOpenSherAudioOnline != null)) {
@@ -251,47 +292,31 @@ fun GameDetailScreen(
 
                 if (onCreateRoomWithGame != null) {
                     item(key = "start_room_cta") {
-                        Button(
+                        BeveledGameButton(
+                            text = "ساخت اتاق با «${game.titleFa}»",
                             onClick = onCreateRoomWithGame,
+                            icon = Icons.Filled.PlayArrow,
+                            topColor = Color(0xFF0E9F7D),
+                            bottomLipColor = Color(0xFF065F46),
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .heightIn(min = 52.dp)
                                 .testTag("game_detail_create_room_button")
-                        ) {
-                            Icon(
-                                imageVector = Icons.Filled.PlayArrow,
-                                contentDescription = null,
-                                modifier = Modifier.size(20.dp)
-                            )
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text(
-                                text = "ساخت اتاق با «${game.titleFa}»",
-                                style = MaterialTheme.typography.titleMedium
-                            )
-                        }
+                        )
                     }
                 }
 
                 if (supportsPassAndPlay && onStartPassAndPlay != null) {
                     item(key = "start_pass_and_play_cta") {
-                        FilledTonalButton(
+                        BeveledGameButton(
+                            text = "بازی روی یک گوشی («${game.titleFa}»)",
                             onClick = onStartPassAndPlay,
+                            icon = Icons.Filled.Groups,
+                            topColor = Color(0xFF7C3AED),
+                            bottomLipColor = Color(0xFF4C1D95),
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .heightIn(min = 50.dp)
                                 .testTag("game_detail_pass_and_play_button")
-                        ) {
-                            Icon(
-                                imageVector = Icons.Filled.Groups,
-                                contentDescription = null,
-                                modifier = Modifier.size(20.dp)
-                            )
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text(
-                                text = "بازی روی یک گوشی («${game.titleFa}»)",
-                                style = MaterialTheme.typography.titleSmall
-                            )
-                        }
+                        )
                     }
                 }
 
@@ -321,24 +346,16 @@ fun GameDetailScreen(
                         else -> "بازی تک‌نفره با هوش مصنوعی"
                     }
                     item(key = "start_solo_bot_cta") {
-                        OutlinedButton(
+                        BeveledGameButton(
+                            text = soloLabel,
                             onClick = { showSoloDialog = true },
+                            icon = Icons.Filled.SmartToy,
+                            topColor = SaffronGold,
+                            bottomLipColor = Color(0xFF8F5206),
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .heightIn(min = 50.dp)
                                 .testTag("game_detail_solo_bot_button")
-                        ) {
-                            Icon(
-                                imageVector = Icons.Filled.SmartToy,
-                                contentDescription = null,
-                                modifier = Modifier.size(20.dp)
-                            )
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text(
-                                text = soloLabel,
-                                style = MaterialTheme.typography.titleSmall
-                            )
-                        }
+                        )
                     }
                 }
 
@@ -368,7 +385,9 @@ fun GameDetailScreen(
                 item(key = "rules_header") {
                     Text(
                         text = stringResource(R.string.game_detail_rules_title),
-                        style = MaterialTheme.typography.titleLarge
+                        style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.Black,
+                        color = Color(0xFFFFEFC8)
                     )
                 }
 
@@ -422,7 +441,9 @@ fun GameDetailScreen(
                     item(key = "settings_header") {
                         Text(
                             text = stringResource(R.string.game_detail_settings_title),
-                            style = MaterialTheme.typography.titleLarge
+                            style = MaterialTheme.typography.titleLarge,
+                            fontWeight = FontWeight.Black,
+                            color = Color(0xFFFFEFC8)
                         )
                     }
 
@@ -435,6 +456,7 @@ fun GameDetailScreen(
                 }
             }
         }
+    }
     }
 
     if (showSoloDialog) {

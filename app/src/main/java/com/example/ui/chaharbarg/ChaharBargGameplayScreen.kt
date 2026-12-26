@@ -123,9 +123,14 @@ import com.example.ui.feedback.JamBaziSoundEffect
 import com.example.ui.feedback.LocalJamBaziFeedback
 import com.example.ui.feedback.rememberTabletopHaptics
 import com.example.ui.motion.FloatingDeltaPopup
+import com.example.ui.motion.FloatingDeltaPopup
 import com.example.ui.motion.GamePacingConfig
 import com.example.ui.motion.GameSfxCue
 import com.example.ui.motion.GameSfxSynthesizer
+import com.example.ui.theme.GameSurfaceTheme
+import com.example.ui.theme.GameTableBackground
+import com.example.ui.theme.SaffronGoldLight
+import com.example.ui.theme.TurnAnnouncementRibbon
 import com.example.ui.session.ErrorMessageCard
 import com.example.ui.session.LocalInGameUtilityHudActions
 import com.example.ui.session.LocalSessionChatAction
@@ -217,7 +222,10 @@ fun ChaharBargDealingPendingScreen(
     var showLeaveDialog by remember { mutableStateOf(false) }
     BackHandler { showLeaveDialog = true }
 
-    GameBackdropScaffold(gameId = "chahar_barg") {
+    GameTableBackground(
+        theme = GameSurfaceTheme.CASINO_FELT_GREEN,
+        respectTableThemeOverride = true
+    ) {
         Scaffold(
             modifier = modifier
                 .fillMaxSize()
@@ -569,11 +577,10 @@ fun ChaharBargGameplayScreen(
         }
     }
 
-    GameBackdropScaffold(gameId = "chahar_barg") {
-        GameAtmosphereOverlay(
-            atmosphere = GameTableAtmosphere.ROYAL_BURGUNDY,
-            overlayAlpha = 0.28f
-        )
+    GameTableBackground(
+        theme = GameSurfaceTheme.CASINO_FELT_GREEN,
+        respectTableThemeOverride = true
+    ) {
         // چیدمان ۱۰۰٪ قفل بدون اسکرول عمودی: همه اجزا هم‌زمان در صفحه جا می‌گیرند
         BoxWithConstraints(
             modifier = modifier
@@ -1676,6 +1683,28 @@ fun ChaharBargGameplayScreen(
                 tableGap = tableGap
             )
 
+            // روبان اعلان نوبت / سور در بالای میز مخملی
+            val cbTurnRibbonKey = when {
+                showSurBanner && surTriggerKey != null -> "sur:$surTriggerKey"
+                isMyTurn && cbState.phase == ChaharBargPhase.PLAYING -> "cb_turn:${cbState.handIndex}:${cbState.turnCounter}"
+                else -> null
+            }
+            val cbTurnRibbonText = when {
+                showSurBanner -> if (cbState.lastSurEvent?.isJackSur == true) "✨ سور سرباز! +۱۰" else "✨ سور! +۵"
+                isMyTurn -> "نوبت شما!"
+                else -> ""
+            }
+            TurnAnnouncementRibbon(
+                text = cbTurnRibbonText,
+                triggerKey = cbTurnRibbonKey,
+                accentColor = if (showSurBanner) SaffronGoldLight else Color(0xFF5EEAD4),
+                backgroundColor = if (showSurBanner) Color(0xF0523205) else Color(0xE60B2B21),
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .padding(top = if (isCompactViewport) 58.dp else 72.dp)
+                    .zIndex(24f)
+            )
+
             RadialBurstEffectOverlay(
                 triggerKey = if (showSurBanner) surTriggerKey else null,
                 colors = listOf(SaffronGold, ChaharBargSurEmerald, PlayingCardIvoryFace)
@@ -1765,6 +1794,7 @@ private fun ChaharBargCardFlightOverlay(
                     x = origin.x + (target.x - origin.x) * eased,
                     y = origin.y + (target.y - origin.y) * eased - kotlin.math.sin(eased * kotlin.math.PI).toFloat() * hPx * 0.04f
                 )
+                val landTiltDeg = ((event.card.suit.ordinal * 5 + event.card.rank.ordinal * 3 + event.targetIndex * 7) % 15 - 7).toFloat()
                 StandardPlayingCardFace(
                     card = event.card,
                     cardWidth = tableCardW,
@@ -1774,7 +1804,10 @@ private fun ChaharBargCardFlightOverlay(
                         .absoluteOffset {
                             IntOffset((pos.x - halfW).roundToInt(), (pos.y - halfH).roundToInt())
                         }
-                        .graphicsLayer { rotationZ = (1f - eased) * 10f }
+                        .graphicsLayer {
+                            rotationZ = landTiltDeg + (1f - eased) * 14f
+                            shadowElevation = 10f * density.density
+                        }
                 )
             }
             is ChaharBargFlightEvent.CaptureCards -> {
@@ -1872,12 +1905,13 @@ private fun CornerScorePill(
     modifier: Modifier = Modifier
 ) {
     Surface(
-        shape = RoundedCornerShape(8.dp),
-        color = Color(0x9E070B14),
+        shape = RoundedCornerShape(12.dp),
+        color = if (isMySide) Color(0xE00B2A22) else Color(0xDE1E1320),
         border = BorderStroke(
-            width = 0.8.dp,
-            color = if (isMySide) Color(0x70FFFFFF) else Color(0x4DFFFFFF)
+            width = 1.2.dp,
+            color = if (isMySide) SaffronGoldLight.copy(alpha = 0.82f) else Color(0x66F3C669)
         ),
+        shadowElevation = 4.dp,
         modifier = modifier.semantics(mergeDescendants = true) {}
     ) {
         Column(

@@ -37,11 +37,13 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.shape.RoundedCornerShape
 import com.example.domain.model.BotDifficulty
 import com.example.game.chaharbarg.ChaharBargConstants
 import com.example.game.dotsandboxes.DotsAndBoxesConstants
@@ -53,6 +55,8 @@ import com.example.game.snakesandladders.SnakesAndLaddersConstants
 import com.example.game.tajershahr.TajerShahrConstants
 import com.example.game.uno.UnoConstants
 import com.example.ui.session.BotDifficultyPillRow
+import com.example.ui.theme.SaffronGold
+import com.example.ui.theme.SaffronGoldLight
 
 /**
  * مشخصات یک بازی دارای هوش مصنوعی در پنجره انتخاب بازی تک‌نفره.
@@ -146,19 +150,33 @@ fun SoloAiGamePickerDialog(
 ) {
     AlertDialog(
         onDismissRequest = onDismiss,
+        containerColor = Color(0xF7122530),
+        titleContentColor = Color(0xFFFFEFC8),
+        textContentColor = Color(0xFFE7EFF2),
+        shape = RoundedCornerShape(24.dp),
         modifier = Modifier.testTag("solo_ai_picker_dialog"),
         icon = {
-            Icon(
-                imageVector = Icons.Filled.SmartToy,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.primary
-            )
+            Box(
+                modifier = Modifier
+                    .size(46.dp)
+                    .clip(CircleShape)
+                    .background(SaffronGold.copy(alpha = 0.22f)),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = Icons.Filled.SmartToy,
+                    contentDescription = null,
+                    tint = SaffronGoldLight,
+                    modifier = Modifier.size(26.dp)
+                )
+            }
         },
         title = {
             Text(
                 text = "انتخاب بازی با هوش مصنوعی",
                 style = MaterialTheme.typography.titleLarge,
-                fontWeight = FontWeight.Bold
+                fontWeight = FontWeight.Black,
+                color = Color(0xFFFFEFC8)
             )
         },
         text = {
@@ -173,13 +191,13 @@ fun SoloAiGamePickerDialog(
                 Text(
                     text = "یکی از بازی‌های آفلاین زیر را برای رقابت با ربات انتخاب کنید.",
                     style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    color = Color(0xFFCDE0D8)
                 )
 
                 Surface(
-                    shape = MaterialTheme.shapes.medium,
-                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                    shape = RoundedCornerShape(16.dp),
+                    color = Color(0xD81B323C),
+                    border = BorderStroke(1.dp, SaffronGoldLight.copy(alpha = 0.45f)),
                     modifier = Modifier
                         .fillMaxWidth()
                         .testTag("solo_bot_difficulty_selector")
@@ -194,7 +212,7 @@ fun SoloAiGamePickerDialog(
                             text = "سطح هوش مصنوعی",
                             style = MaterialTheme.typography.labelLarge,
                             fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.primary
+                            color = SaffronGoldLight
                         )
                         BotDifficultyPillRow(
                             selected = botDifficulty,
@@ -235,10 +253,11 @@ private fun SoloAiGamePickerItem(
             .fillMaxWidth()
             .heightIn(min = 64.dp)
             .testTag("solo_ai_picker_item_${option.gameId}"),
-        shape = MaterialTheme.shapes.medium,
-        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
-        contentColor = MaterialTheme.colorScheme.onSurface,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+        shape = RoundedCornerShape(16.dp),
+        color = Color(0xE01A313D),
+        contentColor = Color(0xFFFFF8EE),
+        border = BorderStroke(1.dp, SaffronGoldLight.copy(alpha = 0.36f)),
+        shadowElevation = 3.dp
     ) {
         Row(
             modifier = Modifier
@@ -293,7 +312,7 @@ private fun SoloAiGamePickerItem(
                 Text(
                     text = option.descriptionFa,
                     style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = Color(0xFFCDE0D8),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
@@ -302,7 +321,7 @@ private fun SoloAiGamePickerItem(
             Icon(
                 imageVector = Icons.AutoMirrored.Filled.ArrowForward,
                 contentDescription = null,
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                tint = SaffronGoldLight,
                 modifier = Modifier.size(18.dp)
             )
         }

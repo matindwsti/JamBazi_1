@@ -129,11 +129,17 @@ import com.example.ui.components.rememberSyncedCountdownRemainingMs
 import com.example.ui.components.rememberTabletopDealController
 import com.example.ui.components.rememberTabletopImpactShakePx
 import com.example.ui.feedback.rememberTabletopHaptics
+import com.example.ui.carddeck.ClassicUnoMiniBackCard
+import com.example.ui.motion.Card3DFlip
 import com.example.ui.motion.ConfettiCannonOverlay
 import com.example.ui.motion.FloatingDeltaPopup
 import com.example.ui.motion.GamePacingConfig
 import com.example.ui.motion.GameSfxCue
 import com.example.ui.motion.GameSfxSynthesizer
+import com.example.ui.theme.GameSurfaceTheme
+import com.example.ui.theme.GameTableBackground
+import com.example.ui.theme.SaffronGoldLight
+import com.example.ui.theme.TurnAnnouncementRibbon
 import com.example.ui.session.ErrorMessageCard
 import com.example.ui.session.LocalInGameUtilityHudActions
 import com.example.ui.session.LocalSessionChatAction
@@ -158,7 +164,10 @@ fun UnoDealingPendingScreen(
     var showLeaveDialog by remember { mutableStateOf(false) }
     BackHandler { showLeaveDialog = true }
 
-    GameBackdropScaffold(gameId = "uno") {
+    GameTableBackground(
+        theme = GameSurfaceTheme.CASINO_FELT_BURGUNDY,
+        respectTableThemeOverride = true
+    ) {
     Scaffold(
         modifier = modifier
             .fillMaxSize()
@@ -402,18 +411,31 @@ fun UnoGameplayScreen(
     // ثبت آخرین بازیگر برای انیمیشن پرواز کارت بین جایگاه پیرامونی و وسط میز
     var prevTurnPlayer by remember(dealKey) { mutableStateOf(unoState.currentTurnPlayerId) }
     var prevTurnCounter by remember(dealKey) { mutableStateOf(unoState.turnCounter) }
+    var prevHandCounts by remember(dealKey) { mutableStateOf(unoState.handCountsByPlayer) }
+    var prevDiscardCount by remember(dealKey) { mutableStateOf(unoState.discardPileSlots.size) }
     var flightEvent by remember(dealKey) { mutableStateOf<UnoFlightEvent?>(null) }
-    LaunchedEffect(unoState.turnCounter, unoState.topDiscardCard, unoState.discardPileSlots.size) {
+    LaunchedEffect(unoState.turnCounter, unoState.topDiscardCard, unoState.discardPileSlots.size, unoState.handCountsByPlayer) {
         val actor = prevTurnPlayer ?: localId
         val nextCounter = unoState.turnCounter
+        val discardChanged = unoState.discardPileSlots.size != prevDiscardCount
+        val drawnSeat = unoState.handCountsByPlayer.entries.firstOrNull { (pid, count) ->
+            count > (prevHandCounts[pid] ?: 0)
+        }?.key
         if (nextCounter > prevTurnCounter && unoState.phase == UnoPhase.PLAYING) {
             GameSfxSynthesizer.play(
                 if (unoState.pendingDrawCount > 0) GameSfxCue.HIT_EXPLOSION else GameSfxCue.CARD_FLIP
             )
             val top = unoState.topDiscardCard
-            val startNorm = peripheralSeatAnchorNorm(actor, localId, opponents)
-            val isDrawMove = unoState.lastActionBannerFa?.contains("کشید") == true && top == null
-            if (top != null && !isDrawMove) {
+            if (drawnSeat != null && !discardChanged && top != null) {
+                flightEvent = UnoFlightEvent(
+                    key = "${dealKey}:draw:$nextCounter:${unoState.handCountsByPlayer.values.sum()}",
+                    card = top,
+                    startNorm = Offset(0.42f, 0.44f),
+                    endNorm = peripheralSeatAnchorNorm(drawnSeat, localId, opponents),
+                    isFaceDown = true
+                )
+            } else if (top != null) {
+                val startNorm = peripheralSeatAnchorNorm(actor, localId, opponents)
                 flightEvent = UnoFlightEvent(
                     key = "${dealKey}:$nextCounter:${unoState.discardPileSlots.size}",
                     card = top,
@@ -425,15 +447,14 @@ fun UnoGameplayScreen(
         }
         prevTurnPlayer = unoState.currentTurnPlayerId
         prevTurnCounter = nextCounter
+        prevHandCounts = unoState.handCountsByPlayer
+        prevDiscardCount = unoState.discardPileSlots.size
     }
 
-    GameBackdropScaffold(
-        gameId = "uno"
+    GameTableBackground(
+        theme = GameSurfaceTheme.CASINO_FELT_BURGUNDY,
+        respectTableThemeOverride = true
     ) {
-    GameAtmosphereOverlay(
-        atmosphere = GameTableAtmosphere.EMERALD_FELT,
-        overlayAlpha = 0.24f
-    )
     BoxWithConstraints(
         modifier = modifier
             .fillMaxSize()
@@ -1396,6 +1417,18 @@ fun UnoGameplayScreen(
             }
         }
 
+        TurnAnnouncementRibbon(
+            text = "نوبت شما!",
+            triggerKey = if (isMyTurn && unoState.phase == UnoPhase.PLAYING) {
+                "uno_turn:${unoState.roundIndex}:${unoState.turnCounter}"
+            } else null,
+            accentColor = SaffronGoldLight,
+            backgroundColor = Color(0xEB3B1020),
+            modifier = Modifier
+                .align(Alignment.TopCenter)
+                .padding(top = if (isCompactViewport) 58.dp else 72.dp)
+                .zIndex(24f)
+        )
         UnoCardFlightOverlay(
             flight = flightEvent,
             cardWidth = centerCardWidth * 0.85f,
@@ -1635,15 +1668,16 @@ fun UnoResultsScreen(
     } && room.participants.values.count { !BotPlayerCatalog.isBotPlayerId(it.playerId) } <= 1
     val lastRound = unoState.completedRounds.lastOrNull()
 
-    GameBackdropScaffold(gameId = "uno") {
-        GameAtmosphereOverlay(
-            atmosphere = if (isMatchFinished) {
-                GameTableAtmosphere.VICTORY_GOLD
-            } else {
-                GameTableAtmosphere.MIDNIGHT_TABLE
-            },
-            overlayAlpha = if (isMatchFinished) 0.72f else 0.44f
-        )
+    GameTableBackground(
+        theme = GameSurfaceTheme.CASINO_FELT_BURGUNDY,
+        respectTableThemeOverride = true
+    ) {
+        if (isMatchFinished) {
+            GameAtmosphereOverlay(
+                atmosphere = GameTableAtmosphere.VICTORY_GOLD,
+                overlayAlpha = 0.56f
+            )
+        }
         ConfettiCannonOverlay(
             active = isMatchFinished && animationsEnabled,
             modifier = Modifier.zIndex(20f)
@@ -2049,9 +2083,11 @@ private fun UnoCardFlightOverlay(
     ) {
         val wPx = constraints.maxWidth.toFloat()
         val hPx = constraints.maxHeight.toFloat()
-        val curX = flight.startNorm.x * wPx + (flight.endNorm.x - flight.startNorm.x) * wPx * t
-        val curY = flight.startNorm.y * hPx + (flight.endNorm.y - flight.startNorm.y) * hPx * t -
-            (kotlin.math.sin(t * kotlin.math.PI).toFloat() * hPx * 0.05f)
+        val eased = 1f - (1f - t) * (1f - t)
+        val curX = flight.startNorm.x * wPx + (flight.endNorm.x - flight.startNorm.x) * wPx * eased
+        val curY = flight.startNorm.y * hPx + (flight.endNorm.y - flight.startNorm.y) * hPx * eased -
+            (kotlin.math.sin(eased * kotlin.math.PI).toFloat() * hPx * 0.09f)
+        val landTiltDeg = ((flight.card.color.ordinal * 5 + flight.card.value.ordinal * 3) % 15 - 7).toFloat()
         Box(
             modifier = Modifier
                 .offset {
@@ -2061,19 +2097,34 @@ private fun UnoCardFlightOverlay(
                     )
                 }
                 .graphicsLayer {
-                    val rot = (1f - t) * 14f
-                    rotationZ = rot
-                    val scale = 0.85f + 0.15f * t
+                    rotationZ = landTiltDeg + (1f - eased) * 14f
+                    val scale = 0.86f + 0.14f * eased
                     scaleX = scale
                     scaleY = scale
+                    shadowElevation = 11f * density
                 }
         ) {
-            MattelUnoCardFace(
-                card = flight.card,
-                cardWidth = cardWidth,
-                cardHeight = cardHeight,
-                isDarkFlipSide = isDarkFlipSide
-            )
+            if (flight.isFaceDown) {
+                Box(
+                    modifier = Modifier.graphicsLayer {
+                        rotationY = kotlin.math.sin(t * kotlin.math.PI).toFloat() * 38f
+                        cameraDistance = 12f * density
+                    }
+                ) {
+                    ClassicUnoMiniBackCard(
+                        cardWidth = cardWidth,
+                        cardHeight = cardHeight,
+                        isDarkFlipSide = isDarkFlipSide
+                    )
+                }
+            } else {
+                MattelUnoCardFace(
+                    card = flight.card,
+                    cardWidth = cardWidth,
+                    cardHeight = cardHeight,
+                    isDarkFlipSide = isDarkFlipSide
+                )
+            }
         }
     }
 }

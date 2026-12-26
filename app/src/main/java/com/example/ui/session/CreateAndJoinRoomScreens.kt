@@ -64,6 +64,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.font.FontWeight
@@ -84,6 +85,9 @@ import com.example.transport.relay.RelayEndpointConfig
 import com.example.transport.relay.RelayProtocolCodec
 import com.example.ui.components.PlayerAvatarPickerCard
 import com.example.ui.components.RoomInviteQrPayload
+import com.example.ui.motion.BeveledGameButton
+import com.example.ui.theme.GameSurfaceTheme
+import com.example.ui.theme.GameTableBackground
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -116,21 +120,29 @@ fun CreateRoomScreen(
         }
     }
 
+    GameTableBackground(
+        theme = GameSurfaceTheme.ROYAL_PARLOR,
+        modifier = modifier.fillMaxSize()
+    ) {
     Scaffold(
-        modifier = modifier
+        modifier = Modifier
             .fillMaxSize()
             .testTag("create_room_screen"),
-        containerColor = MaterialTheme.colorScheme.background,
+        containerColor = Color.Transparent,
         contentWindowInsets = WindowInsets.safeDrawing,
         topBar = {
             TopAppBar(
                 colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.background
+                    containerColor = Color.Transparent,
+                    titleContentColor = Color(0xFFFFEFC8),
+                    navigationIconContentColor = Color(0xFFFFF8E8)
                 ),
                 title = {
                     Text(
                         text = if (isOnlineMode) "ساخت اتاق آنلاین" else "ساخت اتاق آفلاین",
                         style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.Black,
+                        color = Color(0xFFFFEFC8),
                         modifier = Modifier.testTag("create_room_title")
                     )
                 },
@@ -442,27 +454,17 @@ fun CreateRoomScreen(
                             )
                         }
                     } else {
-                        Button(
+                        BeveledGameButton(
+                            text = if (uiState.isBusy) "در حال ساخت اتاق..." else "ساخت و شروع اتاق آفلاین",
                             onClick = onCreateRoomClick,
                             enabled = !uiState.isBusy,
+                            icon = Icons.Filled.Add,
+                            topColor = Color(0xFF0E9F7D),
+                            bottomLipColor = Color(0xFF065F46),
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .heightIn(min = 54.dp)
                                 .testTag("confirm_create_room_button")
-                        ) {
-                            if (uiState.isBusy) {
-                                CircularProgressIndicator(
-                                    modifier = Modifier.size(20.dp),
-                                    strokeWidth = 2.dp,
-                                    color = MaterialTheme.colorScheme.onPrimary
-                                )
-                                Spacer(modifier = Modifier.width(10.dp))
-                            }
-                            Text(
-                                text = "ساخت و شروع اتاق آفلاین",
-                                style = MaterialTheme.typography.titleMedium
-                            )
-                        }
+                        )
                     }
                 }
 
@@ -471,6 +473,7 @@ fun CreateRoomScreen(
                 }
             }
         }
+    }
     }
 }
 
@@ -573,21 +576,29 @@ fun JoinRoomScreen(
 
     val discoveredRooms = uiState.liveSnapshot?.discoveredRooms.orEmpty()
 
+    GameTableBackground(
+        theme = GameSurfaceTheme.ROYAL_PARLOR,
+        modifier = modifier.fillMaxSize()
+    ) {
     Scaffold(
-        modifier = modifier
+        modifier = Modifier
             .fillMaxSize()
             .testTag("join_room_screen"),
-        containerColor = MaterialTheme.colorScheme.background,
+        containerColor = Color.Transparent,
         contentWindowInsets = WindowInsets.safeDrawing,
         topBar = {
             TopAppBar(
                 colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.background
+                    containerColor = Color.Transparent,
+                    titleContentColor = Color(0xFFFFEFC8),
+                    navigationIconContentColor = Color(0xFFFFF8E8)
                 ),
                 title = {
                     Text(
                         text = if (isOnlineMode) "پیوستن به اتاق آنلاین" else "پیوستن به اتاق آفلاین",
                         style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.Black,
+                        color = Color(0xFFFFEFC8),
                         modifier = Modifier.testTag("join_room_title")
                     )
                 },
@@ -943,6 +954,7 @@ fun JoinRoomScreen(
                 }
             }
         }
+    }
     }
 }
 

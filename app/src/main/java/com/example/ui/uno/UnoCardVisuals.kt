@@ -28,7 +28,18 @@ import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Gavel
 import androidx.compose.material.icons.filled.Layers
 import androidx.compose.material.icons.filled.SwapHoriz
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.layout.size
 import androidx.compose.material3.AlertDialog
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
+import com.example.ui.motion.GamePacingConfig
+import com.example.ui.theme.SaffronGoldLight
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CardDefaults
@@ -774,16 +785,97 @@ internal fun UnoWildColorPickerDialog(
     onSelectColor: (UnoCardColor) -> Unit,
     onDismiss: () -> Unit
 ) {
+    val wheelSpin = remember { Animatable(0f) }
+    LaunchedEffect(Unit) {
+        if (GamePacingConfig.instantForTests) {
+            wheelSpin.snapTo(360f)
+        } else {
+            wheelSpin.snapTo(0f)
+            wheelSpin.animateTo(
+                targetValue = 360f,
+                animationSpec = tween(durationMillis = 720, easing = FastOutSlowInEasing)
+            )
+        }
+    }
+
     AlertDialog(
         onDismissRequest = onDismiss,
+        containerColor = Color(0xF7240D1A),
+        titleContentColor = Color(0xFFFFEFC8),
+        textContentColor = Color(0xFFF3E7ED),
+        shape = RoundedCornerShape(24.dp),
         modifier = Modifier.testTag("uno_wild_color_dialog"),
-        title = { Text(title, style = MaterialTheme.typography.titleMedium) },
+        title = {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Black,
+                color = Color(0xFFFFEFC8)
+            )
+        },
         text = {
             Column(
-                modifier = Modifier.verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState()),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                Text(subtitle, style = MaterialTheme.typography.bodySmall)
+                Text(subtitle, style = MaterialTheme.typography.bodySmall, color = Color(0xFFE5D2DC))
+                // Vivid spinning 4-color casino wheel emblem
+                val wheelColors = colors.map { unoColorStyle(it).fill }
+                Box(
+                    modifier = Modifier.size(112.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Canvas(
+                        modifier = Modifier
+                            .size(112.dp)
+                            .graphicsLayer { rotationZ = wheelSpin.value }
+                    ) {
+                        val sweep = 360f / wheelColors.size.coerceAtLeast(1)
+                        val pad = 6.dp.toPx()
+                        val arcSize = Size(size.width - pad * 2f, size.height - pad * 2f)
+                        val arcTopLeft = Offset(pad, pad)
+                        wheelColors.forEachIndexed { idx, fill ->
+                            drawArc(
+                                color = fill,
+                                startAngle = idx * sweep - 90f,
+                                sweepAngle = sweep,
+                                useCenter = true,
+                                topLeft = arcTopLeft,
+                                size = arcSize
+                            )
+                            drawArc(
+                                color = Color.White.copy(alpha = 0.72f),
+                                startAngle = idx * sweep - 90f,
+                                sweepAngle = sweep,
+                                useCenter = true,
+                                topLeft = arcTopLeft,
+                                size = arcSize,
+                                style = Stroke(width = 2.dp.toPx())
+                            )
+                        }
+                        drawCircle(
+                            color = SaffronGoldLight,
+                            radius = size.minDimension * 0.5f - 3.dp.toPx(),
+                            style = Stroke(width = 3.dp.toPx())
+                        )
+                        drawCircle(
+                            color = Color(0xFF1F0A16),
+                            radius = size.minDimension * 0.16f
+                        )
+                        drawCircle(
+                            color = SaffronGoldLight,
+                            radius = size.minDimension * 0.16f,
+                            style = Stroke(width = 2.dp.toPx())
+                        )
+                    }
+                    Text(
+                        text = "🎨",
+                        fontSize = 18.sp
+                    )
+                }
                 UnoColorGridSelector(
                     testTagPrefix = "uno_wild_color",
                     colors = colors,
@@ -797,7 +889,7 @@ internal fun UnoWildColorPickerDialog(
                 onClick = onDismiss,
                 modifier = Modifier.heightIn(min = 48.dp)
             ) {
-                Text("انصراف")
+                Text("انصراف", color = SaffronGoldLight)
             }
         }
     )

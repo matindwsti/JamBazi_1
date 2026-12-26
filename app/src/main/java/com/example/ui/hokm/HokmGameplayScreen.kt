@@ -5,6 +5,7 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -56,6 +57,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.PointerEventPass
@@ -113,9 +115,14 @@ import com.example.ui.feedback.JamBaziSoundEffect
 import com.example.ui.feedback.LocalJamBaziFeedback
 import com.example.ui.feedback.rememberTabletopHaptics
 import com.example.ui.motion.FloatingDeltaPopup
+import com.example.ui.motion.FloatingDeltaPopup
 import com.example.ui.motion.GamePacingConfig
 import com.example.ui.motion.GameSfxCue
 import com.example.ui.motion.GameSfxSynthesizer
+import com.example.ui.theme.GameSurfaceTheme
+import com.example.ui.theme.GameTableBackground
+import com.example.ui.theme.SaffronGoldLight
+import com.example.ui.theme.TurnAnnouncementRibbon
 import com.example.ui.session.ErrorMessageCard
 import com.example.ui.session.LocalInGameUtilityHudActions
 import com.example.ui.session.LocalSessionChatAction
@@ -181,7 +188,10 @@ fun HokmDealingPendingScreen(
     var showLeaveDialog by remember { mutableStateOf(false) }
     BackHandler { showLeaveDialog = true }
 
-    GameBackdropScaffold(gameId = "hokm") {
+    GameTableBackground(
+        theme = GameSurfaceTheme.CASINO_FELT_GREEN,
+        respectTableThemeOverride = true
+    ) {
         Scaffold(
             modifier = modifier
                 .fillMaxSize()
@@ -484,11 +494,10 @@ fun HokmGameplayScreen(
         }
     }
 
-    GameBackdropScaffold(gameId = "hokm") {
-        GameAtmosphereOverlay(
-            atmosphere = GameTableAtmosphere.ROYAL_BURGUNDY,
-            overlayAlpha = 0.22f
-        )
+    GameTableBackground(
+        theme = GameSurfaceTheme.CASINO_FELT_GREEN,
+        respectTableThemeOverride = true
+    ) {
         BoxWithConstraints(
             modifier = modifier
                 .fillMaxSize()
@@ -1051,6 +1060,47 @@ fun HokmGameplayScreen(
                 }
             }
 
+            // انیمیشن روبان نوبت / انتخاب حکم + شمارنده امتیاز دور برنده
+            val turnRibbonKey = when {
+                hokmState.trumpSuit != null && hokmState.completedTricksCount == 0 && hokmState.currentTrick.isEmpty() ->
+                    "trump:${hokmState.handIndex}:${hokmState.trumpSuit}"
+                isMyTurn && hokmState.phase == HokmPhase.PLAYING ->
+                    "turn:${hokmState.handIndex}:${hokmState.turnCounter}"
+                else -> null
+            }
+            val turnRibbonText = when {
+                hokmState.trumpSuit != null && hokmState.completedTricksCount == 0 && hokmState.currentTrick.isEmpty() ->
+                    "حکم: ${hokmState.trumpSuit.titleFa} ${hokmState.trumpSuit.symbol}\uFE0E"
+                isMyTurn -> "نوبت شما!"
+                else -> ""
+            }
+            TurnAnnouncementRibbon(
+                text = turnRibbonText,
+                triggerKey = turnRibbonKey,
+                accentColor = SaffronGoldLight,
+                backgroundColor = Color(0xE80A291F),
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .padding(top = if (isCompactViewport) 62.dp else 78.dp)
+                    .zIndex(24f)
+            )
+            val sweepForPopup = activeTrickAnim as? HokmTrickAnimState.CompletedTrickSweep
+            if (sweepForPopup != null) {
+                val wonByMe = sweepForPopup.completedTrick.winnerPlayerId == localId ||
+                    (hokmState.isTeamMode &&
+                        hokmState.teamAssignmentsByPlayer[sweepForPopup.completedTrick.winnerPlayerId] ==
+                        hokmState.teamAssignmentsByPlayer[localId])
+                FloatingDeltaPopup(
+                    text = if (wonByMe) "+۱ دست 🏆" else "دست حریف",
+                    trigger = "hokm_trick_${sweepForPopup.id}",
+                    positive = wonByMe,
+                    modifier = Modifier
+                        .align(Alignment.Center)
+                        .padding(bottom = 110.dp)
+                        .zIndex(25f)
+                )
+            }
+
             TabletopEmoteOverlayLayer(
                 localPlayerId = localId,
                 seatOrder = hokmState.seatOrder,
@@ -1150,29 +1200,78 @@ private fun HokmTrumpSuitPill(
     suit: PlayingSuit,
     compact: Boolean
 ) {
-    val suitColor = if (suit.isRed) Color(0xFFFF7B72) else Color.White
-    Surface(
-        shape = RoundedCornerShape(50),
-        color = Color(0xE6081A14),
-        border = BorderStroke(1.4.dp, SaffronGold.copy(alpha = 0.92f)),
-        shadowElevation = 4.dp,
+    // 3D beveled Trump Suit Medallion
+    val suitColor = if (suit.isRed) Color(0xFFFF6B6B) else Color(0xFFF8FAFC)
+    val coreBg = if (suit.isRed) Color(0xFF4F131E) else Color(0xFF0E261E)
+    Box(
         modifier = Modifier
             .semantics(mergeDescendants = true) {}
             .testTag("hokm_trump_badge")
     ) {
-        Text(
-            text = "حکم: ${suit.symbol}\uFE0E ${suit.titleFa}",
-            style = MaterialTheme.typography.labelSmall.copy(
-                fontSize = if (compact) 10.sp else 12.sp
-            ),
-            fontWeight = FontWeight.ExtraBold,
-            color = suitColor,
-            maxLines = 1,
-            modifier = Modifier.padding(
-                horizontal = if (compact) 11.dp else 15.dp,
-                vertical = if (compact) 4.dp else 5.dp
+        Surface(
+            shape = RoundedCornerShape(50),
+            color = Color(0xFF8C5B12),
+            modifier = Modifier.padding(top = 3.dp)
+        ) {
+            Text(
+                text = "حکم: ${suit.symbol}\uFE0E ${suit.titleFa}",
+                style = MaterialTheme.typography.labelSmall.copy(
+                    fontSize = if (compact) 10.sp else 12.sp
+                ),
+                fontWeight = FontWeight.Black,
+                color = Color.Transparent,
+                maxLines = 1,
+                modifier = Modifier.padding(
+                    horizontal = if (compact) 12.dp else 16.dp,
+                    vertical = if (compact) 4.dp else 5.dp
+                )
             )
-        )
+        }
+        Surface(
+            shape = RoundedCornerShape(50),
+            color = coreBg,
+            border = BorderStroke(
+                width = 1.8.dp,
+                brush = Brush.verticalGradient(
+                    colors = listOf(Color(0xFFFFE599), SaffronGold, Color(0xFFB37412))
+                )
+            ),
+            shadowElevation = 6.dp
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(5.dp),
+                modifier = Modifier
+                    .background(
+                        Brush.verticalGradient(
+                            colors = listOf(Color.White.copy(alpha = 0.16f), Color.Transparent)
+                        )
+                    )
+                    .padding(
+                        horizontal = if (compact) 11.dp else 15.dp,
+                        vertical = if (compact) 4.dp else 5.dp
+                    )
+            ) {
+                Text(
+                    text = suit.symbol + "\uFE0E",
+                    style = MaterialTheme.typography.labelMedium.copy(
+                        fontSize = if (compact) 12.sp else 14.sp
+                    ),
+                    fontWeight = FontWeight.Black,
+                    color = suitColor,
+                    maxLines = 1
+                )
+                Text(
+                    text = "حکم: ${suit.symbol}\uFE0E ${suit.titleFa}",
+                    style = MaterialTheme.typography.labelSmall.copy(
+                        fontSize = if (compact) 10.sp else 12.sp
+                    ),
+                    fontWeight = FontWeight.Black,
+                    color = Color(0xFFFFF4D6),
+                    maxLines = 1
+                )
+            }
+        }
     }
 }
 
@@ -1187,12 +1286,13 @@ private fun HokmCornerScorePill(
     modifier: Modifier = Modifier
 ) {
     Surface(
-        shape = RoundedCornerShape(8.dp),
-        color = Color(0xA6070B14),
+        shape = RoundedCornerShape(12.dp),
+        color = if (isMySide) Color(0xE00B2A22) else Color(0xDE1E1320),
         border = BorderStroke(
-            width = 0.8.dp,
-            color = if (isMySide) SaffronGold.copy(alpha = 0.7f) else Color(0x4DFFFFFF)
+            width = 1.2.dp,
+            color = if (isMySide) SaffronGoldLight.copy(alpha = 0.82f) else Color(0x66F3C669)
         ),
+        shadowElevation = 4.dp,
         modifier = modifier.semantics(mergeDescendants = true) {}
     ) {
         Column(
@@ -1536,17 +1636,19 @@ private fun HokmTrickCenterArena(
                 val pos = when {
                     isFlyInCard -> {
                         val eased = 1f - (1f - animProgress) * (1f - animProgress)
+                        val arcLift = kotlin.math.sin(eased * kotlin.math.PI).toFloat() * hPx * 0.10f
                         Offset(
                             x = origin.x + (restPos.x - origin.x) * eased,
-                            y = origin.y + (restPos.y - origin.y) * eased
+                            y = origin.y + (restPos.y - origin.y) * eased - arcLift
                         )
                     }
                     sweepState != null && isLastCardInSweep && animProgress < sweepFlyInEnd -> {
                         val t = (animProgress / sweepFlyInEnd).coerceIn(0f, 1f)
                         val eased = 1f - (1f - t) * (1f - t)
+                        val arcLift = kotlin.math.sin(eased * kotlin.math.PI).toFloat() * hPx * 0.08f
                         Offset(
                             x = origin.x + (restPos.x - origin.x) * eased,
-                            y = origin.y + (restPos.y - origin.y) * eased
+                            y = origin.y + (restPos.y - origin.y) * eased - arcLift
                         )
                     }
                     sweepState != null && sweepDest != null && animProgress > sweepStart -> {
@@ -1556,6 +1658,16 @@ private fun HokmTrickCenterArena(
                         )
                     }
                     else -> restPos
+                }
+
+                // Natural landing tilt (-7°..+7°) deterministically seeded per played card
+                val restTiltDeg = ((played.card.suit.ordinal * 5 + played.card.rank.ordinal * 3 + idx * 7) % 15 - 7).toFloat()
+                val liveTiltDeg = when {
+                    isFlyInCard -> restTiltDeg + (1f - animProgress) * 14f
+                    sweepState != null && isLastCardInSweep && animProgress < sweepFlyInEnd ->
+                        restTiltDeg + (1f - (animProgress / sweepFlyInEnd).coerceIn(0f, 1f)) * 12f
+                    sweepState != null && animProgress > sweepStart -> restTiltDeg * (1f - sweepT)
+                    else -> restTiltDeg
                 }
 
                 val isWinningHighlight = sweepState != null &&
@@ -1582,7 +1694,11 @@ private fun HokmTrickCenterArena(
                             IntOffset((pos.x - halfW).roundToInt(), (pos.y - halfH).roundToInt())
                         }
                         .zIndex(idx.toFloat() + if (isWinningHighlight) 10f else 0f)
-                        .graphicsLayer { alpha = cardAlpha }
+                        .graphicsLayer {
+                            alpha = cardAlpha
+                            rotationZ = liveTiltDeg
+                            shadowElevation = (if (isFlyInCard || isWinningHighlight) 12f else 5f) * density.density
+                        }
                         .testTag("hokm_trick_card_${played.playerId.value}")
                 )
             }

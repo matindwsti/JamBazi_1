@@ -122,9 +122,14 @@ import com.example.ui.feedback.JamBaziSoundEffect
 import com.example.ui.feedback.LocalJamBaziFeedback
 import com.example.ui.feedback.rememberTabletopHaptics
 import com.example.ui.motion.FloatingDeltaPopup
+import com.example.ui.motion.Card3DFlip
 import com.example.ui.motion.GamePacingConfig
 import com.example.ui.motion.GameSfxCue
 import com.example.ui.motion.GameSfxSynthesizer
+import com.example.ui.theme.GameSurfaceTheme
+import com.example.ui.theme.GameTableBackground
+import com.example.ui.theme.SaffronGoldLight
+import com.example.ui.theme.TurnAnnouncementRibbon
 import com.example.ui.session.ErrorMessageCard
 import com.example.ui.session.LocalInGameUtilityHudActions
 import com.example.ui.session.LocalSessionChatAction
@@ -163,7 +168,10 @@ fun HaftKhabisDealingPendingScreen(
     var showLeaveDialog by remember { mutableStateOf(false) }
     BackHandler { showLeaveDialog = true }
 
-    GameBackdropScaffold(gameId = "haft_khabis") {
+    GameTableBackground(
+        theme = GameSurfaceTheme.CASINO_FELT_GREEN,
+        respectTableThemeOverride = true
+    ) {
         Scaffold(
             modifier = modifier
                 .fillMaxSize()
@@ -516,13 +524,10 @@ fun HaftKhabisGameplayScreen(
         }
     }
 
-    GameBackdropScaffold(
-        gameId = "haft_khabis"
+    GameTableBackground(
+        theme = GameSurfaceTheme.CASINO_FELT_GREEN,
+        respectTableThemeOverride = true
     ) {
-        GameAtmosphereOverlay(
-            atmosphere = GameTableAtmosphere.ROYAL_BURGUNDY,
-            overlayAlpha = 0.22f
-        )
         // چیدمان قفل‌شده تمام‌صفحه بدون اسکرول عمودی برای تمام بازی‌های ۲ تا ۸+ نفره
         BoxWithConstraints(
             modifier = modifier
@@ -1464,6 +1469,18 @@ fun HaftKhabisGameplayScreen(
                 centerCardHeight = centerCardHeight
             )
 
+            TurnAnnouncementRibbon(
+                text = "نوبت شما!",
+                triggerKey = if (isMyTurn && hkState.phase == HaftKhabisPhase.PLAYING) {
+                    "hk_turn:${hkState.roundIndex}:${hkState.turnCounter}"
+                } else null,
+                accentColor = SaffronGoldLight,
+                backgroundColor = Color(0xE80A291F),
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .padding(top = if (isCompactViewport) 58.dp else 72.dp)
+                    .zIndex(24f)
+            )
             RadialBurstEffectOverlay(
                 triggerKey = evilTriggerKey,
                 colors = listOf(HaftKhabisPenaltyRed, SaffronGold, PlayingCardIvoryFace)
@@ -1569,9 +1586,10 @@ private fun HaftKhabisCardFlightOverlay(
                 val endNorm = Offset(0.57f, 0.43f)
                 val origin = Offset(wPx * startNorm.x, hPx * startNorm.y)
                 val target = Offset(wPx * endNorm.x, hPx * endNorm.y)
+                val landTiltDeg = ((event.card.suit.ordinal * 5 + event.card.rank.ordinal * 3) % 15 - 7).toFloat()
                 val pos = Offset(
                     x = origin.x + (target.x - origin.x) * eased,
-                    y = origin.y + (target.y - origin.y) * eased - kotlin.math.sin(eased * kotlin.math.PI).toFloat() * hPx * 0.04f
+                    y = origin.y + (target.y - origin.y) * eased - kotlin.math.sin(eased * kotlin.math.PI).toFloat() * hPx * 0.09f
                 )
                 StandardPlayingCardFace(
                     card = event.card,
@@ -1580,7 +1598,10 @@ private fun HaftKhabisCardFlightOverlay(
                     isPlayable = true,
                     modifier = Modifier
                         .absoluteOffset { IntOffset((pos.x - halfW).roundToInt(), (pos.y - halfH).roundToInt()) }
-                        .graphicsLayer { rotationZ = (1f - eased) * 11f }
+                        .graphicsLayer {
+                            rotationZ = landTiltDeg + (1f - eased) * 14f
+                            shadowElevation = 11f * density.density
+                        }
                 )
             }
             is HaftKhabisFlightEvent.DrawFromDeck -> {
@@ -1595,18 +1616,60 @@ private fun HaftKhabisCardFlightOverlay(
                         val itemEased = 1f - (1f - itemT) * (1f - itemT)
                         val pos = Offset(
                             x = origin.x + (target.x - origin.x) * itemEased,
-                            y = origin.y + (target.y - origin.y) * itemEased
+                            y = origin.y + (target.y - origin.y) * itemEased - kotlin.math.sin(itemEased * kotlin.math.PI).toFloat() * hPx * 0.06f
                         )
-                        StandardPlayingCardBack(
-                            cardWidth = centerCardWidth * 0.78f,
-                            cardHeight = centerCardHeight * 0.78f,
-                            backStyle = backStyle,
-                            modifier = Modifier
-                                .absoluteOffset {
-                                    IntOffset((pos.x - halfW * 0.78f).roundToInt(), (pos.y - halfH * 0.78f).roundToInt())
-                                }
-                                .graphicsLayer { rotationZ = (itemEased - 0.5f) * 14f }
-                        )
+                        val flipW = centerCardWidth * 0.78f
+                        val flipH = centerCardHeight * 0.78f
+                        val isLocalDraw = event.receiverId == localId
+                        if (isLocalDraw && i == 0) {
+                            Card3DFlip(
+                                isFaceUp = itemT > 0.55f,
+                                flipDurationMs = 260,
+                                backContent = {
+                                    StandardPlayingCardBack(
+                                        cardWidth = flipW,
+                                        cardHeight = flipH,
+                                        backStyle = backStyle
+                                    )
+                                },
+                                frontContent = {
+                                    Surface(
+                                        shape = RoundedCornerShape(8.dp),
+                                        color = PlayingCardIvoryFace,
+                                        border = BorderStroke(1.2.dp, SaffronGoldLight),
+                                        shadowElevation = 6.dp,
+                                        modifier = Modifier.size(width = flipW, height = flipH)
+                                    ) {
+                                        Box(contentAlignment = Alignment.Center) {
+                                            Text(
+                                                text = "🂠",
+                                                fontSize = 24.sp,
+                                                color = Color(0xFF1B2A4A)
+                                            )
+                                        }
+                                    }
+                                },
+                                modifier = Modifier
+                                    .absoluteOffset {
+                                        IntOffset((pos.x - halfW * 0.78f).roundToInt(), (pos.y - halfH * 0.78f).roundToInt())
+                                    }
+                                    .graphicsLayer { rotationZ = (itemEased - 0.5f) * 12f }
+                            )
+                        } else {
+                            StandardPlayingCardBack(
+                                cardWidth = flipW,
+                                cardHeight = flipH,
+                                backStyle = backStyle,
+                                modifier = Modifier
+                                    .absoluteOffset {
+                                        IntOffset((pos.x - halfW * 0.78f).roundToInt(), (pos.y - halfH * 0.78f).roundToInt())
+                                    }
+                                    .graphicsLayer {
+                                        rotationZ = (itemEased - 0.5f) * 14f
+                                        shadowElevation = 8f * density.density
+                                    }
+                            )
+                        }
                     }
                 }
             }

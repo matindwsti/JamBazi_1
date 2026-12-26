@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
@@ -70,6 +71,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
@@ -102,6 +104,9 @@ import com.example.game.uno.UnoConstants
 import com.example.game.yogi.YogiConstants
 import com.example.ui.components.GameQuickGuideSheet
 import com.example.ui.components.SavePartyRosterDialog
+import com.example.ui.motion.BeveledGameButton
+import com.example.ui.theme.SaffronGold
+import com.example.ui.theme.SaffronGoldLight
 
 /**
  * نحوه اجرا و نمایش صفحه روی یک گوشی مشترک در حالت آفلاین.
@@ -276,19 +281,33 @@ fun PassAndPlayGamePickerDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
+        containerColor = Color(0xF7122530),
+        titleContentColor = Color(0xFFFFEFC8),
+        textContentColor = Color(0xFFE7EFF2),
+        shape = RoundedCornerShape(24.dp),
         modifier = Modifier.testTag("pass_and_play_picker_dialog"),
         icon = {
-            Icon(
-                imageVector = Icons.Filled.PhoneAndroid,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.primary
-            )
+            Box(
+                modifier = Modifier
+                    .size(46.dp)
+                    .clip(CircleShape)
+                    .background(Color(0x387C3AED)),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = Icons.Filled.PhoneAndroid,
+                    contentDescription = null,
+                    tint = Color(0xFFC4B5FD),
+                    modifier = Modifier.size(26.dp)
+                )
+            }
         },
         title = {
             Text(
                 text = "بازی روی یک گوشی",
                 style = MaterialTheme.typography.titleLarge,
-                fontWeight = FontWeight.Bold
+                fontWeight = FontWeight.Black,
+                color = Color(0xFFFFEFC8)
             )
         },
         text = {
@@ -303,7 +322,7 @@ fun PassAndPlayGamePickerDialog(
                 Text(
                     text = "بدون نیاز به وای‌فای یا هات‌اسپات، با دوستان دور یک گوشی بازی کنید.",
                     style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    color = Color(0xFFCDE0D8)
                 )
 
                 if (tabletopOptions.isNotEmpty()) {
@@ -362,14 +381,14 @@ private fun PassAndPlaySectionHeader(
         Icon(
             imageVector = icon,
             contentDescription = null,
-            tint = MaterialTheme.colorScheme.primary,
+            tint = SaffronGoldLight,
             modifier = Modifier.size(16.dp)
         )
         Text(
             text = title,
             style = MaterialTheme.typography.labelLarge,
-            fontWeight = FontWeight.Bold,
-            color = MaterialTheme.colorScheme.primary
+            fontWeight = FontWeight.ExtraBold,
+            color = SaffronGoldLight
         )
     }
 }
@@ -386,10 +405,11 @@ private fun PassAndPlayGamePickerItem(
             .fillMaxWidth()
             .heightIn(min = 66.dp)
             .testTag("pass_and_play_picker_item_${option.gameId}"),
-        shape = MaterialTheme.shapes.medium,
-        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
-        contentColor = MaterialTheme.colorScheme.onSurface,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+        shape = RoundedCornerShape(16.dp),
+        color = Color(0xE01A313D),
+        contentColor = Color(0xFFFFF8EE),
+        border = BorderStroke(1.dp, SaffronGoldLight.copy(alpha = 0.36f)),
+        shadowElevation = 3.dp
     ) {
         Row(
             modifier = Modifier
@@ -454,7 +474,7 @@ private fun PassAndPlayGamePickerItem(
                 Text(
                     text = option.descriptionFa,
                     style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = Color(0xFFCDE0D8),
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis
                 )
@@ -463,7 +483,7 @@ private fun PassAndPlayGamePickerItem(
             Icon(
                 imageVector = Icons.AutoMirrored.Filled.ArrowForward,
                 contentDescription = null,
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                tint = SaffronGoldLight,
                 modifier = Modifier.size(18.dp)
             )
         }
@@ -1167,7 +1187,11 @@ fun PassAndPlaySetupSheet(
                     Text("تغییر بازی")
                 }
                 if (onStartPassAndPlayMatch != null) {
-                    Button(
+                    BeveledGameButton(
+                        text = "شروع بازی!",
+                        icon = Icons.Filled.PlayArrow,
+                        topColor = Color(0xFF10B981),
+                        bottomLipColor = Color(0xFF047857),
                         onClick = {
                             val sanitizedNames = (0 until playerCount).map { idx ->
                                 playerNames[idx].trim().ifEmpty {
@@ -1226,17 +1250,8 @@ fun PassAndPlaySetupSheet(
                         },
                         modifier = Modifier
                             .weight(1f)
-                            .heightIn(min = 48.dp)
                             .testTag("pass_and_play_setup_start_button")
-                    ) {
-                        Icon(
-                            imageVector = Icons.Filled.PlayArrow,
-                            contentDescription = null,
-                            modifier = Modifier.size(18.dp)
-                        )
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text("شروع دورهمی")
-                    }
+                    )
                 } else {
                     Button(
                         onClick = onDismiss,
