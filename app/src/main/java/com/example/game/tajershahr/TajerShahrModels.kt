@@ -159,7 +159,7 @@ data class TajerRulesConfig(
     fun validate(playerCount: Int = TajerShahrConstants.MIN_PLAYERS): ConfigValidationResult {
         val errors = mutableListOf<String>()
         if (playerCount !in TajerShahrConstants.MIN_PLAYERS..TajerShahrConstants.MAX_PLAYERS) {
-            errors += "بازی «تاجرشهر» برای ${PersianDigits.format(TajerShahrConstants.MIN_PLAYERS)} تا ${PersianDigits.format(TajerShahrConstants.MAX_PLAYERS)} بازیکن طراحی شده است."
+            errors += "بازی «مونوپولی» برای ${PersianDigits.format(TajerShahrConstants.MIN_PLAYERS)} تا ${PersianDigits.format(TajerShahrConstants.MAX_PLAYERS)} بازیکن طراحی شده است."
         }
         if (startingCash !in TajerShahrConstants.MIN_STARTING_CASH..TajerShahrConstants.MAX_STARTING_CASH) {
             errors += "سرمایه اولیه باید بین ۵۰۰ تا ۵٬۰۰۰ سکه باشد."

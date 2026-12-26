@@ -34,7 +34,7 @@ class TajerShahrGamePlugin(
         contractVersion = GameConstants.CORE_PLUGIN_CONTRACT_VERSION,
         configSchemaVersion = 1,
         stateSchemaVersion = 1,
-        titleFa = "تاجرشهر",
+        titleFa = "مونوپولی",
         shortDescriptionFa = "بازی صفحه‌ای اقتصادی و دورهمی ۲ تا ۶ نفره با ۲۴ خانه و ۱۶ شهر اصیل ایران، ساخت خانه و کاروانسرا، کارت‌های شانس و خزانه بازار، رهن و مدیریت سرمایه.",
         category = GameCategory.STRATEGY,
         cardImageRes = cardImageRes,
@@ -115,7 +115,7 @@ class TajerShahrGamePlugin(
     )
 
     override val descriptor: GamePluginDescriptor = metadata.toPluginDescriptor(
-        titleEn = "TajerShahr",
+        titleEn = "Monopoly",
         descriptionEn = "2-6 player Iranian Monopoly-style board game with 24 symmetric tiles, 16 Iranian cities, Chance/Treasury decks, even building, mortgages, JBTS binary codec, and 3-tier deterministic bot.",
         commandSchemaVersion = TajerShahrCommandCodec.schemaVersion,
         requiresPrivateSealing = false
@@ -132,7 +132,7 @@ class TajerShahrGamePlugin(
         playerCount: Int
     ): ConfigValidationResult {
         val parsed = TajerRulesConfig.fromRawConfigMap(config).getOrElse {
-            return ConfigValidationResult.Invalid(listOf("تنظیمات بازی «تاجرشهر» قالب معتبر ندارند."))
+            return ConfigValidationResult.Invalid(listOf("تنظیمات بازی «مونوپولی» قالب معتبر ندارند."))
         }
         return parsed.validate(playerCount)
     }

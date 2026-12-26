@@ -348,7 +348,7 @@ class PassAndPlaySessionController {
             }
             TajerShahrConstants.GAME_ID -> {
                 require(cleanNames.size in TajerShahrConstants.MIN_PLAYERS..TajerShahrConstants.MAX_PLAYERS) {
-                    "بازی «تاجرشهر» برای ۲ تا ۶ بازیکن مجاز است."
+                    "بازی «مونوپولی» برای ۲ تا ۶ بازیکن مجاز است."
                 }
                 tajerShahrRunner = PassAndPlayTajerShahrRunner(
                     participantsList = snapshotsList,
@@ -541,7 +541,7 @@ class PassAndPlaySessionController {
         clearState()
         val cleanNames = sanitizePassAndPlayPlayerNames(playerNames)
         require(cleanNames.size in TajerShahrConstants.MIN_PLAYERS..TajerShahrConstants.MAX_PLAYERS) {
-            "بازی «تاجرشهر» برای ۲ تا ۶ بازیکن مجاز است."
+            "بازی «مونوپولی» برای ۲ تا ۶ بازیکن مجاز است."
         }
         activeGameId = TajerShahrConstants.GAME_ID
         currentSeed = seed

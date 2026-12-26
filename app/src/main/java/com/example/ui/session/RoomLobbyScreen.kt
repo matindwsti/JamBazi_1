@@ -744,7 +744,7 @@ fun RoomLobbyScreen(
                                 Column(modifier = Modifier.weight(1f)) {
                                     Text(
                                         text = "بازی انتخاب‌شده: ${selectedGameMeta?.titleFa ?: when {
-                                            isTajerShahr -> "تاجرشهر"
+                                            isTajerShahr -> "مونوپولی"
                                             isSherYadetNare -> "شعر یادت نره"
                                             isSnakesAndLadders -> "مار و پله"
                                             isMensch -> "منچ"

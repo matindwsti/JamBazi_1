@@ -1530,9 +1530,9 @@ internal class SessionGameCommandHandler(
 
     fun dispatchTajerShahrCommand(command: TajerShahrCommand, tagSuffix: String = "cmd"): Result<ActionId> {
         val ts = tajerShahrState()
-            ?: return Result.failure(IllegalStateException("مسابقه فعال «تاجرشهر» وجود ندارد."))
+            ?: return Result.failure(IllegalStateException("مسابقه فعال «مونوپولی» وجود ندارد."))
         if (ts.phase == TajerTurnPhase.MATCH_FINISHED) {
-            return Result.failure(IllegalStateException("مسابقه «تاجرشهر» به پایان رسیده است."))
+            return Result.failure(IllegalStateException("مسابقه «مونوپولی» به پایان رسیده است."))
         }
         val active = ts.activePlayer
             ?: return Result.failure(IllegalStateException("بازیکن فعالی برای این نوبت وجود ندارد."))

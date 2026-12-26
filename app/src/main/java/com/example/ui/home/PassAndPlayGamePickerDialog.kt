@@ -591,7 +591,7 @@ fun PassAndPlaySetupSheet(
             if (option.gameId == TajerShahrConstants.GAME_ID) {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(
-                        text = "سقف دورهای تاجرشهر",
+                        text = "سقف دورهای مونوپولی",
                         style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.Bold
                     )

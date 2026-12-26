@@ -89,7 +89,7 @@ class GameRegistryTest {
         assertEquals(10, sher.playerLimit.maxPlayers)
         assertTrue(PluginCapability.TIMED_PHASES in sher.capabilities)
         val tajer = requireNotNull(byId["tajer_shahr"])
-        assertEquals("تاجرشهر", tajer.titleFa)
+        assertEquals("مونوپولی", tajer.titleFa)
         assertEquals(PluginReleaseStatus.PRODUCTION_READY, tajer.releaseStatus)
         assertEquals(GameCategory.STRATEGY, tajer.category)
         assertEquals(2, tajer.playerLimit.minPlayers)

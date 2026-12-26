@@ -163,7 +163,7 @@ val PASS_AND_PLAY_GAME_SPECS: List<PassAndPlayGameSpec> = listOf(
     ),
     PassAndPlayGameSpec(
         gameId = TajerShahrConstants.GAME_ID,
-        titleFa = "تاجرشهر",
+        titleFa = "مونوپولی",
         minPlayers = TajerShahrConstants.MIN_PLAYERS,
         maxPlayers = TajerShahrConstants.MAX_PLAYERS,
         defaultPlayers = 4,

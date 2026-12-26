@@ -71,7 +71,7 @@ fun SoloTajerShahrSetupDialog(
         },
         title = {
             Text(
-                text = "بازی تک‌نفره تاجرشهر با ربات",
+                text = "بازی تک‌نفره مونوپولی با ربات",
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.Bold
             )

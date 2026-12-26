@@ -241,7 +241,7 @@ fun GameDetailScreen(
                         MenschConstants.GAME_ID -> "بازی تک‌نفره با هوش مصنوعی (منچ)"
                         SnakesAndLaddersConstants.GAME_ID -> "بازی تک‌نفره با هوش مصنوعی (مار و پله)"
                         SherYadetNareConstants.GAME_ID -> "بازی تک‌نفره با هوش مصنوعی (شعر یادت نره)"
-                        TajerShahrConstants.GAME_ID -> "بازی تک‌نفره با هوش مصنوعی (تاجرشهر)"
+                        TajerShahrConstants.GAME_ID -> "بازی تک‌نفره با هوش مصنوعی (مونوپولی)"
                         else -> "بازی تک‌نفره با هوش مصنوعی"
                     }
                     item(key = "start_solo_bot_cta") {

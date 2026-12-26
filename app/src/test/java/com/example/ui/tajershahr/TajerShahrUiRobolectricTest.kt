@@ -5,11 +5,11 @@ import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
-import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.unit.LayoutDirection
 import com.example.game.core.GameParticipantSnapshot
 import com.example.game.tajershahr.TajerEndReason
@@ -197,9 +197,38 @@ class TajerShahrUiRobolectricTest {
             }
         }
 
-        composeRule.onNodeWithTag("tajer_finished_card").performScrollTo().assertIsDisplayed()
-        composeRule.onNodeWithTag("tajer_standing_p1").performScrollTo().assertIsDisplayed()
-        composeRule.onNodeWithTag("tajer_rematch_button").performScrollTo().performClick()
+        composeRule.onNodeWithTag("tajer_finished_card").assertIsDisplayed()
+        composeRule.onNodeWithTag("tajer_standing_p1").assertIsDisplayed()
+        composeRule.onNodeWithText("پایان مسابقه مونوپولی").assertIsDisplayed()
+        composeRule.onNodeWithTag("tajer_rematch_button").performClick()
         assertTrue(rematched)
+    }
+
+    @Test
+    fun botDisplayName_doesNotDuplicateBotSuffix() {
+        val parts = listOf(
+            GameParticipantSnapshot(PlayerId("p1"), "سارا", 1L, ParticipantStatus.ACTIVE),
+            GameParticipantSnapshot(PlayerId("bot-ai-majid"), "مجید (ربات)", 2L, ParticipantStatus.ACTIVE)
+        )
+        val state = TajerShahrStateMachine(
+            config = TajerRulesConfig(startingCash = 1500, maxRounds = 15, matchSeed = "ui-bot"),
+            initialParticipants = parts
+        ).state
+
+        composeRule.setContent {
+            JamBaziTheme {
+                CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+                    TajerShahrGameplayScreen(
+                        state = state,
+                        botPlayerIds = setOf("bot-ai-majid")
+                    )
+                }
+            }
+        }
+
+        assertEquals("مجید", cleanPlayerDisplayName("مجید (ربات) (ربات)"))
+        composeRule.onNodeWithTag("tajer_player_chip_bot-ai-majid").assertIsDisplayed()
+        composeRule.onNodeWithText("مجید").assertIsDisplayed()
+        composeRule.onNodeWithText("مجید (ربات) (ربات)").assertDoesNotExist()
     }
 }
