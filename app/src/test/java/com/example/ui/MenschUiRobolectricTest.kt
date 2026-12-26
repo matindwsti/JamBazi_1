@@ -46,11 +46,14 @@ import com.example.session.LiveSessionPhase
 import com.example.session.LiveSessionUiSnapshot
 import com.example.transport.TransportKind
 import com.example.ui.mensch.SoloMenschSetupDialog
+import com.example.ui.motion.GamePacingConfig
 import com.example.ui.session.LiveSessionScreen
 import com.example.ui.session.SessionScreenUiState
 import com.example.ui.theme.JamBaziTheme
+import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
+import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -63,6 +66,16 @@ class MenschUiRobolectricTest {
 
     @get:Rule
     val composeRule = createComposeRule()
+
+    @Before
+    fun setUp() {
+        GamePacingConfig.instantForTests = true
+    }
+
+    @After
+    fun tearDown() {
+        GamePacingConfig.instantForTests = false
+    }
 
     private fun make4PParticipants(): Pair<List<PlayerId>, Map<PlayerId, RoomParticipant>> {
         val p1 = PlayerId("p1")

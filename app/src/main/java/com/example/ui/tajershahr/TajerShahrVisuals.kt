@@ -74,18 +74,16 @@ import com.example.core.util.PersianDigits
 import com.example.game.tajershahr.TajerBoardTile
 import com.example.game.tajershahr.TajerCard
 import com.example.game.tajershahr.TajerCardDeckType
+import com.example.game.tajershahr.TajerCardEffect
 import com.example.game.tajershahr.TajerColorGroup
 import com.example.game.tajershahr.TajerPlayerState
 import com.example.game.tajershahr.TajerShahrBoardAndDecks
 import com.example.game.tajershahr.TajerShahrConstants
 import com.example.game.tajershahr.TajerShahrState
 import com.example.game.tajershahr.TajerTileType
-import com.example.ui.motion.AnimatedHoppingPawn
 import com.example.ui.motion.Card3DFlip
-import com.example.ui.motion.GameSfxCue
-import com.example.ui.motion.GameSfxSynthesizer
-import com.example.ui.motion.Pawn3D
-import kotlinx.coroutines.delay
+import com.example.ui.motion.TileImpactRipple
+import com.example.ui.motion.drawTurnedPawn3D
 import kotlin.math.roundToInt
 
 /**
@@ -168,70 +166,99 @@ fun cleanPlayerDisplayName(rawName: String): String =
         .ifEmpty { rawName.trim() }
 
 /**
+ * رویداد موج فرود مهره روی یک خانه مشخص مونوپولی.
+ */
+data class TajerLandingRipple(
+    val tileIndex: Int,
+    val color: Color,
+    val triggerSeq: Int
+)
+
+/**
+ * گام حرکت پیوسته (خانه‌به‌خانه) مهره روی محیط ۲۴ خانه‌ای مونوپولی.
+ */
+data class TajerMoveLeg(
+    val fromTile: Int,
+    val toTile: Int,
+    val stepCount: Int,
+    val stepDirection: Int,
+    val triggersCardFlipAfter: Boolean = false
+)
+
+/**
+ * ساخت مسیر دقیق و بدون جهش برای حرکت عادی تاس و حرکت‌های ترکیبی (تاس + کارت شانس/خزانه).
+ */
+internal fun buildTajerMoveLegs(
+    fromTile: Int,
+    toTile: Int,
+    dice: Pair<Int, Int>?,
+    drawnCardId: String?
+): List<TajerMoveLeg> {
+    val size = TajerShahrConstants.BOARD_SIZE
+    val safeFrom = fromTile.mod(size)
+    val safeTo = toTile.mod(size)
+    if (safeFrom == safeTo && dice == null) return emptyList()
+
+    val card = drawnCardId?.let { TajerShahrBoardAndDecks.cardById(it) }
+    val cardEffect = card?.effect
+    if (dice != null && cardEffect != null) {
+        val diceSum = (dice.first + dice.second).coerceAtLeast(1)
+        val midTile = (safeFrom + diceSum).mod(size)
+        val midType = TajerShahrBoardAndDecks.tileAt(midTile).type
+        val cardMovesPlayer = cardEffect is TajerCardEffect.AdvanceToTile ||
+            cardEffect is TajerCardEffect.MoveRelative ||
+            cardEffect is TajerCardEffect.GoToJail
+        if (cardMovesPlayer && (midType == TajerTileType.CHANCE || midType == TajerTileType.TREASURY) && midTile != safeTo) {
+            val leg1 = TajerMoveLeg(
+                fromTile = safeFrom,
+                toTile = midTile,
+                stepCount = diceSum,
+                stepDirection = 1,
+                triggersCardFlipAfter = true
+            )
+            val leg2 = if (cardEffect is TajerCardEffect.MoveRelative && cardEffect.delta < 0) {
+                val backSteps = (midTile - safeTo).mod(size).coerceAtLeast(1)
+                TajerMoveLeg(fromTile = midTile, toTile = safeTo, stepCount = backSteps, stepDirection = -1)
+            } else {
+                val fwdSteps = (safeTo - midTile).mod(size).coerceAtLeast(1)
+                TajerMoveLeg(fromTile = midTile, toTile = safeTo, stepCount = fwdSteps, stepDirection = 1)
+            }
+            return listOf(leg1, leg2)
+        }
+    }
+
+    val forwardSteps = (safeTo - safeFrom).mod(size)
+    if (forwardSteps == 0) return emptyList()
+    return listOf(
+        TajerMoveLeg(
+            fromTile = safeFrom,
+            toTile = safeTo,
+            stepCount = forwardSteps,
+            stepDirection = 1,
+            triggersCardFlipAfter = card != null
+        )
+    )
+}
+
+/**
  * تخته تعاملی ۲۴‌خانه‌ای مونوپولی ایرانی با چمن شطرنجی سه‌بعدی، درختان، دسته‌کارت‌های زاویه‌دار،
- * نوارهای رنگی رو به مرکز، خانه‌های سه‌بعدی، کارت‌برگردان ۳D و حرکت جهشی مهره‌ها.
+ * نوارهای رنگی رو به مرکز، خانه‌های سه‌بعدی، کارت‌برگردان ۳D و یک لایه یکپارچه مهره‌های ۳D بدون پرش یا تلپورت.
  */
 @Composable
 fun TajerShahrBoardGrid(
     state: TajerShahrState,
     onTileClick: (Int) -> Unit,
-    soundEnabled: Boolean = true,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    visualTilePositions: Map<String, Float> = emptyMap(),
+    visualHopLifts: Map<String, Float> = emptyMap(),
+    activeHopPlayerId: String? = null,
+    landingRipple: TajerLandingRipple? = null,
+    displayedCard: TajerCard? = null,
+    isCardFaceUp: Boolean = false,
+    onDismissCard: () -> Unit = {}
 ) {
     val playerIndexById = remember(state.players) {
         state.players.mapIndexed { idx, p -> p.playerId to idx }.toMap()
-    }
-
-    // Track hopping animation when a player moves along the board perimeter
-    var prevPositions by remember { mutableStateOf(state.players.associate { it.playerId to it.position }) }
-    var activeHopPlayerId by remember { mutableStateOf<String?>(null) }
-    var activeHopTilePath by remember { mutableStateOf<List<Int>>(emptyList()) }
-    var activeHopColor by remember { mutableStateOf(Color.Red) }
-
-    LaunchedEffect(state.players.map { it.playerId to it.position }) {
-        val movedPlayer = state.players.firstOrNull { p ->
-            val oldPos = prevPositions[p.playerId]
-            oldPos != null && oldPos != p.position && !p.isBankrupt
-        }
-        if (movedPlayer != null) {
-            val from = prevPositions[movedPlayer.playerId] ?: movedPlayer.position
-            val to = movedPlayer.position
-            val steps = (to - from).mod(TajerShahrConstants.BOARD_SIZE)
-            if (steps in 1..12) {
-                val path = (0..steps).map { s -> (from + s) % TajerShahrConstants.BOARD_SIZE }
-                activeHopPlayerId = movedPlayer.playerId
-                activeHopTilePath = path
-                activeHopColor = TajerShahrPalette.pawnColorForIndex(playerIndexById[movedPlayer.playerId] ?: 0)
-                delay((steps * 180L) + 260L)
-                activeHopPlayerId = null
-                activeHopTilePath = emptyList()
-            }
-        }
-        prevPositions = state.players.associate { it.playerId to it.position }
-    }
-
-    // Track drawn Chance / Treasury card for 3D flip overlay
-    val latestDrawnCardId = state.lastEvent?.drawnCardId
-    var displayedCard by remember { mutableStateOf<TajerCard?>(null) }
-    var isCardFaceUp by remember { mutableStateOf(false) }
-    var lastShownEventTurn by remember { mutableIntStateOf(-1) }
-
-    LaunchedEffect(latestDrawnCardId, state.turnNumber) {
-        if (latestDrawnCardId != null && state.turnNumber != lastShownEventTurn) {
-            val card = TajerShahrBoardAndDecks.cardById(latestDrawnCardId)
-            if (card != null) {
-                lastShownEventTurn = state.turnNumber
-                displayedCard = card
-                isCardFaceUp = false
-                GameSfxSynthesizer.play(GameSfxCue.CARD_FLIP, enabled = soundEnabled)
-                delay(120L)
-                isCardFaceUp = true
-                delay(2400L)
-                isCardFaceUp = false
-                delay(320L)
-                displayedCard = null
-            }
-        }
     }
 
     Surface(
@@ -270,9 +297,6 @@ fun TajerShahrBoardGrid(
                                 tile = TajerShahrBoardAndDecks.tileAt(idx),
                                 orientation = orient,
                                 state = state,
-                                occupants = state.players.filter {
-                                    !it.isBankrupt && it.position == idx && it.playerId != activeHopPlayerId
-                                },
                                 playerIndexById = playerIndexById,
                                 onClick = { onTileClick(idx) },
                                 modifier = Modifier
@@ -301,9 +325,6 @@ fun TajerShahrBoardGrid(
                                     tile = TajerShahrBoardAndDecks.tileAt(idx),
                                     orientation = TileEdgeOrientation.LEFT_COL,
                                     state = state,
-                                    occupants = state.players.filter {
-                                        !it.isBankrupt && it.position == idx && it.playerId != activeHopPlayerId
-                                    },
                                     playerIndexById = playerIndexById,
                                     onClick = { onTileClick(idx) },
                                     modifier = Modifier
@@ -317,10 +338,7 @@ fun TajerShahrBoardGrid(
                         MonopolyBoardCenterLawn(
                             drawnCard = displayedCard,
                             isCardFaceUp = isCardFaceUp,
-                            onDismissCard = {
-                                isCardFaceUp = false
-                                displayedCard = null
-                            },
+                            onDismissCard = onDismissCard,
                             modifier = Modifier
                                 .weight(5f)
                                 .fillMaxHeight()
@@ -338,9 +356,6 @@ fun TajerShahrBoardGrid(
                                     tile = TajerShahrBoardAndDecks.tileAt(idx),
                                     orientation = TileEdgeOrientation.RIGHT_COL,
                                     state = state,
-                                    occupants = state.players.filter {
-                                        !it.isBankrupt && it.position == idx && it.playerId != activeHopPlayerId
-                                    },
                                     playerIndexById = playerIndexById,
                                     onClick = { onTileClick(idx) },
                                     modifier = Modifier
@@ -364,9 +379,6 @@ fun TajerShahrBoardGrid(
                                 tile = TajerShahrBoardAndDecks.tileAt(idx),
                                 orientation = orient,
                                 state = state,
-                                occupants = state.players.filter {
-                                    !it.isBankrupt && it.position == idx && it.playerId != activeHopPlayerId
-                                },
                                 playerIndexById = playerIndexById,
                                 onClick = { onTileClick(idx) },
                                 modifier = Modifier
@@ -377,30 +389,110 @@ fun TajerShahrBoardGrid(
                     }
                 }
 
-                // Step-by-step hopping 3D pawn overlay along the perimeter
-                if (activeHopPlayerId != null && activeHopTilePath.size > 1) {
-                    val pawnPx = cellPx * 0.48f
-                    val points = remember(activeHopTilePath, cellPx) {
-                        activeHopTilePath.map { idx ->
-                            val (col, row) = tileGridCoords(idx)
-                            Offset(
-                                x = col * cellPx + (cellPx - pawnPx) / 2f,
-                                y = row * cellPx + (cellPx - pawnPx) / 2f
+                // موج فرود روی خانه مقصد هر پرش
+                landingRipple?.let { ripple ->
+                    val (rc, rr) = tileGridCoords(ripple.tileIndex)
+                    TileImpactRipple(
+                        center = Offset((rc + 0.5f) * cellPx, (rr + 0.56f) * cellPx),
+                        color = ripple.color,
+                        trigger = ripple.triggerSeq,
+                        maxRadiusPx = cellPx * 0.62f,
+                        modifier = Modifier.fillMaxSize()
+                    )
+                }
+
+                // لایه یکپارچه رندر تمام مهره‌های ۳D (صفر پرش، صفر حذف/اضافه‌شدن وسط انیمیشن، صفر تلپورت!)
+                val clusterOffsets = remember {
+                    listOf(
+                        Offset(-0.20f, -0.06f),
+                        Offset(0.20f, -0.06f),
+                        Offset(-0.20f, 0.22f),
+                        Offset(0.20f, 0.22f),
+                        Offset(0f, -0.18f),
+                        Offset(0f, 0.26f)
+                    )
+                }
+                Canvas(modifier = Modifier.fillMaxSize()) {
+                    val cPx = size.width / 7f
+                    val alive = state.players.filter { !it.isBankrupt }
+
+                    // گروه‌بندی مهره‌های ایستاده برای چیدمان مرتب در خانه‌های مشترک
+                    val restingGroups = alive
+                        .filter { it.playerId != activeHopPlayerId }
+                        .groupBy { p ->
+                            val rawPos = visualTilePositions[p.playerId] ?: p.position.toFloat()
+                            rawPos.roundToInt().mod(TajerShahrConstants.BOARD_SIZE)
+                        }
+
+                    data class DrawPawnCmd(
+                        val baseCenter: Offset,
+                        val pawnSizePx: Float,
+                        val color: Color,
+                        val highlight: Boolean,
+                        val liftPx: Float,
+                        val shadowScale: Float,
+                        val shadowAlpha: Float,
+                        val sortY: Float
+                    )
+
+                    val commands = ArrayList<DrawPawnCmd>(alive.size)
+
+                    alive.forEach { p ->
+                        val pIdx = playerIndexById[p.playerId] ?: 0
+                        val color = TajerShahrPalette.pawnColorForIndex(pIdx)
+                        val isActiveTurn = pIdx == state.activePlayerIndex
+                        val isHopping = p.playerId == activeHopPlayerId
+                        val rawPos = visualTilePositions[p.playerId] ?: p.position.toFloat()
+                        val hopLiftNorm = (visualHopLifts[p.playerId] ?: 0f).coerceIn(0f, 1.4f)
+
+                        if (isHopping) {
+                            val (colF, rowF) = tileFloatGridCoords(rawPos)
+                            val cx = (colF + 0.5f) * cPx
+                            val baseY = (rowF + 0.72f) * cPx
+                            val liftPx = hopLiftNorm * cPx * 0.56f
+                            commands += DrawPawnCmd(
+                                baseCenter = Offset(cx, baseY),
+                                pawnSizePx = cPx * 0.58f,
+                                color = color,
+                                highlight = true,
+                                liftPx = liftPx,
+                                shadowScale = (1f - 0.30f * hopLiftNorm).coerceIn(0.55f, 1f),
+                                shadowAlpha = (0.42f - 0.20f * hopLiftNorm).coerceIn(0.16f, 0.44f),
+                                sortY = baseY + 1000f
+                            )
+                        } else {
+                            val tileIdx = rawPos.roundToInt().mod(TajerShahrConstants.BOARD_SIZE)
+                            val siblings = restingGroups[tileIdx].orEmpty()
+                            val order = siblings.indexOfFirst { it.playerId == p.playerId }.coerceAtLeast(0)
+                            val (colF, rowF) = tileFloatGridCoords(rawPos)
+                            val off = if (siblings.size <= 1) Offset.Zero else clusterOffsets[order % clusterOffsets.size]
+                            val cx = (colF + 0.5f + off.x) * cPx
+                            val baseY = (rowF + 0.70f + off.y) * cPx
+                            val pSize = if (siblings.size > 2) cPx * 0.40f else if (siblings.size == 2) cPx * 0.46f else cPx * 0.52f
+                            commands += DrawPawnCmd(
+                                baseCenter = Offset(cx, baseY),
+                                pawnSizePx = pSize,
+                                color = color,
+                                highlight = isActiveTurn,
+                                liftPx = 0f,
+                                shadowScale = 1f,
+                                shadowAlpha = 0.38f,
+                                sortY = baseY
                             )
                         }
                     }
-                    AnimatedHoppingPawn(
-                        pathPointsPx = points,
-                        color = activeHopColor,
-                        pawnSize = with(LocalDensity.current) { pawnPx.toDp() },
-                        jumpHeightPx = cellPx * 0.55f,
-                        stepDurationMs = 155,
-                        highlightBorder = true,
-                        onStepLanded = {
-                            GameSfxSynthesizer.play(GameSfxCue.PAWN_HOP, enabled = soundEnabled)
-                        },
-                        modifier = Modifier.fillMaxSize()
-                    )
+
+                    commands.sortedBy { it.sortY }.forEach { cmd ->
+                        drawTurnedPawn3D(
+                            baseCenter = cmd.baseCenter,
+                            pawnSize = cmd.pawnSizePx,
+                            color = cmd.color,
+                            highlightBorder = cmd.highlight,
+                            liftPx = cmd.liftPx,
+                            shadowScale = cmd.shadowScale,
+                            shadowAlpha = cmd.shadowAlpha
+                        )
+                    }
                 }
             }
         }
@@ -410,12 +502,26 @@ fun TajerShahrBoardGrid(
 /**
  * Coordinates (col, row) in a 7x7 board perimeter for tile indices 0..23 clockwise.
  */
-private fun tileGridCoords(index: Int): Pair<Int, Int> = when (index) {
-    in 0..6 -> index to 0
-    in 7..11 -> 6 to (index - 6)
-    in 12..18 -> (18 - index) to 6
-    in 19..23 -> 0 to (24 - index)
+internal fun tileGridCoords(index: Int): Pair<Int, Int> = when (index.mod(TajerShahrConstants.BOARD_SIZE)) {
+    in 0..6 -> index.mod(TajerShahrConstants.BOARD_SIZE) to 0
+    in 7..11 -> 6 to (index.mod(TajerShahrConstants.BOARD_SIZE) - 6)
+    in 12..18 -> (18 - index.mod(TajerShahrConstants.BOARD_SIZE)) to 6
+    in 19..23 -> 0 to (24 - index.mod(TajerShahrConstants.BOARD_SIZE))
     else -> 0 to 0
+}
+
+/**
+ * مختصات اعشاری (col, row) روی محیط تخته ۲۴‌خانه‌ای برای حرکت پیوسته بدون پرش.
+ */
+internal fun tileFloatGridCoords(tilePos: Float): Pair<Float, Float> {
+    val n = TajerShahrConstants.BOARD_SIZE
+    val wrapped = ((tilePos % n) + n) % n
+    val floorIdx = wrapped.toInt() % n
+    val nextIdx = (floorIdx + 1) % n
+    val frac = wrapped - wrapped.toInt()
+    val (c0, r0) = tileGridCoords(floorIdx)
+    val (c1, r1) = tileGridCoords(nextIdx)
+    return (c0 + (c1 - c0) * frac) to (r0 + (r1 - r0) * frac)
 }
 
 @Composable
@@ -749,7 +855,6 @@ private fun TajerBoardTileCell(
     tile: TajerBoardTile,
     orientation: TileEdgeOrientation,
     state: TajerShahrState,
-    occupants: List<TajerPlayerState>,
     playerIndexById: Map<String, Int>,
     onClick: () -> Unit,
     modifier: Modifier = Modifier
@@ -888,26 +993,6 @@ private fun TajerBoardTileCell(
             // Corner & Special tiles with bold crisp icons + concise label
             CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
                 SpecialOrCornerTileContent(tile = tile)
-            }
-        }
-
-        // Static 3D pawns for occupants on this tile
-        if (occupants.isNotEmpty()) {
-            Row(
-                modifier = Modifier
-                    .align(Alignment.Center)
-                    .padding(1.dp),
-                horizontalArrangement = Arrangement.spacedBy((-4).dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                occupants.take(4).forEach { occ ->
-                    val pIdx = playerIndexById[occ.playerId] ?: 0
-                    Pawn3D(
-                        color = TajerShahrPalette.pawnColorForIndex(pIdx),
-                        size = if (occupants.size > 2) 17.dp else 21.dp,
-                        highlightBorder = pIdx == state.activePlayerIndex
-                    )
-                }
             }
         }
     }

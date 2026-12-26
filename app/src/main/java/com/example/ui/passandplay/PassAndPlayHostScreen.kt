@@ -125,6 +125,7 @@ import com.example.ui.mafia.narrator.MafiaNarratorScreen
 import com.example.game.mafia.narrator.NarratorPhase
 import com.example.ui.mensch.MenschGameplayScreen
 import com.example.ui.mensch.MenschResultsScreen
+import com.example.ui.motion.GamePacingConfig
 import com.example.ui.pantomime.PantomimeGameplayScreen
 import com.example.ui.snakesandladders.SnakesAndLaddersGameplayScreen
 import com.example.ui.session.InGamePreferencesUiState
@@ -301,6 +302,9 @@ fun PassAndPlayHostScreen(
     var showExitConfirm by remember { mutableStateOf(false) }
     var isQuickSettingsOpen by remember { mutableStateOf(false) }
     var isQuickGuideOpen by remember { mutableStateOf(false) }
+    var isSnakesAnimating by remember { mutableStateOf(false) }
+    var isTajerAnimating by remember { mutableStateOf(false) }
+    val activeAnimSpeed = inGamePreferences.animationSpeed
     val requestExit = { showExitConfirm = true }
     val gameTitleFa = remember(uiState.gameId) {
         PASS_AND_PLAY_GAME_OPTIONS.firstOrNull { it.gameId == uiState.gameId }?.titleFa ?: uiState.gameId
@@ -334,10 +338,12 @@ fun PassAndPlayHostScreen(
     val isSnakesBotTurn = uiState.gameId == SnakesAndLaddersConstants.GAME_ID &&
         uiState.isSoloAiMode &&
         !uiState.isMatchFinished &&
+        !isSnakesAnimating &&
         uiState.activePlayerId in uiState.botPlayerIds
     LaunchedEffect(
         lifecycleOwner,
         isSnakesBotTurn,
+        activeAnimSpeed,
         uiState.snapshot.activeSnakesAndLaddersState?.turnNumber,
         uiState.snapshot.activeSnakesAndLaddersState?.rngStep,
         uiState.snapshot.activeSnakesAndLaddersState?.phase,
@@ -345,7 +351,7 @@ fun PassAndPlayHostScreen(
     ) {
         if (!isSnakesBotTurn) return@LaunchedEffect
         lifecycleOwner.repeatOnLifecycle(Lifecycle.State.RESUMED) {
-            delay(650L)
+            delay(GamePacingConfig.botBaseThinkDelayMs(activeAnimSpeed))
             controller.stepSnakesAndLaddersBotTurn()
         }
     }
@@ -363,6 +369,7 @@ fun PassAndPlayHostScreen(
     LaunchedEffect(
         lifecycleOwner,
         isSherBotTurn,
+        activeAnimSpeed,
         sherStateForBot?.turnNumber,
         sherStateForBot?.phase,
         sherStateForBot?.usedHintThisTurn,
@@ -370,7 +377,7 @@ fun PassAndPlayHostScreen(
     ) {
         if (!isSherBotTurn) return@LaunchedEffect
         lifecycleOwner.repeatOnLifecycle(Lifecycle.State.RESUMED) {
-            delay(750L)
+            delay(GamePacingConfig.botBaseThinkDelayMs(activeAnimSpeed))
             controller.stepSherYadetNareBotTurn()
         }
     }
@@ -379,11 +386,13 @@ fun PassAndPlayHostScreen(
     val isTajerBotTurn = uiState.gameId == TajerShahrConstants.GAME_ID &&
         uiState.isSoloAiMode &&
         !uiState.isMatchFinished &&
+        !isTajerAnimating &&
         tajerStateForBot != null &&
         tajerStateForBot.activePlayer?.let { p -> uiState.botPlayerIds.any { it.value == p.playerId } } == true
     LaunchedEffect(
         lifecycleOwner,
         isTajerBotTurn,
+        activeAnimSpeed,
         tajerStateForBot?.turnNumber,
         tajerStateForBot?.phase,
         tajerStateForBot?.activePlayer?.cash,
@@ -394,7 +403,12 @@ fun PassAndPlayHostScreen(
     ) {
         if (!isTajerBotTurn) return@LaunchedEffect
         lifecycleOwner.repeatOnLifecycle(Lifecycle.State.RESUMED) {
-            delay(550L)
+            val botWaitMs = if (tajerStateForBot.phase == TajerTurnPhase.AWAITING_ROLL) {
+                GamePacingConfig.botBaseThinkDelayMs(activeAnimSpeed)
+            } else {
+                GamePacingConfig.botPostActionPauseMs(activeAnimSpeed)
+            }
+            delay(botWaitMs)
             controller.stepTajerShahrBotTurn()
         }
     }
@@ -443,7 +457,9 @@ fun PassAndPlayHostScreen(
                         uiState = uiState,
                         controller = controller,
                         onExitToHome = onExitToHome,
-                        onRequestExit = requestExit
+                        onRequestExit = requestExit,
+                        onSnakesAnimationBusyChanged = { isSnakesAnimating = it },
+                        onTajerAnimationBusyChanged = { isTajerAnimating = it }
                     )
                 }
             }
@@ -705,7 +721,9 @@ private fun PassAndPlayGameContent(
     uiState: PassAndPlayUiState,
     controller: PassAndPlaySessionController,
     onExitToHome: () -> Unit,
-    onRequestExit: () -> Unit
+    onRequestExit: () -> Unit,
+    onSnakesAnimationBusyChanged: (Boolean) -> Unit = {},
+    onTajerAnimationBusyChanged: (Boolean) -> Unit = {}
 ) {
     val snapshot = uiState.snapshot
     val noopBool: (Boolean) -> Unit = {}
@@ -1079,7 +1097,8 @@ private fun PassAndPlayGameContent(
                 onRollDice = controller::rollSnakesAndLaddersDice,
                 onChooseSwapTarget = controller::chooseSnakesAndLaddersSwapTarget,
                 onRematch = controller::rematch,
-                onExit = if (isFinished) onExitToHome else onRequestExit
+                onExit = if (isFinished) onExitToHome else onRequestExit,
+                onAnimationBusyChanged = onSnakesAnimationBusyChanged
             )
         }
         SherYadetNareConstants.GAME_ID -> {
@@ -1123,7 +1142,8 @@ private fun PassAndPlayGameContent(
                 onDeclareBankruptcy = controller::declareTajerShahrBankruptcy,
                 onEndTurn = controller::endTajerShahrTurn,
                 onRematch = controller::rematch,
-                onExit = if (isFinished) onExitToHome else onRequestExit
+                onExit = if (isFinished) onExitToHome else onRequestExit,
+                onAnimationBusyChanged = onTajerAnimationBusyChanged
             )
         }
     }

@@ -113,6 +113,7 @@ import com.example.ui.feedback.JamBaziSoundEffect
 import com.example.ui.feedback.LocalJamBaziFeedback
 import com.example.ui.feedback.rememberTabletopHaptics
 import com.example.ui.motion.FloatingDeltaPopup
+import com.example.ui.motion.GamePacingConfig
 import com.example.ui.motion.GameSfxCue
 import com.example.ui.motion.GameSfxSynthesizer
 import com.example.ui.session.ErrorMessageCard
@@ -374,20 +375,16 @@ fun HokmGameplayScreen(
                 )
                 feedback?.playCue(JamBaziSoundEffect.CARD_FLICK, view = view, strongHaptic = false)
                 trickAnimProgress.snapTo(0f)
-                var sweepSoundPlayed = false
+                delay(GamePacingConfig.trickTablePauseMs())
+                feedback?.playCue(JamBaziSoundEffect.CARD_CAPTURE_SWEEP, view = view, strongHaptic = false)
+                haptics.lightTap()
                 trickAnimProgress.animateTo(
                     targetValue = 1f,
                     animationSpec = tween(
-                        durationMillis = animationSpeed.scaleDurationMs(1400),
+                        durationMillis = GamePacingConfig.trickSweepMs(),
                         easing = FastOutSlowInEasing
                     )
-                ) {
-                    if (!sweepSoundPlayed && value >= 0.68f) {
-                        sweepSoundPlayed = true
-                        feedback?.playCue(JamBaziSoundEffect.CARD_CAPTURE_SWEEP, view = view, strongHaptic = false)
-                        haptics.lightTap()
-                    }
-                }
+                )
             }
             activeTrickAnim = null
         } else if (cardAddedToCurrent) {
@@ -411,7 +408,7 @@ fun HokmGameplayScreen(
                 trickAnimProgress.animateTo(
                     targetValue = 1f,
                     animationSpec = tween(
-                        durationMillis = animationSpeed.scaleDurationMs(340),
+                        durationMillis = GamePacingConfig.cardFlyMs(animationSpeed),
                         easing = FastOutSlowInEasing
                     )
                 )

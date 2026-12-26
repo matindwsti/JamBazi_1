@@ -5,21 +5,50 @@ import com.example.game.bot.BotPlayerCatalog
 import com.example.game.mensch.MenschBinaryCodec
 import com.example.game.mensch.MenschBotAi
 import com.example.game.mensch.MenschCommand
+import com.example.game.mensch.MenschConstants
 import com.example.game.mensch.MenschMatchState
+import com.example.game.mensch.MenschMoveEvent
 import com.example.game.mensch.MenschPhase
+import com.example.game.mensch.PawnPosition
 import com.example.governance.PlayerId
 import com.example.governance.RoomId
 import com.example.governance.RoomPhase
 import com.example.raft.model.ActionId
 import com.example.raft.model.VersionedPayloadEnvelope
 import com.example.session.games.SessionBotCoordinator
+import com.example.ui.motion.GamePacingConfig
 
 internal object MenschBotPacing {
     fun delayBeforeRollMs(speed: GameAnimationSpeed): Long =
-        (750f * speed.durationMultiplier).toLong().coerceAtLeast(180L)
+        GamePacingConfig.menschDelayBeforeRollMs(speed)
+
+    fun delayBeforeRollAfterEventMs(
+        speed: GameAnimationSpeed,
+        lastMoveEvent: MenschMoveEvent?
+    ): Long {
+        val base = GamePacingConfig.menschDelayBeforeRollMs(speed)
+        if (lastMoveEvent == null || lastMoveEvent.pawnIndex == null) return base
+        val fromPos = lastMoveEvent.fromPos ?: return base
+        val toPos = lastMoveEvent.toPos ?: return base
+        val steps = when (fromPos) {
+            PawnPosition.HomeBase -> 1
+            is PawnPosition.Track -> when (toPos) {
+                is PawnPosition.Track -> (toPos.stepsFromEntry - fromPos.stepsFromEntry).coerceAtLeast(1)
+                is PawnPosition.FinishLane -> (MenschConstants.TRACK_SIZE + toPos.slot - fromPos.stepsFromEntry).coerceAtLeast(1)
+                PawnPosition.HomeBase -> 1
+            }
+            is PawnPosition.FinishLane -> when (toPos) {
+                is PawnPosition.FinishLane -> (toPos.slot - fromPos.slot).coerceAtLeast(1)
+                else -> 1
+            }
+        }
+        val hopMs = steps.toLong() * GamePacingConfig.pawnHopPerTileMs(speed).toLong()
+        val captureMs = if (lastMoveEvent.capturedPlayerId != null) GamePacingConfig.captureArcMs(speed).toLong() else 0L
+        return hopMs + captureMs + GamePacingConfig.botPostActionPauseMs(speed)
+    }
 
     fun delayBeforeMoveMs(speed: GameAnimationSpeed): Long =
-        (850f * speed.durationMultiplier).toLong().coerceAtLeast(210L)
+        GamePacingConfig.menschDelayBeforeMoveMs(speed)
 }
 
 /**
@@ -112,7 +141,10 @@ internal class MenschLifecycleDriver(
             MenschPhase.AWAITING_ROLL -> {
                 val turnKey = "mensch-roll:$matchKey:t${state.turnSequenceNumber}:b${actingBotId.value}"
                 if (!botCoordinator.isTurnReady(turnKey, nowMs) {
-                        MenschBotPacing.delayBeforeRollMs(botCoordinator.currentAnimationSpeed())
+                        MenschBotPacing.delayBeforeRollAfterEventMs(
+                            speed = botCoordinator.currentAnimationSpeed(),
+                            lastMoveEvent = lastEvt
+                        )
                     }
                 ) return
                 val eventTime = maxOf(state.lastEventLogicalMs + 1L, nowMs)

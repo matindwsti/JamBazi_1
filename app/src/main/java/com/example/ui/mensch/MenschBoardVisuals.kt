@@ -18,6 +18,7 @@ import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.lerp
 import com.example.game.mensch.MenschColor
 import com.example.game.mensch.MenschConstants
+import com.example.ui.motion.drawTurnedPawn3D
 import com.example.ui.theme.SaffronGold
 
 /**
@@ -106,14 +107,33 @@ internal fun DrawScope.drawRealisticMenschBoard(
         }
     }
 
-    // خط براق بالا-چپ قاب
+    // خط براق بالا-چپ قاب + پرچ‌های برنجی تزئینی چهار گوشه قاب چوبی
     drawRoundRect(
-        color = Color(0x55FFDCA8),
+        color = Color(0x66FFE2B2),
         topLeft = Offset(1.5f, 1.5f),
         size = Size(side - 3f, side - 3f),
         cornerRadius = outerCorner,
-        style = Stroke(width = 2.0f)
+        style = Stroke(width = 2.2f)
     )
+    val rivetOffset = framePad * 0.56f
+    val rivetR = (cell * 0.06f).coerceIn(2.2f, 4.2f)
+    listOf(
+        Offset(rivetOffset, rivetOffset),
+        Offset(side - rivetOffset, rivetOffset),
+        Offset(rivetOffset, side - rivetOffset),
+        Offset(side - rivetOffset, side - rivetOffset)
+    ).forEach { pt ->
+        drawCircle(color = Color(0x55000000), radius = rivetR * 1.15f, center = Offset(pt.x + 0.6f, pt.y + 0.9f))
+        drawCircle(
+            brush = Brush.radialGradient(
+                colors = listOf(Color(0xFFFFF3B0), Color(0xFFD9A441), Color(0xFF7A4D10)),
+                center = Offset(pt.x - rivetR * 0.25f, pt.y - rivetR * 0.25f),
+                radius = rivetR * 1.4f
+            ),
+            radius = rivetR,
+            center = pt
+        )
+    }
 
     // ۳. سطح بازی عاجی/پارچمنت گرم با نوار برنجی دور آن
     val boardTopLeft = Offset(framePad, framePad)
@@ -235,7 +255,10 @@ internal fun DrawScope.drawRealisticMenschBoard(
             if (pointerColor != null) {
                 drawTrackEntryArrow(c, r * 0.46f, pointerColor, tintOverride = menschRichPrimary(pointerColor))
             } else if (safeStartSquares && idx % 10 == 5) {
-                drawMultiPointStar(c, r * 0.34f, r * 0.16f, 4, Color(0xFFC59B3E).copy(alpha = 0.72f))
+                // ستاره امن برجسته با سایه فرورفته و درخشش طلایی
+                drawMultiPointStar(Offset(c.x + 0.8f, c.y + 1.2f), r * 0.42f, r * 0.20f, 5, Color(0x455E3E0B))
+                drawMultiPointStar(c, r * 0.42f, r * 0.20f, 5, Color(0xFFE5B13B))
+                drawMultiPointStar(Offset(c.x - 0.5f, c.y - 0.6f), r * 0.22f, r * 0.10f, 5, Color(0xFFFFF4BD))
             }
         }
     }
@@ -330,12 +353,23 @@ private fun DrawScope.drawRealisticCornerYard(
         size = boxSize,
         cornerRadius = corner
     )
+    // درخشش شیشه‌ای مورب بالا-چپ حیاط
     drawRoundRect(
-        color = Color.White.copy(alpha = 0.65f),
+        brush = Brush.verticalGradient(
+            colors = listOf(Color.White.copy(alpha = 0.24f), Color.Transparent),
+            startY = topLeft.y,
+            endY = topLeft.y + boxSize.height * 0.38f
+        ),
+        topLeft = Offset(topLeft.x + 2f, topLeft.y + 2f),
+        size = Size(boxSize.width - 4f, boxSize.height * 0.36f),
+        cornerRadius = corner
+    )
+    drawRoundRect(
+        color = Color.White.copy(alpha = 0.72f),
         topLeft = topLeft,
         size = boxSize,
         cornerRadius = corner,
-        style = Stroke(width = 1.8f)
+        style = Stroke(width = 1.9f)
     )
 
     // پنل داخلی عاجی حیاط
@@ -552,140 +586,29 @@ private fun DrawScope.drawMultiPointStar(
 }
 
 /**
- * مهره سه‌بعدی خراطی‌شده و براق منچ روی Canvas:
- * سایه بیضوی روی زمین، پایه پهن لبه‌دار، بدنه مخروطی با سایه‌روشن استوانه‌ای،
- * طوق گردن، سر کروی براق و نقطه بازتاب نور سفید.
+ * مهره سه‌بعدی خراطی‌شده و براق منچ روی Canvas با استفاده از کامپوننت مشترک [drawTurnedPawn3D].
  */
 internal fun DrawScope.drawTurnedTabletopPawn(
     center: Offset,
     cell: Float,
     color: MenschColor,
     isLegal: Boolean,
-    legalHaloScale: Float
+    legalHaloScale: Float,
+    liftPx: Float = 0f,
+    scaleMultiplier: Float = 1f
 ) {
-    val baseRadius = cell * 0.30f
-    val fill = menschRichPrimary(color)
-    val dark = menschRichDark(color)
-    val bright = menschRichHighlight(color)
-    val pawnLift = cell * 0.08f
-    val baseY = center.y + cell * 0.14f
-
-    // حلقه درخشش محدود برای مهره‌های قابل حرکت
-    if (isLegal) {
-        drawCircle(
-            color = SaffronGold.copy(alpha = 0.42f),
-            radius = baseRadius * 1.48f * legalHaloScale,
-            center = center
-        )
-        drawCircle(
-            color = Color.White.copy(alpha = 0.96f),
-            radius = baseRadius * 1.28f * legalHaloScale,
-            center = center,
-            style = Stroke(width = (cell * 0.068f).coerceAtLeast(2.2f))
-        )
-    }
-
-    // ۱. سایه بیضوی نرم زیر مهره
-    drawOval(
-        color = Color(0x52000000),
-        topLeft = Offset(center.x - baseRadius * 0.95f + cell * 0.05f, baseY - baseRadius * 0.36f + cell * 0.05f),
-        size = Size(baseRadius * 2.05f, baseRadius * 0.95f)
-    )
-
-    // ۲. پایه گرد لبه‌دار (ضخامت سه‌بعدی)
-    val rimH = baseRadius * 0.42f
-    drawOval(
-        color = dark,
-        topLeft = Offset(center.x - baseRadius, baseY - rimH * 0.2f),
-        size = Size(baseRadius * 2f, rimH * 1.5f)
-    )
-    drawOval(
-        brush = Brush.horizontalGradient(
-            colors = listOf(bright, fill, dark),
-            startX = center.x - baseRadius,
-            endX = center.x + baseRadius
-        ),
-        topLeft = Offset(center.x - baseRadius, baseY - rimH * 0.55f),
-        size = Size(baseRadius * 2f, rimH * 1.5f)
-    )
-    drawOval(
-        color = Color.White.copy(alpha = 0.65f),
-        topLeft = Offset(center.x - baseRadius, baseY - rimH * 0.55f),
-        size = Size(baseRadius * 2f, rimH * 1.5f),
-        style = Stroke(width = 1.2f)
-    )
-
-    // ۳. بدنه مخروطی خراطی‌شده با سایه‌روشن استوانه‌ای چپ‌به‌راست
-    val neckY = center.y - cell * 0.13f - pawnLift * 0.3f
-    val neckHalfW = baseRadius * 0.34f
-    val bodyHalfW = baseRadius * 0.78f
-    val bodyPath = Path().apply {
-        moveTo(center.x - bodyHalfW, baseY - rimH * 0.08f)
-        quadraticTo(
-            center.x - baseRadius * 0.46f,
-            (baseY + neckY) * 0.52f,
-            center.x - neckHalfW,
-            neckY
-        )
-        lineTo(center.x + neckHalfW, neckY)
-        quadraticTo(
-            center.x + baseRadius * 0.46f,
-            (baseY + neckY) * 0.52f,
-            center.x + bodyHalfW,
-            baseY - rimH * 0.08f
-        )
-        close()
-    }
-    drawPath(
-        path = bodyPath,
-        brush = Brush.horizontalGradient(
-            colors = listOf(bright, fill, fill, dark),
-            startX = center.x - bodyHalfW,
-            endX = center.x + bodyHalfW
-        )
-    )
-    drawPath(
-        path = bodyPath,
-        color = dark.copy(alpha = 0.75f),
-        style = Stroke(width = 1.1f, join = StrokeJoin.Round)
-    )
-
-    // ۴. طوق ظریف زیر سر مهره
-    val collarW = baseRadius * 0.92f
-    val collarH = baseRadius * 0.28f
-    drawOval(
-        brush = Brush.horizontalGradient(
-            colors = listOf(bright, fill, dark),
-            startX = center.x - collarW / 2f,
-            endX = center.x + collarW / 2f
-        ),
-        topLeft = Offset(center.x - collarW / 2f, neckY - collarH * 0.35f),
-        size = Size(collarW, collarH)
-    )
-
-    // ۵. سر کروی براق مهره + بازتاب نور سفید
-    val headR = baseRadius * 0.56f
-    val headCenter = Offset(center.x, neckY - headR * 0.62f)
-    drawCircle(
-        brush = Brush.radialGradient(
-            colors = listOf(Color.White.copy(alpha = 0.95f), bright, fill, dark),
-            center = Offset(headCenter.x - headR * 0.34f, headCenter.y - headR * 0.34f),
-            radius = headR * 1.6f
-        ),
-        radius = headR,
-        center = headCenter
-    )
-    drawCircle(
-        color = dark.copy(alpha = 0.72f),
-        radius = headR,
-        center = headCenter,
-        style = Stroke(width = 1.2f)
-    )
-    // نقطه برق سفید شیشه‌ای روی سر مهره
-    drawOval(
-        color = Color.White.copy(alpha = 0.88f),
-        topLeft = Offset(headCenter.x - headR * 0.48f, headCenter.y - headR * 0.56f),
-        size = Size(headR * 0.44f, headR * 0.28f)
+    val pawnSize = cell * 0.88f * scaleMultiplier
+    val shadowScale = (1f - (liftPx / (cell * 2.2f)).coerceIn(0f, 0.45f))
+    val shadowAlpha = (0.40f - (liftPx / (cell * 4.5f)).coerceIn(0f, 0.24f))
+    drawTurnedPawn3D(
+        baseCenter = Offset(center.x, center.y + cell * 0.24f),
+        pawnSize = pawnSize,
+        color = menschRichPrimary(color),
+        highlightBorder = isLegal,
+        haloPulseScale = legalHaloScale,
+        liftPx = liftPx,
+        shadowScale = shadowScale,
+        shadowAlpha = shadowAlpha
     )
 }
 

@@ -1,6 +1,9 @@
 package com.example.ui.snakesandladders
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -45,6 +48,13 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -63,16 +73,23 @@ import com.example.game.snakesandladders.SnakesAndLaddersPlayerState
 import com.example.game.snakesandladders.SnakesAndLaddersState
 import com.example.governance.PlayerId
 import com.example.ui.components.GameBackdropScaffold
+import com.example.ui.components.LocalGameAnimationSpeed
 import com.example.ui.components.LocalTabletopAnimationsEnabled
 import com.example.ui.feedback.rememberTabletopHaptics
 import com.example.ui.motion.ConfettiCannonOverlay
 import com.example.ui.motion.Dice3D
+import com.example.ui.motion.FeltDiceTray
 import com.example.ui.motion.FloatingDeltaPopup
+import com.example.ui.motion.GamePacingConfig
 import com.example.ui.motion.GameSfxCue
 import com.example.ui.motion.GameSfxSynthesizer
-import com.example.ui.motion.ImpactBurstEffect
 import com.example.ui.motion.ImpactBurstStyle
 import com.example.ui.theme.SaffronGold
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.delay
+import kotlin.math.PI
+import kotlin.math.abs
+import kotlin.math.sin
 
 /**
  * صفحه گیم‌پلی تمام‌صفحه «مار و پله» — کاملاً RTL، سازگار با `360×640`،
@@ -91,7 +108,8 @@ fun SnakesAndLaddersGameplayScreen(
     onExit: () -> Unit,
     modifier: Modifier = Modifier,
     botPlayerIds: Set<PlayerId> = emptySet(),
-    errorFa: String? = null
+    errorFa: String? = null,
+    onAnimationBusyChanged: (Boolean) -> Unit = {}
 ) {
     val activePlayer = state.activePlayer
     val canActNow = activePlayer != null && (isSharedDevice || activePlayer.playerId == localPlayerId) &&
@@ -100,19 +118,263 @@ fun SnakesAndLaddersGameplayScreen(
     val isAwaitingSwap = state.phase == SnakesAndLaddersPhase.AWAITING_SWAP_CHOICE
     val isFinished = state.phase == SnakesAndLaddersPhase.MATCH_FINISHED
     val animationsEnabled = LocalTabletopAnimationsEnabled.current
+    val animationSpeed = LocalGameAnimationSpeed.current
     val haptics = rememberTabletopHaptics()
     val lastEvt = state.lastEvent
-    LaunchedEffect(isFinished) {
-        if (isFinished) {
-            GameSfxSynthesizer.play(GameSfxCue.VICTORY_FANFARE)
+
+    val currentSpeed by rememberUpdatedState(animationSpeed)
+    val currentAnimationsEnabled by rememberUpdatedState(animationsEnabled)
+    val currentBusyCallback by rememberUpdatedState(onAnimationBusyChanged)
+    val currentPlayers by rememberUpdatedState(state.players)
+
+    // صف بدون لغو برای انیمیشن ۳ مرحله‌ای: تاس سه‌بعدی -> پرش خانه‌به‌خانه -> پله/مار/سپر
+    data class QueuedSnakesTurn(
+        val event: com.example.game.snakesandladders.SnakesAndLaddersTurnEvent,
+        val waitDiceRoll: Boolean,
+        val actorColor: Color
+    )
+
+    val visualOverrides = remember { mutableStateMapOf<PlayerId, SnakesPawnVisualState>() }
+    var landingRipple by remember { mutableStateOf<SnakesBoardRipple?>(null) }
+    var activeBurst by remember { mutableStateOf<SnakesBoardBurst?>(null) }
+    var effectSeq by remember { mutableIntStateOf(0) }
+    var popupText by remember { mutableStateOf("") }
+    var popupPositive by remember { mutableStateOf(true) }
+    var popupTrigger by remember { mutableIntStateOf(0) }
+    var diceTriggerCounter by remember { mutableIntStateOf(0) }
+    var pendingAnimCount by remember { mutableIntStateOf(0) }
+    val isAnimatingBoardMove = pendingAnimCount > 0
+
+    var lastEnqueuedEventKey by remember {
+        mutableStateOf(Triple(state.rngStep, state.eventHistory.size, state.lastEvent?.summaryFa))
+    }
+    var lastEnqueuedDiceStep by remember { mutableIntStateOf(state.rngStep) }
+    val animChannel = remember { Channel<QueuedSnakesTurn>(Channel.UNLIMITED) }
+
+    LaunchedEffect(animChannel) {
+        val anim = Animatable(0f)
+        for (item in animChannel) {
+            try {
+                val evt = item.event
+                if (!currentAnimationsEnabled || GamePacingConfig.instantForTests) {
+                    if (item.waitDiceRoll) diceTriggerCounter += 1
+                    visualOverrides.clear()
+                    continue
+                }
+
+                // نگه داشتن مهره در موقعیت شروع تا چرخش تاس تمام شود
+                val startNorm = snakesTileCenterNormWithStartOffset(evt.fromPosition)
+                visualOverrides[evt.actorId] = SnakesPawnVisualState(startNorm.xNorm, startNorm.yNorm)
+
+                // مرحله ۱: چرخش سه‌بعدی تاس + مکث ۴۸۰ms روی عدد نهایی
+                if (item.waitDiceRoll) {
+                    diceTriggerCounter += 1
+                    GameSfxSynthesizer.play(GameSfxCue.DICE_ROLL)
+                    delay(GamePacingConfig.diceRollDurationMs(currentSpeed).toLong() + GamePacingConfig.diceSettleHoldMs())
+                }
+
+                // حالت جابه‌جایی تاکتیکی بین دو بازیکن
+                val swapTargetId = evt.swappedWithPlayerId?.let { PlayerId(it) }
+                if (swapTargetId != null) {
+                    val fromNormA = snakesTileCenterNormWithStartOffset(evt.fromPosition)
+                    val fromNormB = snakesTileCenterNormWithStartOffset(evt.finalPosition)
+                    anim.snapTo(0f)
+                    anim.animateTo(1f, tween(durationMillis = GamePacingConfig.captureArcMs(currentSpeed), easing = FastOutSlowInEasing)) {
+                        val t = value
+                        val lift = sin(PI * t).toFloat() * 0.08f
+                        visualOverrides[evt.actorId] = SnakesPawnVisualState(
+                            xNorm = fromNormA.xNorm + (fromNormB.xNorm - fromNormA.xNorm) * t,
+                            yNorm = fromNormA.yNorm + (fromNormB.yNorm - fromNormA.yNorm) * t,
+                            liftNorm = lift
+                        )
+                        visualOverrides[swapTargetId] = SnakesPawnVisualState(
+                            xNorm = fromNormB.xNorm + (fromNormA.xNorm - fromNormB.xNorm) * t,
+                            yNorm = fromNormB.yNorm + (fromNormA.yNorm - fromNormB.yNorm) * t,
+                            liftNorm = lift * 0.8f
+                        )
+                    }
+                    visualOverrides.remove(evt.actorId)
+                    visualOverrides.remove(swapTargetId)
+                    continue
+                }
+
+                // مرحله ۲: پرش خانه‌به‌خانه (شامل رفت به ۱۰۰ و برگشت در حالت Bounce Back)
+                val hopSteps = buildList {
+                    if (evt.skippedFrozenTurn || evt.tripleSixForfeited) {
+                        // بدون حرکت
+                    } else if (evt.bouncedBack) {
+                        for (t in (evt.fromPosition + 1)..SnakesAndLaddersConstants.BOARD_SIZE) add(t)
+                        for (t in (SnakesAndLaddersConstants.BOARD_SIZE - 1) downTo evt.landedPosition) add(t)
+                    } else if (evt.landedPosition > evt.fromPosition) {
+                        for (t in (evt.fromPosition + 1)..evt.landedPosition) add(t)
+                    }
+                }
+
+                var curNorm = startNorm
+                val perTileMs = GamePacingConfig.pawnHopPerTileMs(currentSpeed)
+                if (hopSteps.isEmpty() && !evt.skippedFrozenTurn && !evt.tripleSixForfeited && evt.fromPosition > 0) {
+                    // توقف برای عدد دقیق (EXACT_STAY): لرزش کوتاه در جا
+                    anim.snapTo(0f)
+                    anim.animateTo(1f, tween(durationMillis = if (GamePacingConfig.instantForTests) 0 else 280)) {
+                        val shake = sin(value * 4f * PI).toFloat() * 0.014f
+                        visualOverrides[evt.actorId] = SnakesPawnVisualState(
+                            xNorm = curNorm.xNorm,
+                            yNorm = curNorm.yNorm,
+                            shakeOffsetXNorm = shake
+                        )
+                    }
+                } else {
+                    hopSteps.forEachIndexed { stepIdx, nextTile ->
+                        val nextNorm = snakesTileCenterNormWithStartOffset(nextTile)
+                        anim.snapTo(0f)
+                        anim.animateTo(
+                            targetValue = 1f,
+                            animationSpec = tween(durationMillis = perTileMs, easing = LinearEasing)
+                        ) {
+                            val t = value
+                            visualOverrides[evt.actorId] = SnakesPawnVisualState(
+                                xNorm = curNorm.xNorm + (nextNorm.xNorm - curNorm.xNorm) * t,
+                                yNorm = curNorm.yNorm + (nextNorm.yNorm - curNorm.yNorm) * t,
+                                liftNorm = sin(PI * t).toFloat() * 0.056f,
+                                scaleMultiplier = 1f + sin(PI * t).toFloat() * 0.08f
+                            )
+                        }
+                        effectSeq += 1
+                        landingRipple = SnakesBoardRipple(nextNorm.xNorm, nextNorm.yNorm, item.actorColor, effectSeq)
+                        GameSfxSynthesizer.play(GameSfxCue.PAWN_HOP)
+                        curNorm = nextNorm
+                        // مکث ظریف روی خانه ۱۰۰ پیش از برگشت در قانون Bounce-Back
+                        if (evt.bouncedBack && nextTile == SnakesAndLaddersConstants.BOARD_SIZE && stepIdx < hopSteps.lastIndex) {
+                            delay(if (GamePacingConfig.instantForTests) 0L else 180L)
+                        }
+                    }
+                }
+
+                // مرحله ۳: صعود از پله، سر خوردن روی مار، یا دفاع سپر
+                val ladder = evt.climbedLadder
+                val snake = evt.bittenBySnake
+                if (ladder != null) {
+                    val baseNorm = snakesTileCenterNormWithStartOffset(ladder.first)
+                    val topNorm = snakesTileCenterNormWithStartOffset(ladder.second)
+                    effectSeq += 1
+                    activeBurst = SnakesBoardBurst(baseNorm.xNorm, baseNorm.yNorm, ImpactBurstStyle.STARBURST, effectSeq)
+                    popupPositive = true
+                    popupText = "پله!"
+                    popupTrigger += 1
+                    GameSfxSynthesizer.play(GameSfxCue.LADDER_CLIMB)
+                    delay(GamePacingConfig.boardSpecialCuePauseMs())
+
+                    val climbMs = GamePacingConfig.ladderClimbMs(currentSpeed)
+                    val rungSteps = 6f
+                    anim.snapTo(0f)
+                    anim.animateTo(1f, tween(durationMillis = climbMs, easing = FastOutSlowInEasing)) {
+                        val t = value
+                        val stepBob = abs(sin(t * rungSteps * PI)).toFloat() * 0.014f
+                        visualOverrides[evt.actorId] = SnakesPawnVisualState(
+                            xNorm = baseNorm.xNorm + (topNorm.xNorm - baseNorm.xNorm) * t,
+                            yNorm = baseNorm.yNorm + (topNorm.yNorm - baseNorm.yNorm) * t,
+                            liftNorm = 0.018f + stepBob,
+                            scaleMultiplier = 1.06f
+                        )
+                    }
+                    effectSeq += 1
+                    landingRipple = SnakesBoardRipple(topNorm.xNorm, topNorm.yNorm, Color(0xFFFACC15), effectSeq)
+                } else if (snake != null) {
+                    val headNorm = snakesTileCenterNormWithStartOffset(snake.first)
+                    val tailNorm = snakesTileCenterNormWithStartOffset(snake.second)
+                    effectSeq += 1
+                    activeBurst = SnakesBoardBurst(headNorm.xNorm, headNorm.yNorm, ImpactBurstStyle.EXPLOSION, effectSeq)
+                    popupPositive = false
+                    popupText = "مار!"
+                    popupTrigger += 1
+                    GameSfxSynthesizer.play(GameSfxCue.SNAKE_SLIDE)
+                    haptics.lightTap()
+
+                    // لرزش نمایشی کوتاه روی سر مار (400ms)
+                    val pauseMs = GamePacingConfig.boardSpecialCuePauseMs().toInt()
+                    if (pauseMs > 0) {
+                        anim.snapTo(0f)
+                        anim.animateTo(1f, tween(durationMillis = pauseMs, easing = LinearEasing)) {
+                            val shake = sin(value * 6f * PI).toFloat() * 0.018f
+                            visualOverrides[evt.actorId] = SnakesPawnVisualState(
+                                xNorm = headNorm.xNorm,
+                                yNorm = headNorm.yNorm,
+                                liftNorm = 0.016f,
+                                shakeOffsetXNorm = shake
+                            )
+                        }
+                    }
+
+                    // سر خوردن دقیق روی منحنی مکعبی بزیه بدنه مار
+                    val curveNorm = snakeCubicCurveFor(snake.first, snake.second, side = 1f)
+                    val slideMs = GamePacingConfig.snakeSlideMs(currentSpeed)
+                    anim.snapTo(0f)
+                    anim.animateTo(1f, tween(durationMillis = slideMs, easing = FastOutSlowInEasing)) {
+                        val t = value
+                        val pos = evalCubicBezier(curveNorm, t)
+                        val wiggle = sin(t * 5f * PI).toFloat() * 0.008f * (1f - t)
+                        visualOverrides[evt.actorId] = SnakesPawnVisualState(
+                            xNorm = pos.x + wiggle,
+                            yNorm = pos.y,
+                            liftNorm = 0.012f,
+                            scaleMultiplier = 0.96f
+                        )
+                    }
+                    effectSeq += 1
+                    landingRipple = SnakesBoardRipple(tailNorm.xNorm, tailNorm.yNorm, Color(0xFFEF4444), effectSeq)
+                } else if (evt.blockedByShield) {
+                    val shieldNorm = snakesTileCenterNormWithStartOffset(evt.landedPosition)
+                    effectSeq += 1
+                    activeBurst = SnakesBoardBurst(shieldNorm.xNorm, shieldNorm.yNorm, ImpactBurstStyle.WATER_SPLASH, effectSeq)
+                    popupPositive = true
+                    popupText = "سپر!"
+                    popupTrigger += 1
+                    GameSfxSynthesizer.play(GameSfxCue.WATER_SPLASH)
+                    delay(GamePacingConfig.boardSpecialCuePauseMs())
+                }
+
+                visualOverrides.remove(evt.actorId)
+            } finally {
+                visualOverrides.clear()
+                pendingAnimCount = (pendingAnimCount - 1).coerceAtLeast(0)
+                if (pendingAnimCount == 0) {
+                    currentBusyCallback(false)
+                }
+            }
         }
     }
-    LaunchedEffect(state.turnNumber, lastEvt?.summaryFa) {
-        if (lastEvt != null && state.turnNumber > 0) {
-            when {
-                lastEvt.summaryFa.contains("مار") -> GameSfxSynthesizer.play(GameSfxCue.HIT_EXPLOSION)
-                lastEvt.summaryFa.contains("پله") -> GameSfxSynthesizer.play(GameSfxCue.COIN_GAIN)
-            }
+
+    // تولیدکننده سبک (بدون delay) — در صورت شروع مجدد بازی فوراً همگام می‌شود
+    LaunchedEffect(state.rngStep, state.eventHistory.size, state.lastEvent?.summaryFa) {
+        if (state.turnNumber <= 1 && state.lastEvent == null && state.lastDiceValue == null) {
+            visualOverrides.clear()
+            lastEnqueuedEventKey = Triple(state.rngStep, state.eventHistory.size, null)
+            lastEnqueuedDiceStep = state.rngStep
+            return@LaunchedEffect
+        }
+        val key = Triple(state.rngStep, state.eventHistory.size, state.lastEvent?.summaryFa)
+        val evt = state.lastEvent
+        val diceChanged = state.rngStep > lastEnqueuedDiceStep
+        if (evt != null && key != lastEnqueuedEventKey) {
+            lastEnqueuedEventKey = key
+            lastEnqueuedDiceStep = state.rngStep
+            val actorColor = currentPlayers.firstOrNull { it.playerId == evt.actorId }?.let { snakesPlayerColor(it.colorIndex) }
+                ?: Color(0xFFFACC15)
+            pendingAnimCount += 1
+            currentBusyCallback(true)
+            animChannel.trySend(
+                QueuedSnakesTurn(
+                    event = evt,
+                    waitDiceRoll = diceChanged && !evt.skippedFrozenTurn && evt.swappedWithPlayerId == null,
+                    actorColor = actorColor
+                )
+            )
+        }
+    }
+
+    LaunchedEffect(isFinished, isAnimatingBoardMove) {
+        if (isFinished && !isAnimatingBoardMove) {
+            GameSfxSynthesizer.play(GameSfxCue.VICTORY_FANFARE)
         }
     }
 
@@ -232,6 +494,9 @@ fun SnakesAndLaddersGameplayScreen(
                 ) {
                     SnakesAndLaddersBoardView(
                         state = state,
+                        visualOverrides = visualOverrides,
+                        landingRipple = landingRipple,
+                        activeBurst = activeBurst,
                         modifier = Modifier
                             .fillMaxSize()
                             .padding(vertical = 2.dp)
@@ -240,7 +505,7 @@ fun SnakesAndLaddersGameplayScreen(
                     // بنر شناور و نیمه‌شفاف روی لبه بالای صفحه بازی
                     val lastSummary = state.lastEvent?.summaryFa?.takeIf { it.isNotBlank() }
                     androidx.compose.animation.AnimatedVisibility(
-                        visible = lastSummary != null && !isFinished && !isAwaitingSwap,
+                        visible = lastSummary != null && !isFinished && !isAwaitingSwap && !isAnimatingBoardMove,
                         enter = fadeIn(tween(180)),
                         exit = fadeOut(tween(150)),
                         modifier = Modifier
@@ -272,8 +537,8 @@ fun SnakesAndLaddersGameplayScreen(
                         }
                     }
 
-                    // پوشش انتخاب هدف جابه‌جایی تاکتیکی (SWAP_CHOICE)
-                    if (isAwaitingSwap && activePlayer != null) {
+                    // پوشش انتخاب هدف جابه‌جایی تاکتیکی (SWAP_CHOICE) پس از پایان انیمیشن مهره
+                    if (isAwaitingSwap && !isAnimatingBoardMove && activePlayer != null) {
                         val targets = state.eligibleSwapTargets(activePlayer.playerId)
                         SnakesSwapChoiceOverlay(
                             actorName = activePlayer.displayName,
@@ -287,8 +552,8 @@ fun SnakesAndLaddersGameplayScreen(
                         )
                     }
 
-                    // کارت نتیجه نهایی مسابقه (MATCH_FINISHED)
-                    if (isFinished) {
+                    // کارت نتیجه نهایی مسابقه (MATCH_FINISHED) پس از پایان انیمیشن مهره
+                    if (isFinished && !isAnimatingBoardMove) {
                         SnakesFinishedOverlayCard(
                             state = state,
                             onRematch = onRematch,
@@ -300,20 +565,11 @@ fun SnakesAndLaddersGameplayScreen(
                         )
                     }
 
-                    if (animationsEnabled && lastEvt != null && !isFinished && (lastEvt.summaryFa.contains("مار") || lastEvt.summaryFa.contains("پله"))) {
-                        val isLadder = lastEvt.summaryFa.contains("پله")
-                        ImpactBurstEffect(
-                            trigger = Pair(state.turnNumber, lastEvt.summaryFa),
-                            style = if (isLadder) ImpactBurstStyle.STARBURST else ImpactBurstStyle.EXPLOSION,
-                            size = 110.dp,
-                            modifier = Modifier
-                                .align(Alignment.Center)
-                                .zIndex(9f)
-                        )
+                    if (animationsEnabled && popupTrigger > 0 && !isFinished) {
                         FloatingDeltaPopup(
-                            text = if (isLadder) "پله!" else "مار!",
-                            trigger = Pair(state.turnNumber, lastEvt.summaryFa),
-                            positive = isLadder,
+                            text = popupText,
+                            trigger = popupTrigger,
+                            positive = popupPositive,
                             modifier = Modifier
                                 .align(Alignment.Center)
                                 .padding(bottom = 44.dp)
@@ -342,14 +598,22 @@ fun SnakesAndLaddersGameplayScreen(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
-                            Dice3D(
-                                value = state.lastDiceValue ?: 6,
-                                size = if (isCompact) 42.dp else 48.dp,
-                                rollTrigger = if (animationsEnabled) Pair(state.turnNumber, state.lastDiceValue) else null,
-                                crimsonFaces = setOf(1, 6),
-                                hapticsEnabled = false,
-                                modifier = Modifier.testTag("snakes_dice_face")
-                            )
+                            FeltDiceTray(
+                                feltCenterColor = Color(0xFF14532D),
+                                feltEdgeColor = Color(0xFF0A2E1A),
+                                accentGoldColor = SaffronGold.copy(alpha = 0.8f)
+                            ) {
+                                Box(modifier = Modifier.padding(2.dp)) {
+                                    Dice3D(
+                                        value = state.lastDiceValue ?: 6,
+                                        size = if (isCompact) 42.dp else 48.dp,
+                                        rollTrigger = if (animationsEnabled) diceTriggerCounter else null,
+                                        crimsonFaces = setOf(1, 6),
+                                        hapticsEnabled = false,
+                                        modifier = Modifier.testTag("snakes_dice_face")
+                                    )
+                                }
+                            }
 
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
@@ -384,10 +648,9 @@ fun SnakesAndLaddersGameplayScreen(
                             Button(
                                 onClick = {
                                     haptics.lightTap()
-                                    GameSfxSynthesizer.play(GameSfxCue.DICE_ROLL)
                                     onRollDice()
                                 },
-                                enabled = canActNow && isAwaitingRoll,
+                                enabled = canActNow && isAwaitingRoll && !isAnimatingBoardMove,
                                 shape = RoundedCornerShape(12.dp),
                                 colors = ButtonDefaults.buttonColors(
                                     containerColor = SaffronGold,

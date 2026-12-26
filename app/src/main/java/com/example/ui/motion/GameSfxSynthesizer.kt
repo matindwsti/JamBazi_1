@@ -21,6 +21,8 @@ enum class GameSfxCue {
     BUTTON_TAP,
     HIT_EXPLOSION,
     WATER_SPLASH,
+    LADDER_CLIMB,
+    SNAKE_SLIDE,
     VICTORY_FANFARE
 }
 
@@ -62,6 +64,12 @@ object GameSfxSynthesizer {
         GameSfxCue.COIN_PAY -> arpeggio(freqs = listOf(523.25, 392.0), stepMs = 75, gain = 0.26)
         GameSfxCue.HIT_EXPLOSION -> explosion(durationMs = 260, gain = 0.42)
         GameSfxCue.WATER_SPLASH -> waterSplash(durationMs = 210, gain = 0.30)
+        GameSfxCue.LADDER_CLIMB -> arpeggio(
+            freqs = listOf(440.0, 523.25, 659.25, 783.99, 1046.50),
+            stepMs = 70,
+            gain = 0.28
+        )
+        GameSfxCue.SNAKE_SLIDE -> tone(freqStart = 760.0, freqEnd = 165.0, durationMs = 420, gain = 0.30)
         GameSfxCue.VICTORY_FANFARE -> arpeggio(
             freqs = listOf(523.25, 659.25, 783.99, 1046.50),
             stepMs = 95,

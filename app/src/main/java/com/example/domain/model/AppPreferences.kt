@@ -1,5 +1,6 @@
 package com.example.domain.model
 
+import com.example.ui.motion.GamePacingConfig
 import com.example.ui.theme.AppThemeMode
 
 enum class GameAnimationSpeed(
@@ -8,31 +9,20 @@ enum class GameAnimationSpeed(
     val durationMultiplier: Float
 ) {
     SLOW("SLOW", "آرام", 1.45f),
-    NORMAL("NORMAL", "معمولی", 1.0f),
-    FAST("FAST", "تند", 0.62f);
+    NORMAL("NORMAL", "متعادل", 1.0f),
+    FAST("FAST", "سریع", 0.62f);
 
     fun scaleDurationMs(baseMs: Int): Int =
-        (baseMs * durationMultiplier).toInt().coerceAtLeast(80)
+        if (GamePacingConfig.instantForTests) 0
+        else (baseMs * durationMultiplier).toInt().coerceAtLeast(80)
 
-    fun botDelayAfterDropMs(): Long = when (this) {
-        SLOW -> 2300L
-        NORMAL -> 1600L
-        FAST -> 950L
-    }
+    fun botDelayAfterDropMs(): Long = GamePacingConfig.botDelayAfterDropMs(this)
 
-    fun botDelayAfterCaptureMs(): Long = when (this) {
-        SLOW -> 3100L
-        NORMAL -> 2300L
-        FAST -> 1450L
-    }
+    fun botDelayAfterCaptureMs(): Long = GamePacingConfig.botDelayAfterCaptureMs(this)
 
-    fun botDelayAfterWaveDealMs(): Long = when (this) {
-        SLOW -> 3300L
-        NORMAL -> 2500L
-        FAST -> 1550L
-    }
+    fun botDelayAfterWaveDealMs(): Long = GamePacingConfig.botDelayAfterWaveDealMs(this)
 
-    fun botThinkDelayMs(): Long = botDelayAfterDropMs()
+    fun botThinkDelayMs(): Long = GamePacingConfig.botBaseThinkDelayMs(this)
 
     companion object {
         fun fromWireCode(raw: String?): GameAnimationSpeed =

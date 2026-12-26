@@ -6,7 +6,11 @@ import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
@@ -56,8 +60,12 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -112,14 +120,19 @@ import com.example.ui.esmfamil.EarlyTerminationVoteBanner
 import com.example.ui.feedback.rememberTabletopHaptics
 import com.example.ui.motion.ConfettiCannonOverlay
 import com.example.ui.motion.Dice3D
+import com.example.ui.motion.FeltDiceTray
 import com.example.ui.motion.FloatingDeltaPopup
+import com.example.ui.motion.GamePacingConfig
 import com.example.ui.motion.GameSfxCue
 import com.example.ui.motion.GameSfxSynthesizer
 import com.example.ui.motion.ImpactBurstEffect
 import com.example.ui.motion.ImpactBurstStyle
+import com.example.ui.motion.TileImpactRipple
 import com.example.ui.session.LocalInGameUtilityHudActions
 import com.example.ui.session.LocalSessionChatAction
 import com.example.ui.theme.SaffronGold
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.delay
 import kotlin.math.PI
 import kotlin.math.roundToInt
 import kotlin.math.sin
@@ -227,6 +240,9 @@ fun MenschGameplayScreen(
     val haptics = rememberTabletopHaptics()
     val animationsEnabled = LocalTabletopAnimationsEnabled.current
     val animationSpeed = LocalGameAnimationSpeed.current
+    val currentSpeed by rememberUpdatedState(animationSpeed)
+    val currentAnimationsEnabled by rememberUpdatedState(animationsEnabled)
+    val currentColorMap by rememberUpdatedState(menschState.colorByPlayer)
 
     BackHandler { showLeaveDialog = true }
 
@@ -256,67 +272,191 @@ fun MenschGameplayScreen(
         isActive = turnTimeLimitMs != null && menschState.phase != MenschPhase.MATCH_OVER
     )
 
-    // انیمیشن گام‌به‌گام حرکت مهره روی صفحه (محدود با Animatable، بدون rememberInfiniteTransition)
+    // صف بدون لغو برای انیمیشن گام‌به‌گام پرش مهره‌ها و پرواز کمانی مهره زده‌شده به حیاط شروع
+    data class MenschVisualOverride(
+        val gridX: Float,
+        val gridY: Float,
+        val liftGridUnits: Float = 0f,
+        val scaleMultiplier: Float = 1f
+    )
+    data class MenschLandingRippleState(
+        val gridX: Float,
+        val gridY: Float,
+        val color: Color,
+        val seq: Int
+    )
+    data class MenschCaptureBurstState(
+        val gridX: Float,
+        val gridY: Float,
+        val style: ImpactBurstStyle,
+        val seq: Int
+    )
+    data class QueuedMenschAnim(
+        val evt: MenschMoveEvent,
+        val waitDiceRoll: Boolean,
+        val actorColor: MenschColor?,
+        val victimColor: MenschColor?
+    )
+
     val lastEvt = menschState.lastMoveEvent
-    val movingPawnStepProgress = remember { Animatable(1f) }
-    val movingPawnPath = remember(lastEvt?.eventSeq) {
-        val evt = lastEvt
-        if (evt != null && evt.pawnIndex != null && evt.fromPos != null && evt.toPos != null) {
-            val actorColor = menschState.colorByPlayer[evt.actorPlayerId]
-            if (actorColor != null) {
-                buildStepCoordinatesPath(actorColor, evt.pawnIndex, evt.fromPos, evt.toPos)
-            } else emptyList()
-        } else emptyList()
-    }
-    LaunchedEffect(lastEvt?.eventSeq, animationsEnabled) {
-        if (movingPawnPath.size > 1 && animationsEnabled) {
-            GameSfxSynthesizer.play(GameSfxCue.PAWN_HOP)
-            movingPawnStepProgress.snapTo(0f)
-            val totalMs = ((movingPawnPath.size - 1) * 115 * animationSpeed.durationMultiplier)
-                .toInt()
-                .coerceIn(140, 750)
-            movingPawnStepProgress.animateTo(
-                targetValue = 1f,
-                animationSpec = tween(durationMillis = totalMs, easing = LinearEasing)
-            )
-            if (lastEvt?.capturedPlayerId != null) {
-                GameSfxSynthesizer.play(GameSfxCue.HIT_EXPLOSION)
-            } else if (lastEvt?.enteredFinishLane == true) {
-                GameSfxSynthesizer.play(GameSfxCue.COIN_GAIN)
+    val visualOverrides = remember { mutableStateMapOf<Pair<PlayerId, Int>, MenschVisualOverride>() }
+    var landingRipple by remember { mutableStateOf<MenschLandingRippleState?>(null) }
+    var captureBurst by remember { mutableStateOf<MenschCaptureBurstState?>(null) }
+    var effectSeq by remember { mutableIntStateOf(0) }
+    var isAnimatingMove by remember { mutableStateOf(false) }
+
+    var lastEnqueuedEventSeq by remember { mutableLongStateOf(lastEvt?.eventSeq ?: -1L) }
+    var lastEnqueuedRollCounter by remember { mutableLongStateOf(menschState.rollCounter) }
+    val animChannel = remember { Channel<QueuedMenschAnim>(Channel.UNLIMITED) }
+
+    LaunchedEffect(animChannel) {
+        val anim = Animatable(0f)
+        for (item in animChannel) {
+            isAnimatingMove = true
+            try {
+                if (!currentAnimationsEnabled || GamePacingConfig.instantForTests) {
+                    visualOverrides.clear()
+                    continue
+                }
+                val evt = item.evt
+                val actorColor = item.actorColor
+                val pawnIdx = evt.pawnIndex
+                val fromPos = evt.fromPos
+                val toPos = evt.toPos
+                val victimId = evt.capturedPlayerId
+                val victimIdx = evt.capturedPawnIndex
+                val victimColor = item.victimColor
+
+                // اگر مهره‌ای زده شده، پیش از رسیدن مهاجم مهره قربانی را روی خانه تصادف نگه می‌داریم
+                if (victimId != null && victimIdx != null && victimColor != null && toPos != null) {
+                    val (vx, vy) = gridCoordForPosition(victimColor, victimIdx, toPos)
+                    visualOverrides[victimId to victimIdx] = MenschVisualOverride(vx, vy)
+                }
+                if (pawnIdx != null && fromPos != null && actorColor != null) {
+                    val (fx, fy) = gridCoordForPosition(actorColor, pawnIdx, fromPos)
+                    visualOverrides[evt.actorPlayerId to pawnIdx] = MenschVisualOverride(fx, fy)
+                }
+
+                // مرحله ۱: انتظار برای چرخش و مکث خوانای تاس سه‌بعدی
+                if (item.waitDiceRoll) {
+                    delay(GamePacingConfig.diceRollDurationMs(currentSpeed).toLong() + GamePacingConfig.diceSettleHoldMs())
+                }
+
+                // مرحله ۲: پرش خانه‌به‌خانه مهره با قوس سهمی، موج فرود و صدای پرش در هر خانه
+                if (pawnIdx != null && fromPos != null && toPos != null && actorColor != null) {
+                    val path = buildStepCoordinatesPath(actorColor, pawnIdx, fromPos, toPos)
+                    val perTileMs = GamePacingConfig.pawnHopPerTileMs(currentSpeed)
+                    val actorColorVal = menschRichPrimary(actorColor)
+                    for (i in 0 until path.lastIndex) {
+                        val (ax, ay) = path[i]
+                        val (bx, by) = path[i + 1]
+                        anim.snapTo(0f)
+                        anim.animateTo(
+                            targetValue = 1f,
+                            animationSpec = tween(durationMillis = perTileMs, easing = LinearEasing)
+                        ) {
+                            val t = value
+                            visualOverrides[evt.actorPlayerId to pawnIdx] = MenschVisualOverride(
+                                gridX = ax + (bx - ax) * t,
+                                gridY = ay + (by - ay) * t,
+                                liftGridUnits = sin(PI * t).toFloat() * 0.52f,
+                                scaleMultiplier = 1f + sin(PI * t).toFloat() * 0.08f
+                            )
+                        }
+                        effectSeq += 1
+                        landingRipple = MenschLandingRippleState(
+                            gridX = bx,
+                            gridY = by,
+                            color = actorColorVal,
+                            seq = effectSeq
+                        )
+                        GameSfxSynthesizer.play(GameSfxCue.PAWN_HOP)
+                    }
+                    visualOverrides.remove(evt.actorPlayerId to pawnIdx)
+
+                    // مرحله ۳: انفجار و پرواز کمانی مهره زده‌شده به حیاط شروع
+                    if (victimId != null && victimIdx != null && victimColor != null) {
+                        val (sx, sy) = gridCoordForPosition(victimColor, victimIdx, toPos)
+                        val (hx, hy) = HOME_YARD_SLOTS.getValue(victimColor)[victimIdx.coerceIn(0, 3)]
+                        effectSeq += 1
+                        captureBurst = MenschCaptureBurstState(
+                            gridX = sx,
+                            gridY = sy,
+                            style = ImpactBurstStyle.EXPLOSION,
+                            seq = effectSeq
+                        )
+                        GameSfxSynthesizer.play(GameSfxCue.HIT_EXPLOSION)
+                        haptics.lightTap()
+                        val arcMs = GamePacingConfig.captureArcMs(currentSpeed)
+                        anim.snapTo(0f)
+                        anim.animateTo(
+                            targetValue = 1f,
+                            animationSpec = tween(durationMillis = arcMs, easing = FastOutSlowInEasing)
+                        ) {
+                            val t = value
+                            visualOverrides[victimId to victimIdx] = MenschVisualOverride(
+                                gridX = sx + (hx - sx) * t,
+                                gridY = sy + (hy - sy) * t,
+                                liftGridUnits = sin(PI * t).toFloat() * 2.1f,
+                                scaleMultiplier = 1f + sin(PI * t).toFloat() * 0.25f
+                            )
+                        }
+                        visualOverrides.remove(victimId to victimIdx)
+                    } else if (evt.enteredFinishLane) {
+                        val (fx, fy) = gridCoordForPosition(actorColor, pawnIdx, toPos)
+                        effectSeq += 1
+                        captureBurst = MenschCaptureBurstState(
+                            gridX = fx,
+                            gridY = fy,
+                            style = ImpactBurstStyle.STARBURST,
+                            seq = effectSeq
+                        )
+                        GameSfxSynthesizer.play(GameSfxCue.COIN_GAIN)
+                    }
+                }
+            } finally {
+                visualOverrides.clear()
+                isAnimatingMove = false
             }
-        } else {
-            movingPawnStepProgress.snapTo(1f)
         }
     }
 
-    // پالس محدود برای برجسته‌سازی مهره‌های مجاز هنگام انتخاب حرکت
-    val legalHaloPulse = remember { Animatable(1f) }
-    LaunchedEffect(menschState.turnSequenceNumber, canLocalMove, animationsEnabled) {
-        if (canLocalMove && animationsEnabled) {
-            legalHaloPulse.snapTo(0.96f)
-            legalHaloPulse.animateTo(1.22f, tween(220, easing = FastOutSlowInEasing))
-            legalHaloPulse.animateTo(1.04f, tween(220, easing = FastOutSlowInEasing))
-        } else {
-            legalHaloPulse.snapTo(1.04f)
+    LaunchedEffect(lastEvt?.eventSeq, menschState.rollCounter) {
+        val rollChanged = menschState.rollCounter > lastEnqueuedRollCounter
+        if (rollChanged) {
+            lastEnqueuedRollCounter = menschState.rollCounter
+            if (currentAnimationsEnabled && !GamePacingConfig.instantForTests) {
+                GameSfxSynthesizer.play(GameSfxCue.DICE_ROLL)
+            }
+        }
+        if (lastEvt != null && lastEvt.eventSeq != lastEnqueuedEventSeq) {
+            lastEnqueuedEventSeq = lastEvt.eventSeq
+            animChannel.trySend(
+                QueuedMenschAnim(
+                    evt = lastEvt,
+                    waitDiceRoll = rollChanged,
+                    actorColor = currentColorMap[lastEvt.actorPlayerId],
+                    victimColor = lastEvt.capturedPlayerId?.let { currentColorMap[it] }
+                )
+            )
         }
     }
 
-    // انیمیشن چرخش و جهش محدود تاس هنگام ریختن
-    val diceShakeAnim = remember { Animatable(0f) }
-    val dicePopAnim = remember { Animatable(1f) }
-    LaunchedEffect(menschState.rollCounter, animationsEnabled) {
-        if (menschState.rollCounter > 0L && animationsEnabled) {
-            diceShakeAnim.snapTo(-18f)
-            dicePopAnim.snapTo(0.84f)
-            dicePopAnim.animateTo(1.16f, tween(110, easing = FastOutSlowInEasing))
-            diceShakeAnim.animateTo(14f, tween(90))
-            diceShakeAnim.animateTo(-8f, tween(80))
-            dicePopAnim.animateTo(1f, tween(110, easing = FastOutSlowInEasing))
-            diceShakeAnim.animateTo(0f, tween(90))
-        } else {
-            diceShakeAnim.snapTo(0f)
-            dicePopAnim.snapTo(1f)
-        }
+    // هاله پالس‌دار زنده و واضح روی مهره‌های مجاز هنگام نوبت حرکت بازیکن
+    val haloScale = if (canLocalMove && animationsEnabled && !GamePacingConfig.instantForTests) {
+        val pulseTransition = rememberInfiniteTransition(label = "mensch_legal_pulse")
+        val animated by pulseTransition.animateFloat(
+            initialValue = 0.94f,
+            targetValue = 1.24f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = 680, easing = FastOutSlowInEasing),
+                repeatMode = RepeatMode.Reverse
+            ),
+            label = "mensch_legal_pulse_scale"
+        )
+        animated
+    } else {
+        1.04f
     }
 
     val statusTextFa = remember(menschState, localId) {
@@ -525,11 +665,11 @@ fun MenschGameplayScreen(
                     MenschBoardCanvasWithOverlay(
                         menschState = menschState,
                         localPlayerId = localId,
-                        canLocalMove = canLocalMove,
-                        legalHaloScale = legalHaloPulse.value,
-                        movingEvent = lastEvt,
-                        movingPath = movingPawnPath,
-                        movingProgress = movingPawnStepProgress.value,
+                        canLocalMove = canLocalMove && !isAnimatingMove,
+                        legalHaloScale = haloScale,
+                        visualOverrides = visualOverrides.mapValues { (_, v) -> Triple(v.gridX to v.gridY, v.liftGridUnits, v.scaleMultiplier) },
+                        landingRipple = landingRipple?.let { Triple(it.gridX to it.gridY, it.color, it.seq) },
+                        captureBurst = captureBurst?.let { Triple(it.gridX to it.gridY, it.style, it.seq) },
                         onMovePawn = { pawnIdx ->
                             haptics.lightTap()
                             onMovePawn(pawnIdx)
@@ -540,7 +680,7 @@ fun MenschGameplayScreen(
                     )
 
                     androidx.compose.animation.AnimatedVisibility(
-                        visible = momentBannerInfo != null && !isCompactViewport,
+                        visible = momentBannerInfo != null && !isCompactViewport && !isAnimatingMove,
                         enter = fadeIn(tween(200)),
                         exit = fadeOut(tween(180)),
                         modifier = Modifier
@@ -559,18 +699,7 @@ fun MenschGameplayScreen(
                         }
                     }
 
-                    if (animationsEnabled && lastEvt != null && (lastEvt.capturedPlayerId != null || lastEvt.enteredFinishLane)) {
-                        ImpactBurstEffect(
-                            trigger = lastEvt.eventSeq,
-                            style = if (lastEvt.capturedPlayerId != null) ImpactBurstStyle.EXPLOSION else ImpactBurstStyle.STARBURST,
-                            size = 110.dp,
-                            modifier = Modifier
-                                .align(Alignment.Center)
-                                .zIndex(7f)
-                        )
-                    }
-
-                    if (animationsEnabled && lastEvt != null && (lastEvt.capturedPlayerId != null || lastEvt.rolledValue == 6)) {
+                    if (animationsEnabled && !isAnimatingMove && lastEvt != null && (lastEvt.capturedPlayerId != null || lastEvt.rolledValue == 6)) {
                         FloatingDeltaPopup(
                             text = if (lastEvt.capturedPlayerId != null) "زد!" else "۶ جایزه!",
                             trigger = lastEvt.eventSeq,
@@ -666,12 +795,9 @@ fun MenschGameplayScreen(
                         enabled = canLocalRoll,
                         isLocalTurn = isLocalTurn,
                         isAwaitingMove = canLocalMove,
-                        shakeDegrees = diceShakeAnim.value,
-                        popScale = dicePopAnim.value,
                         compact = isCompactViewport,
                         onClick = {
                             haptics.lightTap()
-                            GameSfxSynthesizer.play(GameSfxCue.DICE_ROLL)
                             onRollDice()
                         }
                     )
@@ -846,9 +972,9 @@ private fun MenschBoardCanvasWithOverlay(
     localPlayerId: PlayerId,
     canLocalMove: Boolean,
     legalHaloScale: Float,
-    movingEvent: MenschMoveEvent?,
-    movingPath: List<Pair<Float, Float>>,
-    movingProgress: Float,
+    visualOverrides: Map<Pair<PlayerId, Int>, Triple<Pair<Float, Float>, Float, Float>>,
+    landingRipple: Triple<Pair<Float, Float>, Color, Int>?,
+    captureBurst: Triple<Pair<Float, Float>, ImpactBurstStyle, Int>?,
     onMovePawn: (Int) -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -856,17 +982,20 @@ private fun MenschBoardCanvasWithOverlay(
         if (canLocalMove) menschState.legalPawnIndices.toSet() else emptySet()
     }
 
-    // محاسبه موقعیت بصری تمام مهره‌ها (با اعمال انیمیشن گام‌به‌گام برای مهره در حال حرکت و جابه‌جایی جزئی در خانه‌های مشترک)
+    // محاسبه موقعیت بصری تمام مهره‌ها (با اعمال حرکت خانه‌به‌خانه، پرواز کمانی مهره زده‌شده و جابه‌جایی جزئی در خانه‌های مشترک)
     data class RenderedPawn(
         val playerId: PlayerId,
         val color: MenschColor,
         val pawnIndex: Int,
         val gridX: Float,
         val gridY: Float,
-        val isLegal: Boolean
+        val liftGridUnits: Float,
+        val scaleMultiplier: Float,
+        val isLegal: Boolean,
+        val isMoving: Boolean
     )
 
-    val renderedPawns = remember(menschState, movingEvent?.eventSeq, movingPath, movingProgress, legalSet) {
+    val renderedPawns = remember(menschState, visualOverrides, legalSet) {
         val rawList = ArrayList<RenderedPawn>(16)
         val cellBuckets = HashMap<Pair<Int, Int>, MutableList<Int>>()
 
@@ -874,25 +1003,11 @@ private fun MenschBoardCanvasWithOverlay(
             val color = menschState.colorByPlayer[pid] ?: continue
             val pawns = menschState.pawnsByPlayer[pid].orEmpty()
             pawns.forEachIndexed { idx, pos ->
-                val isAnimatingThis = movingEvent != null &&
-                    movingEvent.actorPlayerId == pid &&
-                    movingEvent.pawnIndex == idx &&
-                    movingPath.size > 1 &&
-                    movingProgress < 1f
+                val override = visualOverrides[pid to idx]
+                val (gx, gy) = override?.first ?: gridCoordForPosition(color, idx, pos)
+                val lift = override?.second ?: 0f
+                val scale = override?.third ?: 1f
 
-                val (gx, gy) = if (isAnimatingThis) {
-                    val scaled = movingProgress * (movingPath.size - 1)
-                    val segIdx = scaled.toInt().coerceIn(0, movingPath.lastIndex - 1)
-                    val frac = (scaled - segIdx).coerceIn(0f, 1f)
-                    val (ax, ay) = movingPath[segIdx]
-                    val (bx, by) = movingPath[segIdx + 1]
-                    val hopArc = sin(PI * frac).toFloat() * 0.28f
-                    (ax + (bx - ax) * frac) to (ay + (by - ay) * frac - hopArc)
-                } else {
-                    gridCoordForPosition(color, idx, pos)
-                }
-
-                val bucketKey = (gx * 10f).roundToInt() to (gy * 10f).roundToInt()
                 val outIdx = rawList.size
                 rawList += RenderedPawn(
                     playerId = pid,
@@ -900,9 +1015,15 @@ private fun MenschBoardCanvasWithOverlay(
                     pawnIndex = idx,
                     gridX = gx,
                     gridY = gy,
-                    isLegal = pid == localPlayerId && idx in legalSet
+                    liftGridUnits = lift,
+                    scaleMultiplier = scale,
+                    isLegal = pid == localPlayerId && idx in legalSet,
+                    isMoving = override != null
                 )
-                cellBuckets.getOrPut(bucketKey) { mutableListOf() }.add(outIdx)
+                if (override == null) {
+                    val bucketKey = (gx * 10f).roundToInt() to (gy * 10f).roundToInt()
+                    cellBuckets.getOrPut(bucketKey) { mutableListOf() }.add(outIdx)
+                }
             }
         }
 
@@ -929,54 +1050,88 @@ private fun MenschBoardCanvasWithOverlay(
             val cellPx = boardSizePx / 11f
             val density = LocalDensity.current
 
-        Canvas(modifier = Modifier.fillMaxSize()) {
-            val side = minOf(size.width, size.height)
-            val cell = side / 11f
+            Canvas(modifier = Modifier.fillMaxSize()) {
+                val side = minOf(size.width, size.height)
+                val cell = side / 11f
 
-            drawRealisticMenschBoard(
-                trackCoords = MENSCH_TRACK_COORDS,
-                homeYardSlots = HOME_YARD_SLOTS,
-                finishLaneCoords = FINISH_LANE_COORDS,
-                safeStartSquares = menschState.config.safeStartSquares
-            )
+                drawRealisticMenschBoard(
+                    trackCoords = MENSCH_TRACK_COORDS,
+                    homeYardSlots = HOME_YARD_SLOTS,
+                    finishLaneCoords = FINISH_LANE_COORDS,
+                    safeStartSquares = menschState.config.safeStartSquares
+                )
 
-            // پیش‌نمایش مقصد مهره‌های مجاز هنگام نوبت حرکت
-            if (canLocalMove && menschState.currentRoll != null) {
-                val roll = menschState.currentRoll
-                val localColor = menschState.colorByPlayer[localPlayerId]
-                val localPawns = menschState.pawnsByPlayer[localPlayerId].orEmpty()
-                if (localColor != null) {
-                    legalSet.forEach { idx ->
-                        val target = MenschRules.targetPositionForMove(localPawns[idx], roll)
-                        if (target != null) {
-                            val (tx, ty) = gridCoordForPosition(localColor, idx, target)
-                            drawCircle(
-                                color = SaffronGold.copy(alpha = 0.32f),
-                                radius = cell * 0.42f,
-                                center = Offset(tx * cell, ty * cell)
-                            )
-                            drawCircle(
-                                color = SaffronGold,
-                                radius = cell * 0.42f,
-                                center = Offset(tx * cell, ty * cell),
-                                style = Stroke(width = 2.4f)
-                            )
+                // پیش‌نمایش مقصد مهره‌های مجاز هنگام نوبت حرکت
+                if (canLocalMove && menschState.currentRoll != null) {
+                    val roll = menschState.currentRoll
+                    val localColor = menschState.colorByPlayer[localPlayerId]
+                    val localPawns = menschState.pawnsByPlayer[localPlayerId].orEmpty()
+                    if (localColor != null) {
+                        legalSet.forEach { idx ->
+                            val target = MenschRules.targetPositionForMove(localPawns[idx], roll)
+                            if (target != null) {
+                                val (tx, ty) = gridCoordForPosition(localColor, idx, target)
+                                drawCircle(
+                                    color = SaffronGold.copy(alpha = 0.30f),
+                                    radius = cell * 0.42f * legalHaloScale.coerceIn(0.95f, 1.15f),
+                                    center = Offset(tx * cell, ty * cell)
+                                )
+                                drawCircle(
+                                    color = SaffronGold,
+                                    radius = cell * 0.42f,
+                                    center = Offset(tx * cell, ty * cell),
+                                    style = Stroke(width = 2.4f)
+                                )
+                            }
                         }
                     }
                 }
+
+                // رسم مهره‌های خراطی‌شده سه‌بعدی با سایه زمین ثابت و ارتفاع پرش/پرواز کمانی
+                renderedPawns
+                    .sortedWith(compareBy<RenderedPawn> { it.isMoving }.thenBy { it.gridY })
+                    .forEach { pawn ->
+                        drawTurnedTabletopPawn(
+                            center = Offset(pawn.gridX * cell, pawn.gridY * cell),
+                            cell = cell,
+                            color = pawn.color,
+                            isLegal = pawn.isLegal,
+                            legalHaloScale = legalHaloScale,
+                            liftPx = pawn.liftGridUnits * cell,
+                            scaleMultiplier = pawn.scaleMultiplier
+                        )
+                    }
             }
 
-            // رسم مهره‌های خراطی‌شده سه‌بعدی با سایه زمین و درخشش مهره‌های مجاز
-            renderedPawns.sortedBy { it.gridY }.forEach { pawn ->
-                drawTurnedTabletopPawn(
-                    center = Offset(pawn.gridX * cell, pawn.gridY * cell),
-                    cell = cell,
-                    color = pawn.color,
-                    isLegal = pawn.isLegal,
-                    legalHaloScale = legalHaloScale
+            // موج فرود روی خانه هر پرش
+            landingRipple?.let { (coord, color, seq) ->
+                TileImpactRipple(
+                    center = Offset(coord.first * cellPx, coord.second * cellPx),
+                    color = color,
+                    trigger = seq,
+                    maxRadiusPx = cellPx * 0.65f,
+                    modifier = Modifier.fillMaxSize()
                 )
             }
-        }
+
+            // انفجار برخورد دقیقاً روی خانه تصادف مهره‌ها
+            captureBurst?.let { (coord, style, seq) ->
+                val burstSizeDp = with(density) { (cellPx * 2.5f).toDp() }
+                val burstHalfPx = with(density) { burstSizeDp.toPx() / 2f }
+                ImpactBurstEffect(
+                    trigger = seq,
+                    style = style,
+                    size = burstSizeDp,
+                    modifier = Modifier
+                        .absoluteOffset {
+                            IntOffset(
+                                x = (coord.first * cellPx - burstHalfPx).roundToInt(),
+                                y = (coord.second * cellPx - burstHalfPx).roundToInt()
+                            )
+                        }
+                        .zIndex(7f)
+                )
+            }
 
         // لایه لمسی دقیق روی مهره‌های مجاز برای ضربه زدن و تست‌پذیری Compose
         val hitSizeDp = with(density) { (cellPx * 1.15f).toDp().coerceAtLeast(36.dp) }
@@ -1023,12 +1178,10 @@ private fun MenschDiceTrayButton(
     enabled: Boolean,
     isLocalTurn: Boolean,
     isAwaitingMove: Boolean,
-    shakeDegrees: Float,
-    popScale: Float,
     compact: Boolean,
     onClick: () -> Unit
 ) {
-    val dieSize = if (compact) 38.dp else 44.dp
+    val dieSize = if (compact) 40.dp else 46.dp
     val animationsEnabled = LocalTabletopAnimationsEnabled.current
     val tactileScale by animateFloatAsState(
         targetValue = when {
@@ -1058,30 +1211,28 @@ private fun MenschDiceTrayButton(
                 scaleX = tactileScale
                 scaleY = tactileScale
             }
-            .heightIn(min = if (compact) 44.dp else 50.dp)
+            .heightIn(min = if (compact) 48.dp else 54.dp)
             .testTag("mensch_roll_dice_button")
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            Box(
-                modifier = Modifier
-                    .size(dieSize)
-                    .graphicsLayer {
-                        rotationZ = shakeDegrees * 0.25f
-                        scaleX = popScale
-                        scaleY = popScale
-                    }
+            FeltDiceTray(
+                feltCenterColor = Color(0xFF165B33),
+                feltEdgeColor = Color(0xFF0A2A1A),
+                accentGoldColor = if (enabled) Color(0xFFFFF3C4) else SaffronGold.copy(alpha = 0.7f)
             ) {
-                Dice3D(
-                    value = rollValue,
-                    size = dieSize,
-                    rollTrigger = if (animationsEnabled) rollCounter else null,
-                    crimsonFaces = setOf(1, 6),
-                    hapticsEnabled = false
-                )
+                Box(modifier = Modifier.padding(2.dp)) {
+                    Dice3D(
+                        value = rollValue,
+                        size = dieSize,
+                        rollTrigger = if (animationsEnabled) rollCounter else null,
+                        crimsonFaces = setOf(1, 6),
+                        hapticsEnabled = false
+                    )
+                }
             }
 
             Text(

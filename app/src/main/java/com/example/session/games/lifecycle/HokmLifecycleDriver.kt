@@ -24,29 +24,18 @@ import com.example.security.HpkePublicKey
 import com.example.security.PrivatePayloadSealer
 import com.example.security.SecurityRandom
 import com.example.session.games.SessionBotCoordinator
+import com.example.ui.motion.GamePacingConfig
 
 internal object HokmBotPacing {
     fun delayAfterEventMs(
         speed: GameAnimationSpeed,
         isTrumpSelection: Boolean,
         previousMoveCompletedTrick: Boolean
-    ): Long = when {
-        previousMoveCompletedTrick -> when (speed) {
-            GameAnimationSpeed.SLOW -> 3200L
-            GameAnimationSpeed.NORMAL -> 2400L
-            GameAnimationSpeed.FAST -> 1500L
-        }
-        isTrumpSelection -> when (speed) {
-            GameAnimationSpeed.SLOW -> 2500L
-            GameAnimationSpeed.NORMAL -> 1900L
-            GameAnimationSpeed.FAST -> 1250L
-        }
-        else -> when (speed) {
-            GameAnimationSpeed.SLOW -> 2200L
-            GameAnimationSpeed.NORMAL -> 1550L
-            GameAnimationSpeed.FAST -> 950L
-        }
-    }
+    ): Long = GamePacingConfig.hokmDelayAfterEventMs(
+        speed = speed,
+        isTrumpSelection = isTrumpSelection,
+        previousMoveCompletedTrick = previousMoveCompletedTrick
+    )
 }
 
 /**

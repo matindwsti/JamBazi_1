@@ -122,6 +122,7 @@ import com.example.ui.feedback.JamBaziSoundEffect
 import com.example.ui.feedback.LocalJamBaziFeedback
 import com.example.ui.feedback.rememberTabletopHaptics
 import com.example.ui.motion.FloatingDeltaPopup
+import com.example.ui.motion.GamePacingConfig
 import com.example.ui.motion.GameSfxCue
 import com.example.ui.motion.GameSfxSynthesizer
 import com.example.ui.session.ErrorMessageCard
@@ -455,7 +456,7 @@ fun HaftKhabisGameplayScreen(
                 flightProgress.animateTo(
                     targetValue = 1f,
                     animationSpec = tween(
-                        durationMillis = animationSpeed.scaleDurationMs(400),
+                        durationMillis = GamePacingConfig.cardFlyMs(animationSpeed),
                         easing = FastOutSlowInEasing
                     )
                 )
@@ -478,7 +479,7 @@ fun HaftKhabisGameplayScreen(
                 flightProgress.animateTo(
                     targetValue = 1f,
                     animationSpec = tween(
-                        durationMillis = animationSpeed.scaleDurationMs(360),
+                        durationMillis = GamePacingConfig.cardFlyMs(animationSpeed),
                         easing = FastOutSlowInEasing
                     )
                 )

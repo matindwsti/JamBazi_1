@@ -131,6 +131,7 @@ import com.example.ui.components.rememberTabletopImpactShakePx
 import com.example.ui.feedback.rememberTabletopHaptics
 import com.example.ui.motion.ConfettiCannonOverlay
 import com.example.ui.motion.FloatingDeltaPopup
+import com.example.ui.motion.GamePacingConfig
 import com.example.ui.motion.GameSfxCue
 import com.example.ui.motion.GameSfxSynthesizer
 import com.example.ui.session.ErrorMessageCard
@@ -2034,7 +2035,7 @@ private fun UnoCardFlightOverlay(
         progress.snapTo(0f)
         progress.animateTo(
             targetValue = 1f,
-            animationSpec = tween(durationMillis = animSpeed.scaleDurationMs(400))
+            animationSpec = tween(durationMillis = GamePacingConfig.cardFlyMs(animSpeed))
         )
     }
 

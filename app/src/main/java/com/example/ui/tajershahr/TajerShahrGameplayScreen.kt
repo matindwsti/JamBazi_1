@@ -1,6 +1,8 @@
 package com.example.ui.tajershahr
 
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -56,8 +58,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -72,6 +76,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.core.util.PersianDigits
 import com.example.game.tajershahr.TajerBoardTile
+import com.example.game.tajershahr.TajerCard
 import com.example.game.tajershahr.TajerPlayerState
 import com.example.game.tajershahr.TajerShahrBoardAndDecks
 import com.example.game.tajershahr.TajerShahrConstants
@@ -79,14 +84,22 @@ import com.example.game.tajershahr.TajerShahrState
 import com.example.game.tajershahr.TajerShahrStateMachine
 import com.example.game.tajershahr.TajerTileType
 import com.example.game.tajershahr.TajerTurnPhase
+import com.example.ui.components.LocalGameAnimationSpeed
+import com.example.ui.components.LocalTabletopAnimationsEnabled
 import com.example.ui.feedback.LocalJamBaziFeedback
 import com.example.ui.motion.BeveledGameButton
 import com.example.ui.motion.ConfettiCannonOverlay
 import com.example.ui.motion.DualDice3D
+import com.example.ui.motion.FeltDiceTray
 import com.example.ui.motion.FloatingDeltaPopup
+import com.example.ui.motion.GamePacingConfig
 import com.example.ui.motion.GameSfxCue
 import com.example.ui.motion.GameSfxSynthesizer
 import com.example.ui.motion.Pawn3D
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.delay
+import kotlin.math.PI
+import kotlin.math.sin
 
 /**
  * صفحه گیم‌پلی غیرقابل اسکرول، ۳D و پرنشاط «مونوپولی» با چیدمان متوازن برای صفحه‌های موبایل.
@@ -112,11 +125,19 @@ fun TajerShahrGameplayScreen(
     onEndTurn: () -> Unit = {},
     onRematch: () -> Unit = {},
     onExit: () -> Unit = {},
+    onAnimationBusyChanged: (Boolean) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val feedback = LocalJamBaziFeedback.current
     val soundEnabled = feedback?.soundEnabled ?: true
     val hapticsEnabled = feedback?.hapticsEnabled ?: true
+    val animationsEnabled = LocalTabletopAnimationsEnabled.current
+    val animationSpeed = LocalGameAnimationSpeed.current
+
+    val currentSpeed by rememberUpdatedState(animationSpeed)
+    val currentAnimationsEnabled by rememberUpdatedState(animationsEnabled)
+    val currentSoundEnabled by rememberUpdatedState(soundEnabled)
+    val currentBusyCallback by rememberUpdatedState(onAnimationBusyChanged)
 
     var inspectedTileIndex by remember { mutableStateOf<Int?>(null) }
     var showPortfolioSheet by remember { mutableStateOf(false) }
@@ -124,44 +145,294 @@ fun TajerShahrGameplayScreen(
     val activePlayer = state.activePlayer
     val activeIsBot = activePlayer != null && activePlayer.playerId in botPlayerIds
 
-    // Track cash deltas for FloatingDeltaPopup + coin SFX
-    var prevCashMap by remember { mutableStateOf(state.players.associate { it.playerId to it.cash }) }
+    // صف بدون لغو (FIFO) برای انیمیشن کامل و گام‌به‌گام تاس -> پرش خانه‌به‌خانه -> کارت/پاپ‌آپ
+    data class QueuedTajerPlayerMove(
+        val playerId: String,
+        val legs: List<TajerMoveLeg>,
+        val color: Color
+    )
+    data class QueuedTajerStep(
+        val rollDice: Boolean,
+        val dice: Pair<Int, Int>?,
+        val moves: List<QueuedTajerPlayerMove>,
+        val drawnCardId: String?,
+        val cashSnapshot: Map<String, Int>,
+        val cashDelta: Int?
+    )
+
+    val playerIndexById = remember(state.players) {
+        state.players.mapIndexed { idx, p -> p.playerId to idx }.toMap()
+    }
+    val visualTilePositions = remember {
+        mutableStateMapOf<String, Float>().apply {
+            state.players.forEach { put(it.playerId, it.position.toFloat()) }
+        }
+    }
+    val visualHopLifts = remember { mutableStateMapOf<String, Float>() }
+    var activeHopPlayerId by remember { mutableStateOf<String?>(null) }
+    var landingRipple by remember { mutableStateOf<TajerLandingRipple?>(null) }
+    var rippleSeq by remember { mutableIntStateOf(0) }
+
+    // کارت شانس/خزانه سه‌بعدی (فقط پس از فرود کامل مهره نمایش داده می‌شود)
+    var displayedCard by remember { mutableStateOf<TajerCard?>(null) }
+    var isCardFaceUp by remember { mutableStateOf(false) }
+
+    // شمارنده صف حرکت‌های معلق برای قفل کردن پاپ‌آپ‌های خرید/بدهی و نوبت بعدی ربات
+    var pendingAnimationCount by remember { mutableIntStateOf(0) }
+    val isAnimatingBoardMove = pendingAnimationCount > 0
+
+    // ردیاب آخرین وضعیت‌های صف‌شده (کاملاً جدا از مصرف‌کننده صف تا بازسازی UI انیمیشن را لغو نکند)
+    val lastEnqueuedPositions = remember {
+        mutableStateMapOf<String, Int>().apply {
+            state.players.forEach { put(it.playerId, it.position) }
+        }
+    }
+    val lastEnqueuedCash = remember {
+        mutableStateMapOf<String, Int>().apply {
+            state.players.forEach { put(it.playerId, it.cash) }
+        }
+    }
+    var lastEnqueuedDiceKey by remember { mutableStateOf(Pair(state.turnNumber, state.lastDice)) }
+    var lastEnqueuedCardKey by remember { mutableStateOf(Pair(state.turnNumber, state.lastEvent?.drawnCardId)) }
+
+    var diceTriggerCount by remember { mutableIntStateOf(0) }
     var deltaPopupText by remember { mutableStateOf("") }
     var deltaPopupPositive by remember { mutableStateOf(true) }
     var deltaPopupTrigger by remember { mutableIntStateOf(0) }
-
-    LaunchedEffect(state.players.map { it.playerId to it.cash }) {
-        val changed = state.players.mapNotNull { p ->
-            val old = prevCashMap[p.playerId]
-            if (old != null && old != p.cash) p.cash - old else null
-        }.firstOrNull()
-        if (changed != null) {
-            deltaPopupPositive = changed > 0
-            val absVal = PersianDigits.format(kotlin.math.abs(changed))
-            deltaPopupText = if (changed > 0) "+$absVal سکه" else "-$absVal سکه"
-            deltaPopupTrigger += 1
-            GameSfxSynthesizer.play(
-                if (changed > 0) GameSfxCue.COIN_GAIN else GameSfxCue.COIN_PAY,
-                enabled = soundEnabled
-            )
+    val displayedCashMap = remember {
+        mutableStateMapOf<String, Int>().apply {
+            state.players.forEach { put(it.playerId, it.cash) }
         }
-        prevCashMap = state.players.associate { it.playerId to it.cash }
     }
 
-    // Track dice roll SFX
-    var diceTriggerCount by remember { mutableIntStateOf(0) }
-    var prevDice by remember { mutableStateOf(state.lastDice) }
-    LaunchedEffect(state.lastDice, state.turnNumber) {
-        if (state.lastDice != null && state.lastDice != prevDice) {
-            diceTriggerCount += 1
-            GameSfxSynthesizer.play(GameSfxCue.DICE_ROLL, enabled = soundEnabled)
+    val animationChannel = remember { Channel<QueuedTajerStep>(Channel.UNLIMITED) }
+
+    // مصرف‌کننده پایدار صف انیمیشن‌ها (هرگز توسط recomposition لغو نمی‌شود!)
+    LaunchedEffect(animationChannel) {
+        val stepAnim = Animatable(0f)
+
+        suspend fun playCardFlip(cardId: String) {
+            val card = TajerShahrBoardAndDecks.cardById(cardId) ?: return
+            displayedCard = card
+            isCardFaceUp = false
+            GameSfxSynthesizer.play(GameSfxCue.CARD_FLIP, enabled = currentSoundEnabled)
+            delay(if (GamePacingConfig.instantForTests) 0L else 140L)
+            isCardFaceUp = true
+            delay(GamePacingConfig.chanceCardDisplayMs(currentSpeed))
+            isCardFaceUp = false
+            delay(if (GamePacingConfig.instantForTests) 0L else 280L)
+            displayedCard = null
         }
-        prevDice = state.lastDice
+
+        for (step in animationChannel) {
+            try {
+                if (!currentAnimationsEnabled || GamePacingConfig.instantForTests) {
+                    if (step.rollDice) diceTriggerCount += 1
+                    step.moves.forEach { move ->
+                        val finalTile = move.legs.lastOrNull()?.toTile
+                        if (finalTile != null) {
+                            visualTilePositions[move.playerId] = finalTile.toFloat()
+                        }
+                        visualHopLifts[move.playerId] = 0f
+                    }
+                    step.cashSnapshot.forEach { (pid, cash) -> displayedCashMap[pid] = cash }
+                    if (step.cashDelta != null && step.cashDelta != 0) {
+                        deltaPopupPositive = step.cashDelta > 0
+                        val absVal = PersianDigits.format(kotlin.math.abs(step.cashDelta))
+                        deltaPopupText = if (step.cashDelta > 0) "+$absVal سکه" else "-$absVal سکه"
+                        deltaPopupTrigger += 1
+                    }
+                    continue
+                }
+
+                // مرحله ۱: پرتاب و توقف کامل تاس سه‌بعدی (پیش از حرکت مهره!)
+                if (step.rollDice) {
+                    diceTriggerCount += 1
+                    GameSfxSynthesizer.play(GameSfxCue.DICE_ROLL, enabled = currentSoundEnabled)
+                    delay(GamePacingConfig.diceRollDurationMs(currentSpeed).toLong() + GamePacingConfig.diceSettleHoldMs())
+                }
+
+                // مرحله ۲: پرش سهمی خانه‌به‌خانه بدون هیچ پرش ناگهانی یا تلپورت
+                var cardAlreadyFlipped = false
+                for (move in step.moves) {
+                    activeHopPlayerId = move.playerId
+                    for (leg in move.legs) {
+                        var curTile = leg.fromTile
+                        val perHopMs = GamePacingConfig.pawnHopPerTileMs(currentSpeed)
+                        for (s in 1..leg.stepCount) {
+                            val nextTile = (curTile + leg.stepDirection).mod(TajerShahrConstants.BOARD_SIZE)
+                            stepAnim.snapTo(0f)
+                            stepAnim.animateTo(
+                                targetValue = 1f,
+                                animationSpec = tween(durationMillis = perHopMs, easing = LinearEasing)
+                            ) {
+                                val t = value
+                                val interpPos = (curTile + leg.stepDirection * t).mod(TajerShahrConstants.BOARD_SIZE.toFloat())
+                                visualTilePositions[move.playerId] = interpPos
+                                visualHopLifts[move.playerId] = sin(PI * t).toFloat()
+                            }
+                            visualTilePositions[move.playerId] = nextTile.toFloat()
+                            visualHopLifts[move.playerId] = 0f
+                            rippleSeq += 1
+                            landingRipple = TajerLandingRipple(
+                                tileIndex = nextTile,
+                                color = move.color,
+                                triggerSeq = rippleSeq
+                            )
+                            GameSfxSynthesizer.play(GameSfxCue.PAWN_HOP, enabled = currentSoundEnabled)
+                            curTile = nextTile
+                        }
+                        if (leg.triggersCardFlipAfter && step.drawnCardId != null && !cardAlreadyFlipped) {
+                            cardAlreadyFlipped = true
+                            activeHopPlayerId = null
+                            playCardFlip(step.drawnCardId)
+                            activeHopPlayerId = move.playerId
+                        }
+                    }
+                    visualHopLifts[move.playerId] = 0f
+                    activeHopPlayerId = null
+                }
+
+                // مرحله ۳: کارت شانس/خزانه در صورت عدم نمایش در میان مسیر
+                if (step.drawnCardId != null && !cardAlreadyFlipped) {
+                    playCardFlip(step.drawnCardId)
+                }
+
+                // مرحله ۴: نمایش تغییر موجودی، موج سکه و افکت صوتی پس از فرود کامل مهره
+                step.cashSnapshot.forEach { (pid, cash) -> displayedCashMap[pid] = cash }
+                if (step.cashDelta != null && step.cashDelta != 0) {
+                    deltaPopupPositive = step.cashDelta > 0
+                    val absVal = PersianDigits.format(kotlin.math.abs(step.cashDelta))
+                    deltaPopupText = if (step.cashDelta > 0) "+$absVal سکه" else "-$absVal سکه"
+                    deltaPopupTrigger += 1
+                    GameSfxSynthesizer.play(
+                        if (step.cashDelta > 0) GameSfxCue.COIN_GAIN else GameSfxCue.COIN_PAY,
+                        enabled = currentSoundEnabled
+                    )
+                }
+            } finally {
+                activeHopPlayerId = null
+                pendingAnimationCount = (pendingAnimationCount - 1).coerceAtLeast(0)
+                if (pendingAnimationCount == 0) {
+                    currentBusyCallback(false)
+                }
+            }
+        }
+    }
+
+    // تولیدکننده سبک (بدون هیچ delay): تغییرات موتور بازی را بدون لغو انیمیشن جاری در صف می‌گذارد
+    LaunchedEffect(
+        state.turnNumber,
+        state.lastDice,
+        state.lastEvent?.drawnCardId,
+        state.players.map { Triple(it.playerId, it.position, it.cash) }
+    ) {
+        val currentIds = state.players.map { it.playerId }.toSet()
+        // در صورت شروع مجدد بازی (Rematch)، فوراً مهره‌ها را بدون حرکت اضافه به خانه شروع برگردان
+        if (state.turnNumber <= 1 && state.lastDice == null && state.lastEvent == null &&
+            state.players.all { it.position == 0 }
+        ) {
+            state.players.forEach { p ->
+                lastEnqueuedPositions[p.playerId] = 0
+                visualTilePositions[p.playerId] = 0f
+                visualHopLifts[p.playerId] = 0f
+                lastEnqueuedCash[p.playerId] = p.cash
+                displayedCashMap[p.playerId] = p.cash
+            }
+            lastEnqueuedDiceKey = Pair(state.turnNumber, null)
+            lastEnqueuedCardKey = Pair(state.turnNumber, null)
+            return@LaunchedEffect
+        }
+        lastEnqueuedPositions.keys.retainAll(currentIds)
+        lastEnqueuedCash.keys.retainAll(currentIds)
+        visualTilePositions.keys.retainAll(currentIds)
+        displayedCashMap.keys.retainAll(currentIds)
+        state.players.forEach { p ->
+            if (p.playerId !in lastEnqueuedPositions) {
+                lastEnqueuedPositions[p.playerId] = p.position
+                visualTilePositions[p.playerId] = p.position.toFloat()
+            }
+            if (p.playerId !in lastEnqueuedCash) {
+                lastEnqueuedCash[p.playerId] = p.cash
+                displayedCashMap[p.playerId] = p.cash
+            }
+        }
+
+        val diceKey = Pair(state.turnNumber, state.lastDice)
+        val diceChanged = state.lastDice != null && diceKey != lastEnqueuedDiceKey
+        if (diceChanged) {
+            lastEnqueuedDiceKey = diceKey
+        }
+
+        val cardKey = Pair(state.turnNumber, state.lastEvent?.drawnCardId)
+        val newCardId = if (state.lastEvent?.drawnCardId != null && cardKey != lastEnqueuedCardKey) {
+            lastEnqueuedCardKey = cardKey
+            state.lastEvent.drawnCardId
+        } else {
+            null
+        }
+
+        val playerMoves = mutableListOf<QueuedTajerPlayerMove>()
+        state.players.forEach { p ->
+            val oldPos = lastEnqueuedPositions[p.playerId] ?: p.position
+            if (oldPos != p.position && !p.isBankrupt) {
+                val legs = buildTajerMoveLegs(
+                    fromTile = oldPos,
+                    toTile = p.position,
+                    dice = if (diceChanged && p.playerId == state.lastEvent?.actorId) state.lastDice else null,
+                    drawnCardId = if (p.playerId == state.lastEvent?.actorId) newCardId else null
+                )
+                if (legs.isNotEmpty()) {
+                    playerMoves += QueuedTajerPlayerMove(
+                        playerId = p.playerId,
+                        legs = legs,
+                        color = TajerShahrPalette.pawnColorForIndex(playerIndexById[p.playerId] ?: 0)
+                    )
+                }
+            }
+            lastEnqueuedPositions[p.playerId] = p.position
+        }
+
+        val cashSnapshot = state.players.associate { it.playerId to it.cash }
+        val cashDelta = state.players.mapNotNull { p ->
+            val old = lastEnqueuedCash[p.playerId]
+            if (old != null && old != p.cash) p.cash - old else null
+        }.firstOrNull()
+        state.players.forEach { lastEnqueuedCash[it.playerId] = it.cash }
+
+        if (diceChanged || playerMoves.isNotEmpty() || newCardId != null) {
+            pendingAnimationCount += 1
+            currentBusyCallback(true)
+            animationChannel.trySend(
+                QueuedTajerStep(
+                    rollDice = diceChanged,
+                    dice = state.lastDice,
+                    moves = playerMoves,
+                    drawnCardId = newCardId,
+                    cashSnapshot = cashSnapshot,
+                    cashDelta = cashDelta
+                )
+            )
+        } else if (cashDelta != null && !isAnimatingBoardMove) {
+            displayedCashMap.clear()
+            displayedCashMap.putAll(cashSnapshot)
+            deltaPopupPositive = cashDelta > 0
+            val absVal = PersianDigits.format(kotlin.math.abs(cashDelta))
+            deltaPopupText = if (cashDelta > 0) "+$absVal سکه" else "-$absVal سکه"
+            deltaPopupTrigger += 1
+            GameSfxSynthesizer.play(
+                if (cashDelta > 0) GameSfxCue.COIN_GAIN else GameSfxCue.COIN_PAY,
+                enabled = currentSoundEnabled
+            )
+        } else if (!isAnimatingBoardMove) {
+            displayedCashMap.clear()
+            displayedCashMap.putAll(cashSnapshot)
+        }
     }
 
     // Victory fanfare SFX
-    LaunchedEffect(state.phase) {
-        if (state.phase == TajerTurnPhase.MATCH_FINISHED) {
+    LaunchedEffect(state.phase, isAnimatingBoardMove) {
+        if (state.phase == TajerTurnPhase.MATCH_FINISHED && !isAnimatingBoardMove) {
             GameSfxSynthesizer.play(GameSfxCue.VICTORY_FANFARE, enabled = soundEnabled)
         }
     }
@@ -207,7 +478,16 @@ fun TajerShahrGameplayScreen(
             Box(modifier = Modifier.fillMaxWidth()) {
                 TajerShahrBoardGrid(
                     state = state,
-                    soundEnabled = soundEnabled,
+                    visualTilePositions = visualTilePositions,
+                    visualHopLifts = visualHopLifts,
+                    activeHopPlayerId = activeHopPlayerId,
+                    landingRipple = landingRipple,
+                    displayedCard = displayedCard,
+                    isCardFaceUp = isCardFaceUp,
+                    onDismissCard = {
+                        isCardFaceUp = false
+                        displayedCard = null
+                    },
                     onTileClick = { idx -> inspectedTileIndex = idx }
                 )
                 if (deltaPopupTrigger > 0) {
@@ -222,44 +502,64 @@ fun TajerShahrGameplayScreen(
                 }
             }
 
-            // 3. Contextual High-Contrast Banner (Buy Offer / Debt / Finished)
-            when (state.phase) {
-                TajerTurnPhase.AWAITING_BUY_DECISION -> {
-                    MonopolyBuyOfferCard(
-                        state = state,
-                        activePlayer = activePlayer,
-                        canActNow = canActNow,
-                        activeIsBot = activeIsBot,
-                        soundEnabled = soundEnabled,
-                        onBuyProperty = onBuyProperty,
-                        onSkipBuyProperty = onSkipBuyProperty
+            // 3. Contextual High-Contrast Banner (held back until pawn lands!)
+            if (isAnimatingBoardMove && state.phase != TajerTurnPhase.MATCH_FINISHED) {
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = Color(0xFF15385A),
+                    border = BorderStroke(1.dp, TajerShahrPalette.AntiqueGold.copy(alpha = 0.55f)),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(
+                        text = "در حال حرکت مهره روی صفحه...",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = TajerShahrPalette.SoftGold,
+                        fontWeight = FontWeight.Bold,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 10.dp)
                     )
                 }
-                TajerTurnPhase.AWAITING_DEBT_RESOLUTION -> {
-                    MonopolyDebtCard(
-                        state = state,
-                        activePlayer = activePlayer,
-                        canActNow = canActNow,
-                        activeIsBot = activeIsBot,
-                        soundEnabled = soundEnabled,
-                        onPayDebt = onPayDebt,
-                        onOpenPortfolio = { showPortfolioSheet = true },
-                        onDeclareBankruptcy = onDeclareBankruptcy
-                    )
+            } else {
+                when (state.phase) {
+                    TajerTurnPhase.AWAITING_BUY_DECISION -> {
+                        MonopolyBuyOfferCard(
+                            state = state,
+                            activePlayer = activePlayer,
+                            canActNow = canActNow,
+                            activeIsBot = activeIsBot,
+                            soundEnabled = soundEnabled,
+                            onBuyProperty = onBuyProperty,
+                            onSkipBuyProperty = onSkipBuyProperty
+                        )
+                    }
+                    TajerTurnPhase.AWAITING_DEBT_RESOLUTION -> {
+                        MonopolyDebtCard(
+                            state = state,
+                            activePlayer = activePlayer,
+                            canActNow = canActNow,
+                            activeIsBot = activeIsBot,
+                            soundEnabled = soundEnabled,
+                            onPayDebt = onPayDebt,
+                            onOpenPortfolio = { showPortfolioSheet = true },
+                            onDeclareBankruptcy = onDeclareBankruptcy
+                        )
+                    }
+                    TajerTurnPhase.MATCH_FINISHED -> {
+                        MonopolyMatchFinishedCard(
+                            state = state,
+                            botPlayerIds = botPlayerIds,
+                            onRematch = onRematch,
+                            onExit = onExit
+                        )
+                    }
+                    else -> Unit
                 }
-                TajerTurnPhase.MATCH_FINISHED -> {
-                    MonopolyMatchFinishedCard(
-                        state = state,
-                        botPlayerIds = botPlayerIds,
-                        onRematch = onRematch,
-                        onExit = onExit
-                    )
-                }
-                else -> Unit
             }
 
-            // 4. Full-Width Glossy 3D Beveled Action Bar (for Roll & End Turn states)
-            if (state.phase == TajerTurnPhase.AWAITING_ROLL || state.phase == TajerTurnPhase.AWAITING_END_TURN) {
+            // 4. Full-Width Glossy 3D Beveled Action Bar (for Roll & End Turn states, after movement finishes)
+            if (!isAnimatingBoardMove && (state.phase == TajerTurnPhase.AWAITING_ROLL || state.phase == TajerTurnPhase.AWAITING_END_TURN)) {
                 MonopolyBeveledActionBar(
                     state = state,
                     activePlayer = activePlayer,
@@ -267,8 +567,6 @@ fun TajerShahrGameplayScreen(
                     activeIsBot = activeIsBot,
                     soundEnabled = soundEnabled,
                     onRollDice = {
-                        diceTriggerCount += 1
-                        GameSfxSynthesizer.play(GameSfxCue.DICE_ROLL, enabled = soundEnabled)
                         onRollDice()
                     },
                     onPayJailFine = onPayJailFine,
@@ -283,12 +581,11 @@ fun TajerShahrGameplayScreen(
                 MonopolyPlayerDashboard(
                     state = state,
                     botPlayerIds = botPlayerIds,
+                    displayedCashMap = displayedCashMap,
                     diceTrigger = diceTriggerCount,
                     hapticsEnabled = hapticsEnabled,
                     onDiceClick = {
-                        if (state.phase == TajerTurnPhase.AWAITING_ROLL && canActNow && !activeIsBot) {
-                            diceTriggerCount += 1
-                            GameSfxSynthesizer.play(GameSfxCue.DICE_ROLL, enabled = soundEnabled)
+                        if (!isAnimatingBoardMove && state.phase == TajerTurnPhase.AWAITING_ROLL && canActNow && !activeIsBot) {
                             onRollDice()
                         }
                     },
@@ -740,6 +1037,7 @@ private fun MonopolyDebtCard(
 private fun MonopolyPlayerDashboard(
     state: TajerShahrState,
     botPlayerIds: Set<String>,
+    displayedCashMap: Map<String, Int>,
     diceTrigger: Int,
     hapticsEnabled: Boolean,
     onDiceClick: () -> Unit,
@@ -775,6 +1073,7 @@ private fun MonopolyPlayerDashboard(
                     MonopolyPlayerCard(
                         player = player,
                         playerIndex = idx,
+                        displayedCash = displayedCashMap[player.playerId] ?: player.cash,
                         isActive = idx == state.activePlayerIndex && state.phase != TajerTurnPhase.MATCH_FINISHED,
                         isBot = player.playerId in botPlayerIds,
                         netWorth = state.netWorthOf(player.playerId),
@@ -783,23 +1082,22 @@ private fun MonopolyPlayerDashboard(
                 }
             }
 
-            // Centered 3D Dice Tray
-            Surface(
-                shape = RoundedCornerShape(12.dp),
-                color = Color(0xFF143554),
-                border = BorderStroke(1.4.dp, TajerShahrPalette.SoftGold.copy(alpha = 0.65f)),
-                shadowElevation = 4.dp,
+            // Centered Tactile Felt 3D Dice Tray
+            FeltDiceTray(
+                feltCenterColor = Color(0xFF1A5E3A),
+                feltEdgeColor = Color(0xFF0A2A1C),
+                accentGoldColor = TajerShahrPalette.SoftGold,
                 modifier = Modifier.testTag("tajer_dice_row")
             ) {
                 Column(
-                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 8.dp),
+                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 6.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
                     DualDice3D(
                         dieOne = dice.first,
                         dieTwo = dice.second,
-                        dieSize = 36.dp,
+                        dieSize = 38.dp,
                         spacing = 6.dp,
                         rollTrigger = diceTrigger,
                         hapticsEnabled = hapticsEnabled,
@@ -830,6 +1128,7 @@ private fun MonopolyPlayerDashboard(
                     MonopolyPlayerCard(
                         player = player,
                         playerIndex = idx,
+                        displayedCash = displayedCashMap[player.playerId] ?: player.cash,
                         isActive = idx == state.activePlayerIndex && state.phase != TajerTurnPhase.MATCH_FINISHED,
                         isBot = player.playerId in botPlayerIds,
                         netWorth = state.netWorthOf(player.playerId),
@@ -845,6 +1144,7 @@ private fun MonopolyPlayerDashboard(
 private fun MonopolyPlayerCard(
     player: TajerPlayerState,
     playerIndex: Int,
+    displayedCash: Int,
     isActive: Boolean,
     isBot: Boolean,
     netWorth: Int,
@@ -924,7 +1224,7 @@ private fun MonopolyPlayerCard(
                         modifier = Modifier.size(12.dp)
                     )
                     AnimatedContent(
-                        targetState = player.cash,
+                        targetState = displayedCash,
                         transitionSpec = { fadeIn(tween(180)) togetherWith fadeOut(tween(120)) },
                         label = "player_cash_anim"
                     ) { cashVal ->

@@ -123,6 +123,7 @@ import com.example.ui.feedback.JamBaziSoundEffect
 import com.example.ui.feedback.LocalJamBaziFeedback
 import com.example.ui.feedback.rememberTabletopHaptics
 import com.example.ui.motion.FloatingDeltaPopup
+import com.example.ui.motion.GamePacingConfig
 import com.example.ui.motion.GameSfxCue
 import com.example.ui.motion.GameSfxSynthesizer
 import com.example.ui.session.ErrorMessageCard
@@ -453,10 +454,11 @@ fun ChaharBargGameplayScreen(
                     hiddenDropSlotRef = null
                     feedback?.playCue(JamBaziSoundEffect.CARD_FLICK, view = view, strongHaptic = false)
                     flightProgress.snapTo(0f)
+                    delay(GamePacingConfig.trickTablePauseMs())
                     flightProgress.animateTo(
                         targetValue = 1f,
                         animationSpec = tween(
-                            durationMillis = animationSpeed.scaleDurationMs(1410),
+                            durationMillis = GamePacingConfig.trickSweepMs(),
                             easing = FastOutSlowInEasing
                         )
                     )
@@ -486,7 +488,7 @@ fun ChaharBargGameplayScreen(
                     flightProgress.animateTo(
                         targetValue = 1f,
                         animationSpec = tween(
-                            durationMillis = animationSpeed.scaleDurationMs(420),
+                            durationMillis = GamePacingConfig.cardFlyMs(animationSpeed),
                             easing = FastOutSlowInEasing
                         )
                     )

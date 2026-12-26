@@ -13,15 +13,16 @@ import com.example.governance.RoomPhase
 import com.example.raft.model.ActionId
 import com.example.raft.model.VersionedPayloadEnvelope
 import com.example.session.games.SessionBotCoordinator
+import com.example.ui.motion.GamePacingConfig
 
 internal object DotsAndBoxesBotPacing {
     fun delayForTurnMs(
         speed: GameAnimationSpeed,
         isChainCaptureContinuation: Boolean
-    ): Long {
-        val baseMs = if (isChainCaptureContinuation) 550f else 850f
-        val minMs = if (isChainCaptureContinuation) 140L else 180L
-        return (baseMs * speed.durationMultiplier).toLong().coerceAtLeast(minMs)
+    ): Long = if (isChainCaptureContinuation) {
+        GamePacingConfig.botPostActionPauseMs(speed)
+    } else {
+        GamePacingConfig.botBaseThinkDelayMs(speed)
     }
 }
 
