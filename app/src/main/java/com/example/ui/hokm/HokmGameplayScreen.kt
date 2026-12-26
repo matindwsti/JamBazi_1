@@ -112,6 +112,9 @@ import com.example.ui.feedback.JamBaziFeedbackController
 import com.example.ui.feedback.JamBaziSoundEffect
 import com.example.ui.feedback.LocalJamBaziFeedback
 import com.example.ui.feedback.rememberTabletopHaptics
+import com.example.ui.motion.FloatingDeltaPopup
+import com.example.ui.motion.GameSfxCue
+import com.example.ui.motion.GameSfxSynthesizer
 import com.example.ui.session.ErrorMessageCard
 import com.example.ui.session.LocalInGameUtilityHudActions
 import com.example.ui.session.LocalSessionChatAction
@@ -336,6 +339,7 @@ fun HokmGameplayScreen(
         }
 
         if (prev.trumpSuit == null && hokmState.trumpSuit != null) {
+            GameSfxSynthesizer.play(GameSfxCue.CARD_FLIP)
             val hakemId = hokmState.hakemPlayerId
             val hakemName = if (hakemId == localId) {
                 "شما"
@@ -397,6 +401,7 @@ fun HokmGameplayScreen(
             }
 
             if (animationsEnabled) {
+                GameSfxSynthesizer.play(GameSfxCue.CARD_FLIP)
                 activeTrickAnim = HokmTrickAnimState.CardFlyIn(
                     id = hokmState.turnCounter,
                     playedCard = added
@@ -793,6 +798,20 @@ fun HokmGameplayScreen(
                         .fillMaxWidth()
                         .testTag("hokm_trick_arena")
                 ) {
+                    if (animationsEnabled && hokmState.completedTricksCount > 0 && hokmState.lastCompletedTrick != null) {
+                        val lastWinnerId = hokmState.lastCompletedTrick.winnerPlayerId
+                        val isMyWin = lastWinnerId == localId ||
+                            (hokmState.isTeamMode && hokmState.teamAssignmentsByPlayer[lastWinnerId] == hokmState.teamAssignmentsByPlayer[localId])
+                        FloatingDeltaPopup(
+                            text = if (isMyWin) "+۱ دست" else "دست حریف",
+                            trigger = hokmState.completedTricksCount,
+                            positive = isMyWin,
+                            modifier = Modifier
+                                .align(Alignment.TopCenter)
+                                .padding(top = 18.dp)
+                                .zIndex(12f)
+                        )
+                    }
                     val rightSeatPid: PlayerId? = when (opponents.size) {
                         3 -> opponents[0]
                         2 -> opponents[0]

@@ -85,6 +85,9 @@ import com.example.ui.components.activeTurnGlow
 import com.example.ui.components.SyncedCountdownProgressBar
 import com.example.ui.components.rememberSyncedCountdownRemainingMs
 import com.example.ui.esmfamil.EarlyTerminationVoteBanner
+import com.example.ui.motion.GameSfxCue
+import com.example.ui.motion.GameSfxSynthesizer
+import com.example.ui.motion.PulsingUrgentTimerBar
 import com.example.ui.session.LocalSessionChatAction
 import com.example.ui.session.ErrorMessageCard
 import com.example.ui.theme.YogiCardOnVivid
@@ -266,6 +269,18 @@ fun YogiGameplayScreen(
                         ErrorMessageCard(
                             message = errorFa,
                             testTag = "yg_error_card"
+                        )
+                    }
+                }
+
+                if (liveRemainingMs != null && totalTimerMs != null && ygState.phase == YogiPhase.POSE_ADOPT) {
+                    item(key = "yg_pulsing_timer_bar") {
+                        val remSec = ((liveRemainingMs + 999L) / 1_000L).toInt().coerceAtLeast(0)
+                        val totSec = ((totalTimerMs + 999L) / 1_000L).toInt().coerceAtLeast(1)
+                        PulsingUrgentTimerBar(
+                            remainingSeconds = remSec,
+                            totalSeconds = maxOf(totSec, remSec),
+                            barHeight = 8.dp
                         )
                     }
                 }

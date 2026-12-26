@@ -80,6 +80,7 @@ import com.example.ui.components.GameBackdropScaffold
 import com.example.ui.components.GameTableAtmosphere
 import com.example.ui.components.LocalTabletopAnimationsEnabled
 import com.example.ui.components.rememberSyncedCountdownRemainingMs
+import com.example.ui.motion.PulsingUrgentTimerBar
 import com.example.ui.session.LocalSessionChatAction
 
 private val PERSIAN_ALPHABET_WHEEL_LETTERS = listOf(
@@ -309,6 +310,19 @@ fun EsmFamilWritingScreen(
                         syncedVoteRemainingMs = snapshot.syncedTimerRemainingMsByKey[SyncedTimerKeys.EARLY_TERMINATION_VOTE],
                         syncedCooldownRemainingMs = snapshot.syncedTimerRemainingMsByKey[SyncedTimerKeys.EARLY_TERMINATION_COOLDOWN]
                     )
+                }
+
+                // نوار زمان‌بندی پویا با پالس در ۵ ثانیه پایانی
+                if (liveRemainingMs != null && roundTimeLimitMs != null && esmState.phase == EsmFamilRoundPhase.WRITING) {
+                    item(key = "pulsing_timer_bar") {
+                        val remSec = ((liveRemainingMs + 999L) / 1_000L).toInt().coerceAtLeast(0)
+                        val totSec = ((roundTimeLimitMs + 999L) / 1_000L).toInt().coerceAtLeast(1)
+                        PulsingUrgentTimerBar(
+                            remainingSeconds = remSec,
+                            totalSeconds = totSec,
+                            barHeight = 8.dp
+                        )
+                    }
                 }
 
                 // برگه‌ی دفترچه با مهر قرمز حرف هدف فارسی و پیشرفت استپ (با گردونه الفبای قابل رد کردن)

@@ -122,6 +122,9 @@ import com.example.ui.feedback.JamBaziFeedbackController
 import com.example.ui.feedback.JamBaziSoundEffect
 import com.example.ui.feedback.LocalJamBaziFeedback
 import com.example.ui.feedback.rememberTabletopHaptics
+import com.example.ui.motion.FloatingDeltaPopup
+import com.example.ui.motion.GameSfxCue
+import com.example.ui.motion.GameSfxSynthesizer
 import com.example.ui.session.ErrorMessageCard
 import com.example.ui.session.LocalInGameUtilityHudActions
 import com.example.ui.session.LocalSessionChatAction
@@ -439,6 +442,7 @@ fun ChaharBargGameplayScreen(
                 }
 
                 if (animationsEnabled && playedCard != null) {
+                    GameSfxSynthesizer.play(GameSfxCue.COIN_GAIN)
                     activeFlight = ChaharBargFlightEvent.CaptureCards(
                         id = cbState.turnCounter,
                         actorId = actorId,
@@ -467,6 +471,7 @@ fun ChaharBargGameplayScreen(
                 }
 
                 if (animationsEnabled) {
+                    GameSfxSynthesizer.play(GameSfxCue.CARD_FLIP)
                     activeFlight = ChaharBargFlightEvent.DropCard(
                         id = cbState.turnCounter,
                         actorId = actorId,
@@ -584,6 +589,18 @@ fun ChaharBargGameplayScreen(
                 }
                 .testTag("chahar_barg_gameplay_screen")
         ) {
+            if (animationsEnabled && surTriggerKey != null) {
+                val surNow = cbState.lastSurEvent
+                FloatingDeltaPopup(
+                    text = if (surNow?.isJackSur == true) "+۱۰ سور سرباز!" else "+۵ سور!",
+                    trigger = surTriggerKey,
+                    positive = true,
+                    modifier = Modifier
+                        .align(Alignment.Center)
+                        .padding(bottom = 80.dp)
+                        .zIndex(25f)
+                )
+            }
             val fullWidth = maxWidth
             val fullHeight = maxHeight
             val isCompactViewport = fullHeight < 520.dp || fullWidth < 340.dp

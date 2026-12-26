@@ -121,6 +121,9 @@ import com.example.ui.feedback.JamBaziFeedbackController
 import com.example.ui.feedback.JamBaziSoundEffect
 import com.example.ui.feedback.LocalJamBaziFeedback
 import com.example.ui.feedback.rememberTabletopHaptics
+import com.example.ui.motion.FloatingDeltaPopup
+import com.example.ui.motion.GameSfxCue
+import com.example.ui.motion.GameSfxSynthesizer
 import com.example.ui.session.ErrorMessageCard
 import com.example.ui.session.LocalInGameUtilityHudActions
 import com.example.ui.session.LocalSessionChatAction
@@ -435,6 +438,13 @@ fun HaftKhabisGameplayScreen(
             }
 
             if (animationsEnabled) {
+                GameSfxSynthesizer.play(
+                    if (played.rank == PlayingRank.SEVEN || played.rank == PlayingRank.TWO) {
+                        GameSfxCue.HIT_EXPLOSION
+                    } else {
+                        GameSfxCue.CARD_FLIP
+                    }
+                )
                 activeFlight = HaftKhabisFlightEvent.PlayToDiscard(
                     id = hkState.turnCounter * 10 + 1,
                     actorId = actorId,
@@ -774,6 +784,17 @@ fun HaftKhabisGameplayScreen(
                         .fillMaxWidth()
                         .testTag("hk_center_arena")
                 ) {
+                    if (animationsEnabled && evilTriggerKey != null && hkState.pendingDrawCount > 0) {
+                        FloatingDeltaPopup(
+                            text = "+${PersianDigits.format(hkState.pendingDrawCount)} جریمه!",
+                            trigger = evilTriggerKey,
+                            positive = false,
+                            modifier = Modifier
+                                .align(Alignment.TopCenter)
+                                .padding(top = 18.dp)
+                                .zIndex(12f)
+                        )
+                    }
                     if (hasSideSeats) {
                         CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
                             Box(

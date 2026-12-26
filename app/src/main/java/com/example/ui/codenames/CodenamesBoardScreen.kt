@@ -84,6 +84,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.zIndex
 import com.example.core.util.PersianDigits
 import com.example.game.codenames.CodenamesCardColor
 import com.example.game.codenames.CodenamesCardState
@@ -109,6 +110,9 @@ import com.example.ui.components.MatchVictoryHeader
 import com.example.ui.components.playableCardLift
 import com.example.ui.components.rememberSyncedCountdownRemainingMs
 import com.example.ui.components.rememberTabletopImpactShakePx
+import com.example.ui.motion.ConfettiCannonOverlay
+import com.example.ui.motion.GameSfxCue
+import com.example.ui.motion.GameSfxSynthesizer
 import com.example.ui.theme.SaffronGold
 import com.example.ui.session.ErrorMessageCard
 import com.example.ui.session.LocalSessionChatAction
@@ -348,6 +352,7 @@ fun CodenamesBoardScreen(
             return@LaunchedEffect
         }
         if (assassinRevealed && animationsEnabled) {
+            GameSfxSynthesizer.play(GameSfxCue.HIT_EXPLOSION)
             assassinVignetteAlpha.snapTo(0.42f)
             assassinVignetteAlpha.animateTo(
                 targetValue = 0f,
@@ -359,6 +364,11 @@ fun CodenamesBoardScreen(
     }
 
     val isMatchFinished = cnState.phase == CodenamesPhase.MATCH_FINISHED
+    LaunchedEffect(isMatchFinished) {
+        if (isMatchFinished) {
+            GameSfxSynthesizer.play(GameSfxCue.VICTORY_FANFARE)
+        }
+    }
     val targetSpotlightColor = when {
         isMatchFinished -> SaffronGold
         cnState.config.mode == CodenamesMode.CLASSIC_TEAMS && cnState.currentTeam == CodenamesTeam.RED -> palette.redAccent
@@ -380,6 +390,10 @@ fun CodenamesBoardScreen(
         atmosphere = if (isMatchFinished) GameTableAtmosphere.VICTORY_GOLD else GameTableAtmosphere.MIDNIGHT_TABLE,
         overlayAlpha = if (isMatchFinished) 0.68f else 0.44f,
         spotlightOverride = if (isMatchFinished) null else animatedSpotlightColor
+    )
+    ConfettiCannonOverlay(
+        active = isMatchFinished && animationsEnabled,
+        modifier = Modifier.zIndex(20f)
     )
     Scaffold(
         modifier = Modifier
@@ -612,6 +626,7 @@ fun CodenamesBoardScreen(
                             },
                             onConfirmGuess = {
                                 selectedCard?.let {
+                                    GameSfxSynthesizer.play(GameSfxCue.CARD_FLIP)
                                     onConfirmGuess(it.index)
                                     selectedCardIndex = null
                                 }

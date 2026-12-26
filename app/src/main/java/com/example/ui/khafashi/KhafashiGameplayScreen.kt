@@ -99,6 +99,9 @@ import com.example.ui.components.RadialBurstEffectOverlay
 import com.example.ui.components.rememberSyncedCountdownRemainingMs
 import com.example.ui.components.rememberTabletopImpactShakePx
 import com.example.ui.esmfamil.EarlyTerminationVoteBanner
+import com.example.ui.motion.GameSfxCue
+import com.example.ui.motion.GameSfxSynthesizer
+import com.example.ui.motion.PulsingUrgentTimerBar
 import com.example.ui.session.ErrorMessageCard
 import com.example.ui.session.LocalSessionChatAction
 import com.example.ui.theme.KhafashiAmberAccent
@@ -177,6 +180,11 @@ fun KhafashiGameplayScreen(
     }
     val mistakeTrigger = if (totalMistakes > 0) "kh_mistake:$totalMistakes" else null
     val mistakeShakePx = rememberTabletopImpactShakePx(triggerKey = mistakeTrigger)
+    LaunchedEffect(mistakeTrigger) {
+        if (mistakeTrigger != null) {
+            GameSfxSynthesizer.play(GameSfxCue.HIT_EXPLOSION)
+        }
+    }
 
     GameBackdropScaffold(gameId = "khafashi") {
     GameAtmosphereOverlay(
@@ -297,6 +305,18 @@ fun KhafashiGameplayScreen(
                 if (!errorFa.isNullOrBlank()) {
                     item(key = "kh_error") {
                         ErrorMessageCard(message = errorFa, testTag = "kh_error_banner")
+                    }
+                }
+
+                if (liveRemainingMs != null && totalTurnTimerMs != null && khState.phase == KhafashiPhase.COUNTING) {
+                    item(key = "kh_pulsing_timer_bar") {
+                        val remSec = ((liveRemainingMs + 999L) / 1_000L).toInt().coerceAtLeast(0)
+                        val totSec = ((totalTurnTimerMs + 999L) / 1_000L).toInt().coerceAtLeast(1)
+                        PulsingUrgentTimerBar(
+                            remainingSeconds = remSec,
+                            totalSeconds = maxOf(totSec, remSec),
+                            barHeight = 8.dp
+                        )
                     }
                 }
 

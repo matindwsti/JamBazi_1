@@ -64,6 +64,7 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import androidx.compose.ui.zIndex
 import com.example.game.mafia.MafiaMatchState
 import com.example.game.mafia.MafiaNightActionType
 import com.example.game.mafia.MafiaPhase
@@ -73,9 +74,14 @@ import com.example.session.SyncedTimerKeys
 import com.example.ui.components.GameAtmosphericBackdrop
 import com.example.ui.components.GameTableAtmosphere
 import com.example.ui.components.HoldToRevealSecretCard
+import com.example.ui.components.LocalTabletopAnimationsEnabled
 import com.example.ui.esmfamil.EarlyTerminationVoteBanner
 import com.example.ui.feedback.JamBaziSoundEffect
 import com.example.ui.feedback.LocalJamBaziFeedback
+import com.example.ui.motion.ConfettiCannonOverlay
+import com.example.ui.motion.GameSfxCue
+import com.example.ui.motion.GameSfxSynthesizer
+import com.example.ui.motion.PulsingUrgentTimerBar
 import com.example.ui.session.LocalSessionChatAction
 
 /**
@@ -125,6 +131,9 @@ fun MafiaGameplayAndResultsScreen(
         if (effect != null) {
             feedback?.playCue(effect, view, strongHaptic = mafiaState.phase == MafiaPhase.FINISHED)
         }
+        if (mafiaState.phase == MafiaPhase.FINISHED) {
+            GameSfxSynthesizer.play(GameSfxCue.VICTORY_FANFARE)
+        }
     }
 
     val atmosphere = when (mafiaState.phase) {
@@ -140,6 +149,7 @@ fun MafiaGameplayAndResultsScreen(
         MafiaPhase.FINISHED -> GameTableAtmosphere.VICTORY_GOLD
     }
 
+    val animationsEnabled = LocalTabletopAnimationsEnabled.current
     val remainingMs = snapshot.syncedTimerRemainingMsByKey[SyncedTimerKeys.MAFIA_PHASE]
     val showRolePeekPill = mafiaState.phase != MafiaPhase.FINISHED &&
         mafiaState.phase != MafiaPhase.DEALING_PENDING &&
@@ -236,6 +246,16 @@ fun MafiaGameplayAndResultsScreen(
                             syncedVoteRemainingMs = snapshot.syncedTimerRemainingMsByKey[SyncedTimerKeys.EARLY_TERMINATION_VOTE],
                             syncedCooldownRemainingMs = snapshot.syncedTimerRemainingMsByKey[SyncedTimerKeys.EARLY_TERMINATION_COOLDOWN],
                         )
+
+                        if (remainingMs != null && mafiaState.phase != MafiaPhase.FINISHED) {
+                            val remSec = ((remainingMs + 999L) / 1_000L).toInt().coerceAtLeast(0)
+                            val totSec = maxOf(remSec, 60)
+                            PulsingUrgentTimerBar(
+                                remainingSeconds = remSec,
+                                totalSeconds = totSec,
+                                barHeight = 7.dp
+                            )
+                        }
 
                         if (showRolePeekPill) {
                             Surface(
@@ -358,6 +378,11 @@ fun MafiaGameplayAndResultsScreen(
                 }
             }
         }
+
+        ConfettiCannonOverlay(
+            active = mafiaState.phase == MafiaPhase.FINISHED && animationsEnabled,
+            modifier = Modifier.zIndex(20f)
+        )
 
         if (showRolePeekDialog) {
             Dialog(

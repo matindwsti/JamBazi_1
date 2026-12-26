@@ -41,12 +41,14 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.zIndex
 import com.example.core.util.PersianDigits
 import com.example.game.bot.BotPlayerCatalog
 import com.example.game.mensch.MenschColor
@@ -58,7 +60,11 @@ import com.example.ui.carddeck.shortTabletopPlayerName
 import com.example.ui.components.GameAtmosphereOverlay
 import com.example.ui.components.GameBackdropScaffold
 import com.example.ui.components.GameTableAtmosphere
+import com.example.ui.components.LocalTabletopAnimationsEnabled
 import com.example.ui.components.MatchVictoryHeader
+import com.example.ui.motion.ConfettiCannonOverlay
+import com.example.ui.motion.GameSfxCue
+import com.example.ui.motion.GameSfxSynthesizer
 import com.example.ui.theme.SaffronGold
 
 private fun resultColorAccent(color: MenschColor?): Color = when (color) {
@@ -103,10 +109,19 @@ fun MenschResultsScreen(
         null -> "مسابقه منچ به پایان رسید."
     }
 
+    val animationsEnabled = LocalTabletopAnimationsEnabled.current
+    LaunchedEffect(Unit) {
+        GameSfxSynthesizer.play(GameSfxCue.VICTORY_FANFARE)
+    }
+
     GameBackdropScaffold(gameId = MenschConstants.GAME_ID) {
         GameAtmosphereOverlay(
             atmosphere = GameTableAtmosphere.VICTORY_GOLD,
             overlayAlpha = 0.68f
+        )
+        ConfettiCannonOverlay(
+            active = animationsEnabled,
+            modifier = Modifier.zIndex(20f)
         )
         Scaffold(
             modifier = modifier

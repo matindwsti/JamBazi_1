@@ -49,6 +49,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -59,12 +60,17 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.zIndex
 import com.example.core.util.PersianDigits
 import com.example.game.bot.BotPlayerCatalog
 import com.example.ui.components.GameAtmosphereOverlay
 import com.example.ui.components.GameBackdropScaffold
 import com.example.ui.components.GameTableAtmosphere
 import com.example.ui.components.MatchVictoryHeader
+import com.example.ui.components.LocalTabletopAnimationsEnabled
+import com.example.ui.motion.ConfettiCannonOverlay
+import com.example.ui.motion.GameSfxCue
+import com.example.ui.motion.GameSfxSynthesizer
 import com.example.game.carddeck.PlayingSuit
 import com.example.game.haftkhabis.HaftKhabisMatchState
 import com.example.game.haftkhabis.HaftKhabisPhase
@@ -96,6 +102,12 @@ fun HaftKhabisResultsScreen(
 
     val room = snapshot.roomState
     val isMatchFinished = hkState.phase == HaftKhabisPhase.MATCH_FINISHED
+    val animationsEnabled = LocalTabletopAnimationsEnabled.current
+    LaunchedEffect(isMatchFinished) {
+        if (isMatchFinished) {
+            GameSfxSynthesizer.play(GameSfxCue.VICTORY_FANFARE)
+        }
+    }
     val isHumanHost = room.mode == RoomGovernanceMode.PLAYER_HOST &&
         room.humanHostPlayerId == snapshot.localPlayerId
     val canControlMatch = room.mode != RoomGovernanceMode.PLAYER_HOST || isHumanHost
@@ -112,6 +124,10 @@ fun HaftKhabisResultsScreen(
                 GameTableAtmosphere.MIDNIGHT_TABLE
             },
             overlayAlpha = if (isMatchFinished) 0.72f else 0.44f
+        )
+        ConfettiCannonOverlay(
+            active = isMatchFinished && animationsEnabled,
+            modifier = Modifier.zIndex(20f)
         )
         Scaffold(
         modifier = modifier

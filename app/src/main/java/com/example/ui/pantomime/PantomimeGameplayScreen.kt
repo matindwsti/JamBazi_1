@@ -58,6 +58,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.zIndex
 import com.example.core.util.PersianDigits
 import com.example.game.pantomime.PantomimeCategory
 import com.example.game.pantomime.PantomimeConstants
@@ -68,6 +69,10 @@ import com.example.game.pantomime.PantomimeTeam
 import com.example.game.pantomime.PantomimeTurnOutcome
 import com.example.governance.PlayerId
 import com.example.ui.components.GameBackdropScaffold
+import com.example.ui.components.LocalTabletopAnimationsEnabled
+import com.example.ui.motion.ConfettiCannonOverlay
+import com.example.ui.motion.GameSfxCue
+import com.example.ui.motion.GameSfxSynthesizer
 
 /**
  * صفحه جامع ۶ مرحله‌ای بازی «پانتومیم» با طراحی صحنه تئاتر، ضد-افشای واژه (Pass-and-Play و LAN)،
@@ -95,6 +100,13 @@ fun PantomimeGameplayScreen(
 ) {
     val isLocalActor = isSharedDevice || (state.activeActorPlayerId != null && state.activeActorPlayerId == localPlayerId)
     val actorName = state.activeActorPlayerId?.let { state.seats[it]?.displayName } ?: "اجراکننده"
+    val animationsEnabled = LocalTabletopAnimationsEnabled.current
+    val isFinished = state.phase == PantomimePhase.MATCH_FINISHED
+    LaunchedEffect(isFinished) {
+        if (isFinished) {
+            GameSfxSynthesizer.play(GameSfxCue.VICTORY_FANFARE)
+        }
+    }
 
     GameBackdropScaffold(
         gameId = PantomimeConstants.GAME_ID,
@@ -168,6 +180,10 @@ fun PantomimeGameplayScreen(
 
             Spacer(modifier = Modifier.height(16.dp))
         }
+        ConfettiCannonOverlay(
+            active = isFinished && animationsEnabled,
+            modifier = Modifier.zIndex(20f)
+        )
     }
 }
 

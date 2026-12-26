@@ -35,6 +35,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -49,6 +50,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.zIndex
 import com.example.core.util.PersianDigits
 import com.example.game.sheryadetnare.ReciteJudgeOutcome
 import com.example.game.sheryadetnare.SherYadetNareMode
@@ -56,6 +58,11 @@ import com.example.game.sheryadetnare.SherYadetNareOutcome
 import com.example.game.sheryadetnare.SherYadetNarePhase
 import com.example.game.sheryadetnare.SherYadetNareState
 import com.example.governance.PlayerId
+import com.example.ui.components.LocalTabletopAnimationsEnabled
+import com.example.ui.motion.ConfettiCannonOverlay
+import com.example.ui.motion.GameSfxCue
+import com.example.ui.motion.GameSfxSynthesizer
+import com.example.ui.motion.PulsingUrgentTimerBar
 
 private val GoldBorder = Color(0xFFD9A441)
 private val SuccessEmerald = Color(0xFF15803D)
@@ -83,9 +90,17 @@ fun SherYadetNareGameplayScreen(
     val activePlayer = state.activePlayerId?.let { state.players[it] }
     val isActiveBot = state.activePlayerId in botPlayerIds
     val remainingSec = state.remainingTurnSeconds(logicalNowMs) ?: state.config.turnDurationSec
+    val animationsEnabled = LocalTabletopAnimationsEnabled.current
+    val isFinished = state.phase == SherYadetNarePhase.MATCH_FINISHED
+    LaunchedEffect(isFinished) {
+        if (isFinished) {
+            GameSfxSynthesizer.play(GameSfxCue.VICTORY_FANFARE)
+        }
+    }
 
+    Box(modifier = modifier.fillMaxSize()) {
     Column(
-        modifier = modifier
+        modifier = Modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
             .padding(horizontal = 14.dp, vertical = 10.dp)
@@ -145,6 +160,11 @@ fun SherYadetNareGameplayScreen(
                     remainingSeconds = remainingSec,
                     totalSeconds = state.config.turnDurationSec
                 )
+                PulsingUrgentTimerBar(
+                    remainingSeconds = remainingSec,
+                    totalSeconds = state.config.turnDurationSec,
+                    barHeight = 8.dp
+                )
 
                 // Illuminated masked couplet card
                 IlluminatedCoupletCard(
@@ -196,7 +216,10 @@ fun SherYadetNareGameplayScreen(
                             val isEliminated = idx in state.eliminatedOptionIndices
                             val enabled = canActThisTurn && !isActiveBot && !isEliminated
                             Surface(
-                                onClick = { onSubmitChoice(idx) },
+                                onClick = {
+                                    GameSfxSynthesizer.play(GameSfxCue.BUTTON_TAP)
+                                    onSubmitChoice(idx)
+                                },
                                 enabled = enabled,
                                 shape = RoundedCornerShape(14.dp),
                                 color = when {
@@ -635,5 +658,10 @@ fun SherYadetNareGameplayScreen(
                 }
             }
         }
+    }
+    ConfettiCannonOverlay(
+        active = isFinished && animationsEnabled,
+        modifier = Modifier.zIndex(20f)
+    )
     }
 }

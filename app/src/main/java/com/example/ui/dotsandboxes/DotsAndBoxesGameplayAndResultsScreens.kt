@@ -129,6 +129,12 @@ import com.example.ui.components.activeTurnGlow
 import com.example.ui.components.rememberSyncedCountdownRemainingMs
 import com.example.ui.esmfamil.EarlyTerminationVoteBanner
 import com.example.ui.feedback.rememberTabletopHaptics
+import com.example.ui.motion.ConfettiCannonOverlay
+import com.example.ui.motion.FloatingDeltaPopup
+import com.example.ui.motion.GameSfxCue
+import com.example.ui.motion.GameSfxSynthesizer
+import com.example.ui.motion.ImpactBurstEffect
+import com.example.ui.motion.ImpactBurstStyle
 import com.example.ui.session.LocalInGameUtilityHudActions
 import com.example.ui.session.LocalSessionChatAction
 import com.example.ui.theme.SaffronGold
@@ -171,6 +177,7 @@ fun DotsAndBoxesGameplayScreen(
     val haptics = rememberTabletopHaptics()
     val onClaimWithFeedback: (BoardEdge) -> Unit = { edge ->
         haptics.lightTap()
+        GameSfxSynthesizer.play(GameSfxCue.BUTTON_TAP)
         onClaimEdge(edge)
     }
     BackHandler { showLeaveDialog = true }
@@ -219,6 +226,16 @@ fun DotsAndBoxesGameplayScreen(
     }
 
     val isMatchFinished = dbState.phase == DotsAndBoxesPhase.MATCH_FINISHED
+    LaunchedEffect(boxComboKey) {
+        if (boxComboKey != null) {
+            GameSfxSynthesizer.play(GameSfxCue.COIN_GAIN)
+        }
+    }
+    LaunchedEffect(isMatchFinished) {
+        if (isMatchFinished) {
+            GameSfxSynthesizer.play(GameSfxCue.VICTORY_FANFARE)
+        }
+    }
     GameBackdropScaffold(gameId = "dots_and_boxes") {
         GameAtmosphereOverlay(
             atmosphere = if (isMatchFinished) GameTableAtmosphere.VICTORY_GOLD else GameTableAtmosphere.MIDNIGHT_TABLE,
@@ -505,52 +522,24 @@ fun DotsAndBoxesGameplayScreen(
                         "db_bonus_pop:${dbState.turnSequenceNumber}:$bonusBoxesCount"
                     } else null
                     val animationsEnabled = LocalTabletopAnimationsEnabled.current
-                    val animSpeed = LocalGameAnimationSpeed.current
-                    val popupAlpha = remember { Animatable(0f) }
-                    val popupOffsetY = remember { Animatable(0f) }
-                    var lastShownPopupKey by remember { mutableStateOf<String?>(null) }
-
-                    LaunchedEffect(bonusPopupTrigger, animationsEnabled) {
-                        if (animationsEnabled && bonusPopupTrigger != null && bonusPopupTrigger != lastShownPopupKey) {
-                            lastShownPopupKey = bonusPopupTrigger
-                            popupAlpha.snapTo(1f)
-                            popupOffsetY.snapTo(0f)
-                            popupOffsetY.animateTo(
-                                targetValue = -26f,
-                                animationSpec = tween(durationMillis = animSpeed.scaleDurationMs(750), easing = FastOutSlowInEasing)
-                            )
-                            popupAlpha.animateTo(0f, tween(durationMillis = animSpeed.scaleDurationMs(260)))
-                        } else {
-                            lastShownPopupKey = bonusPopupTrigger
-                            popupAlpha.snapTo(0f)
-                        }
-                    }
-
-                    if (popupAlpha.value > 0.02f && bonusBoxesCount > 0) {
-                        val claimerId = dbState.lastClaimedBy
-                        val claimerColor = claimerId?.let { playerAccentColor(dbState.turnOrder, it) } ?: SaffronGold
-                        Surface(
-                            shape = CircleShape,
-                            color = claimerColor,
-                            border = BorderStroke(1.5.dp, Color.White),
-                            shadowElevation = 6.dp,
+                    if (animationsEnabled && bonusPopupTrigger != null) {
+                        ImpactBurstEffect(
+                            trigger = bonusPopupTrigger,
+                            style = ImpactBurstStyle.STARBURST,
+                            size = 110.dp,
+                            modifier = Modifier
+                                .align(Alignment.Center)
+                                .zIndex(9f)
+                        )
+                        FloatingDeltaPopup(
+                            text = "\u2066+${PersianDigits.format(bonusBoxesCount)}\u2069 نوبت جایزه!",
+                            trigger = bonusPopupTrigger,
+                            positive = true,
                             modifier = Modifier
                                 .align(Alignment.TopCenter)
-                                .padding(top = 6.dp)
+                                .padding(top = 12.dp)
                                 .zIndex(10f)
-                                .graphicsLayer {
-                                    alpha = popupAlpha.value
-                                    translationY = popupOffsetY.value
-                                }
-                        ) {
-                            Text(
-                                text = "\u2066+${PersianDigits.format(bonusBoxesCount)}\u2069 نوبت جایزه!",
-                                style = MaterialTheme.typography.labelLarge,
-                                fontWeight = FontWeight.ExtraBold,
-                                color = Color.White,
-                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp)
-                            )
-                        }
+                        )
                     }
                 }
 
@@ -1133,10 +1122,19 @@ fun DotsAndBoxesResultsScreen(
         null -> "مسابقه به پایان رسید."
     }
 
+    val animationsEnabled = LocalTabletopAnimationsEnabled.current
+    LaunchedEffect(Unit) {
+        GameSfxSynthesizer.play(GameSfxCue.VICTORY_FANFARE)
+    }
+
     GameBackdropScaffold(gameId = "dots_and_boxes") {
         GameAtmosphereOverlay(
             atmosphere = GameTableAtmosphere.VICTORY_GOLD,
             overlayAlpha = 0.68f
+        )
+        ConfettiCannonOverlay(
+            active = animationsEnabled,
+            modifier = Modifier.zIndex(20f)
         )
         Scaffold(
             modifier = modifier

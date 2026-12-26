@@ -116,6 +116,9 @@ import com.example.ui.components.MatchVictoryHeader
 import com.example.ui.components.RadialBurstEffectOverlay
 import com.example.ui.components.rememberSyncedCountdownRemainingMs
 import com.example.ui.esmfamil.EarlyTerminationVoteBanner
+import com.example.ui.motion.GameSfxCue
+import com.example.ui.motion.GameSfxSynthesizer
+import com.example.ui.motion.PulsingUrgentTimerBar
 import com.example.ui.theme.SaffronGold
 
 /**
@@ -272,6 +275,7 @@ fun SpyRoleRevealScreen(
                         roleCard = roleCard,
                         isRevealed = isCardRevealed,
                         onToggleReveal = {
+                            GameSfxSynthesizer.play(GameSfxCue.CARD_FLIP)
                             isCardRevealed = !isCardRevealed
                             if (isCardRevealed) hasPeekedOnce = true
                         },
@@ -535,6 +539,13 @@ fun SpyDiscussionScreen(
                                 warningThresholdSec = 60,
                                 unitSuffix = "ث",
                                 testTag = "spy_discussion_timer_pill"
+                            )
+
+                            val spyTotalSec = spyState.config.roundDurationSeconds.coerceAtLeast(1)
+                            PulsingUrgentTimerBar(
+                                remainingSeconds = totalSec,
+                                totalSeconds = maxOf(spyTotalSec, totalSec),
+                                barHeight = 8.dp
                             )
 
                             Surface(

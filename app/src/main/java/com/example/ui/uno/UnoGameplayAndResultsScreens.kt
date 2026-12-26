@@ -129,6 +129,10 @@ import com.example.ui.components.rememberSyncedCountdownRemainingMs
 import com.example.ui.components.rememberTabletopDealController
 import com.example.ui.components.rememberTabletopImpactShakePx
 import com.example.ui.feedback.rememberTabletopHaptics
+import com.example.ui.motion.ConfettiCannonOverlay
+import com.example.ui.motion.FloatingDeltaPopup
+import com.example.ui.motion.GameSfxCue
+import com.example.ui.motion.GameSfxSynthesizer
 import com.example.ui.session.ErrorMessageCard
 import com.example.ui.session.LocalInGameUtilityHudActions
 import com.example.ui.session.LocalSessionChatAction
@@ -402,6 +406,9 @@ fun UnoGameplayScreen(
         val actor = prevTurnPlayer ?: localId
         val nextCounter = unoState.turnCounter
         if (nextCounter > prevTurnCounter && unoState.phase == UnoPhase.PLAYING) {
+            GameSfxSynthesizer.play(
+                if (unoState.pendingDrawCount > 0) GameSfxCue.HIT_EXPLOSION else GameSfxCue.CARD_FLIP
+            )
             val top = unoState.topDiscardCard
             val startNorm = peripheralSeatAnchorNorm(actor, localId, opponents)
             val isDrawMove = unoState.lastActionBannerFa?.contains("کشید") == true && top == null
@@ -664,6 +671,17 @@ fun UnoGameplayScreen(
                     .weight(1f)
                     .fillMaxWidth()
             ) {
+                if (LocalTabletopAnimationsEnabled.current && unoImpactTrigger != null && unoState.pendingDrawCount > 0) {
+                    FloatingDeltaPopup(
+                        text = "+${PersianDigits.format(unoState.pendingDrawCount)} کارت!",
+                        trigger = unoImpactTrigger,
+                        positive = false,
+                        modifier = Modifier
+                            .align(Alignment.TopCenter)
+                            .padding(top = 12.dp)
+                            .zIndex(15f)
+                    )
+                }
                 seatPartition.rightSeat?.let { oppId ->
                     val rawName = room.participants[oppId]?.displayName ?: oppId.value.take(10)
                     val count = unoState.handCountsByPlayer[oppId] ?: 0
@@ -1602,6 +1620,12 @@ fun UnoResultsScreen(
 
     val room = snapshot.roomState
     val isMatchFinished = unoState.phase == UnoPhase.MATCH_FINISHED
+    val animationsEnabled = LocalTabletopAnimationsEnabled.current
+    LaunchedEffect(isMatchFinished) {
+        if (isMatchFinished) {
+            GameSfxSynthesizer.play(GameSfxCue.VICTORY_FANFARE)
+        }
+    }
     val isHumanHost = room.mode == RoomGovernanceMode.PLAYER_HOST &&
         room.humanHostPlayerId == snapshot.localPlayerId
     val canControlMatch = room.mode != RoomGovernanceMode.PLAYER_HOST || isHumanHost
@@ -1618,6 +1642,10 @@ fun UnoResultsScreen(
                 GameTableAtmosphere.MIDNIGHT_TABLE
             },
             overlayAlpha = if (isMatchFinished) 0.72f else 0.44f
+        )
+        ConfettiCannonOverlay(
+            active = isMatchFinished && animationsEnabled,
+            modifier = Modifier.zIndex(20f)
         )
     Scaffold(
         modifier = modifier

@@ -44,6 +44,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -62,6 +63,15 @@ import com.example.game.snakesandladders.SnakesAndLaddersPlayerState
 import com.example.game.snakesandladders.SnakesAndLaddersState
 import com.example.governance.PlayerId
 import com.example.ui.components.GameBackdropScaffold
+import com.example.ui.components.LocalTabletopAnimationsEnabled
+import com.example.ui.feedback.rememberTabletopHaptics
+import com.example.ui.motion.ConfettiCannonOverlay
+import com.example.ui.motion.Dice3D
+import com.example.ui.motion.FloatingDeltaPopup
+import com.example.ui.motion.GameSfxCue
+import com.example.ui.motion.GameSfxSynthesizer
+import com.example.ui.motion.ImpactBurstEffect
+import com.example.ui.motion.ImpactBurstStyle
 import com.example.ui.theme.SaffronGold
 
 /**
@@ -89,6 +99,22 @@ fun SnakesAndLaddersGameplayScreen(
     val isAwaitingRoll = state.phase == SnakesAndLaddersPhase.AWAITING_ROLL
     val isAwaitingSwap = state.phase == SnakesAndLaddersPhase.AWAITING_SWAP_CHOICE
     val isFinished = state.phase == SnakesAndLaddersPhase.MATCH_FINISHED
+    val animationsEnabled = LocalTabletopAnimationsEnabled.current
+    val haptics = rememberTabletopHaptics()
+    val lastEvt = state.lastEvent
+    LaunchedEffect(isFinished) {
+        if (isFinished) {
+            GameSfxSynthesizer.play(GameSfxCue.VICTORY_FANFARE)
+        }
+    }
+    LaunchedEffect(state.turnNumber, lastEvt?.summaryFa) {
+        if (lastEvt != null && state.turnNumber > 0) {
+            when {
+                lastEvt.summaryFa.contains("مار") -> GameSfxSynthesizer.play(GameSfxCue.HIT_EXPLOSION)
+                lastEvt.summaryFa.contains("پله") -> GameSfxSynthesizer.play(GameSfxCue.COIN_GAIN)
+            }
+        }
+    }
 
     GameBackdropScaffold(
         gameId = SnakesAndLaddersConstants.GAME_ID,
@@ -273,6 +299,27 @@ fun SnakesAndLaddersGameplayScreen(
                                 .zIndex(12f)
                         )
                     }
+
+                    if (animationsEnabled && lastEvt != null && !isFinished && (lastEvt.summaryFa.contains("مار") || lastEvt.summaryFa.contains("پله"))) {
+                        val isLadder = lastEvt.summaryFa.contains("پله")
+                        ImpactBurstEffect(
+                            trigger = Pair(state.turnNumber, lastEvt.summaryFa),
+                            style = if (isLadder) ImpactBurstStyle.STARBURST else ImpactBurstStyle.EXPLOSION,
+                            size = 110.dp,
+                            modifier = Modifier
+                                .align(Alignment.Center)
+                                .zIndex(9f)
+                        )
+                        FloatingDeltaPopup(
+                            text = if (isLadder) "پله!" else "مار!",
+                            trigger = Pair(state.turnNumber, lastEvt.summaryFa),
+                            positive = isLadder,
+                            modifier = Modifier
+                                .align(Alignment.Center)
+                                .padding(bottom = 44.dp)
+                                .zIndex(11f)
+                        )
+                    }
                 }
 
                 // ۴. کنترل پایین: تاس خوانا + دکمه «ریختن تاس»
@@ -295,11 +342,13 @@ fun SnakesAndLaddersGameplayScreen(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
-                            SnakesDiceFace(
+                            Dice3D(
                                 value = state.lastDiceValue ?: 6,
-                                modifier = Modifier
-                                    .size(if (isCompact) 42.dp else 48.dp)
-                                    .testTag("snakes_dice_face")
+                                size = if (isCompact) 42.dp else 48.dp,
+                                rollTrigger = if (animationsEnabled) Pair(state.turnNumber, state.lastDiceValue) else null,
+                                crimsonFaces = setOf(1, 6),
+                                hapticsEnabled = false,
+                                modifier = Modifier.testTag("snakes_dice_face")
                             )
 
                             Column(modifier = Modifier.weight(1f)) {
@@ -333,7 +382,11 @@ fun SnakesAndLaddersGameplayScreen(
                             }
 
                             Button(
-                                onClick = onRollDice,
+                                onClick = {
+                                    haptics.lightTap()
+                                    GameSfxSynthesizer.play(GameSfxCue.DICE_ROLL)
+                                    onRollDice()
+                                },
                                 enabled = canActNow && isAwaitingRoll,
                                 shape = RoundedCornerShape(12.dp),
                                 colors = ButtonDefaults.buttonColors(
@@ -360,6 +413,11 @@ fun SnakesAndLaddersGameplayScreen(
                     }
                 }
             }
+
+            ConfettiCannonOverlay(
+                active = isFinished && animationsEnabled,
+                modifier = Modifier.zIndex(20f)
+            )
         }
     }
 }

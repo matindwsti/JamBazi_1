@@ -110,10 +110,19 @@ import com.example.ui.components.TabletopEmoteTriggerButton
 import com.example.ui.components.rememberSyncedCountdownRemainingMs
 import com.example.ui.esmfamil.EarlyTerminationVoteBanner
 import com.example.ui.feedback.rememberTabletopHaptics
+import com.example.ui.motion.ConfettiCannonOverlay
+import com.example.ui.motion.Dice3D
+import com.example.ui.motion.FloatingDeltaPopup
+import com.example.ui.motion.GameSfxCue
+import com.example.ui.motion.GameSfxSynthesizer
+import com.example.ui.motion.ImpactBurstEffect
+import com.example.ui.motion.ImpactBurstStyle
 import com.example.ui.session.LocalInGameUtilityHudActions
 import com.example.ui.session.LocalSessionChatAction
 import com.example.ui.theme.SaffronGold
+import kotlin.math.PI
 import kotlin.math.roundToInt
+import kotlin.math.sin
 
 /**
  * مختصات شبکه ۱۱×۱۱ برای ۴۰ خانه مسیر بیرونی منچ (ساعتگرد از خانه شروع قرمز ۰).
@@ -261,6 +270,7 @@ fun MenschGameplayScreen(
     }
     LaunchedEffect(lastEvt?.eventSeq, animationsEnabled) {
         if (movingPawnPath.size > 1 && animationsEnabled) {
+            GameSfxSynthesizer.play(GameSfxCue.PAWN_HOP)
             movingPawnStepProgress.snapTo(0f)
             val totalMs = ((movingPawnPath.size - 1) * 115 * animationSpeed.durationMultiplier)
                 .toInt()
@@ -269,6 +279,11 @@ fun MenschGameplayScreen(
                 targetValue = 1f,
                 animationSpec = tween(durationMillis = totalMs, easing = LinearEasing)
             )
+            if (lastEvt?.capturedPlayerId != null) {
+                GameSfxSynthesizer.play(GameSfxCue.HIT_EXPLOSION)
+            } else if (lastEvt?.enteredFinishLane == true) {
+                GameSfxSynthesizer.play(GameSfxCue.COIN_GAIN)
+            }
         } else {
             movingPawnStepProgress.snapTo(1f)
         }
@@ -309,6 +324,11 @@ fun MenschGameplayScreen(
     }
 
     val isMatchOver = menschState.phase == MenschPhase.MATCH_OVER
+    LaunchedEffect(isMatchOver) {
+        if (isMatchOver) {
+            GameSfxSynthesizer.play(GameSfxCue.VICTORY_FANFARE)
+        }
+    }
     val momentBannerInfo = remember(lastEvt?.eventSeq, menschState.phase, localId) {
         val evt = lastEvt ?: return@remember null
         val actorName = if (evt.actorPlayerId == localId) "شما" else {
@@ -538,6 +558,29 @@ fun MenschGameplayScreen(
                             )
                         }
                     }
+
+                    if (animationsEnabled && lastEvt != null && (lastEvt.capturedPlayerId != null || lastEvt.enteredFinishLane)) {
+                        ImpactBurstEffect(
+                            trigger = lastEvt.eventSeq,
+                            style = if (lastEvt.capturedPlayerId != null) ImpactBurstStyle.EXPLOSION else ImpactBurstStyle.STARBURST,
+                            size = 110.dp,
+                            modifier = Modifier
+                                .align(Alignment.Center)
+                                .zIndex(7f)
+                        )
+                    }
+
+                    if (animationsEnabled && lastEvt != null && (lastEvt.capturedPlayerId != null || lastEvt.rolledValue == 6)) {
+                        FloatingDeltaPopup(
+                            text = if (lastEvt.capturedPlayerId != null) "زد!" else "۶ جایزه!",
+                            trigger = lastEvt.eventSeq,
+                            positive = lastEvt.capturedPlayerId == null || lastEvt.actorPlayerId == localId,
+                            modifier = Modifier
+                                .align(Alignment.Center)
+                                .padding(bottom = 52.dp)
+                                .zIndex(9f)
+                        )
+                    }
                 }
 
                 // ۴. نشان‌های دو گوشه پایین (زرد در چپ، سبز در راست منطبق با تخته)
@@ -619,6 +662,7 @@ fun MenschGameplayScreen(
 
                     MenschDiceTrayButton(
                         rollValue = menschState.currentRoll ?: lastEvt?.rolledValue ?: 6,
+                        rollCounter = menschState.rollCounter,
                         enabled = canLocalRoll,
                         isLocalTurn = isLocalTurn,
                         isAwaitingMove = canLocalMove,
@@ -627,11 +671,17 @@ fun MenschGameplayScreen(
                         compact = isCompactViewport,
                         onClick = {
                             haptics.lightTap()
+                            GameSfxSynthesizer.play(GameSfxCue.DICE_ROLL)
                             onRollDice()
                         }
                     )
                 }
             }
+
+            ConfettiCannonOverlay(
+                active = isMatchOver && animationsEnabled,
+                modifier = Modifier.zIndex(20f)
+            )
 
             TabletopEmoteOverlayLayer(
                 localPlayerId = localId,
@@ -836,7 +886,8 @@ private fun MenschBoardCanvasWithOverlay(
                     val frac = (scaled - segIdx).coerceIn(0f, 1f)
                     val (ax, ay) = movingPath[segIdx]
                     val (bx, by) = movingPath[segIdx + 1]
-                    (ax + (bx - ax) * frac) to (ay + (by - ay) * frac)
+                    val hopArc = sin(PI * frac).toFloat() * 0.28f
+                    (ax + (bx - ax) * frac) to (ay + (by - ay) * frac - hopArc)
                 } else {
                     gridCoordForPosition(color, idx, pos)
                 }
@@ -968,6 +1019,7 @@ private fun MenschBoardCanvasWithOverlay(
 @Composable
 private fun MenschDiceTrayButton(
     rollValue: Int,
+    rollCounter: Long,
     enabled: Boolean,
     isLocalTurn: Boolean,
     isAwaitingMove: Boolean,
@@ -977,6 +1029,7 @@ private fun MenschDiceTrayButton(
     onClick: () -> Unit
 ) {
     val dieSize = if (compact) 38.dp else 44.dp
+    val animationsEnabled = LocalTabletopAnimationsEnabled.current
     val tactileScale by animateFloatAsState(
         targetValue = when {
             enabled -> 1.04f
@@ -1017,14 +1070,17 @@ private fun MenschDiceTrayButton(
                 modifier = Modifier
                     .size(dieSize)
                     .graphicsLayer {
-                        rotationZ = shakeDegrees
+                        rotationZ = shakeDegrees * 0.25f
                         scaleX = popScale
                         scaleY = popScale
                     }
             ) {
-                RealisticTabletopDieFace(
+                Dice3D(
                     value = rollValue,
-                    modifier = Modifier.fillMaxSize()
+                    size = dieSize,
+                    rollTrigger = if (animationsEnabled) rollCounter else null,
+                    crimsonFaces = setOf(1, 6),
+                    hapticsEnabled = false
                 )
             }
 
