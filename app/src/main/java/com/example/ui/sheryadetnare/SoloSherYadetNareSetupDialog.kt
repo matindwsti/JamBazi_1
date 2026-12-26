@@ -55,7 +55,9 @@ import com.example.ui.session.BotDifficultyPillRow
 fun SoloSherYadetNareSetupDialog(
     onStartSoloMatch: (botCount: Int, config: SherYadetNareRulesConfig, difficulty: BotDifficulty) -> Unit,
     onDismiss: () -> Unit,
-    initialDifficulty: BotDifficulty = BotDifficulty.MEDIUM
+    initialDifficulty: BotDifficulty = BotDifficulty.MEDIUM,
+    onOpenAudioLocal: (() -> Unit)? = null,
+    onOpenAudioOnline: (() -> Unit)? = null
 ) {
     var botCount by remember { mutableIntStateOf(1) }
     var roundsPerPlayer by remember { mutableIntStateOf(SherYadetNareConstants.DEFAULT_ROUNDS_PER_PLAYER) }
@@ -86,6 +88,40 @@ fun SoloSherYadetNareSetupDialog(
                     .verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
+                if (onOpenAudioLocal != null || onOpenAudioOnline != null) {
+                    Text(
+                        text = "یا حالت‌های حدس آهنگ را امتحان کنید",
+                        style = MaterialTheme.typography.titleSmall,
+                        color = MaterialTheme.colorScheme.secondary
+                    )
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        if (onOpenAudioLocal != null) {
+                            SherSetupChipSurface(
+                                label = "حالت ۲: حدس آهنگ از حافظه گوشی (آفلاین + هوش صوتی)",
+                                selected = false,
+                                onClick = {
+                                    onDismiss()
+                                    onOpenAudioLocal()
+                                },
+                                testTag = "solo_sher_open_audio_local",
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                        }
+                        if (onOpenAudioOnline != null) {
+                            SherSetupChipSurface(
+                                label = "حالت ۳: حدس آهنگ آنلاین (پخش ۳۰ ثانیه‌ای)",
+                                selected = false,
+                                onClick = {
+                                    onDismiss()
+                                    onOpenAudioOnline()
+                                },
+                                testTag = "solo_sher_open_audio_online",
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                        }
+                    }
+                    Spacer(modifier = Modifier.size(2.dp))
+                }
                 Text(
                     text = "تعداد بازیکنان",
                     style = MaterialTheme.typography.titleSmall,

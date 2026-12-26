@@ -23,7 +23,9 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.MenuBook
 import androidx.compose.material.icons.filled.Groups
+import androidx.compose.material.icons.filled.LibraryMusic
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Public
 import androidx.compose.material.icons.filled.SmartToy
 import androidx.compose.material3.Button
 import androidx.compose.material3.CardDefaults
@@ -103,6 +105,8 @@ fun GameDetailScreen(
     onStartSoloMensch: ((botCount: Int, config: MenschConfig) -> Unit)? = null,
     onStartSoloSnakesAndLadders: ((botCount: Int, config: SnakesAndLaddersRulesConfig, difficulty: BotDifficulty) -> Unit)? = null,
     onStartSoloSherYadetNare: ((botCount: Int, config: SherYadetNareRulesConfig, difficulty: BotDifficulty) -> Unit)? = null,
+    onOpenSherAudioLocal: (() -> Unit)? = null,
+    onOpenSherAudioOnline: (() -> Unit)? = null,
     onStartSoloTajerShahr: ((botCount: Int, config: TajerRulesConfig, difficulty: BotDifficulty) -> Unit)? = null,
     onStartPassAndPlay: (() -> Unit)? = null
 ) {
@@ -171,6 +175,78 @@ fun GameDetailScreen(
                             .height(190.dp)
                             .clip(MaterialTheme.shapes.extraLarge)
                     )
+                }
+
+                if (game.id == SherYadetNareConstants.GAME_ID && (onOpenSherAudioLocal != null || onOpenSherAudioOnline != null)) {
+                    item(key = "sher_mode_hub") {
+                        ElevatedCard(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("sher_mode_hub_card"),
+                            shape = MaterialTheme.shapes.large,
+                            colors = CardDefaults.elevatedCardColors(
+                                containerColor = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.55f)
+                            )
+                        ) {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(14.dp),
+                                verticalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                Text(
+                                    text = "انتخاب حالت بازی «شعر یادت نره»",
+                                    style = MaterialTheme.typography.titleSmall,
+                                    color = MaterialTheme.colorScheme.primary
+                                )
+                                Text(
+                                    text = "حالت ۱: تکمیل شعر متنی (آفلاین) — از دکمه‌های اتاق، تک‌گوشی یا ربات در پایین استفاده کنید.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                                if (onOpenSherAudioLocal != null) {
+                                    Button(
+                                        onClick = onOpenSherAudioLocal,
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .heightIn(min = 50.dp)
+                                            .testTag("sher_audio_local_button")
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Filled.LibraryMusic,
+                                            contentDescription = null,
+                                            modifier = Modifier.size(20.dp)
+                                        )
+                                        Spacer(modifier = Modifier.width(8.dp))
+                                        Text(
+                                            text = "حالت ۲: حدس آهنگ از حافظه گوشی (آفلاین + هوش صوتی)",
+                                            style = MaterialTheme.typography.labelLarge
+                                        )
+                                    }
+                                }
+                                if (onOpenSherAudioOnline != null) {
+                                    FilledTonalButton(
+                                        onClick = onOpenSherAudioOnline,
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .heightIn(min = 50.dp)
+                                            .testTag("sher_audio_online_button")
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Filled.Public,
+                                            contentDescription = null,
+                                            modifier = Modifier.size(20.dp)
+                                        )
+                                        Spacer(modifier = Modifier.width(8.dp))
+                                        Text(
+                                            text = "حالت ۳: حدس آهنگ آنلاین (پخش ۳۰ ثانیه‌ای — نیازمند اینترنت)",
+                                            style = MaterialTheme.typography.labelLarge
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
                 }
 
                 if (onCreateRoomWithGame != null) {
@@ -435,7 +511,9 @@ fun GameDetailScreen(
                         showSoloDialog = false
                         onStartSoloSherYadetNare(botCount, config, difficulty)
                     },
-                    onDismiss = { showSoloDialog = false }
+                    onDismiss = { showSoloDialog = false },
+                    onOpenAudioLocal = onOpenSherAudioLocal,
+                    onOpenAudioOnline = onOpenSherAudioOnline
                 )
             }
             TajerShahrConstants.GAME_ID -> if (onStartSoloTajerShahr != null) {

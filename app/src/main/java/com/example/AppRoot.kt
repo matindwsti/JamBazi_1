@@ -60,6 +60,8 @@ import com.example.ui.home.PassAndPlayGamePickerDialog
 import com.example.ui.home.PassAndPlaySetupSheet
 import com.example.ui.home.SoloAiGamePickerDialog
 import com.example.ui.mensch.SoloMenschSetupDialog
+import com.example.game.sheryadetnare.audio.SongSourceType
+import com.example.ui.sheryadetnare.SongGuessQuizScreen
 import com.example.ui.sheryadetnare.SoloSherYadetNareSetupDialog
 import com.example.ui.tajershahr.SoloTajerShahrSetupDialog
 import com.example.ui.snakesandladders.SoloSnakesAndLaddersSetupDialog
@@ -147,6 +149,7 @@ fun AppRoot(
     var selectedPassAndPlayGameId by remember { mutableStateOf<String?>(null) }
     var showPassAndPlaySetupQuickSettings by remember { mutableStateOf(false) }
     var showPartyOrganizerSheet by remember { mutableStateOf(false) }
+    var activeSongGuessSource by remember { mutableStateOf<SongSourceType?>(null) }
     var activeTournamentLeg by remember { mutableStateOf<ActiveTournamentLegContext?>(null) }
     var pendingTournamentLegReturn by remember { mutableStateOf<PendingTournamentLegReturn?>(null) }
     val tournamentScope = rememberCoroutineScope()
@@ -207,8 +210,15 @@ fun AppRoot(
             "${state.titleFa} • مرحله ${PersianDigits.format(step)} از ${PersianDigits.format(state.legs.size)}"
         }
 
+        val currentSongGuessSource = activeSongGuessSource
         val activePassAndPlayState = passAndPlayState
-        if (activePassAndPlayState != null) {
+        if (currentSongGuessSource != null) {
+            SongGuessQuizScreen(
+                initialSourceType = currentSongGuessSource,
+                initialHostPlayerName = sessionState.displayNameInput.trim().ifEmpty { "شما" },
+                onExit = { activeSongGuessSource = null }
+            )
+        } else if (activePassAndPlayState != null) {
             val currentLegContext = activeTournamentLeg
             val legBadgeFa = currentLegContext?.let { ctx ->
                 val totalLegs = activeTournament?.takeIf { it.tournamentId == ctx.tournamentId }?.legs?.size
@@ -455,6 +465,8 @@ fun AppRoot(
                                 humanDisplayName = sessionState.displayNameInput.trim().ifEmpty { "شما" }
                             )
                         },
+                        onOpenSherAudioLocal = { activeSongGuessSource = SongSourceType.LOCAL_DEVICE },
+                        onOpenSherAudioOnline = { activeSongGuessSource = SongSourceType.ONLINE_PREVIEW },
                         onStartSoloTajerShahr = { botCount, config, difficulty ->
                             resolvedHomeViewModel.onBotDifficultySelected(difficulty)
                             resolvedPassAndPlayViewModel.startSoloTajerShahrMatch(
@@ -695,7 +707,15 @@ fun AppRoot(
                             humanDisplayName = sessionState.displayNameInput.trim().ifEmpty { "شما" }
                         )
                     },
-                    onDismiss = { selectedSoloGameId = null }
+                    onDismiss = { selectedSoloGameId = null },
+                    onOpenAudioLocal = {
+                        selectedSoloGameId = null
+                        activeSongGuessSource = SongSourceType.LOCAL_DEVICE
+                    },
+                    onOpenAudioOnline = {
+                        selectedSoloGameId = null
+                        activeSongGuessSource = SongSourceType.ONLINE_PREVIEW
+                    }
                 )
             }
             TajerShahrConstants.GAME_ID -> {
