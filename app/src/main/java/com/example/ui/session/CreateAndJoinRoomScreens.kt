@@ -385,50 +385,10 @@ fun CreateRoomScreen(
 
                 if (isOnlineMode) {
                     item(key = "online_relay_settings") {
-                        ElevatedCard(
-                            modifier = Modifier.fillMaxWidth(),
-                            shape = MaterialTheme.shapes.large,
-                            colors = CardDefaults.elevatedCardColors(
-                                containerColor = MaterialTheme.colorScheme.surface
-                            )
-                        ) {
-                            Column(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(16.dp),
-                                verticalArrangement = Arrangement.spacedBy(10.dp)
-                            ) {
-                                Text(
-                                    text = "تنظیمات اتاق آنلاین (کد ۶رقمی)",
-                                    style = MaterialTheme.typography.titleMedium
-                                )
-                                OutlinedTextField(
-                                    value = relayEndpointInput,
-                                    onValueChange = { next ->
-                                        relayEndpointEdited = true
-                                        relayEndpointInput = next.take(256)
-                                        onlineValidationError = null
-                                        onRelayEndpointChange(relayEndpointInput)
-                                    },
-                                    singleLine = true,
-                                    textStyle = LocalTextStyle.current.copy(textDirection = TextDirection.Ltr),
-                                    label = { Text("آدرس سرور رله") },
-                                    placeholder = { Text("tls://relay.example.com:7443 یا tcp://192.168.1.10:7443") },
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .testTag("online_relay_endpoint_input")
-                                )
-                                OnlineHpkeSecurityPill()
-                                val validationMsg = onlineValidationError
-                                if (!validationMsg.isNullOrBlank()) {
-                                    ErrorMessageCard(
-                                        message = validationMsg,
-                                        testTag = "create_online_validation_error",
-                                        onDismiss = { onlineValidationError = null }
-                                    )
-                                }
-                            }
-                        }
+                        OnlineRoomComingSoonCard(
+                            title = "اتاق آنلاین اینترنتی — به‌زودی",
+                            modifier = Modifier.testTag("online_create_coming_soon_card")
+                        )
                     }
                 } else {
                     item(key = "transport_mode") {
@@ -469,34 +429,15 @@ fun CreateRoomScreen(
                 item(key = "submit") {
                     if (isOnlineMode) {
                         Button(
-                            onClick = {
-                                val trimmed = relayEndpointInput.trim()
-                                val parsed = RelayEndpointConfig.parse(trimmed)
-                                if (parsed.isFailure) {
-                                    onlineValidationError = parsed.exceptionOrNull()?.message
-                                        ?: "آدرس سرور رله نامعتبر است."
-                                } else {
-                                    onlineValidationError = null
-                                    onRelayEndpointChange(trimmed)
-                                    onCreateOnlineRoomClick?.invoke(trimmed)
-                                }
-                            },
-                            enabled = !uiState.isBusy,
+                            onClick = { },
+                            enabled = false,
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .heightIn(min = 54.dp)
                                 .testTag("create_online_submit_button")
                         ) {
-                            if (uiState.isBusy) {
-                                CircularProgressIndicator(
-                                    modifier = Modifier.size(20.dp),
-                                    strokeWidth = 2.dp,
-                                    color = MaterialTheme.colorScheme.onPrimary
-                                )
-                                Spacer(modifier = Modifier.width(10.dp))
-                            }
                             Text(
-                                text = "ساخت اتاق آنلاین",
+                                text = "ساخت اتاق آنلاین (به‌زودی)",
                                 style = MaterialTheme.typography.titleMedium
                             )
                         }
@@ -763,116 +704,31 @@ fun JoinRoomScreen(
 
                 if (isOnlineMode) {
                     item(key = "online_join_card") {
-                        ElevatedCard(
+                        Column(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .testTag("online_join_card"),
-                            shape = MaterialTheme.shapes.large,
-                            colors = CardDefaults.elevatedCardColors(
-                                containerColor = MaterialTheme.colorScheme.surface
-                            )
+                            verticalArrangement = Arrangement.spacedBy(12.dp)
                         ) {
-                            Column(
+                            OnlineRoomComingSoonCard(
+                                title = "پیوستن به اتاق آنلاین — به‌زودی",
+                                modifier = Modifier.testTag("online_join_coming_soon_card")
+                            )
+                            Button(
+                                onClick = { },
+                                enabled = false,
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .padding(16.dp),
-                                verticalArrangement = Arrangement.spacedBy(10.dp)
+                                    .heightIn(min = 50.dp)
+                                    .testTag("join_online_submit_button")
                             ) {
-                                Text(
-                                    text = "ورود با کد ۶رقمی اتاق آنلاین",
-                                    style = MaterialTheme.typography.titleMedium
+                                Icon(
+                                    imageVector = Icons.AutoMirrored.Filled.Login,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(18.dp)
                                 )
-                                OutlinedTextField(
-                                    value = onlineRoomCodeInput,
-                                    onValueChange = { next ->
-                                        onlineRoomCodeInput = next.take(16)
-                                        onlineValidationError = null
-                                    },
-                                    singleLine = true,
-                                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                                    textStyle = LocalTextStyle.current.copy(textDirection = TextDirection.Ltr),
-                                    label = { Text("کد ۶رقمی اتاق (مثلاً 482-915)") },
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .testTag("online_room_code_input")
-                                )
-                                val normalizedPreview = remember(onlineRoomCodeInput) {
-                                    RelayProtocolCodec.normalizeRoomCode(onlineRoomCodeInput)
-                                }
-                                if (normalizedPreview != null) {
-                                    Text(
-                                        text = "کد معتبر شناسایی شد: ${RelayProtocolCodec.formatRoomCode(normalizedPreview)}",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = MaterialTheme.colorScheme.primary,
-                                        modifier = Modifier.testTag("online_room_code_hint")
-                                    )
-                                }
-                                OutlinedTextField(
-                                    value = relayEndpointInput,
-                                    onValueChange = { next ->
-                                        relayEndpointEdited = true
-                                        relayEndpointInput = next.take(256)
-                                        onlineValidationError = null
-                                        onRelayEndpointChange(relayEndpointInput)
-                                    },
-                                    singleLine = true,
-                                    textStyle = LocalTextStyle.current.copy(textDirection = TextDirection.Ltr),
-                                    label = { Text("آدرس سرور رله") },
-                                    placeholder = { Text("tls://relay.example.com:7443 یا tcp://192.168.1.10:7443") },
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .testTag("online_relay_endpoint_input")
-                                )
-                                OnlineHpkeSecurityPill()
-                                val validationMsg = onlineValidationError
-                                if (!validationMsg.isNullOrBlank()) {
-                                    ErrorMessageCard(
-                                        message = validationMsg,
-                                        testTag = "join_online_validation_error",
-                                        onDismiss = { onlineValidationError = null }
-                                    )
-                                }
-                                Button(
-                                    onClick = {
-                                        val normalizedCode = RelayProtocolCodec.normalizeRoomCode(onlineRoomCodeInput)
-                                        if (normalizedCode == null) {
-                                            onlineValidationError = "کد اتاق آنلاین باید دقیقاً ۶ رقم عددی باشد."
-                                            return@Button
-                                        }
-                                        val trimmedEndpoint = relayEndpointInput.trim()
-                                        val parsedEndpoint = RelayEndpointConfig.parse(trimmedEndpoint)
-                                        if (parsedEndpoint.isFailure) {
-                                            onlineValidationError = parsedEndpoint.exceptionOrNull()?.message
-                                                ?: "آدرس سرور رله نامعتبر است."
-                                            return@Button
-                                        }
-                                        onlineValidationError = null
-                                        onRelayEndpointChange(trimmedEndpoint)
-                                        onJoinOnlineRoomClick?.invoke(normalizedCode, trimmedEndpoint)
-                                    },
-                                    enabled = !uiState.isBusy,
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .heightIn(min = 50.dp)
-                                        .testTag("join_online_submit_button")
-                                ) {
-                                    if (uiState.isBusy) {
-                                        CircularProgressIndicator(
-                                            modifier = Modifier.size(18.dp),
-                                            strokeWidth = 2.dp,
-                                            color = MaterialTheme.colorScheme.onPrimary
-                                        )
-                                        Spacer(modifier = Modifier.width(8.dp))
-                                    } else {
-                                        Icon(
-                                            imageVector = Icons.AutoMirrored.Filled.Login,
-                                            contentDescription = null,
-                                            modifier = Modifier.size(18.dp)
-                                        )
-                                        Spacer(modifier = Modifier.width(8.dp))
-                                    }
-                                    Text(text = "ورود به اتاق آنلاین")
-                                }
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text(text = "ورود به اتاق آنلاین (به‌زودی)")
                             }
                         }
                     }
@@ -1110,11 +966,13 @@ private fun ConnectionModeSelectorCard(
             modifier = Modifier.weight(1f)
         )
         ConnectionModeOptionChip(
-            label = "اتاق آنلاین (کد ۶رقمی)",
+            label = "اتاق آنلاین",
             icon = Icons.Filled.Public,
             selected = isOnlineMode,
             testTag = onlineTestTag,
             onClick = { onSelectOnline(true) },
+            badgeText = "به‌زودی",
+            badgeTestTag = "online_coming_soon_badge",
             modifier = Modifier.weight(1f)
         )
     }
@@ -1127,7 +985,9 @@ private fun ConnectionModeOptionChip(
     selected: Boolean,
     testTag: String,
     onClick: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    badgeText: String? = null,
+    badgeTestTag: String? = null
 ) {
     OutlinedCard(
         onClick = onClick,
@@ -1154,12 +1014,32 @@ private fun ConnectionModeOptionChip(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(4.dp)
         ) {
-            Icon(
-                imageVector = icon,
-                contentDescription = null,
-                modifier = Modifier.size(18.dp),
-                tint = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
-            )
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = null,
+                    modifier = Modifier.size(18.dp),
+                    tint = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                if (!badgeText.isNullOrBlank()) {
+                    Surface(
+                        shape = MaterialTheme.shapes.extraLarge,
+                        color = MaterialTheme.colorScheme.tertiaryContainer,
+                        contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
+                        modifier = if (badgeTestTag != null) Modifier.testTag(badgeTestTag) else Modifier
+                    ) {
+                        Text(
+                            text = badgeText,
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
+                        )
+                    }
+                }
+            }
             Text(
                 text = label,
                 style = MaterialTheme.typography.labelMedium,
@@ -1168,6 +1048,65 @@ private fun ConnectionModeOptionChip(
                 textAlign = TextAlign.Center,
                 maxLines = 2
             )
+        }
+    }
+}
+
+@Composable
+private fun OnlineRoomComingSoonCard(
+    title: String,
+    modifier: Modifier = Modifier
+) {
+    ElevatedCard(
+        modifier = modifier
+            .fillMaxWidth()
+            .testTag("online_coming_soon_card"),
+        shape = MaterialTheme.shapes.large,
+        colors = CardDefaults.elevatedCardColors(
+            containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f)
+        )
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Filled.Public,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(22.dp)
+                )
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier.weight(1f)
+                )
+                Surface(
+                    shape = MaterialTheme.shapes.extraLarge,
+                    color = MaterialTheme.colorScheme.tertiaryContainer,
+                    contentColor = MaterialTheme.colorScheme.onTertiaryContainer
+                ) {
+                    Text(
+                        text = "Coming Soon",
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                    )
+                }
+            }
+            Text(
+                text = "اتاق آنلاین اینترنتی به‌زودی فعال می‌شود — فعلاً می‌توانید از حالت شبکه محلی (Wi-Fi)، تک‌گوشی و تک‌نفره با ربات استفاده کنید",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurface
+            )
+            OnlineHpkeSecurityPill()
         }
     }
 }

@@ -5,16 +5,12 @@ import android.content.Context
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertTextContains
-import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
-import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToKey
-import androidx.compose.ui.test.performScrollToNode
-import androidx.compose.ui.test.performTextClearance
-import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.test.core.app.ApplicationProvider
 import com.example.governance.RoomId
@@ -45,9 +41,8 @@ class OnlineRoomUiRobolectricTest {
     val composeRule = createComposeRule()
 
     @Test
-    fun createRoomScreen_onlineMode_validatesAndSubmitsTrimmedEndpoint() {
+    fun createRoomScreen_onlineMode_showsComingSoonAndDisablesSubmit() {
         var submittedEndpoint: String? = null
-        var lastEndpointChange: String? = null
 
         composeRule.setContent {
             JamBaziTheme {
@@ -65,53 +60,37 @@ class OnlineRoomUiRobolectricTest {
                         onRefreshNetwork = {},
                         onCreateRoomClick = {},
                         onNavigateBack = {},
-                        onRelayEndpointChange = { lastEndpointChange = it },
                         onCreateOnlineRoomClick = { submittedEndpoint = it }
                     )
                 }
             }
         }
 
+        // Badge «به‌زودی» is visible on the Online tab chip
+        composeRule.onNodeWithTag("online_coming_soon_badge", useUnmergedTree = true)
+            .assertIsDisplayed()
+        composeRule.onNodeWithTag("create_mode_online_chip")
+            .assertTextContains("به‌زودی", substring = true)
+
         // Switch to Online mode
         composeRule.onNodeWithTag("create_mode_online_chip").performClick()
         composeRule.onNodeWithTag("create_room_title").assertTextContains("ساخت اتاق آنلاین")
 
-        // Scroll LazyColumn to online relay settings & verify HPKE security pill
+        // Coming Soon notice card & HPKE pill are displayed; raw relay URL field is hidden
         composeRule.onNodeWithTag("create_room_list").performScrollToKey("online_relay_settings")
-        composeRule.onNodeWithTag("online_relay_endpoint_input").assertIsDisplayed()
+        composeRule.onNodeWithTag("online_create_coming_soon_card").assertIsDisplayed()
         composeRule.onNodeWithTag("online_hpke_security_pill").assertIsDisplayed()
+        composeRule.onNodeWithTag("online_relay_endpoint_input").assertDoesNotExist()
 
-        // Blank endpoint is rejected with Persian validation error
+        // Submit button is disabled and never triggers callback
         composeRule.onNodeWithTag("create_room_list").performScrollToKey("submit")
-        composeRule.onNodeWithTag("create_online_submit_button").performClick()
-        composeRule.onNodeWithTag("create_room_list").performScrollToNode(hasTestTag("create_online_validation_error"))
-        composeRule.onNodeWithTag("create_online_validation_error").assertIsDisplayed()
+        composeRule.onNodeWithTag("create_online_submit_button").assertIsDisplayed().assertIsNotEnabled()
         assertNull(submittedEndpoint)
-
-        // Malformed scheme is rejected
-        composeRule.onNodeWithTag("create_room_list").performScrollToKey("online_relay_settings")
-        composeRule.onNodeWithTag("online_relay_endpoint_input").performTextInput("http://bad-host:7443")
-        composeRule.onNodeWithTag("create_room_list").performScrollToKey("submit")
-        composeRule.onNodeWithTag("create_online_submit_button").performClick()
-        composeRule.onNodeWithTag("create_room_list").performScrollToNode(hasTestTag("create_online_validation_error"))
-        composeRule.onNodeWithTag("create_online_validation_error").assertIsDisplayed()
-        assertNull(submittedEndpoint)
-
-        // Valid tls:// endpoint with surrounding whitespace submits trimmed
-        composeRule.onNodeWithTag("create_room_list").performScrollToKey("online_relay_settings")
-        composeRule.onNodeWithTag("online_relay_endpoint_input").performTextClearance()
-        composeRule.onNodeWithTag("online_relay_endpoint_input")
-            .performTextInput("  tls://relay.example.com:7443  ")
-        composeRule.onNodeWithTag("create_room_list").performScrollToKey("submit")
-        composeRule.onNodeWithTag("create_online_submit_button").performClick()
-        assertEquals("tls://relay.example.com:7443", submittedEndpoint)
-        assertEquals("tls://relay.example.com:7443", lastEndpointChange)
     }
 
     @Test
-    fun joinRoomScreen_onlineMode_normalizesPersianDigitsAndValidates() {
+    fun joinRoomScreen_onlineMode_showsComingSoonAndDisablesSubmit() {
         var joinedCode: String? = null
-        var joinedEndpoint: String? = null
 
         composeRule.setContent {
             JamBaziTheme {
@@ -131,34 +110,32 @@ class OnlineRoomUiRobolectricTest {
                         onManualInputChange = {},
                         onJoinManualClick = {},
                         onNavigateBack = {},
-                        onJoinOnlineRoomClick = { code, endpoint ->
-                            joinedCode = code
-                            joinedEndpoint = endpoint
-                        }
+                        onJoinOnlineRoomClick = { code, _ -> joinedCode = code }
                     )
                 }
             }
         }
 
+        // Badge «به‌زودی» is visible on the Online tab chip
+        composeRule.onNodeWithTag("online_coming_soon_badge", useUnmergedTree = true)
+            .assertIsDisplayed()
+        composeRule.onNodeWithTag("join_mode_online_chip")
+            .assertTextContains("به‌زودی", substring = true)
+
         // Switch to Online mode
         composeRule.onNodeWithTag("join_mode_online_chip").performClick()
         composeRule.onNodeWithTag("join_room_title").assertTextContains("پیوستن به اتاق آنلاین")
 
-        // Reject fewer than 6 digits
-        composeRule.onNodeWithTag("online_room_code_input").performScrollTo().performTextInput("۱۲۳۴۵")
-        composeRule.onNodeWithTag("join_online_submit_button").performScrollTo().performClick()
-        composeRule.onNodeWithTag("join_online_validation_error").performScrollTo().assertIsDisplayed()
+        // Coming Soon notice card & HPKE pill are displayed; raw inputs are hidden
+        composeRule.onNodeWithTag("join_room_list").performScrollToKey("online_join_card")
+        composeRule.onNodeWithTag("online_join_coming_soon_card").assertIsDisplayed()
+        composeRule.onNodeWithTag("online_hpke_security_pill").assertIsDisplayed()
+        composeRule.onNodeWithTag("online_relay_endpoint_input").assertDoesNotExist()
+        composeRule.onNodeWithTag("online_room_code_input").assertDoesNotExist()
+
+        // Submit button is disabled and never triggers callback
+        composeRule.onNodeWithTag("join_online_submit_button").assertIsDisplayed().assertIsNotEnabled()
         assertNull(joinedCode)
-
-        // Accept Persian digits with dash and normalize to ASCII 6-digit code
-        composeRule.onNodeWithTag("online_room_code_input").performScrollTo().performTextClearance()
-        composeRule.onNodeWithTag("online_room_code_input").performScrollTo().performTextInput("۱۲۳-۴۵۶")
-        composeRule.onNodeWithTag("online_room_code_hint").performScrollTo().assertTextContains("123-456", substring = true)
-        composeRule.onNodeWithTag("online_hpke_security_pill").performScrollTo().assertIsDisplayed()
-        composeRule.onNodeWithTag("join_online_submit_button").performScrollTo().performClick()
-
-        assertEquals("123456", joinedCode)
-        assertEquals("tcp://192.168.1.10:7443", joinedEndpoint)
     }
 
     @Test
